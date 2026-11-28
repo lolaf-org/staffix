@@ -175,6 +175,7 @@ sessions follow one election. See [High availability](high-availability.md) for 
 
 ```properties
 staffix.ha-replication.node-id=1
+staffix.ha-replication.cluster-name=fix-gateway-prod
 staffix.ha-replication.peers.1=fix-a.internal:17101
 staffix.ha-replication.peers.2=fix-b.internal:17101
 staffix.ha-replication.monitoring-instance-id=metrics

@@ -34,6 +34,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.replicos.CatchUp;
 import org.lolaf.replicos.FollowerSettings;
 import org.lolaf.replicos.LeaderSettings;
+import org.lolaf.replicos.RegisteredStream;
 import org.lolaf.replicos.ReplicationNode;
 import org.lolaf.replicos.spi.LatencyRecorder;
 import org.lolaf.replicos.spi.ReplicationMetrics;
@@ -116,7 +117,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         this.roleEpoch = -1;
         settings.validate();
         this.settings = settings;
-        this.sessions = new ReplicatedSessions();
+        this.sessions = new ReplicatedSessions(stream -> node.register(stream));
         this.promotionJumps = new PromotionSeqNumJumps(settings.getPromotionOutgoingSeqNumJump());
         this.settingsListeners = new ArrayList<>();
     }
@@ -139,13 +140,9 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
             log.info("FIX session {} {} is replicated again, {}: its followers catch up by snapshot",
                     session.getFixSessionType(), session.getFixSessionId(), mode);
         }
-        // between ASYNC and the SYNC modes too: a follower refuses a mode its own settings do not give
-        if (previousMode != null && previousMode != mode) {
-            node.reannounce(session.getKey());
-        }
-        probes.add(HaProbes.sessionProbe(session, node.followers()));
-        return new ReplicatingFixSessionMessagesStore(store, node.writer(session.getKey()), session, syncReceivedAckLatency,
-                syncAppliedAckLatency, started -> promotionJumps.jumpOnStart(sessionSettings, started));
+        probes.add(HaProbes.sessionProbe(session));
+        return new ReplicatingFixSessionMessagesStore(store, session.getRegistered().writer(), session,
+                syncReceivedAckLatency, syncAppliedAckLatency, started -> promotionJumps.jumpOnStart(sessionSettings, started));
     }
 
     /**
@@ -172,7 +169,6 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         session.update(session.getConfig().notReplicated());
         log.info("FIX session {} {} is no longer replicated", session.getFixSessionType(), session.getFixSessionId());
-        node.reannounce(session.getKey());
     }
 
     @Override
@@ -185,9 +181,9 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         settingsComparison.setApplyExecutor(this::onRoleThread);
         ReplicationNode built = ReplicationNode.builder()
                 .nodeId(settings.getNodeId())
+                .cluster(settings.getClusterName())
                 .leader(LeaderSettings.builder()
                         .bindAddress(ownAddress())
-                        .streams(sessions)
                         .lanes(settings.getReplicationLanes())
                         .logFullTimeout(settings.getLogFullTimeout())
                         .slowFollowerHoldOff(settings.getSlowFollowerHoldOff())
@@ -254,9 +250,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
     public void resync() {
         requireLeadingToResync();
         log.info("Every replicated session is sent again to the followers by snapshot");
-        for (int key = 0; key < sessions.count(); key++) {
-            node.resync(key);
-        }
+        node.streams().forEach(RegisteredStream::resync);
     }
 
     @Override
@@ -267,7 +261,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         requireLeadingToResync();
         log.info("FIX session {} {} is sent again to the followers by snapshot", fixSessionType, fixSessionId);
-        node.resync(session.getKey());
+        session.getRegistered().resync();
     }
 
     /**
@@ -342,7 +336,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         requireReplicableSettingsStores();
         if (settingsStream == null) {
-            settingsStream = sessions.add(key -> new SessionSettingsStream(key, node.writer(key)));
+            settingsStream = SessionSettingsStream.register(node::register);
         }
         engine.getFixSessionsSettingsStores().forEach(this::listenTo);
         settingsChanged();

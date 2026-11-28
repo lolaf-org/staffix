@@ -55,6 +55,7 @@ public class ReplicationHaContributor implements HaSettingsContributor {
                 .monitoringInstanceId(props.getMonitoringInstanceId())
                 .alertsPublisherInstanceId(props.getAlertsPublisherInstanceId());
         props.getPeers().forEach((nodeId, address) -> settings.peer(nodeId, address(nodeId, address)));
+        ifSet(props.getClusterName(), settings::clusterName);
         ifSet(props.getLogCapacity(), settings::logCapacity);
         ifSet(props.getReplicationLanes(), settings::replicationLanes);
         settings.encryption(encryption(props.getEncryption()));

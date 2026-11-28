@@ -15,16 +15,16 @@
  */
 package org.lolaf.staffix.ha;
 
-import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.ha.SessionSettingsDigests.Digest;
 import org.lolaf.staffix.ha.SessionSettingsDigests.StoredSession;
+import org.lolaf.replicos.RegisteredStream;
+import org.lolaf.replicos.StreamSettings;
 import org.lolaf.replicos.StreamWriter;
-import org.lolaf.replicos.spi.LeaderStream;
 import org.lolaf.replicos.spi.RecordFlag;
 import org.lolaf.replicos.spi.SnapshotSource;
 import org.lolaf.replicos.spi.StreamReplicationMode;
@@ -37,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -45,14 +47,11 @@ import java.util.stream.Collectors;
  * digest is a record at the next version, its position, and a snapshot copies every session's latest record.
  */
 @Slf4j
-public final class SessionSettingsStream implements LeaderStream {
+public final class SessionSettingsStream {
 
     public static final String STREAM_NAME = "staffix session settings";
 
-    @Getter
-    private final int key;
     private final StreamWriter writer;
-    private final SnapshotSource snapshotSource;
     /**
      * Each session's latest record, kept once forgotten so a snapshot in progress copies that too.
      */
@@ -65,34 +64,30 @@ public final class SessionSettingsStream implements LeaderStream {
     /**
      * Published after its record is in {@link #latest}, which a snapshot round reads up to it.
      */
-    private volatile long version;
+    private final AtomicLong version;
 
-    SessionSettingsStream(int key, StreamWriter writer) {
-        this.key = key;
+    private SessionSettingsStream(StreamWriter writer, Map<StoredSession, Entry> latest, AtomicLong version) {
         this.writer = writer;
-        this.snapshotSource = new Snapshot();
-        this.latest = new ConcurrentHashMap<>();
+        this.latest = latest;
         this.removals = ConcurrentHashMap.newKeySet();
+        this.version = version;
     }
 
-    @Override
-    public String getStreamName() {
-        return STREAM_NAME;
-    }
-
-    @Override
-    public StreamReplicationMode getStreamReplicationMode() {
-        return StreamReplicationMode.ASYNC;
-    }
-
-    @Override
-    public @Nullable String getStorageIdentity() {
-        return null;
-    }
-
-    @Override
-    public SnapshotSource newSnapshotSource() {
-        return snapshotSource;
+    /**
+     * {@code ASYNC}, without a storage identity: a follower compares the settings it receives, never storing them.
+     *
+     * @param registrar registers the stream, with the node in production
+     */
+    static SessionSettingsStream register(Function<StreamSettings, RegisteredStream> registrar) {
+        Map<StoredSession, Entry> latest = new ConcurrentHashMap<>();
+        AtomicLong version = new AtomicLong();
+        SnapshotSource snapshot = new Snapshot(latest, version);
+        RegisteredStream registered = registrar.apply(StreamSettings.builder()
+                .name(STREAM_NAME)
+                .replicationMode(StreamReplicationMode.ASYNC)
+                .snapshotSource(() -> snapshot)
+                .build());
+        return new SessionSettingsStream(registered.writer(), latest, version);
     }
 
     /**
@@ -136,9 +131,9 @@ public final class SessionSettingsStream implements LeaderStream {
             log.warn("The settings of FIX session {} are too long to replicate, they are only compared", digest.getFixSessionId());
             payload = SessionSettingsRecords.encode(digest.withoutDocument());
         }
-        long next = version + 1;
+        long next = version.get() + 1;
         latest.put(digest.storedSession(), new Entry(next, contentType, digest, payload));
-        version = next;
+        version.set(next);
         try {
             writer.append(contentType, RecordFlag.NONE, next, payload, payload.position(), payload.remaining());
         } catch (IllegalArgumentException e) {
@@ -168,7 +163,11 @@ public final class SessionSettingsStream implements LeaderStream {
     /**
      * Holds no state of its own, so every lane's sender shares it.
      */
-    private final class Snapshot implements SnapshotSource {
+    @RequiredArgsConstructor
+    private static final class Snapshot implements SnapshotSource {
+
+        private final Map<StoredSession, Entry> latest;
+        private final AtomicLong version;
 
         @Override
         public boolean isReadable() {
@@ -177,7 +176,7 @@ public final class SessionSettingsStream implements LeaderStream {
 
         @Override
         public long captureState(ByteBuffer state) {
-            return version;
+            return version.get();
         }
 
         @Override

@@ -28,7 +28,7 @@ import java.nio.ByteBuffer;
 public class FixRecordingHandler extends RecordingHandler {
 
     public FixRecordingHandler() {
-        super(ReplicatedSessions.APPLICATION_ID);
+        super(FixFrames.CLUSTER_ID);
     }
 
     @Override

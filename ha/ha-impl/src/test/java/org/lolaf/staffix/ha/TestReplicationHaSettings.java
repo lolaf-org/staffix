@@ -129,6 +129,13 @@ class TestReplicationHaSettings {
     }
 
     @Test
+    void theClusterIsStaffixUnlessNamed() {
+        assertThat(ReplicationHaSettings.builder().build().getClusterName()).isEqualTo("staffix");
+        assertThat(ReplicationHaSettings.builder().clusterName("gateway-prod").build().getClusterName())
+                .isEqualTo("gateway-prod");
+    }
+
+    @Test
     void theEngineSettingsCheckTheirEncryption() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder()
                 .encryption(ReplicationEncryptionSettings.builder().mode(EncryptionMode.PREFERRED).build()).build();

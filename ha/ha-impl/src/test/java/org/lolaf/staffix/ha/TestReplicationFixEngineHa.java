@@ -483,13 +483,17 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingMeters timedMeters = new RecordingMeters();
         RecordingMeters untimedMeters = new RecordingMeters();
         b.engine.replace(sync(MAIN, true));
-        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        RecordingEngine.RecordingStore timedStore = new RecordingEngine.RecordingStore();
+        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), timedStore.start(), new RecordingProbes());
         startPairInSync();
 
         timed.onSessionMeters(timedMeters);
         timed.storeNextIncomingSeqNum(7);
         timed.awaitReplicated();
-        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        RecordingEngine.RecordingStore untimedStore = new RecordingEngine.RecordingStore();
+        // rebuilt on the same storage: another identity would announce the session again, out of sync until answered
+        untimedStore.storageIdentity = timedStore.storageIdentity;
+        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), untimedStore.start(), new RecordingProbes());
         untimed.onSessionMeters(untimedMeters);
         untimed.storeNextIncomingSeqNum(8);
         untimed.awaitReplicated();

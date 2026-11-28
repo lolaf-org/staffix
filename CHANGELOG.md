@@ -39,7 +39,8 @@ could mean.
   or to the one you name, which carries on at the same sequence numbers; a leader stopping cleanly hands it to that
   sync follower too; after a failure the new leader moves its sequence numbers ahead and answers the gap with a gap fill. A leader cut off from
   the others drops its sessions a fencing margin (50 ms by default) before the other engine can be elected. Two
-  engines sharing one database or directory are detected and not replicated into. Modules `staffix-ha-impl`,
+  engines sharing one database or directory are detected and not replicated into, and `clusterName` keeps an engine
+  from following one of another environment, such as a test engine given a production address. Modules `staffix-ha-impl`,
   `staffix-ha-primos`, `staffix-ha-spring-boot` and `staffix-ha-primos-spring-boot`; see [High availability](docs/high-availability.md),
   including what it does not do. The replication itself is [replicos](https://github.com/lolaf-org/replicos), a
   library of its own that `staffix-ha-impl` depends on.

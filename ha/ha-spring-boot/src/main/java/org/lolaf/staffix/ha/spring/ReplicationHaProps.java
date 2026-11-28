@@ -47,6 +47,13 @@ public class ReplicationHaProps {
     private String nodeId;
 
     /**
+     * The replication cluster this engine belongs to, the same on all its peers: a peer of another cluster is refused.
+     * Unset is "staffix", which keeps staffix apart from other applications only; name each environment's cluster to
+     * keep a test engine from following a production leader.
+     */
+    private String clusterName;
+
+    /**
      * Where each node accepts replication while it leads, as host:port by node id, the same map on every node: a node
      * binds its own entry, and connects to the leader's. A leader election that advertises the leader's endpoint
      * overrides the leader's entry.

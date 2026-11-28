@@ -44,6 +44,8 @@ import java.util.function.Supplier;
 @SuperBuilder(toBuilder = true)
 public class ReplicationHaSettings extends HaSettings {
 
+    public static final String DEFAULT_CLUSTER_NAME = "staffix";
+
     /**
      * Decides which engine leads, and so which one runs the sessions while the other replicates.
      */
@@ -95,6 +97,14 @@ public class ReplicationHaSettings extends HaSettings {
      */
     @Builder.Default
     private final String nodeId = "default";
+
+    /**
+     * The replication cluster this engine belongs to, the same on all its peers: a peer of another cluster is refused.
+     * The default keeps staffix apart from other applications only; name each environment's cluster to keep, say, a
+     * test engine from following a production leader.
+     */
+    @Builder.Default
+    private final String clusterName = DEFAULT_CLUSTER_NAME;
 
     /**
      * Where each node accepts replication while it leads, by {@link #getNodeId() node id}, the same map on every node:

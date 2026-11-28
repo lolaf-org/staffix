@@ -19,16 +19,25 @@ import lombok.Getter;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.replicos.AckWait;
+import org.lolaf.replicos.RegisteredStream;
+import org.lolaf.replicos.StreamSettings;
 import org.lolaf.replicos.StreamWriter;
 import org.lolaf.replicos.spi.RecordFlag;
+import org.lolaf.replicos.spi.StreamAnswer;
+import org.lolaf.replicos.spi.StreamReplicationMode;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Queue;
 
 /**
- * Writers keeping what their streams append, in one order across the streams, as the log would.
+ * Writers keeping what their streams append, in one order across the streams, as the log would, and the streams
+ * registered, keyed in registration order as a node would.
  */
 final class RecordingStreamWriters {
 
@@ -57,10 +66,12 @@ final class RecordingStreamWriters {
     @Getter
     private int lastQuorum;
     private long nextOffset;
+    private final List<Registered> registered;
 
     RecordingStreamWriters(int maxPayloadLength) {
         this.maxPayloadLength = maxPayloadLength;
         this.appended = new ArrayDeque<>();
+        this.registered = new ArrayList<>();
         this.recording = true;
         this.ack = StreamWriter.Ack.NO_FOLLOWER_IN_SYNC;
         this.lastQuorum = -1;
@@ -69,6 +80,19 @@ final class RecordingStreamWriters {
     StreamWriter writer(int streamKey) {
         openWriters++;
         return new Writer(streamKey);
+    }
+
+    /**
+     * As {@link org.lolaf.replicos.ReplicationNode#register}, at the next key.
+     */
+    Registered register(StreamSettings settings) {
+        Registered stream = new Registered(registered.size(), settings);
+        registered.add(stream);
+        return stream;
+    }
+
+    Registered registered(int key) {
+        return registered.get(key);
     }
 
     /**
@@ -95,6 +119,91 @@ final class RecordingStreamWriters {
         private Appended(String text, RecordFlag flag) {
             this.text = text;
             this.flag = flag;
+        }
+    }
+
+    /**
+     * Keeps its settings as {@link #reconfigure} changes them, and counts the changes that announce it again.
+     */
+    @Getter
+    final class Registered implements RegisteredStream {
+
+        private final int key;
+        private final StreamSettings settings;
+        private StreamReplicationMode replicationMode;
+        private @Nullable String storageIdentity;
+        private int reannouncements;
+        private int resyncs;
+
+        private Registered(int key, StreamSettings settings) {
+            this.key = key;
+            this.settings = settings;
+            this.replicationMode = settings.getReplicationMode();
+            this.storageIdentity = settings.getStorageIdentity();
+        }
+
+        @Override
+        public String getStreamName() {
+            return settings.getName();
+        }
+
+        @Override
+        public int getLane() {
+            return 0;
+        }
+
+        @Override
+        public StreamWriter writer() {
+            return RecordingStreamWriters.this.writer(key);
+        }
+
+        @Override
+        public void reconfigure(StreamReplicationMode mode, @Nullable String identity) {
+            if (mode != replicationMode || !Objects.equals(identity, storageIdentity)) {
+                replicationMode = mode;
+                storageIdentity = identity;
+                reannouncements++;
+            }
+        }
+
+        @Override
+        public void setReplicationMode(StreamReplicationMode mode) {
+            reconfigure(mode, storageIdentity);
+        }
+
+        @Override
+        public void setStorageIdentity(@Nullable String identity) {
+            reconfigure(replicationMode, identity);
+        }
+
+        @Override
+        public void resync() {
+            resyncs++;
+        }
+
+        @Override
+        public boolean isInSync() {
+            return false;
+        }
+
+        @Override
+        public Map<String, StreamAnswer> getRefusals() {
+            return Map.of();
+        }
+
+        @Override
+        public long getAckTimeouts() {
+            return 0;
+        }
+
+        @Override
+        public long getAcksWithNoFollowerInSync() {
+            return 0;
+        }
+
+        @Override
+        public long getAcksWithNotEnoughFollowers() {
+            return 0;
         }
     }
 

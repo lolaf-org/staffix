@@ -28,7 +28,6 @@ import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.replicos.EncryptionMode;
 import org.lolaf.replicos.DroppedFollower;
 import org.lolaf.replicos.FollowerLaneStatus;
-import org.lolaf.replicos.FollowersView;
 import org.lolaf.replicos.LeaderStatus;
 import org.lolaf.replicos.LeaderView;
 import org.lolaf.replicos.ReplicationNode;
@@ -91,13 +90,13 @@ class HaProbes {
         probes.add(Probe.builder().name(name).description(description).evaluator(evaluator.withRaiseDelay(RAISE_DELAY)).build());
     }
 
-    static Probe sessionProbe(ReplicatedSession session, FollowersView followers) {
+    static Probe sessionProbe(ReplicatedSession session) {
         return Probe.builder()
                 .name(REPLICATION)
                 .description("While leading: SYNC sends the followers did not ack in time or that fewer sync followers"
                         + " than the quorum were in sync for, messages longer than half the replication log, and a"
                         + " follower refusing to replicate the session.")
-                .evaluator(new SessionReplicationEvaluator(session, followers, System::nanoTime, SESSION_ALERT_EXPIRY.toNanos()))
+                .evaluator(new SessionReplicationEvaluator(session, System::nanoTime, SESSION_ALERT_EXPIRY.toNanos()))
                 .onlyWhileActive(false)
                 .build();
     }
@@ -298,14 +297,13 @@ class HaProbes {
     static class SessionReplicationEvaluator implements ProbeEvaluator {
 
         ReplicatedSession session;
-        FollowersView followers;
         LongSupplier nanoClock;
         long expiryNanos;
 
         @Override
         public Optional<Alert> evaluate() {
             List<String> problems = null;
-            for (Map.Entry<String, StreamAnswer> refusal : followers.getStreamRefusals(session.getKey()).entrySet()) {
+            for (Map.Entry<String, StreamAnswer> refusal : session.getRegistered().getRefusals().entrySet()) {
                 problems = add(problems, "follower " + refusal.getKey() + " refuses to replicate it: "
                         + NotReplicatedReason.of(refusal.getValue()));
             }

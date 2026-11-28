@@ -46,11 +46,6 @@ public final class FixSessionSinks implements ReplicaSinks {
         this.settingsReplica = new SessionSettingsReplica(settingsComparison);
     }
 
-    @Override
-    public int getApplicationId() {
-        return ReplicatedSessions.APPLICATION_ID;
-    }
-
     /**
      * Opens and starts the session's store, unless the session is not replicated here: its settings here are missing,
      * or its storage is the leader's own. Its replication mode is the leader's alone.

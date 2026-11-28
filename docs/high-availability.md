@@ -46,6 +46,7 @@ FixEngineBuilder.builder()
         // stores, applications, settings stores as usual
         .highAvailability(ReplicationHaSettings.builder()
                 .nodeId("1")
+                .clusterName("fix-gateway-prod")
                 .peer("1", new InetSocketAddress("fix-a.internal", 17101))
                 .peer("2", new InetSocketAddress("fix-b.internal", 17101))
                 .leaderElection(PrimosLeaderElectionSettings.builder()
@@ -65,6 +66,9 @@ FixEngineBuilder.builder()
 
 - **`peers` is the same map on every node**: where each node accepts replication while it leads. A node binds its own
   entry and connects to the leader's.
+- **`clusterName` is the same on every node**, and an engine of another cluster is refused (`CLUSTER_MISMATCH`): name
+  each environment's, so a test engine given a production address does not follow it. Unset is `staffix`, which only
+  keeps staffix apart from other applications.
 - **The replication node ids are the primos node ids, as decimal text**: primos names the leader by its id, and the
   replication looks that name up in `peers`.
 - **Each node has its own `stateDirectory`**, durable: primos keeps its term and vote there, and a node that forgets

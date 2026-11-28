@@ -139,9 +139,8 @@ final class HaStatusReport {
         if (session == null) {
             return;
         }
-        FollowersView followers = ha.getNode().followers();
-        boolean inSync = followers.isStreamInSync(session.getKey());
-        Collection<StreamAnswer> refusals = followers.getStreamRefusals(session.getKey()).values();
+        boolean inSync = session.getRegistered().isInSync();
+        Collection<StreamAnswer> refusals = session.getRegistered().getRefusals().values();
         String refusal = refusals.isEmpty() ? null : NotReplicatedReason.of(refusals.iterator().next());
         status.inSync(inSync)
                 .notReplicatedReason(inSync ? null : refusal)

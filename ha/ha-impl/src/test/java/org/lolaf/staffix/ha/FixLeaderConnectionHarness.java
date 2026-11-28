@@ -53,7 +53,7 @@ abstract class FixLeaderConnectionHarness extends AbstractLeaderConnectionHarnes
     }
 
     private FixLeaderConnectionHarness(RecordingEngine engine, SessionSettingsComparison settingsComparison) {
-        super(new FollowerStreams(new FixSessionSinks(engine, settingsComparison), CatchUp.fullCopy(),
+        super(new FollowerStreams(new FixSessionSinks(engine, settingsComparison), FixFrames.CLUSTER_ID, CatchUp.fullCopy(),
                 LatencyRecorder.NONE),
                 new FixRecordingHandler());
         this.engine = engine;

@@ -40,7 +40,7 @@ class TestSessionSettingsStream {
 
     TestSessionSettingsStream() {
         this.writers = new RecordingStreamWriters(32 * 1024);
-        this.stream = new SessionSettingsStream(0, writers.writer(0));
+        this.stream = SessionSettingsStream.register(writers::register);
         this.store = mock(FixSessionsSettingsStore.class);
         when(store.getInstanceId()).thenReturn("files");
     }
@@ -59,7 +59,7 @@ class TestSessionSettingsStream {
     }
 
     private List<String> snapshot() {
-        SnapshotSource source = stream.newSnapshotSource();
+        SnapshotSource source = writers.registered(0).getSettings().getSnapshotSource().get();
         long last = source.captureState(ByteBuffer.allocate(16));
         List<String> records = new ArrayList<>();
         source.read(0, last, (contentType, flag, position, buffer, payloadIndex, payloadLength) -> {
@@ -99,7 +99,7 @@ class TestSessionSettingsStream {
     @Test
     void aRoundReadsUpToTheVersionItCaptured() {
         publish(session("A", Duration.ofSeconds(1)), session("B", Duration.ofSeconds(1)));
-        SnapshotSource source = stream.newSnapshotSource();
+        SnapshotSource source = writers.registered(0).getSettings().getSnapshotSource().get();
         long roundEnd = source.captureState(ByteBuffer.allocate(16));
 
         publish(session("A", Duration.ofSeconds(2)), session("B", Duration.ofSeconds(1)));

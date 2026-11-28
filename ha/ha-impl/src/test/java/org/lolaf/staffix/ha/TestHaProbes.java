@@ -50,10 +50,10 @@ class TestHaProbes {
      */
     private static final ReplicationHaSettings STANDBY_AND_COPY = settings(UnaryOperator.identity());
 
-    private final ReplicatedSession session = new ReplicatedSessions().register(
+    private final ReplicatedSession session = new ReplicatedSessions(new RecordingStreamWriters(1024)::register).register(
             RecordingEngine.session("main", FixSessionType.ACCEPTOR), new RecordingEngine.RecordingStore());
     private final AtomicLong elapsedNanos = new AtomicLong();
-    private final SessionReplicationEvaluator evaluator = new SessionReplicationEvaluator(session, mock(FollowersView.class),
+    private final SessionReplicationEvaluator evaluator = new SessionReplicationEvaluator(session,
             () -> System.nanoTime() + elapsedNanos.get(), Duration.ofMinutes(5).toNanos());
     private final ReplicationFixEngineHa ha = mock(ReplicationFixEngineHa.class);
     private final ReplicationNode node = mock(ReplicationNode.class);
