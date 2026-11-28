@@ -36,6 +36,7 @@ import org.lolaf.replicos.spi.StreamAnswer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The engine's high availability status and its sessions', built from its live state on the caller's thread.
@@ -160,8 +161,8 @@ final class HaStatusReport {
                 .snapshotInProgress(lane.isSnapshotInProgress())
                 .unsentBytes(lane.getUnsentBytes())
                 .appliedOffset(lane.getAppliedOffset())
-                .lagMillis(lane.getLagMillis())
-                .catchUpMillis(lane.getCatchUpMillis())
+                .lagMillis(TimeUnit.NANOSECONDS.toMillis(lane.getLagNanos()))
+                .catchUpMillis(lane.getCatchUpNanos() < 0 ? -1 : TimeUnit.NANOSECONDS.toMillis(lane.getCatchUpNanos()))
                 .cipher(lane.getCipher())
                 .build();
     }

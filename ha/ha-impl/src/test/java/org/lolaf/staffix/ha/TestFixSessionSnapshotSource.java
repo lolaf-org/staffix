@@ -20,7 +20,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreMessagesConsumer;
 import org.lolaf.staffix.api.stores.FixMessagesStore.StoreEventType;
 import org.lolaf.replicos.spi.RecordFlag;
-import org.lolaf.replicos.wire.WireFormat;
+import org.lolaf.replicos.spi.SnapshotSource;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +47,7 @@ class TestFixSessionSnapshotSource {
     void theStateIsBothSeqNumsAndCoversUpToTheLastOutgoingOne() {
         when(store.getIncomingSeqNum()).thenReturn(21L);
         when(store.getOutgoingSeqNum()).thenReturn(13L);
-        ByteBuffer state = ByteBuffer.allocate(WireFormat.MAX_STATE_BYTES);
+        ByteBuffer state = ByteBuffer.allocate(SnapshotSource.MAX_STATE_BYTES);
 
         assertThat(source.captureState(state)).isEqualTo(12);
 

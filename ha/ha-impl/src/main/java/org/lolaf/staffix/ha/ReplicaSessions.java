@@ -70,7 +70,7 @@ public final class ReplicaSessions {
             status.inSync(stream.isInSync());
             replica(stream).describe(status);
         } else {
-            status.notReplicatedReason(NotReplicatedReason.of(stream.getNotReplicatedAnswer()));
+            status.notReplicatedReason(NotReplicatedReason.of(stream.getAnswer()));
         }
     }
 

@@ -167,16 +167,6 @@ final class RecordingStreamWriters {
         }
 
         @Override
-        public void setReplicationMode(StreamReplicationMode mode) {
-            reconfigure(mode, storageIdentity);
-        }
-
-        @Override
-        public void setStorageIdentity(@Nullable String identity) {
-            reconfigure(replicationMode, identity);
-        }
-
-        @Override
         public void resync() {
             resyncs++;
         }

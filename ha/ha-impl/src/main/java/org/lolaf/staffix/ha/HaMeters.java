@@ -151,7 +151,7 @@ class HaMeters {
                 + " 0 when every follower is caught up: it keeps growing while a follower is stalled.", Map.of(),
                 () -> TimeUnit.NANOSECONDS.toMillis(followers.getMaxLagNanos()));
         meters.getCounter("ha.follower.too.slow", "Follower lanes dropped for reading the replication log so slowly that a "
-                + "write waited the log full timeout for them.", Map.of(), followers::getDroppedTooSlow);
+                + "write waited the log full timeout for them.", Map.of(), followers::getTooSlowDrops);
         meters.getCounter("ha.snapshots", "Snapshots sent to followers catching up: of a session, or of the session settings once per connection.", Map.of(), followers::getSnapshots);
         meters.getCounter("ha.snapshot.messages", "Messages and session settings copied by the snapshots sent to followers.", Map.of(),
                 followers::getSnapshotRecords);

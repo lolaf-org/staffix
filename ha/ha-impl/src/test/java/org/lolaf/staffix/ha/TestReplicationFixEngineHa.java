@@ -317,9 +317,11 @@ class TestReplicationFixEngineHa extends HaPairFixture {
                 .build());
         String streamName = new TypedSessionId(MAIN.getFixSessionType(), MAIN.getFixSessionId().toString()).toStreamName();
 
-        ReplicatingStore store = a.ha.replicatingStore(sync, new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        RecordingEngine.RecordingStore leaderStore = new RecordingEngine.RecordingStore();
+        leaderStore.storageIdentity = a.store.getStorageIdentity().orElseThrow();
+        ReplicatingStore store = a.ha.replicatingStore(sync, leaderStore.start(), new RecordingProbes());
         await().until(() -> b.ha.getNode().leader().getStream(streamName).getLeaderMode() == StreamReplicationMode.SYNC_APPLIED
-                && b.ha.getSessionStatuses().get(0).isInSync());
+                && b.ha.getSessionStatuses().get(0).isInSync() && a.ha.getNode().stream(streamName).isInSync());
         store.storeNextIncomingSeqNum(7);
         store.awaitReplicated();
 
@@ -641,7 +643,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         try {
             a.store.storeNextIncomingSeqNum(7);
             ByteBuffer message = ByteBuffer.allocate(4096);
-            for (int seq = 1; a.ha.getNode().followers().getDroppedTooSlow() == 0; seq++) {
+            for (int seq = 1; a.ha.getNode().followers().getTooSlowDrops() == 0; seq++) {
                 assertThat(seq).as("messages written before the follower was dropped").isLessThan(100_000);
                 a.store.storeMessageSent(seq, message.clear());
             }

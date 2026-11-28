@@ -35,6 +35,7 @@ import org.lolaf.replicos.CatchUp;
 import org.lolaf.replicos.FollowerSettings;
 import org.lolaf.replicos.LeaderSettings;
 import org.lolaf.replicos.RegisteredStream;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.replicos.ReplicationNode;
 import org.lolaf.replicos.spi.LatencyRecorder;
 import org.lolaf.replicos.spi.ReplicationMetrics;
@@ -122,11 +123,11 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         this.settingsListeners = new ArrayList<>();
     }
 
-    private static void logAllocatingCipher(ReplicationNode node) {
-        if (node.cipherAllocatesOnEveryFrame()) {
+    private static void logAllocatingCipher(ReplicationEncryptionSettings encryption) {
+        if (encryption.cipherAllocatesOnEveryFrame()) {
             log.info("HA replication cipher {} allocates on every frame, inside the JCE (a new nonce takes a new cipher "
                     + "init): replication adds garbage collections. AES/CTR/NoPadding with HmacSHA256 allocates nothing; "
-                    + "see \"Encrypting the replication\" in the high availability docs", node.describeCipher());
+                    + "see \"Encrypting the replication\" in the high availability docs", encryption.describeCipher());
         }
     }
 
@@ -209,7 +210,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
                 .clock(new EngineReplicationClock(engine.getClock()))
                 .metrics(followerTimers)
                 .build();
-        logAllocatingCipher(built);
+        logAllocatingCipher(settings.getEncryption());
         this.replicaSessions = new ReplicaSessions(engine, settingsComparison, built.leader());
         this.node = built;
     }

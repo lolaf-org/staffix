@@ -35,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.UnaryOperator;
 
@@ -67,7 +68,7 @@ class TestHaProbes {
 
     private static FollowerLaneStatus follower(String nodeId, boolean syncFollower, long lagMillis) {
         return FollowerLaneStatus.builder().nodeId(nodeId).address("/10.0.0.2:40000").connected(true).inSync(true)
-                .syncFollower(syncFollower).lagMillis(lagMillis).build();
+                .syncFollower(syncFollower).lagNanos(TimeUnit.MILLISECONDS.toNanos(lagMillis)).build();
     }
 
     private void leading(ReplicationHaSettings settings, FollowerLaneStatus... lanes) {

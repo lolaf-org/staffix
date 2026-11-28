@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /**
@@ -123,8 +124,9 @@ class HaProbes {
                 anySyncFollowerConnected |= follower.isSyncFollower();
                 connected.add(follower.getNodeId());
                 String name = followerName(follower.getNodeId(), follower.getLane(), lanes, follower.isSyncFollower());
-                if (follower.getLagMillis() > thresholdMillis) {
-                    String problem = name + " has not applied a write for " + follower.getLagMillis() + " ms";
+                long lagMillis = TimeUnit.NANOSECONDS.toMillis(follower.getLagNanos());
+                if (lagMillis > thresholdMillis) {
+                    String problem = name + " has not applied a write for " + lagMillis + " ms";
                     (follower.isSyncFollower() ? stalled : warnings).add(problem);
                 } else if (!follower.isInSync() || follower.isSnapshotInProgress()) {
                     warnings.add(name + (follower.isSnapshotInProgress() ? " catching up by snapshot" : " not in sync")

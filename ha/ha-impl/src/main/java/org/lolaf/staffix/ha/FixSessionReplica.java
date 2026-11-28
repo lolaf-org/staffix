@@ -90,7 +90,7 @@ final class FixSessionReplica implements ReplicaSink {
      * yet: the session is then copied whole.
      */
     @Override
-    public void readLast(int records, RecordConsumer consumer) {
+    public void readLast(int records, LastRecordConsumer consumer) {
         if (store.getPendingWrites() > 0) {
             return;
         }
