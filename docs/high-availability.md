@@ -180,7 +180,7 @@ it sent and lacks are then gap filled, so lost. Keep the default quorum where th
 
 `v1/ha` lists the `syncFollowers`, connected or not, and tags each follower connection `syncFollower`, with its
 `appliedOffset`: on one lane, the gap between two followers' is how many bytes of the log one is behind the other.
-`catchUpMillis` is how long the lane's last return to sync took, after connecting, a re-sync or a session added; -1
+`catchUpNanos` is how long the lane's last return to sync took, after connecting, a re-sync or a session added; -1
 before the first.
 **To promote a disaster-recovery copy by hand, compare positions first**: with the leader down, each node's
 `lanePositions` gives the last write it holds on each lane; two compare only at the same `epoch` and `leadership`,

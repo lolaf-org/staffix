@@ -130,9 +130,9 @@ public interface FixHaMXBean {
 
         long getAppliedOffset();
 
-        long getLagMillis();
+        long getLagNanos();
 
-        long getCatchUpMillis();
+        long getCatchUpNanos();
 
         String getCipher();
     }

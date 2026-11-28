@@ -91,7 +91,7 @@ public class FixHaMBeanImpl implements FixHaMXBean {
         return new FollowerConnectionImpl(connection.getNodeId(), connection.getLane(), connection.getAddress(),
                 connection.isConnected(), connection.isInSync(), connection.isSyncFollower(),
                 connection.isSnapshotInProgress(), connection.getUnsentBytes(), connection.getAppliedOffset(),
-                connection.getLagMillis(), connection.getCatchUpMillis(), connection.getCipher());
+                connection.getLagNanos(), connection.getCatchUpNanos(), connection.getCipher());
     }
 
     private static LanePosition lanePosition(HaStatus.LanePosition position) {
@@ -185,8 +185,8 @@ public class FixHaMBeanImpl implements FixHaMXBean {
         boolean snapshotInProgress;
         long unsentBytes;
         long appliedOffset;
-        long lagMillis;
-        long catchUpMillis;
+        long lagNanos;
+        long catchUpNanos;
         String cipher;
     }
 

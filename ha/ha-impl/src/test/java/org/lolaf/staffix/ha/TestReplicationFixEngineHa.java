@@ -386,7 +386,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         startPairInSync();
         RecordingMeters leader = a.engine.meters;
         RecordingMeters follower = b.engine.meters;
-        await().until(() -> a.ha.getStatus().getFollowerConnections().get(0).getCatchUpMillis() >= 0);
+        await().until(() -> a.ha.getStatus().getFollowerConnections().get(0).getCatchUpNanos() >= 0);
         double received = follower.read("ha.replica.received");
         double events = follower.read("ha.replica.received.events");
 

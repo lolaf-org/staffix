@@ -110,7 +110,7 @@ class HaProbes {
             ReplicationHaSettings settings = ha.getSettings();
             ReplicationNode node = ha.getNode();
             int lanes = node.getLanes();
-            long thresholdMillis = settings.getFollowerLagAlertThreshold().toMillis();
+            long thresholdNanos = settings.getFollowerLagAlertThreshold().toNanos();
             List<String> stalled = new ArrayList<>();
             List<String> warnings = new ArrayList<>();
             boolean anyConnected = false;
@@ -124,9 +124,9 @@ class HaProbes {
                 anySyncFollowerConnected |= follower.isSyncFollower();
                 connected.add(follower.getNodeId());
                 String name = followerName(follower.getNodeId(), follower.getLane(), lanes, follower.isSyncFollower());
-                long lagMillis = TimeUnit.NANOSECONDS.toMillis(follower.getLagNanos());
-                if (lagMillis > thresholdMillis) {
-                    String problem = name + " has not applied a write for " + lagMillis + " ms";
+                if (follower.getLagNanos() > thresholdNanos) {
+                    String problem = name + " has not applied a write for "
+                            + TimeUnit.NANOSECONDS.toMillis(follower.getLagNanos()) + " ms";
                     (follower.isSyncFollower() ? stalled : warnings).add(problem);
                 } else if (!follower.isInSync() || follower.isSnapshotInProgress()) {
                     warnings.add(name + (follower.isSnapshotInProgress() ? " catching up by snapshot" : " not in sync")

@@ -1299,8 +1299,8 @@ components:
             $ref: '#/components/schemas/HaLanePosition'
     HaFollowerConnection:
       type: object
-      required: [lane, address, connected, inSync, syncFollower, snapshotInProgress, unsentBytes, appliedOffset, lagMillis,
-        catchUpMillis]
+      required: [lane, address, connected, inSync, syncFollower, snapshotInProgress, unsentBytes, appliedOffset, lagNanos,
+        catchUpNanos]
       properties:
         nodeId:
           type: string
@@ -1338,13 +1338,13 @@ components:
           description: >-
             The offset in the lane's replication log of the last write the follower applied, -1 before it applied one
             of this leadership's. Only the gap between two followers of a lane means anything, in bytes of that log.
-        lagMillis:
+        lagNanos:
           type: integer
           format: int64
           description: >-
             How long the follower has been behind a write it has not applied yet, 0 when caught up. It grows while the
             follower is stalled, which inSync, as of its last ack, does not show.
-        catchUpMillis:
+        catchUpNanos:
           type: integer
           format: int64
           description: >-

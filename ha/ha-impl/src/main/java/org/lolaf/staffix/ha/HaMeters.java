@@ -147,9 +147,9 @@ class HaMeters {
         meters.getCounter("ha.sync.unacknowledged", "SYNC sends that went out without the followers' acks, fewer sync"
                 + " followers being in sync than the session's quorum.", Map.of("reason", "not_enough_followers"),
                 () -> sum(ha, ReplicatedSession::getNotEnoughFollowersSends));
-        meters.getGauge("ha.follower.lag.pending", "Milliseconds the most behind follower has not applied a write for,"
+        meters.getGauge("ha.follower.lag.pending", "Nanoseconds the most behind follower has not applied a write for,"
                 + " 0 when every follower is caught up: it keeps growing while a follower is stalled.", Map.of(),
-                () -> TimeUnit.NANOSECONDS.toMillis(followers.getMaxLagNanos()));
+                followers::getMaxLagNanos);
         meters.getCounter("ha.follower.too.slow", "Follower lanes dropped for reading the replication log so slowly that a "
                 + "write waited the log full timeout for them.", Map.of(), followers::getTooSlowDrops);
         meters.getCounter("ha.snapshots", "Snapshots sent to followers catching up: of a session, or of the session settings once per connection.", Map.of(), followers::getSnapshots);
