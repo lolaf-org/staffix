@@ -95,7 +95,7 @@ class TestSwitchover extends HaPairFixture {
     }
 
     @Test
-    void aSwitchoverNeverGoesToADisasterRecoveryCopy() {
+    void aSwitchoverNamingNoFollowerNeverGoesToADisasterRecoveryCopy() {
         threeNodes(settings -> settings.syncFollower("a").syncFollower("b").switchoverTimeout(GIVING_UP_SOON));
         a.election.elect(Role.LEADER, 3, "a");
         c.election.elect(Role.FOLLOWER, 3, "a");
@@ -133,16 +133,34 @@ class TestSwitchover extends HaPairFixture {
     }
 
     @Test
-    void aSwitchoverToANodeThatIsNotASyncFollowerIsRefusedAtOnce() {
+    void aSwitchoverNamingADisasterRecoveryCopyHandsItLeadership() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
+        startThreeInSync();
+        a.store.storeNextIncomingSeqNum(7);
+        a.election.transfersWith(() -> {
+            a.election.elect(Role.FOLLOWER, 4, "c");
+            b.election.elect(Role.FOLLOWER, 4, "c");
+            c.election.elect(Role.LEADER, 4, "c");
+        });
+
+        assertThat(a.ha.switchover("c")).isEqualTo(SwitchoverOutcome.TRANSFERRED);
+
+        assertThat(a.election.getTransferredTo()).isEqualTo("c");
+        await().until(() -> c.engine.activity.contains("activate, stores open 0"));
+        assertThat(c.engine.store(MAIN).writes).as("every write reached c before the transfer").contains("incoming 7")
+                .doesNotContain("outgoing 10001");
+    }
+
+    @Test
+    void aSwitchoverToANodeThatIsNotAPeerIsRefusedAtOnce() {
         threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
         startThreeInSync();
         a.election.transfersWith(() -> {
         });
 
-        assertThatThrownBy(() -> a.ha.switchover("c")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Node a cannot switch over to c, which is not one of its sync followers among the peers [a, b, c]");
+        assertThatThrownBy(() -> a.ha.switchover("z")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Node a cannot switch over to z, which is not one of its followers among the peers [a, b, c]");
         assertThatThrownBy(() -> a.ha.switchover("a")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> a.ha.switchover("z")).isInstanceOf(IllegalArgumentException.class);
         assertThat(a.election.getTransferredTo()).isNull();
     }
 
@@ -150,7 +168,7 @@ class TestSwitchover extends HaPairFixture {
     void aFollowerReconnectingBeforeTheLeaderStopsListeningKeepsItsHandOver() {
         startPairInSync();
 
-        assertThat(a.ha.getNode().handOver(Deadline.of(Duration.ofSeconds(2)))).isTrue();
+        assertThat(a.ha.getNode().handOver(Deadline.of(Duration.ofSeconds(2)))).containsExactly("b");
 
         await().until(() -> isHandedOver(b));
         await().alias("b reconnects every 50 ms").during(Duration.ofMillis(300)).until(() -> isHandedOver(b));

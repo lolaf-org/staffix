@@ -70,10 +70,10 @@ public interface HaAdmin {
     SwitchoverOutcome switchover();
 
     /**
-     * {@link #switchover()} to the named follower, for an operator choosing between two standbys: waits for that one
-     * to be ready to lead, whatever the others are.
+     * {@link #switchover()} to the named follower, a disaster-recovery copy included, as it is given every write
+     * first: waits for that one to be ready to lead, whatever the others are.
      *
-     * @throws IllegalArgumentException for a node that is not a sync follower among the peers
+     * @throws IllegalArgumentException for a node that is not a follower among the peers
      * @throws IllegalStateException unless this node leads, with a leader election that can transfer leadership
      */
     SwitchoverOutcome switchover(String nodeId);

@@ -434,7 +434,7 @@ paths:
   /v1/ha/switchover:
     post:
       summary: Hands leadership to a follower while this node keeps running
-      description: Once a sync follower holds every replicated session, this node logs its sessions out, sends its
+      description: Once the follower holds every replicated session, this node logs its sessions out, sends its
         followers every write and tells them so, which spares the successor the sequence number jump of a failover,
         then has the leader election transfer leadership to it, the sync follower with the fewest writes left to store
         unless to names one. Answers once it ended, at most the switchover timeout later. Refused unless this node
@@ -444,7 +444,8 @@ paths:
         - name: to
           in: query
           required: false
-          description: The node id of the sync follower to hand leadership to; 400 for a node that is not one.
+          description: The node id of the follower to hand leadership to, a disaster-recovery copy included; 400 for
+            a node that is not a peer.
           schema:
             type: string
       responses:

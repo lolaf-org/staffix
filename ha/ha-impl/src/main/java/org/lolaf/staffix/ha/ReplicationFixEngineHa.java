@@ -47,6 +47,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.*;
 
 /**
@@ -276,10 +277,9 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
 
     @Override
     public SwitchoverOutcome switchover(String nodeId) {
-        boolean syncFollower = settings.getSyncFollowers().isEmpty() || settings.getSyncFollowers().contains(nodeId);
-        if (nodeId.equals(settings.getNodeId()) || !settings.getPeers().containsKey(nodeId) || !syncFollower) {
+        if (nodeId.equals(settings.getNodeId()) || !settings.getPeers().containsKey(nodeId)) {
             throw new IllegalArgumentException("Node " + settings.getNodeId() + " cannot switch over to " + nodeId
-                    + ", which is not one of its sync followers among the peers " + settings.getPeers().keySet());
+                    + ", which is not one of its followers among the peers " + settings.getPeers().keySet());
         }
         return switchoverTo(nodeId);
     }
@@ -391,11 +391,14 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         @Nullable String successor = election.isTransferLeadershipSupported() ? switchover.bestSuccessor() : null;
         Deadline handOver = Deadline.of(settings.getHandOverTimeout());
         // the engine stopped the sessions before this, so what they last wrote is all in the log
-        node.handOver(handOver);
+        Set<String> told = node.handOver(handOver);
         node.close(stopDeadline);
-        if (successor != null) {
+        if (successor != null && told.contains(successor)) {
             handLeadershipTo(successor, stopDeadline.getRemainingTime().compareTo(handOver.getRemainingTime()) < 0
                     ? stopDeadline : handOver);
+        } else if (successor != null) {
+            log.warn("Node {} stops leading without handing leadership to {}, which was not sent every write: the"
+                    + " election picks the next leader", settings.getNodeId(), successor);
         }
         election.stop(stopDeadline);
     }

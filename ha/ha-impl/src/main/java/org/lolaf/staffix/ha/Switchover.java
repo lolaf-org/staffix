@@ -32,8 +32,8 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * A planned move of leadership to a follower: waits for a sync follower ready to lead, logs the sessions out, hands the
- * log over, then transfers leadership to that follower, the one with the fewest writes left to store. A step that fails
+ * A planned move of leadership to a follower: waits for the named follower, or the sync follower with the fewest writes
+ * left to store, to be ready to lead, logs the sessions out, hands the log over, then transfers leadership to it. A step that fails
  * leaves this node leading again at the same epoch. Runs on the role thread, so no role change interleaves.
  */
 @Slf4j
@@ -43,7 +43,8 @@ final class Switchover {
     private final ReplicationFixEngineHa ha;
 
     /**
-     * @param successor the follower to hand leadership to; null for the sync follower with the fewest writes left
+     * @param successor the follower to hand leadership to, a disaster-recovery copy included; null for the sync
+     *                  follower with the fewest writes left
      */
     SwitchoverOutcome run(@Nullable String successor) {
         ReplicationHaSettings settings = ha.getSettings();
@@ -64,8 +65,8 @@ final class Switchover {
         log.info("Node {} switches over to {} at epoch {}: logging its sessions out", settings.getNodeId(), ready.nodeId,
                 ha.getRoleEpoch());
         ha.getEngine().deactivateWithLogout(deadline);
-        if (!ha.getNode().handOver(deadline)) {
-            resumeLeading("its follower was not sent every write");
+        if (!ha.getNode().handOver(deadline).contains(ready.nodeId)) {
+            resumeLeading(ready.nodeId + " was not sent every write");
             return SwitchoverOutcome.NOT_HANDED_OVER;
         }
         // a follower reconnecting to this node, which still leads, would start a stream and forget it was handed over
@@ -105,7 +106,7 @@ final class Switchover {
     private Optional<Candidate> bestInSync(@Nullable String successor) {
         Map<String, Candidate> byNode = ha.getNode().followers().getLaneStatuses().stream()
                 .filter(lane -> lane.getNodeId() != null && (successor == null || successor.equals(lane.getNodeId())))
-                .filter(lane -> lane.isConnected() && lane.isInSync() && lane.isSyncFollower())
+                .filter(lane -> lane.isConnected() && lane.isInSync() && (successor != null || lane.isSyncFollower()))
                 .collect(Collectors.toMap(FollowerLaneStatus::getNodeId, Candidate::new, Candidate::plus));
         int lanes = ha.getSettings().getReplicationLanes();
         return byNode.values().stream().filter(candidate -> candidate.lanes == lanes)
@@ -116,8 +117,7 @@ final class Switchover {
         String nodeId = ha.getSettings().getNodeId();
         Optional<Candidate> best = bestInSync(successor);
         if (best.isPresent()) {
-            log.warn("Node {} does not switch over: its sync follower {}, the most caught up, has {} writes left to store,"
-                    + " more than {}", nodeId, best.get().nodeId, best.get().pendingWrites,
+            log.warn("Node {} does not switch over: {} has {} writes left to store, more than {}", nodeId, best.get().nodeId, best.get().pendingWrites,
                     ha.getSettings().getSwitchoverMaxPendingWrites());
             return SwitchoverOutcome.FOLLOWER_STORE_BEHIND;
         }

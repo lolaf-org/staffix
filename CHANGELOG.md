@@ -36,7 +36,7 @@ could mean.
   only for the first of them to acknowledge. The leader is elected by primos with a witness, or by an election of your
   own.
   A planned switchover logs the sessions out and hands leadership to the sync follower with the least left to store,
-  or to the one you name, which carries on at the same sequence numbers; a leader stopping cleanly hands it to that
+  or to the follower you name, a disaster-recovery copy included, which carries on at the same sequence numbers; a leader stopping cleanly hands it to that
   sync follower too; after a failure the new leader moves its sequence numbers ahead and answers the gap with a gap fill. A leader cut off from
   the others drops its sessions a fencing margin (50 ms by default) before the other engine can be elected. Two
   engines sharing one database or directory are detected and not replicated into, and `clusterName` keeps an engine

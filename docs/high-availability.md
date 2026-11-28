@@ -185,8 +185,8 @@ before the first.
 **To promote a disaster-recovery copy by hand, compare positions first**: with the leader down, each node's
 `lanePositions` gives the last write it holds on each lane; two compare only at the same `epoch` and `leadership`,
 the larger `offset` holding more. Keep a disaster-recovery copy unelectable (`{"electable": false}`, see
-[maintenance mode](#planned-switchover-and-maintenance)): a switchover never hands it the leadership, but an
-election after a crash may.
+[maintenance mode](#planned-switchover-and-maintenance)), or an election after a crash may promote it short of some
+writes; make it electable again to switch over to it.
 
 **A follower that cannot keep up slows the writes, briefly, and is then dropped.** The leader keeps what a connected
 follower has not been sent in its replication log, `logCapacity` bytes. When the follower falls that far behind, a
@@ -304,8 +304,8 @@ The high availability has its own admin entry point, `AdminApi.getHa()`, also ov
   the election transfer leadership. The counterparty sees an orderly Logout and logs on to the new leader at the same
   sequence numbers. A follower also has to be close to done storing what it received, as it must store
   all of it before it can lead: see `switchoverMaxPendingWrites`. With several followers, leadership goes to the
-  sync follower in sync with the least left to store, never to a disaster-recovery copy; `?to=<node id>` names the
-  sync follower to hand it to, and waits for that one. The answer names the outcome: `TRANSFERRED`;
+  sync follower in sync with the least left to store; `?to=<node id>` names the follower to hand it to, a
+  disaster-recovery copy included, and waits for that one. As it is given every write first, it loses none. The answer names the outcome: `TRANSFERRED`;
   `NO_FOLLOWER_IN_SYNC` or `FOLLOWER_STORE_BEHIND`, nothing was changed; `NOT_HANDED_OVER` or `NOT_TRANSFERRED`, this node
   leads its sessions again.
 - **Maintenance mode** (`POST v1/ha/electable`, `{"electable": false}`) takes a node out of elections: it still votes,
