@@ -27,12 +27,13 @@ import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
-import org.lolaf.staffix.ha.replication.ReplicationEncryptionSettings;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -42,6 +43,8 @@ import java.util.function.Supplier;
 @Getter
 @SuperBuilder(toBuilder = true)
 public class ReplicationHaSettings extends HaSettings {
+
+    public static final String DEFAULT_CLUSTER_NAME = "staffix";
 
     /**
      * Decides which engine leads, and so which one runs the sessions while the other replicates.
@@ -96,12 +99,28 @@ public class ReplicationHaSettings extends HaSettings {
     private final String nodeId = "default";
 
     /**
+     * The replication cluster this engine belongs to, the same on all its peers: a peer of another cluster is refused.
+     * The default keeps staffix apart from other applications only; name each environment's cluster to keep, say, a
+     * test engine from following a production leader.
+     */
+    @Builder.Default
+    private final String clusterName = DEFAULT_CLUSTER_NAME;
+
+    /**
      * Where each node accepts replication while it leads, by {@link #getNodeId() node id}, the same map on every node:
      * a node binds its own entry, and connects to the leader's. A leader election that advertises the leader's
      * endpoint overrides the leader's entry.
      */
     @Singular
     private final Map<String, InetSocketAddress> peers;
+
+    /**
+     * The {@link #getPeers() peers} a {@code SYNC} session's send waits for: those a failover goes to, not a
+     * disaster-recovery copy, which then replicates as if {@code ASYNC}. The same set on every node, its own id included.
+     * Empty, the default, makes every follower one.
+     */
+    @Singular
+    private final Set<String> syncFollowers;
 
     /**
      * False stops the leader changing the follower's session settings stores: they are only compared.
@@ -264,6 +283,12 @@ public class ReplicationHaSettings extends HaSettings {
      */
     void validate() {
         encryption.validate();
+        for (String syncFollower : syncFollowers) {
+            if (!peers.containsKey(syncFollower)) {
+                throw new IllegalArgumentException("syncFollowers names " + syncFollower + ", which is not among the peers "
+                        + peers.keySet() + ": a node a failover goes to must have its own address to lead from");
+            }
+        }
         if (replicationLanes < 1) {
             throw new IllegalArgumentException("replicationLanes must be at least 1, got " + replicationLanes);
         }

@@ -105,18 +105,24 @@ apply to, and all but the timers are read at export, so they cost the session th
 | `ha.role` | 2 leader, 1 follower, 0 unknown |
 | `ha.epoch` | the election's epoch, -1 when unknown |
 | `ha.leadership.valid` | 1 while this node leads and can prove it |
-| `ha.followers.connected`, `ha.followers.in.sync` | followers streaming this leader's writes, and holding every replicated session |
+| `ha.followers.connected`, `ha.followers.in.sync` | followers streaming this leader's writes, and sync followers holding every replicated session |
 | `ha.follower.unsent` | the most bytes written and not yet sent to a follower; one falling the log's capacity behind is caught up by snapshot |
 | `ha.log.written` | bytes written to the replication log: its rate is the replication's throughput |
 | `ha.sync.ack.latency` | how long `SYNC` sends waited for the follower, for those it acknowledged, tagged `mode` = `sync_received` or `sync_applied` |
-| `ha.sync.unacknowledged` | `SYNC` sends that went out unacknowledged, tagged `reason` = `timed_out` or `no_follower` |
+| `ha.sync.unacknowledged` | `SYNC` sends that went out unacknowledged, tagged `reason` = `timed_out`, `no_follower`, or `not_enough_followers` (fewer sync followers in sync than the session's `replicationQuorum`) |
 | `ha.follower.ack.latency` | a follower's round trip, from a batch of writes sent to its acknowledgement, tagged `follower`; covers `ASYNC` too |
 | `ha.follower.lag` | how far a follower is behind: from a write to the replication log to the follower applying it, tagged `follower`, sampled once per round trip |
-| `ha.follower.lag.pending` | how long, in milliseconds, the most behind follower has not applied a write, 0 when all are caught up; unlike the timer, it keeps growing while a follower is stalled |
+| `ha.follower.lag.pending` | how long, in nanoseconds, the most behind follower has not applied a write, 0 when all are caught up; unlike the timer, it keeps growing while a follower is stalled |
 | `ha.follower.too.slow`, `ha.snapshots`, `ha.snapshot.messages` | followers dropped for reading the log so slowly that a write waited `logFullTimeout` for them, snapshots sent (of a session, or of the session settings once per follower connection), messages and session settings they copied |
 | `ha.follower.send.waits` | times the leader had writes for a follower and could not send them, every send buffer being in flight or the connection's write limit reached; growing steadily while the network is healthy means `sendBuffers` is too small |
 | `ha.follower.send.buffers.allocated` | send buffers allocated because the pool had none free; should always be 0, any other value is a bug |
+| `ha.log.full.waits`, `ha.log.full.wait` | writes that found the replication log full and waited for a follower a whole log behind, and how long each waited, tagged `lane`: the session thread was held that long, up to `logFullTimeout` |
+| `ha.follower.closes` | follower lane connections closed, tagged `reason`: a close reason of the [protocol](https://github.com/lolaf-org/replicos/blob/main/docs/protocol.md) in lower case, such as `too_slow` or `stalled`, or `disconnected` for a connection lost without one |
 | `ha.replica.connected`, `ha.replica.in.sync` | on a follower: streaming its leader's writes, and holding every replicated session |
+| `ha.replica.reconnects` | on a follower: lane connections made again to a leader after one dropped |
+| `ha.replica.received`, `ha.replica.received.events` | on a follower: bytes received from leaders, and store events outside snapshots |
+| `ha.replica.snapshots`, `ha.replica.snapshot.messages` | on a follower: snapshots received to catch up, and the messages and session settings they copied |
+| `ha.replica.closes` | on a follower: lane connections to a leader closed, tagged `reason` as `ha.follower.closes` |
 | `ha.replica.received.write.latency` | on a follower: how long it took to write a read's events to its store after acknowledging them as received, the window in which a `SYNC_RECEIVED` send is held in its memory only |
 
 A session with `highAvailability.syncAckLatencyEnabled` also gets `ha.session.sync.ack.latency` in its own meters,

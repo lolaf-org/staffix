@@ -24,22 +24,27 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.version.FixRegularVersion;
-import org.lolaf.staffix.ha.replication.wire.AllocatedBytes;
+import org.lolaf.replicos.spi.StreamReplicationMode;
+import org.lolaf.replicos.testkit.AllocatedBytes;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @Isolated
 class TestReplicatedSessions {
 
     private static final FixSessionId ID = FixSessionId.of("main", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
 
+    private final RecordingStreamWriters writers;
     private final ReplicatedSessions sessions;
 
     TestReplicatedSessions() {
-        this.sessions = new ReplicatedSessions();
+        this.writers = new RecordingStreamWriters(1024);
+        this.sessions = new ReplicatedSessions(writers::register);
     }
 
     private ReplicatedSession register(FixSessionType fixSessionType, String... unencryptedMessageTypes) {
@@ -79,7 +84,38 @@ class TestReplicatedSessions {
         ReplicatedSession first = register(FixSessionType.INITIATOR);
 
         assertThat(register(FixSessionType.INITIATOR)).isSameAs(first);
-        assertThat(sessions.count()).isEqualTo(1);
+        assertThat(sessions.all()).hasSize(1);
+        assertThat(writers.registered(0).getReannouncements()).as("nothing changed").isZero();
+    }
+
+    @Test
+    void aSessionBuiltWithAnotherModeOrStoreIsAnnouncedAgain() {
+        ReplicatedSession session = register(FixSessionType.INITIATOR);
+        FixSessionMessagesStore store = mock(FixSessionMessagesStore.class);
+        when(store.getStorageIdentity()).thenReturn(Optional.of("elsewhere"));
+
+        sessions.register(FixSessionSettings.builder()
+                .fixSessionId(ID)
+                .fixSessionType(FixSessionType.INITIATOR)
+                .highAvailability(FixSessionSettings.HaSessionSettings.builder().replicationMode(ReplicationMode.ASYNC)
+                        .build())
+                .build(), store);
+
+        RecordingStreamWriters.Registered stream = writers.registered(0);
+        assertThat(session.getRegistered()).isSameAs(stream);
+        assertThat(stream.getReannouncements()).isEqualTo(1);
+        assertThat(stream.getReplicationMode()).isEqualTo(StreamReplicationMode.ASYNC);
+        assertThat(stream.getStorageIdentity()).isEqualTo("elsewhere");
+    }
+
+    @Test
+    void aSessionNoLongerReplicatedIsAnnouncedAsNone() {
+        ReplicatedSession session = register(FixSessionType.INITIATOR);
+
+        session.update(session.getConfig().notReplicated());
+
+        assertThat(writers.registered(0).getReplicationMode()).isEqualTo(StreamReplicationMode.NONE);
+        assertThat(session.isReplicated()).isFalse();
     }
 
     @Test

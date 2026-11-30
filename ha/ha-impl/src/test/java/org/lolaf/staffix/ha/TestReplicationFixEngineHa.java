@@ -18,6 +18,7 @@ package org.lolaf.staffix.ha;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.lolaf.replicos.FollowerLaneStatus;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.alerting.Probe;
@@ -28,6 +29,7 @@ import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.replicos.spi.StreamReplicationMode;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -114,6 +116,63 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         await().until(() -> b.engine.activity.contains("activate, stores open 0"));
         assertThat(b.engine.store(MAIN).writes).as("the last write reached b before the handover").contains("incoming 7")
                 .doesNotContain("outgoing 10001");
+    }
+
+    @Test
+    void afterAFailoverToTheSyncFollowerTheDisasterRecoveryCopyFollowsItAndGetsWhatItWrites() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
+        startThreeInSync();
+        a.store.storeNextIncomingSeqNum(7);
+        await().until(() -> c.engine.store(MAIN) != null && c.engine.store(MAIN).writes.contains("incoming 7"));
+
+        b.election.elect(Role.LEADER, 4, "b");
+        a.election.elect(Role.FOLLOWER, 4, "b");
+        c.election.elect(Role.FOLLOWER, 4, "b");
+
+        await().until(() -> b.engine.activity.contains("activate, stores open 0"));
+        assertThat(b.engine.store(MAIN).writes).as("moved past what a may have sent").endsWith("outgoing 10001");
+        assertThat(c.engine.activity).isEmpty();
+        await().until(() -> b.ha.getNode().followers().getLaneStatuses().stream().filter(FollowerLaneStatus::isInSync).count() == 2);
+        b.store.storeNextIncomingSeqNum(8);
+        await().untilAsserted(() -> assertThat(c.engine.store(MAIN).writes).endsWith("incoming 8"));
+        await().untilAsserted(() -> assertThat(a.engine.store(MAIN).writes).endsWith("incoming 8"));
+    }
+
+    @Test
+    void aLeaderStoppingCleanlyHandsLeadershipToItsSyncFollowerRatherThanTheDisasterRecoveryCopy() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
+        startThreeInSync();
+        a.store.storeNextIncomingSeqNum(7);
+        a.election.transfersWith(() -> {
+            a.election.elect(Role.FOLLOWER, 4, "b");
+            b.election.elect(Role.LEADER, 4, "b");
+            c.election.elect(Role.FOLLOWER, 4, "b");
+        });
+
+        a.ha.stop(Deadline.of(Duration.ofSeconds(2)));
+        started.remove(a.ha);
+
+        assertThat(a.election.getTransferredTo()).isEqualTo("b");
+        await().until(() -> b.engine.activity.contains("activate, stores open 0"));
+        assertThat(b.engine.store(MAIN).writes).as("handed over, not failed over").contains("incoming 7")
+                .doesNotContain("outgoing 10001");
+    }
+
+    @Test
+    void aLeaderStoppingWithNoSyncFollowerInSyncLeavesTheChoiceToTheElection() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
+        a.election.elect(Role.LEADER, 3, "a");
+        c.election.elect(Role.FOLLOWER, 3, "a");
+        a.start();
+        c.start();
+        await().until(() -> a.ha.getNode().followers().getLaneStatuses().stream().anyMatch(FollowerLaneStatus::isInSync));
+        a.election.transfersWith(() -> {
+        });
+
+        a.ha.stop(Deadline.of(Duration.ofSeconds(2)));
+        started.remove(a.ha);
+
+        assertThat(a.election.getTransferredTo()).as("c is no sync follower").isNull();
     }
 
     @Test
@@ -238,7 +297,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     }
 
     @Test
-    void aSessionTheLeaderStopsReplicatingIsDroppedBeforeTheFollowerSettingsCatchUpWithoutARefusal() {
+    void aSessionTheLeaderStopsReplicatingIsDroppedBeforeTheFollowerSettingsCatchUp() {
         startPairInSync();
         await().until(() -> b.ha.getSessionStatuses().get(0).isInSync());
         RecordingEngine.RecordingStore replicaStore = b.engine.store(MAIN);
@@ -246,22 +305,29 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         a.ha.onSessionNotReplicated(MAIN);
 
         await().until(() -> !replicaStore.isStarted());
-        assertThat(b.ha.getSessionStatuses().get(0).getNotReplicatedReason()).isNotEqualTo("MODE_MISMATCH");
-        assertThat(a.ha.getSessionStatuses().get(0).getNotReplicatedReason()).isNotEqualTo("MODE_MISMATCH");
     }
 
     @Test
-    void aReplicationModeChangedOnTheLeaderAloneIsRefusedByTheFollower() {
+    void aReplicationModeChangedOnTheLeaderAloneKeepsTheFollowersCopyAndIsAcked() {
         startPairInSync();
         await().until(() -> b.ha.getSessionStatuses().get(0).isInSync());
-        FixSessionSettings sync = MAIN.toBuilder()
+        RecordingEngine.RecordingStore replicaStore = b.engine.store(MAIN);
+        FixSessionSettings sync = untilAcked(MAIN.toBuilder()
                 .highAvailability(FixSessionSettings.HaSessionSettings.builder().replicationMode(ReplicationMode.SYNC_APPLIED).build())
-                .build();
+                .build());
+        String streamName = new TypedSessionId(MAIN.getFixSessionType(), MAIN.getFixSessionId().toString()).toStreamName();
 
-        a.ha.replicatingStore(sync, new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        RecordingEngine.RecordingStore leaderStore = new RecordingEngine.RecordingStore();
+        leaderStore.storageIdentity = a.store.getStorageIdentity().orElseThrow();
+        ReplicatingStore store = a.ha.replicatingStore(sync, leaderStore.start(), new RecordingProbes());
+        await().until(() -> b.ha.getNode().leader().getStream(streamName).getLeaderMode() == StreamReplicationMode.SYNC_APPLIED
+                && b.ha.getSessionStatuses().get(0).isInSync() && a.ha.getNode().stream(streamName).isInSync());
+        store.storeNextIncomingSeqNum(7);
+        store.awaitReplicated();
 
-        await().until(() -> "MODE_MISMATCH".equals(a.ha.getSessionStatuses().get(0).getNotReplicatedReason()));
-        assertThat(b.ha.getSessionStatuses().get(0).getNotReplicatedReason()).isEqualTo("MODE_MISMATCH");
+        assertThat(a.engine.meters.recordings(HaMeters.SYNC_ACK_LATENCY, Map.of("mode", "sync_applied"))).isEqualTo(1);
+        assertThat(b.engine.store(MAIN)).as("the follower's own settings say ASYNC").isSameAs(replicaStore);
+        assertThat(replicaStore.writes).endsWith("incoming 7");
     }
 
     @Test
@@ -283,7 +349,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void theMetersFollowTheReplicationOnBothNodes() {
-        ReplicatingStore store = a.ha.replicatingStore(untilAcked(MAIN), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
         startPairInSync();
         RecordingMeters leader = a.engine.meters;
         RecordingMeters follower = b.engine.meters;
@@ -312,6 +378,29 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         await().until(() -> leader.recordings(HaMeters.FOLLOWER_ACK_LATENCY, Map.of("follower", "b", "lane", "0")) > 0);
         await().until(() -> leader.recordings(HaMeters.FOLLOWER_LAG, Map.of("follower", "b", "lane", "0")) > 0);
         await().until(() -> leader.read("ha.follower.lag.pending") == 0);
+    }
+
+    @Test
+    void theMetersCountWhatTheReplicationDidOverTheNodesLife() {
+        ReplicatingStore store = a.ha.replicatingStore(untilAcked(MAIN), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        startPairInSync();
+        RecordingMeters leader = a.engine.meters;
+        RecordingMeters follower = b.engine.meters;
+        await().until(() -> a.ha.getStatus().getFollowerConnections().get(0).getCatchUpNanos() >= 0);
+        double received = follower.read("ha.replica.received");
+        double events = follower.read("ha.replica.received.events");
+
+        store.storeNextIncomingSeqNum(7);
+        store.awaitReplicated();
+
+        await().until(() -> follower.read("ha.replica.received.events") > events);
+        assertThat(follower.read("ha.replica.received")).isGreaterThan(received);
+        assertThat(follower.read("ha.replica.snapshots")).as("the session and the settings").isEqualTo(2);
+        assertThat(follower.read("ha.replica.reconnects")).isZero();
+        assertThat(leader.read("ha.log.full.waits")).isZero();
+        assertThat(leader.recordings(HaMeters.LOG_FULL_WAIT, Map.of("lane", "0"))).isZero();
+        assertThat(leader.read("ha.follower.closes", Map.of("reason", "too_slow"))).isZero();
+        assertThat(follower.read("ha.replica.closes", Map.of("reason", "disconnected"))).isZero();
     }
 
     private Node node(String nodeId, int replicationLanes) {
@@ -396,13 +485,17 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingMeters timedMeters = new RecordingMeters();
         RecordingMeters untimedMeters = new RecordingMeters();
         b.engine.replace(sync(MAIN, true));
-        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        RecordingEngine.RecordingStore timedStore = new RecordingEngine.RecordingStore();
+        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), timedStore.start(), new RecordingProbes());
         startPairInSync();
 
         timed.onSessionMeters(timedMeters);
         timed.storeNextIncomingSeqNum(7);
         timed.awaitReplicated();
-        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        RecordingEngine.RecordingStore untimedStore = new RecordingEngine.RecordingStore();
+        // rebuilt on the same storage: another identity would announce the session again, out of sync until answered
+        untimedStore.storageIdentity = timedStore.storageIdentity;
+        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), untimedStore.start(), new RecordingProbes());
         untimed.onSessionMeters(untimedMeters);
         untimed.storeNextIncomingSeqNum(8);
         untimed.awaitReplicated();
@@ -465,17 +558,36 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void aSyncSendWithoutAFollowerIsCountedUnacknowledged() {
+        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore().start(),
+                new RecordingProbes());
         a.election.elect(Role.LEADER, 3, "a");
         a.start();
         await().until(() -> a.engine.activity.contains("activate, stores open 0"));
 
-        a.store.storeNextIncomingSeqNum(7);
-        a.store.awaitReplicated();
+        store.storeNextIncomingSeqNum(7);
+        store.awaitReplicated();
 
         RecordingMeters meters = a.engine.meters;
         assertThat(meters.read("ha.sync.unacknowledged", Map.of("reason", "no_follower"))).isEqualTo(1);
         assertThat(meters.read("ha.sync.unacknowledged", Map.of("reason", "timed_out"))).isZero();
         assertThat(meters.recordings(HaMeters.SYNC_ACK_LATENCY, Map.of("mode", "sync_applied"))).isZero();
+    }
+
+    @Test
+    void aSyncSendWithFewerFollowersInSyncThanItsQuorumIsCountedUnacknowledged() {
+        FixSessionSettings quorumOfTwo = sync(MAIN, false);
+        quorumOfTwo = quorumOfTwo.toBuilder().highAvailability(quorumOfTwo.getHighAvailability().toBuilder()
+                .replicationQuorum(2).build()).build();
+        ReplicatingStore store = a.ha.replicatingStore(quorumOfTwo, new RecordingEngine.RecordingStore().start(),
+                new RecordingProbes());
+        startPairInSync();
+
+        store.storeNextIncomingSeqNum(7);
+        store.awaitReplicated();
+
+        RecordingMeters meters = a.engine.meters;
+        assertThat(meters.read("ha.sync.unacknowledged", Map.of("reason", "not_enough_followers"))).isEqualTo(1);
+        assertThat(meters.read("ha.sync.unacknowledged", Map.of("reason", "no_follower"))).isZero();
     }
 
     @Test
@@ -531,7 +643,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         try {
             a.store.storeNextIncomingSeqNum(7);
             ByteBuffer message = ByteBuffer.allocate(4096);
-            for (int seq = 1; a.ha.getNode().followers().getDroppedTooSlow() == 0; seq++) {
+            for (int seq = 1; a.ha.getNode().followers().getTooSlowDrops() == 0; seq++) {
                 assertThat(seq).as("messages written before the follower was dropped").isLessThan(100_000);
                 a.store.storeMessageSent(seq, message.clear());
             }
@@ -568,6 +680,25 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         await().until(() -> HaProbes.followersEvaluator(a.ha).evaluate().isEmpty());
         await().until(() -> HaProbes.leaderConnectionEvaluator(b.ha).evaluate().isEmpty());
         assertThat(HaProbes.followersEvaluator(b.ha).evaluate()).as("a leader's probe").isEmpty();
+    }
+
+    @Test
+    void aLeaderAlertsWhileNoFollowerItsSyncSendsWaitForIsConnected() {
+        a = tuned("a", settings -> settings.syncFollower("a"));
+        a.election.elect(Role.LEADER, 3, "a");
+        b.election.elect(Role.FOLLOWER, 3, "a");
+        a.start();
+        b.start();
+
+        await().untilAsserted(() -> assertThat(a.ha.getStatus().getFollowerConnections()).singleElement().satisfies(follower -> {
+            assertThat(follower.isInSync()).isTrue();
+            assertThat(follower.isSyncFollower()).isFalse();
+        }));
+        assertThat(HaProbes.followersEvaluator(a.ha).evaluate()).hasValueSatisfying(alert -> {
+            assertThat(alert.getLevel()).isEqualTo(AlertLevel.MAJOR);
+            assertThat(alert.getMessage()).startsWith("No sync follower connected");
+        });
+        assertThat(a.engine.meters.read("ha.followers.in.sync")).as("sync followers only").isZero();
     }
 
     @Test

@@ -20,11 +20,11 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.StoreEventType;
-import org.lolaf.staffix.ha.replication.EncryptionMode;
-import org.lolaf.staffix.ha.replication.spi.RecordFlag;
-import org.lolaf.staffix.ha.replication.wire.FrameEncoder;
-import org.lolaf.staffix.ha.replication.spi.StreamReplicationMode;
-import org.lolaf.staffix.ha.replication.wire.WireFormat;
+import org.lolaf.replicos.EncryptionMode;
+import org.lolaf.replicos.spi.RecordFlag;
+import org.lolaf.replicos.wire.FrameEncoder;
+import org.lolaf.replicos.spi.StreamReplicationMode;
+import org.lolaf.replicos.wire.WireFormat;
 
 import java.nio.ByteBuffer;
 
@@ -33,6 +33,8 @@ import java.nio.ByteBuffer;
  */
 @UtilityClass
 public class FixFrames {
+
+    static final int CLUSTER_ID = WireFormat.clusterId(ReplicationHaSettings.DEFAULT_CLUSTER_NAME);
 
     /**
      * A store event as the FIX side replicates it: its type's code as content type, its seqnum as position.
@@ -66,7 +68,7 @@ public class FixFrames {
 
     public static int snapshotBegin(ByteBuffer out, int index, long epoch, int streamKey, long snapshotOffset,
                                     long nextIncomingSeqNum, long nextOutgoingSeqNum) {
-        return FrameEncoder.snapshotBegin(out, index, epoch, streamKey, snapshotOffset,
+        return FrameEncoder.snapshotBegin(out, index, epoch, streamKey, snapshotOffset, 0,
                 seqNums(nextIncomingSeqNum, nextOutgoingSeqNum), 0, 2 * Long.BYTES);
     }
 
@@ -86,14 +88,15 @@ public class FixFrames {
     }
 
     public static int hello(ByteBuffer out, int index, long epoch, String nodeId, long lastAppliedEpoch,
-                            long lastAppliedOffset, int lane, EncryptionMode encryptionMode, byte[] nonce) {
-        return FrameEncoder.hello(out, index, epoch, ReplicatedSessions.APPLICATION_ID, nodeId, lastAppliedEpoch,
-                lastAppliedOffset, lane, encryptionMode, nonce);
+                            long lastAppliedLeadership, long lastAppliedOffset, int lane, EncryptionMode encryptionMode,
+                            byte[] nonce) {
+        return FrameEncoder.hello(out, index, epoch, CLUSTER_ID, nodeId, lastAppliedEpoch,
+                lastAppliedLeadership, lastAppliedOffset, lane, encryptionMode, nonce);
     }
 
-    public static int welcome(ByteBuffer out, int index, long epoch, String leaderId, long resumeOffset, int lanes,
-                              EncryptionMode encryptionMode, byte[] nonce) {
-        return FrameEncoder.welcome(out, index, epoch, ReplicatedSessions.APPLICATION_ID, leaderId, resumeOffset, lanes,
-                encryptionMode, nonce);
+    public static int welcome(ByteBuffer out, int index, long epoch, String leaderId, long leadership,
+                              long resumeOffset, int lanes, EncryptionMode encryptionMode, byte[] nonce) {
+        return FrameEncoder.welcome(out, index, epoch, CLUSTER_ID, leaderId, leadership,
+                resumeOffset, lanes, encryptionMode, nonce);
     }
 }

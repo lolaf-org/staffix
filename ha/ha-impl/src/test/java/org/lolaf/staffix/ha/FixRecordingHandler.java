@@ -16,8 +16,8 @@
 package org.lolaf.staffix.ha;
 
 import org.lolaf.staffix.api.stores.FixMessagesStore.StoreEventType;
-import org.lolaf.staffix.ha.replication.wire.RecordingHandler;
-import org.lolaf.staffix.ha.replication.spi.StreamReplicationMode;
+import org.lolaf.replicos.testkit.RecordingHandler;
+import org.lolaf.replicos.spi.StreamReplicationMode;
 
 import java.nio.ByteBuffer;
 
@@ -27,9 +27,8 @@ import java.nio.ByteBuffer;
  */
 public class FixRecordingHandler extends RecordingHandler {
 
-    @Override
-    protected int applicationId() {
-        return ReplicatedSessions.APPLICATION_ID;
+    public FixRecordingHandler() {
+        super(FixFrames.CLUSTER_ID);
     }
 
     @Override

@@ -18,10 +18,11 @@ package org.lolaf.staffix.ha;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lolaf.staffix.ha.replication.EncryptionMode;
-import org.lolaf.staffix.ha.replication.ReplicationEncryptionSettings;
+import org.lolaf.replicos.EncryptionMode;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 
 import java.nio.charset.StandardCharsets;
+import java.net.InetSocketAddress;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +67,17 @@ class TestReplicationHaSettings {
 
         assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reconnectInterval");
+    }
+
+    @Test
+    void aSyncFollowerMustBeAPeer() {
+        ReplicationHaSettings settings = ReplicationHaSettings.builder()
+                .peer("1", new InetSocketAddress("localhost", 17101))
+                .peer("2", new InetSocketAddress("localhost", 17102))
+                .syncFollower("1").syncFollower("3")
+                .build();
+        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("syncFollowers names 3");
     }
 
     @Test
@@ -114,6 +126,13 @@ class TestReplicationHaSettings {
 
         assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("switchoverMaxPendingWrites");
+    }
+
+    @Test
+    void theClusterIsStaffixUnlessNamed() {
+        assertThat(ReplicationHaSettings.builder().build().getClusterName()).isEqualTo("staffix");
+        assertThat(ReplicationHaSettings.builder().clusterName("gateway-prod").build().getClusterName())
+                .isEqualTo("gateway-prod");
     }
 
     @Test

@@ -18,8 +18,9 @@ package org.lolaf.staffix.ha;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.ha.SessionSettingsDigests.Digest;
-import org.lolaf.staffix.ha.replication.spi.ReplicaSink;
-import org.lolaf.staffix.ha.replication.spi.WireFormatException;
+import org.lolaf.replicos.spi.RecordFlag;
+import org.lolaf.replicos.spi.ReplicaSink;
+import org.lolaf.replicos.spi.WireFormatException;
 
 import java.nio.ByteBuffer;
 
@@ -33,12 +34,13 @@ final class SessionSettingsReplica implements ReplicaSink {
     private final SessionSettingsComparison comparison;
 
     @Override
-    public void apply(byte contentType, long position, ByteBuffer buffer, int payloadIndex, int payloadLength) {
+    public void apply(byte contentType, RecordFlag flag, long position, ByteBuffer buffer, int payloadIndex,
+                      int payloadLength) {
         take(contentType, buffer, payloadIndex, payloadLength);
     }
 
     @Override
-    public void snapshotBegin(ByteBuffer buffer, int stateIndex, int stateLength) {
+    public void snapshotBegin(long fromPosition, ByteBuffer buffer, int stateIndex, int stateLength) {
         requireNoState(stateLength);
         comparison.snapshotBegin();
     }

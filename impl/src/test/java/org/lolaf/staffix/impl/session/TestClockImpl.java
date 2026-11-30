@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.time.Instant;
-import java.util.concurrent.TimeUnit;
 
 class TestClockImpl {
 
@@ -38,10 +37,7 @@ class TestClockImpl {
 
     @Test
     void testGetNanoEpochTimeWithOptimizedClock() {
-        clock = new ClockImpl(true);
-        UTCTime utcTime = clock.now();
-        Assertions.assertThat(clock.nowEpochNanos())
-                .isCloseTo(utcTime.toEpochNanos(), Offset.offset(TimeUnit.MICROSECONDS.toNanos(900)));
+        assertNowEpochNanosAgreesWithNow(new ClockImpl(true));
     }
 
     @Test
@@ -55,10 +51,14 @@ class TestClockImpl {
 
     @Test
     void testGetNanoEpochTimeWithInstantImpl() {
-        clock = new ClockImpl(false);
-        UTCTime utcTime = clock.now();
+        assertNowEpochNanosAgreesWithNow(new ClockImpl(false));
+    }
 
-        Assertions.assertThat(clock.nowEpochNanos())
-                .isCloseTo(utcTime.toEpochNanos(), Offset.offset(TimeUnit.MICROSECONDS.toNanos(250)));
+    private static void assertNowEpochNanosAgreesWithNow(ClockImpl clock) {
+        long before = clock.nowEpochNanos();
+        long now = clock.now().toEpochNanos();
+        long after = clock.nowEpochNanos();
+
+        Assertions.assertThat(now).isBetween(before, after);
     }
 }

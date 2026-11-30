@@ -18,15 +18,17 @@ package org.lolaf.staffix.ha.spring;
 import lombok.Data;
 import lombok.ToString;
 import org.lolaf.staffix.api.metadata.ConfiguresComponent;
-import org.lolaf.staffix.ha.replication.EncryptionMode;
+import org.lolaf.replicos.EncryptionMode;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Properties for replicating the sessions' stores to a follower engine.
@@ -45,11 +47,24 @@ public class ReplicationHaProps {
     private String nodeId;
 
     /**
+     * The replication cluster this engine belongs to, the same on all its peers: a peer of another cluster is refused.
+     * Unset is "staffix", which keeps staffix apart from other applications only; name each environment's cluster to
+     * keep a test engine from following a production leader.
+     */
+    private String clusterName;
+
+    /**
      * Where each node accepts replication while it leads, as host:port by node id, the same map on every node: a node
      * binds its own entry, and connects to the leader's. A leader election that advertises the leader's endpoint
      * overrides the leader's entry.
      */
     private Map<String, String> peers;
+
+    /**
+     * The node ids, among the peers, a SYNC session's send waits for: those a failover goes to, not a
+     * disaster-recovery copy. The same on every node, its own id included; unset makes every follower one.
+     */
+    private Set<String> syncFollowers;
 
     /**
      * Names the pair in the status, the same on both nodes; unset takes the leader election's name, such as primos's
@@ -243,6 +258,7 @@ public class ReplicationHaProps {
 
     public ReplicationHaProps() {
         this.peers = new LinkedHashMap<>();
+        this.syncFollowers = new LinkedHashSet<>();
         this.encryption = new Encryption();
         this.replicatedSettingsStores = new ArrayList<>();
     }

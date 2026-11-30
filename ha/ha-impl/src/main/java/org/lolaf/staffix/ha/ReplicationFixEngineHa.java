@@ -31,9 +31,14 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
-import org.lolaf.staffix.ha.replication.ReplicationNode;
-import org.lolaf.staffix.ha.replication.spi.LatencyRecorder;
-import org.lolaf.staffix.ha.replication.spi.ReplicationMetrics;
+import org.lolaf.replicos.CatchUp;
+import org.lolaf.replicos.FollowerSettings;
+import org.lolaf.replicos.LeaderSettings;
+import org.lolaf.replicos.RegisteredStream;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
+import org.lolaf.replicos.ReplicationNode;
+import org.lolaf.replicos.spi.LatencyRecorder;
+import org.lolaf.replicos.spi.ReplicationMetrics;
 
 import java.util.ArrayList;
 import java.net.InetSocketAddress;
@@ -42,6 +47,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.*;
 
 /**
@@ -106,23 +112,23 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         this.syncReceivedAckLatency = new LateTimer();
         this.syncAppliedAckLatency = new LateTimer();
         this.receivedWriteLatency = new LateTimer();
-        this.followerTimers = new LateMetrics(receivedWriteLatency);
+        this.followerTimers = new LateMetrics(receivedWriteLatency, settings.getReplicationLanes());
         this.statusReport = new HaStatusReport(this);
         this.switchover = new Switchover(this);
         this.role = Role.UNKNOWN;
         this.roleEpoch = -1;
         settings.validate();
         this.settings = settings;
-        this.sessions = new ReplicatedSessions();
+        this.sessions = new ReplicatedSessions(stream -> node.register(stream));
         this.promotionJumps = new PromotionSeqNumJumps(settings.getPromotionOutgoingSeqNumJump());
         this.settingsListeners = new ArrayList<>();
     }
 
-    private static void logAllocatingCipher(ReplicationNode node) {
-        if (node.cipherAllocatesOnEveryFrame()) {
+    private static void logAllocatingCipher(ReplicationEncryptionSettings encryption) {
+        if (encryption.cipherAllocatesOnEveryFrame()) {
             log.info("HA replication cipher {} allocates on every frame, inside the JCE (a new nonce takes a new cipher "
                     + "init): replication adds garbage collections. AES/CTR/NoPadding with HmacSHA256 allocates nothing; "
-                    + "see \"Encrypting the replication\" in the high availability docs", node.describeCipher());
+                    + "see \"Encrypting the replication\" in the high availability docs", encryption.describeCipher());
         }
     }
 
@@ -136,13 +142,9 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
             log.info("FIX session {} {} is replicated again, {}: its followers catch up by snapshot",
                     session.getFixSessionType(), session.getFixSessionId(), mode);
         }
-        // between ASYNC and the SYNC modes too: a follower refuses a mode its own settings do not give
-        if (previousMode != null && previousMode != mode) {
-            node.reannounce(session.getKey());
-        }
-        probes.add(HaProbes.sessionProbe(session, node.followers()));
-        return new ReplicatingFixSessionMessagesStore(store, node.writer(session.getKey()), session, syncReceivedAckLatency,
-                syncAppliedAckLatency, started -> promotionJumps.jumpOnStart(sessionSettings, started));
+        probes.add(HaProbes.sessionProbe(session));
+        return new ReplicatingFixSessionMessagesStore(store, session.getRegistered().writer(), session,
+                syncReceivedAckLatency, syncAppliedAckLatency, started -> promotionJumps.jumpOnStart(sessionSettings, started));
     }
 
     /**
@@ -169,7 +171,6 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         session.update(session.getConfig().notReplicated());
         log.info("FIX session {} {} is no longer replicated", session.getFixSessionType(), session.getFixSessionId());
-        node.reannounce(session.getKey());
     }
 
     @Override
@@ -182,29 +183,35 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         settingsComparison.setApplyExecutor(this::onRoleThread);
         ReplicationNode built = ReplicationNode.builder()
                 .nodeId(settings.getNodeId())
-                .bindAddress(ownAddress())
-                .streamsToReplicate(sessions)
-                .replicaSinks(new FixSessionSinks(engine, settingsComparison))
-                .lanes(settings.getReplicationLanes())
+                .cluster(settings.getClusterName())
+                .leader(LeaderSettings.builder()
+                        .bindAddress(ownAddress())
+                        .lanes(settings.getReplicationLanes())
+                        .logFullTimeout(settings.getLogFullTimeout())
+                        .slowFollowerHoldOff(settings.getSlowFollowerHoldOff())
+                        .heartbeatInterval(settings.getHeartbeatInterval())
+                        .followerStallTimeout(settings.getFollowerStallTimeout())
+                        .syncFollowers(settings.getSyncFollowers())
+                        .sendBuffers(settings.getSendBuffers())
+                        .snapshotChunkBytes(settings.getSnapshotChunkBytes())
+                        .senderIdleStrategy(settings.getSenderIdleStrategy())
+                        .ackIdleStrategy(settings.getSyncAckIdleStrategy())
+                        .build())
+                .follower(FollowerSettings.builder()
+                        .sinks(new FixSessionSinks(engine, settingsComparison))
+                        .reconnectInterval(settings.getReconnectInterval())
+                        .checkInterval(settings.getFollowerCheckInterval())
+                        .sinkWriterThreads(settings.getFollowerStoreWriterThreads())
+                        .sinkWriterIdleStrategy(settings.getFollowerStoreWriterIdleStrategy())
+                        .build())
                 .logCapacity(settings.getLogCapacity())
+                .catchUp(CatchUp.byLastRecords())
                 .encryption(settings.getEncryption())
-                .logFullTimeout(settings.getLogFullTimeout())
-                .slowFollowerHoldOff(settings.getSlowFollowerHoldOff())
-                .heartbeatInterval(settings.getHeartbeatInterval())
-                .followerStallTimeout(settings.getFollowerStallTimeout())
-                .sendBuffers(settings.getSendBuffers())
-                .snapshotChunkBytes(settings.getSnapshotChunkBytes())
-                .senderIdleStrategy(settings.getSenderIdleStrategy())
-                .ackIdleStrategy(settings.getSyncAckIdleStrategy())
-                .reconnectInterval(settings.getReconnectInterval())
-                .followerCheckInterval(settings.getFollowerCheckInterval())
-                .sinkWriterThreads(settings.getFollowerStoreWriterThreads())
-                .sinkWriterIdleStrategy(settings.getFollowerStoreWriterIdleStrategy())
                 .selectStrategy(settings.getSelectStrategy())
                 .clock(new EngineReplicationClock(engine.getClock()))
                 .metrics(followerTimers)
                 .build();
-        logAllocatingCipher(built);
+        logAllocatingCipher(settings.getEncryption());
         this.replicaSessions = new ReplicaSessions(engine, settingsComparison, built.leader());
         this.node = built;
     }
@@ -245,9 +252,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
     public void resync() {
         requireLeadingToResync();
         log.info("Every replicated session is sent again to the followers by snapshot");
-        for (int key = 0; key < sessions.count(); key++) {
-            node.resync(key);
-        }
+        node.streams().forEach(RegisteredStream::resync);
     }
 
     @Override
@@ -258,7 +263,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         requireLeadingToResync();
         log.info("FIX session {} {} is sent again to the followers by snapshot", fixSessionType, fixSessionId);
-        node.resync(session.getKey());
+        session.getRegistered().resync();
     }
 
     /**
@@ -267,12 +272,25 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
      */
     @Override
     public SwitchoverOutcome switchover() {
+        return switchoverTo(null);
+    }
+
+    @Override
+    public SwitchoverOutcome switchover(String nodeId) {
+        if (nodeId.equals(settings.getNodeId()) || !settings.getPeers().containsKey(nodeId)) {
+            throw new IllegalArgumentException("Node " + settings.getNodeId() + " cannot switch over to " + nodeId
+                    + ", which is not one of its followers among the peers " + settings.getPeers().keySet());
+        }
+        return switchoverTo(nodeId);
+    }
+
+    private SwitchoverOutcome switchoverTo(@Nullable String successor) {
         ScheduledExecutorService thread = roleThread;
         if (thread == null) {
             throw new IllegalStateException("The high availability of node " + settings.getNodeId() + " has not started");
         }
         try {
-            return thread.submit(switchover::run).get();
+            return thread.submit(() -> switchover.run(successor)).get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while node " + settings.getNodeId() + " switched over", e);
@@ -319,7 +337,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         requireReplicableSettingsStores();
         if (settingsStream == null) {
-            settingsStream = sessions.add(key -> new SessionSettingsStream(key, node.writer(key)));
+            settingsStream = SessionSettingsStream.register(node::register);
         }
         engine.getFixSessionsSettingsStores().forEach(this::listenTo);
         settingsChanged();
@@ -329,7 +347,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
             syncReceivedAckLatency.target = timers.getSyncReceivedAckLatency();
             syncAppliedAckLatency.target = timers.getSyncAppliedAckLatency();
             receivedWriteLatency.target = timers.getReceivedWriteLatency();
-            followerTimers.target = timers.getFollowerTimers();
+            followerTimers.bind(timers);
         }
         if (settings.getAlertsPublisherInstanceId() != null) {
             HaProbes.register(engine.probes(HaProbes.COMPONENT, settings.getAlertsPublisherInstanceId(), this::isStarted), this);
@@ -364,12 +382,40 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        if (role == Role.LEADER) {
-            // the engine stopped the sessions before this, so what they last wrote is all in the log
-            node.handOver(Deadline.of(settings.getHandOverTimeout()));
+        if (role != Role.LEADER) {
+            node.close(stopDeadline);
+            election.stop(stopDeadline);
+            return;
         }
+        // chosen before the hand over, which closes the followers' connections
+        @Nullable String successor = election.isTransferLeadershipSupported() ? switchover.bestSuccessor() : null;
+        Deadline handOver = Deadline.of(settings.getHandOverTimeout());
+        // the engine stopped the sessions before this, so what they last wrote is all in the log
+        Set<String> told = node.handOver(handOver);
         node.close(stopDeadline);
+        if (successor != null && told.contains(successor)) {
+            handLeadershipTo(successor, stopDeadline.getRemainingTime().compareTo(handOver.getRemainingTime()) < 0
+                    ? stopDeadline : handOver);
+        } else if (successor != null) {
+            log.warn("Node {} stops leading without handing leadership to {}, which was not sent every write: the"
+                    + " election picks the next leader", settings.getNodeId(), successor);
+        }
         election.stop(stopDeadline);
+    }
+
+    /**
+     * An election stopping on its leader hands leadership to any node, a disaster-recovery copy included.
+     */
+    private void handLeadershipTo(String successor, Deadline deadline) {
+        if (election.transferLeadership(successor)) {
+            deadline.waitAsLongAs(() -> election.getRole() == Role.LEADER);
+        }
+        if (election.getRole() == Role.LEADER) {
+            log.warn("Node {} stops leading without handing leadership to {}: the election picks the next leader",
+                    settings.getNodeId(), successor);
+        } else {
+            log.info("Node {} stopped leading, handing leadership to {}", settings.getNodeId(), successor);
+        }
     }
 
     /**
@@ -532,16 +578,28 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
 
     /**
      * Gives the replication the meters' timers, which exist only once started: each connection asks for its own as it
-     * connects, the received writes' timer is asked for once and records through its late target.
+     * connects; the received writes' and log full waits' timers are asked for once and record through their late target.
      */
     private static final class LateMetrics implements ReplicationMetrics {
 
-        private final Timer receivedWriteLatency;
+        private final LatencyRecorder receivedWriteLatency;
+        private final LateTimer[] logFullWaits;
         private volatile ReplicationMetrics target;
 
-        private LateMetrics(Timer receivedWriteLatency) {
-            this.receivedWriteLatency = receivedWriteLatency;
+        private LateMetrics(Timer receivedWriteLatency, int lanes) {
+            this.receivedWriteLatency = HaMeters.recorder(receivedWriteLatency);
+            this.logFullWaits = new LateTimer[lanes];
+            for (int lane = 0; lane < lanes; lane++) {
+                logFullWaits[lane] = new LateTimer();
+            }
             this.target = ReplicationMetrics.NONE;
+        }
+
+        void bind(HaMeters.Timers timers) {
+            for (int lane = 0; lane < logFullWaits.length; lane++) {
+                logFullWaits[lane].target = timers.getLogFullWaits().get(lane);
+            }
+            target = timers.getFollowerTimers();
         }
 
         @Override
@@ -555,8 +613,13 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
 
         @Override
+        public LatencyRecorder logFullWait(int lane) {
+            return HaMeters.recorder(logFullWaits[lane]);
+        }
+
+        @Override
         public LatencyRecorder receivedWriteLatency() {
-            return receivedWriteLatency::record;
+            return receivedWriteLatency;
         }
     }
 

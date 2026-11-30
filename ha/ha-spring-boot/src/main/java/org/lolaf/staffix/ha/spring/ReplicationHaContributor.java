@@ -21,7 +21,7 @@ import org.lolaf.ringos.idling.BusySpinIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
-import org.lolaf.staffix.ha.replication.ReplicationEncryptionSettings;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.spring.boot.spi.HaSettingsContributor;
 
@@ -55,6 +55,7 @@ public class ReplicationHaContributor implements HaSettingsContributor {
                 .monitoringInstanceId(props.getMonitoringInstanceId())
                 .alertsPublisherInstanceId(props.getAlertsPublisherInstanceId());
         props.getPeers().forEach((nodeId, address) -> settings.peer(nodeId, address(nodeId, address)));
+        ifSet(props.getClusterName(), settings::clusterName);
         ifSet(props.getLogCapacity(), settings::logCapacity);
         ifSet(props.getReplicationLanes(), settings::replicationLanes);
         settings.encryption(encryption(props.getEncryption()));
@@ -67,6 +68,7 @@ public class ReplicationHaContributor implements HaSettingsContributor {
         ifSet(props.getFollowerStoreWriterThreads(), settings::followerStoreWriterThreads);
         ifSet(props.getSessionSettingsReplicated(), settings::sessionSettingsReplicated);
         settings.replicatedSettingsStores(props.getReplicatedSettingsStores());
+        settings.syncFollowers(props.getSyncFollowers());
         ifBusySpin(props.getFollowerStoreWriterIdleStrategy(), settings::followerStoreWriterIdleStrategy);
         if (props.getSelectStrategy() == ReplicationHaProps.Waiting.BUSY_SPIN) {
             settings.selectStrategy(() -> new IdleStrategySelectStrategy(BusySpinIdleStrategy::getInstance));

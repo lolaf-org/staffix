@@ -29,14 +29,21 @@ could mean.
   both engines fail before the follower writes it). A follower that cannot keep up makes the writes wait at most `logFullTimeout` (1 s), is then dropped, and is let back to catch up after
   `slowFollowerHoldOff` (1 s, doubling up to a minute). `replicationLanes` splits the sessions over several
   connections to the follower, so a slow one or a session being caught up holds back only the sessions of its lane,
-  and the follower applies them in parallel. The leader is elected by primos with a witness, or by an election of your
+  and the follower applies them in parallel. A follower catching up that still holds part of a session, after a
+  restart with a store that keeps its messages, a drop, or a failover it followed, is sent only the messages it
+  misses. An engine may have several followers: `syncFollowers` names those a `SYNC` send waits for, such as a local
+  standby rather than a disaster-recovery copy far away, and `highAvailability.replicationQuorum` lets a session wait
+  only for the first of them to acknowledge. The leader is elected by primos with a witness, or by an election of your
   own.
-  A planned switchover logs the sessions out and the other engine carries on at the same sequence numbers; after a
-  failure the new leader moves its sequence numbers ahead and answers the gap with a gap fill. A leader cut off from
+  A planned switchover logs the sessions out and hands leadership to the sync follower with the least left to store,
+  or to the follower you name, a disaster-recovery copy included, which carries on at the same sequence numbers; a leader stopping cleanly hands it to that
+  sync follower too; after a failure the new leader moves its sequence numbers ahead and answers the gap with a gap fill. A leader cut off from
   the others drops its sessions a fencing margin (50 ms by default) before the other engine can be elected. Two
-  engines sharing one database or directory are detected and not replicated into. Modules `staffix-ha-impl`,
+  engines sharing one database or directory are detected and not replicated into, and `clusterName` keeps an engine
+  from following one of another environment, such as a test engine given a production address. Modules `staffix-ha-impl`,
   `staffix-ha-primos`, `staffix-ha-spring-boot` and `staffix-ha-primos-spring-boot`; see [High availability](docs/high-availability.md),
-  including what it does not do.
+  including what it does not do. The replication itself is [replicos](https://github.com/lolaf-org/replicos), a
+  library of its own that `staffix-ha-impl` depends on.
 - **Session settings reach both nodes of a high availability pair.** A session added, changed or removed on the leader
   reaches the follower, with a store per node or one both share, and `${...}` placeholders stay expressions. It is on by
   default: `sessionSettingsReplicated` turns it off and `replicatedSettingsStores` restricts it. Changes through the
@@ -54,8 +61,15 @@ could mean.
   `highAvailability.unencryptedMessageTypes`. The status names the cipher of each replication lane. See
   [Encrypting the replication](docs/high-availability.md#encrypting-the-replication).
 - **The high availability can be watched and driven** through the admin API, HTTP and JMX: its status, a
-  switchover, maintenance mode and a re-sync of the follower; it publishes `ha.*` meters and alerts when the follower
-  is missing, out of sync, behind, or dropped for being too slow.
+  switchover, maintenance mode and a re-sync of the follower, its status telling how long each follower took to catch
+  up; it publishes `ha.*` meters, among them how long writes waited on a full replication log and the connections
+  closed by reason,
+  and alerts when the follower is missing, out of sync, behind, or dropped for being too slow. With several followers,
+  the status tells the sync followers apart, lists one that is down, shows how far one is behind another and, with the
+  leader down, the last write each holds, to choose which to promote. The alerts tell them apart too: major when no
+  sync follower is connected, a warning when a disaster-recovery copy is down or behind, a session alerting when fewer
+  sync followers are in sync than its quorum, and a follower saying when the leader refuses it because another node
+  is connected under its node id.
 - **The engine's own components have meters and probes**, beside the sessions': a monitoring manager that supports
   it (Micrometer's does) publishes engine meters, listed by the HTTP admin API's `GET engine/meters`, and their probes
   are listed and cleared under `engine/{component}/probes`, or through JMX.
@@ -184,6 +198,12 @@ could mean.
 
 ### Fixed
 
+- **A session's message store is no longer closed while its connection is still handling a message.** When IO
+  threads are shared with other connections (an initiator given an `ioWorkersGroup`, or a session removed from a
+  running acceptor), stopping a session whose IO thread was busy, for instance in your application's callback, closed
+  its store and logger under that callback: the writes that followed failed and were lost. The stop now waits, within
+  its deadline, for the connection to be fully closed before closing the store. A callback still running when the
+  deadline has passed finds the store closed, as before, and the stop logs a warning.
 - **Settings updated while an initiator session is disconnected now take effect**: the next logon used to keep the
   old ones until the initiator was restarted.
 - **A session logged out from the admin API stays logged out when its settings are updated**, and one logged on stays

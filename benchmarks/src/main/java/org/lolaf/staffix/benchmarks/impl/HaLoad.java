@@ -50,7 +50,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.benchmarks.fix44.encoders.QuoteRequestEncoder;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
-import org.lolaf.staffix.ha.replication.ReplicationEncryptionSettings;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -138,11 +138,11 @@ public class HaLoad {
      * encrypted lane only authenticates the sessions' messages.
      */
     @Param({"CLEAR"})
-    HaParams.Encryption encryption;
+    CipherParams.Encryption encryption;
     @Param({"ENCRYPTED_MESSAGES"})
     HaParams.MessageEncryption messageEncryption;
     @Param({"PROVIDER_JDK"})
-    HaParams.CryptoProvider provider;
+    CipherParams.CryptoProvider provider;
 
     private final List<Runnable> stops = new ArrayList<>();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();

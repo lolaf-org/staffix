@@ -52,6 +52,13 @@ public interface FixHaMXBean {
     String switchover();
 
     /**
+     * See {@link org.lolaf.staffix.api.ha.HaAdmin#switchover(String)}.
+     *
+     * @return its {@link org.lolaf.staffix.api.ha.SwitchoverOutcome} name
+     */
+    String switchoverTo(String nodeId);
+
+    /**
      * See {@link org.lolaf.staffix.api.ha.HaStatus}; leader is null unless this node follows one.
      */
     interface Status {
@@ -88,6 +95,10 @@ public interface FixHaMXBean {
 
         boolean isElectable();
 
+        List<String> getPeers();
+
+        List<String> getSyncFollowers();
+
         List<FollowerConnection> getFollowerConnections();
 
         List<DroppedFollower> getDroppedFollowers();
@@ -95,6 +106,8 @@ public interface FixHaMXBean {
         List<SessionSettingsDifference> getSessionSettingsDifferences();
 
         Leader getLeader();
+
+        List<LanePosition> getLanePositions();
     }
 
     interface FollowerConnection {
@@ -109,13 +122,33 @@ public interface FixHaMXBean {
 
         boolean isInSync();
 
+        boolean isSyncFollower();
+
         boolean isSnapshotInProgress();
 
         long getUnsentBytes();
 
-        long getLagMillis();
+        long getAppliedOffset();
+
+        long getLagNanos();
+
+        long getCatchUpNanos();
 
         String getCipher();
+    }
+
+    /**
+     * See {@link org.lolaf.staffix.api.ha.HaStatus.LanePosition}.
+     */
+    interface LanePosition {
+
+        int getLane();
+
+        long getEpoch();
+
+        long getLeadership();
+
+        long getOffset();
     }
 
     /**
@@ -172,6 +205,8 @@ public interface FixHaMXBean {
         String getReplicationMode();
 
         String getReplicationAckTimeout();
+
+        int getReplicationQuorum();
 
         List<String> getUnencryptedMessageTypes();
 

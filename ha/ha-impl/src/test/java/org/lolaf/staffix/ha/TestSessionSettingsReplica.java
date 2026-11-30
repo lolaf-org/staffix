@@ -21,7 +21,8 @@ import org.lolaf.staffix.api.ha.HaStatus.SessionSettingsDifference;
 import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.ha.SessionSettingsDigests.Digest;
-import org.lolaf.staffix.ha.replication.spi.WireFormatException;
+import org.lolaf.replicos.spi.RecordFlag;
+import org.lolaf.replicos.spi.WireFormatException;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -60,7 +61,7 @@ class TestSessionSettingsReplica {
         if (snapshot) {
             replica.snapshotRecord(contentType, 1, payload, 0, payload.remaining());
         } else {
-            replica.apply(contentType, 1, payload, 0, payload.remaining());
+            replica.apply(contentType, RecordFlag.NONE, 1, payload, 0, payload.remaining());
         }
     }
 
@@ -72,7 +73,7 @@ class TestSessionSettingsReplica {
     @Test
     void theLeadersSetIsWholeOnceASnapshotEnds() {
         record(SessionSettingsRecords.DIGEST, digest("before"), false);
-        replica.snapshotBegin(NO_STATE, 0, 0);
+        replica.snapshotBegin(0, NO_STATE, 0, 0);
         record(SessionSettingsRecords.DIGEST, digest("a"), true);
         record(SessionSettingsRecords.DIGEST, digest("b"), true);
         record(SessionSettingsRecords.FORGOTTEN, digest("b"), true);
@@ -85,7 +86,7 @@ class TestSessionSettingsReplica {
 
     @Test
     void recordsAfterTheSnapshotKeepItCurrent() {
-        replica.snapshotBegin(NO_STATE, 0, 0);
+        replica.snapshotBegin(0, NO_STATE, 0, 0);
         replica.snapshotEnd(NO_STATE, 0, 0);
 
         record(SessionSettingsRecords.DIGEST, digest("a"), false);
@@ -99,11 +100,11 @@ class TestSessionSettingsReplica {
     void whatTheStreamNeverCarriesIsTheLeadersError() {
         ByteBuffer payload = SessionSettingsRecords.encode(digest("a"));
 
-        assertThatThrownBy(() -> replica.apply((byte) 9, 1, payload, 0, payload.remaining()))
+        assertThatThrownBy(() -> replica.apply((byte) 9, RecordFlag.NONE, 1, payload, 0, payload.remaining()))
                 .isInstanceOf(WireFormatException.class).hasMessageContaining("record type 9");
-        assertThatThrownBy(() -> replica.apply(SessionSettingsRecords.DIGEST, 1, payload, 0, payload.remaining() - 1))
+        assertThatThrownBy(() -> replica.apply(SessionSettingsRecords.DIGEST, RecordFlag.NONE, 1, payload, 0, payload.remaining() - 1))
                 .isInstanceOf(WireFormatException.class);
-        assertThatThrownBy(() -> replica.snapshotBegin(ByteBuffer.allocate(8), 0, 8))
+        assertThatThrownBy(() -> replica.snapshotBegin(0, ByteBuffer.allocate(8), 0, 8))
                 .isInstanceOf(WireFormatException.class).hasMessageContaining("no state");
     }
 }

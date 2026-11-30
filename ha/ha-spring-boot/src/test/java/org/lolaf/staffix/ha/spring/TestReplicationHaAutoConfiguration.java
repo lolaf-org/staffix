@@ -22,8 +22,8 @@ import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
-import org.lolaf.staffix.ha.replication.EncryptionMode;
-import org.lolaf.staffix.ha.replication.ReplicationEncryptionSettings;
+import org.lolaf.replicos.EncryptionMode;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.staffix.ha.ReplicationFixEngineHa;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -68,6 +68,7 @@ class TestReplicationHaAutoConfiguration {
                         "staffix.ha-replication.log-full-timeout=500ms",
                         "staffix.ha-replication.slow-follower-hold-off=0s",
                         "staffix.ha-replication.pair-name=gateway",
+                        "staffix.ha-replication.cluster-name=gateway-prod",
                         "staffix.ha-replication.monitoring-instance-id=metrics",
                         "staffix.ha-replication.alerts-publisher-instance-id=alerts")
                 .run(context -> {
@@ -76,6 +77,7 @@ class TestReplicationHaAutoConfiguration {
                     assertThat(settings.getLeaderElection()).isSameAs(election);
                     assertThat(settings.getNodeId()).isEqualTo("1");
                     assertThat(settings.getPairName()).isEqualTo("gateway");
+                    assertThat(settings.getClusterName()).isEqualTo("gateway-prod");
                     assertThat(settings.getPeers()).containsOnlyKeys("1", "2");
                     assertThat(settings.getPeers().get("2")).isEqualTo(new InetSocketAddress("127.0.0.1", 17102));
                     assertThat(settings.getLogCapacity()).isEqualTo(1 << 20);
@@ -149,6 +151,7 @@ class TestReplicationHaAutoConfiguration {
                         "staffix.ha-replication.follower-store-writer-idle-strategy=busy-spin",
                         "staffix.ha-replication.follower-store-writer-threads=2",
                         "staffix.ha-replication.replicated-settings-stores=files,rows",
+                        "staffix.ha-replication.sync-followers=1,2",
                         "staffix.ha-replication.session-settings-replicated=false")
                 .run(context -> {
                     ReplicationHaSettings settings = contribute(context.getBean(ReplicationHaContributor.class));
@@ -156,6 +159,7 @@ class TestReplicationHaAutoConfiguration {
                     assertThat(settings.getFollowerStoreWriterIdleStrategy().get()).isInstanceOf(BusySpinIdleStrategy.class);
                     assertThat(settings.getFollowerStoreWriterThreads()).isEqualTo(2);
                     assertThat(settings.getReplicatedSettingsStores()).containsExactly("files", "rows");
+                    assertThat(settings.getSyncFollowers()).containsExactly("1", "2");
                     assertThat(settings.isSessionSettingsReplicated()).isFalse();
                     assertThat(settings.getSenderIdleStrategy().get()).isInstanceOf(BusySpinIdleStrategy.class);
                     assertThat(settings.getSyncAckIdleStrategy().get()).isInstanceOf(BusySpinIdleStrategy.class);

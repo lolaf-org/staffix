@@ -28,10 +28,9 @@ import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.Replic
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.monitoring.Timer;
-import org.lolaf.staffix.ha.replication.FollowersView;
-import org.lolaf.staffix.ha.replication.StreamWriter;
-import org.lolaf.staffix.ha.replication.spi.RecordFlag;
-import org.lolaf.staffix.ha.replication.wire.AllocatedBytes;
+import org.lolaf.replicos.StreamWriter;
+import org.lolaf.replicos.spi.RecordFlag;
+import org.lolaf.replicos.testkit.AllocatedBytes;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -56,8 +55,8 @@ class TestReplicatingFixSessionMessagesStore {
     private final ConsumingStore local;
 
     TestReplicatingFixSessionMessagesStore() {
-        this.sessions = new ReplicatedSessions();
         this.writers = new RecordingStreamWriters(MAX_PAYLOAD_LENGTH);
+        this.sessions = new ReplicatedSessions(writers::register);
         this.local = new ConsumingStore();
     }
 
@@ -67,8 +66,8 @@ class TestReplicatingFixSessionMessagesStore {
     private ReplicatingStore replicatingStore(FixSessionSettings settings, FixSessionMessagesStore local,
                                               RecordingProbes probes) {
         ReplicatedSession session = sessions.register(settings, local);
-        probes.add(HaProbes.sessionProbe(session, mock(FollowersView.class)));
-        return new ReplicatingFixSessionMessagesStore(local, writers.writer(session.getKey()), session,
+        probes.add(HaProbes.sessionProbe(session));
+        return new ReplicatingFixSessionMessagesStore(local, session.getRegistered().writer(), session,
                 Timer.VoidTimer.getInstance(), Timer.VoidTimer.getInstance(), started -> {
         });
     }
@@ -336,6 +335,20 @@ class TestReplicatingFixSessionMessagesStore {
 
         assertThat(sessions.all().get(0).getUnacknowledgedSends()).isZero();
         assertThat(sessions.all().get(0).isLastSendUnacknowledged()).isFalse();
+    }
+
+    @Test
+    void aSyncSendWaitsForTheSessionsQuorum() {
+        writers.setAck(StreamWriter.Ack.ACKED);
+        ReplicatingStore store = replicatingStore(session("main", FixSessionType.INITIATOR).toBuilder()
+                .highAvailability(FixSessionSettings.HaSessionSettings.builder()
+                        .replicationMode(ReplicationMode.SYNC_APPLIED).replicationQuorum(2).build())
+                .build(), local, new RecordingProbes());
+
+        store.storeNextOutgoingSeqNum(2);
+        store.awaitReplicated();
+
+        assertThat(writers.getLastQuorum()).isEqualTo(2);
     }
 
     @Test
