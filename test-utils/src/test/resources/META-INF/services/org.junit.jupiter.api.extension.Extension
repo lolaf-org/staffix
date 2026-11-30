@@ -1,1 +1,2 @@
 org.lolaf.staffix.tests.FastAwaitility
+org.lolaf.staffix.tests.EagerSlf4j

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.ha;
 
 import com.github.valfirst.slf4jtest.LoggingEvent;
+import com.github.valfirst.slf4jtest.TestLogger;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.Test;
 import org.lolaf.replicos.follower.LeaderConnection;
@@ -144,7 +145,8 @@ class TestStoreWrites extends FixLeaderConnectionHarness {
 
     @Test
     void onlyTheFirstWriteGivenUpLogsItsStackTrace() {
-        TestLoggerFactory.clearAll();
+        TestLogger lostWritesLog = TestLoggerFactory.getTestLogger(LostWrites.class);
+        lostWritesLog.clearAll();
         streaming();
         complete();
         engine.store(MAIN).messageWritesFail = true;
@@ -152,7 +154,7 @@ class TestStoreWrites extends FixLeaderConnectionHarness {
         read(event(EPOCH, 0, 0, StoreEventType.STORE_MESSAGE, 5, "five"),
                 event(EPOCH, 32, 0, StoreEventType.STORE_MESSAGE, 6, "six"));
 
-        List<LoggingEvent> givenUp = TestLoggerFactory.getTestLogger(LostWrites.class).getAllLoggingEvents();
+        List<LoggingEvent> givenUp = lostWritesLog.getAllLoggingEvents();
         assertThat(givenUp).extracting(event -> event.getThrowable().isPresent()).containsExactly(true, false);
         assertThat(givenUp.get(1).getFormattedMessage()).contains("gives up 1 message", "2 times since its last reset");
         assertThat(lostWrites()).isEqualTo(2);
