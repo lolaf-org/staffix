@@ -15,22 +15,16 @@
  */
 package org.lolaf.staffix.benchmarks.impl;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.FunctionCounter;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.*;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.HdrHistogram.Histogram;
 import org.lolaf.betty.api.io.IOWorkersGroup;
+import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
-import org.lolaf.staffix.api.FixAcceptorBuilder;
-import org.lolaf.staffix.api.FixEngine;
-import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.FixInitiatorBuilder;
-import org.lolaf.staffix.api.FixInitiatorTarget;
+import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
@@ -44,42 +38,23 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
-import org.lolaf.staffix.api.version.FixApiVersion;
-import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.benchmarks.fix44.encoders.QuoteRequestEncoder;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
-import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
-import org.openjdk.jmh.annotations.Level;
-import org.openjdk.jmh.annotations.Param;
-import org.openjdk.jmh.annotations.Scope;
-import org.openjdk.jmh.annotations.Setup;
-import org.openjdk.jmh.annotations.State;
-import org.openjdk.jmh.annotations.TearDown;
+import org.openjdk.jmh.annotations.*;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-import static org.lolaf.staffix.benchmarks.impl.HaPair.acceptorId;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.await;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.busySpinning;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.engine;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.freePort;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.initiatorId;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.replicationWaiting;
-import static org.lolaf.staffix.benchmarks.impl.HaPair.session;
+import static org.lolaf.staffix.benchmarks.impl.HaPair.*;
 
 /**
  * A highly available pair answering {@link #sessions} counterparty sessions in an open loop: one generator thread
@@ -94,7 +69,10 @@ public class HaLoad {
 
     private static final String APPLICATION = "app";
     private static final long HIGHEST_LATENCY_NANOS = TimeUnit.SECONDS.toNanos(60);
-
+    private final List<Runnable> stops = new ArrayList<>();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final Map<Meter.Id, double[]> metersAtStart = new HashMap<>();
+    private final Histogram latency = new Histogram(HIGHEST_LATENCY_NANOS, 3);
     @Param({"SESSIONS_1", "SESSIONS_4", "SESSIONS_16"})
     HaParams.Sessions sessions;
     /**
@@ -143,15 +121,35 @@ public class HaLoad {
     HaParams.MessageEncryption messageEncryption;
     @Param({"PROVIDER_JDK"})
     CipherParams.CryptoProvider provider;
-
-    private final List<Runnable> stops = new ArrayList<>();
-    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final Map<Meter.Id, double[]> metersAtStart = new HashMap<>();
-    private final Histogram latency = new Histogram(HIGHEST_LATENCY_NANOS, 3);
     private FollowerStorage followerStorage;
     private LoadSession[] loadSessions;
     private long sentThisIteration;
     private long iterationNanos;
+
+    private static double[] cumulative(Meter meter) {
+        if (meter instanceof Timer) {
+            Timer timer = (Timer) meter;
+            return new double[]{timer.count(), timer.totalTime(TimeUnit.NANOSECONDS)};
+        }
+        if (meter instanceof Counter) {
+            return new double[]{((Counter) meter).count()};
+        }
+        if (meter instanceof FunctionCounter) {
+            return new double[]{((FunctionCounter) meter).count()};
+        }
+        if (meter instanceof Gauge) {
+            return new double[]{((Gauge) meter).value()};
+        }
+        return new double[0];
+    }
+
+    private static long micros(long nanos) {
+        return TimeUnit.NANOSECONDS.toMicros(nanos);
+    }
+
+    private static String name(int session) {
+        return "S" + session;
+    }
 
     @Setup(Level.Trial)
     public void setup() throws GeneralSecurityException {
@@ -298,37 +296,12 @@ public class HaLoad {
         log.info("{}", line);
     }
 
-    private static double[] cumulative(Meter meter) {
-        if (meter instanceof Timer) {
-            Timer timer = (Timer) meter;
-            return new double[]{timer.count(), timer.totalTime(TimeUnit.NANOSECONDS)};
-        }
-        if (meter instanceof Counter) {
-            return new double[]{((Counter) meter).count()};
-        }
-        if (meter instanceof FunctionCounter) {
-            return new double[]{((FunctionCounter) meter).count()};
-        }
-        if (meter instanceof Gauge) {
-            return new double[]{((Gauge) meter).value()};
-        }
-        return new double[0];
-    }
-
-    private static long micros(long nanos) {
-        return TimeUnit.NANOSECONDS.toMicros(nanos);
-    }
-
-    private static String name(int session) {
-        return "S" + session;
-    }
-
     private FixEngine haEngine(String nodeId, Role role, FixMessagesStoreSettings store, InetSocketAddress replicationA,
                                InetSocketAddress replicationB, ReplicationEncryptionSettings encryptionSettings) {
         MemorySessionsSettingsStoreSettings.MemorySessionsSettingsStoreSettingsBuilder acceptors = MemorySessionsSettingsStoreSettings.builder();
         for (int i = 0; i < sessions.getCount(); i++) {
             acceptors.fixSessionSetting(session(acceptorId(name(i)), FixSession.FixSessionType.ACCEPTOR, APPLICATION, mode,
-                                messageEncryption.getUnencryptedMessageTypes()));
+                    messageEncryption.getUnencryptedMessageTypes()));
         }
         FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = engine(nodeId, store)
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
@@ -406,11 +379,6 @@ public class HaLoad {
         @Override
         public void onLogout(FixSession fixSession, String message, DecodedFixMessage logoutMessage) {
             connected = false;
-        }
-
-        @Override
-        public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
         }
 
         @Override

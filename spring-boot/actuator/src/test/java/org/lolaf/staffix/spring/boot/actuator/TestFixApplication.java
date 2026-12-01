@@ -37,11 +37,6 @@ public class TestFixApplication implements FixApplication {
     private final AtomicInteger logonCount = new AtomicInteger();
 
     @Override
-    public FixApiVersion getFixApiVersion() {
-        return FixApiVersion.of(FixRegularVersion.VERSION_44);
-    }
-
-    @Override
     public FixDictionaryId getDictionaryId() {
         return FixDictionaryId.of(FixRegularVersion.VERSION_44);
     }

@@ -28,6 +28,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.api.version.SemVer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ApplicationContext;
@@ -101,7 +102,7 @@ public class SpringBootExample {
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("myExampleFixAPI", SemVer.of(1, 0, 0));
         }
 
         @Override

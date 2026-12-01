@@ -100,7 +100,6 @@ abstract class AbstractScenario {
         initiatorLogger = spy(new TestingLogger("CLI"));
 
         fixInitiatorApplication = mock(FixApplication.class);
-        when(fixInitiatorApplication.getFixApiVersion()).thenReturn(FixApiVersion.of(FixRegularVersion.VERSION_44));
         when(fixInitiatorApplication.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
         when(fixInitiatorApplication.validateLogon(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(Optional.empty()));
         doNothing().when(fixInitiatorApplication)

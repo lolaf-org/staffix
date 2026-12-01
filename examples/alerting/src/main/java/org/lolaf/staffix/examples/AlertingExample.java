@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.fix44.encoders.NewOrderSingleEncoder;
 import org.lolaf.staffix.fix44.fields.OrdType;
 import org.lolaf.staffix.fix44.fields.OrderQty;
@@ -219,7 +220,7 @@ public class AlertingExample extends FixExamplesBase implements Callable<Integer
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("myExampleFixAPI", SemVer.of(1, 0, 0));
         }
 
         @Override
@@ -342,7 +343,7 @@ public class AlertingExample extends FixExamplesBase implements Callable<Integer
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("myExampleFixAPI", SemVer.of(1, 0, 0));
         }
 
         @Override

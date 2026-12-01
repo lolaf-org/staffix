@@ -38,6 +38,7 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.fix44.encoders.QuoteEncoder;
 import org.lolaf.staffix.fix44.encoders.QuoteRequestEncoder;
 import org.lolaf.staffix.fix44.fields.*;
@@ -117,7 +118,7 @@ public class QuoteRequestExample extends FixExamplesBase implements Callable<Int
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("myExampleFixAPI", SemVer.of(1, 0, 0));
         }
 
         @Override
@@ -205,7 +206,7 @@ public class QuoteRequestExample extends FixExamplesBase implements Callable<Int
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("myExampleFixAPI", SemVer.of(1, 0, 0));
         }
 
         @Override

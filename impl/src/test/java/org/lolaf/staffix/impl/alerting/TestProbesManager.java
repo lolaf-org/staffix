@@ -205,7 +205,7 @@ class TestProbesManager {
     @Test
     void aFailingListenerDoesNotKeepTheOthersFromBeingTold() {
         ProbesListeners failingFirst = new ProbesListeners();
-        failingFirst.add(new RecordingListener(null));
+        failingFirst.add(new FailingListener());
         failingFirst.add(new RecordingListener(listened));
 
         failingFirst.onProbeRemoved(SCOPE, "queue");
@@ -483,9 +483,28 @@ class TestProbesManager {
         }
     }
 
-    /**
-     * Records each call as one line; a null list makes every call fail.
-     */
+    private static final class FailingListener implements ProbesListener {
+
+        @Override
+        public void onProbeAdded(ProbeScope scope, ProbeDefinition probe) {
+            throw failure();
+        }
+
+        @Override
+        public void onProbeRemoved(ProbeScope scope, String probeName) {
+            throw failure();
+        }
+
+        @Override
+        public void onAlertTransition(ProbeScope scope, ProbeState state) {
+            throw failure();
+        }
+
+        private static IllegalStateException failure() {
+            return new IllegalStateException("thrown on purpose by the test");
+        }
+    }
+
     private static final class RecordingListener implements ProbesListener {
 
         private final List<String> calls;

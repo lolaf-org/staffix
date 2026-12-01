@@ -17,15 +17,9 @@ package org.lolaf.staffix.ha.it;
 
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.application.FixApplication;
-import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
 abstract class Fix44Application implements FixApplication {
-
-    @Override
-    public FixApiVersion getFixApiVersion() {
-        return FixApiVersion.of(FixRegularVersion.VERSION_44);
-    }
 
     @Override
     public FixDictionaryId getDictionaryId() {

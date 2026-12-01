@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.api.version.SemVer;
 import org.springframework.context.support.StaticApplicationContext;
 
 import java.util.List;
@@ -89,7 +90,7 @@ class SpringApplicationFactoryTest {
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("test", SemVer.of(1, 0, 0));
         }
 
         @Override

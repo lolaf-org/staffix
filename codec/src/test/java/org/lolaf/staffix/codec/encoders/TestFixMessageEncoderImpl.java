@@ -31,7 +31,6 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import java.nio.ByteBuffer;
@@ -95,11 +94,6 @@ class TestFixMessageEncoderImpl {
                 .addInt(FixField.of(372, FieldType.INT, FieldLocation.BODY), 8);
 
         FixApplication app = new FixApplication() {
-
-            @Override
-            public FixApiVersion getFixApiVersion() {
-                return FixApiVersion.of(FixRegularVersion.VERSION_44);
-            }
 
             @Override
             public FixDictionaryId getDictionaryId() {

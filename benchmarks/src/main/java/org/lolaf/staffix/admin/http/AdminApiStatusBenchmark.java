@@ -141,11 +141,6 @@ public class AdminApiStatusBenchmark {
     private static final class IdleApplication implements FixApplication {
 
         @Override
-        public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
-        }
-
-        @Override
         public FixDictionaryId getDictionaryId() {
             return FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44);
         }

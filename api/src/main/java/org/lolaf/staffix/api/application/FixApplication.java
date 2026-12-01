@@ -76,7 +76,9 @@ public interface FixApplication {
      *
      * @return the FIX api version implemented by this application
      */
-    FixApiVersion getFixApiVersion();
+    default FixApiVersion getFixApiVersion() {
+        return FixApiVersion.of(getDictionaryId().getTargetFixVersion());
+    }
 
     /**
      * The dictionary this application's decoders and encoders are generated from, which every session bound to it

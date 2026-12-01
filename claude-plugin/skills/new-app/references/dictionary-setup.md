@@ -16,13 +16,13 @@ Three plugins in the `initialize` and `generate-sources` phases, as in the refer
    `markDeprecated` true, `includeMessagesFile` = `src/main/dictionaries/messages.txt`, `outputFile` under `target/`.
    Use the cut the shipped dictionaries use:
 
-   | version | `upToVersion` | `upToExtensionPack` | session id version |
-   | :- | :- | :- | :- |
-   | FIX 4.4 | `FIX.4.4` | `38` | `VERSION_44` |
-   | FIX 5.0 | `FIX.5.0` | `41` | FIXT, `VERSION_50` |
-   | FIX 5.0 SP1 | `FIX.5.0SP1` | `76` | FIXT, `VERSION_50_SP1` |
-   | FIX 5.0 SP2 | `FIX.5.0SP2` | `98` | FIXT, `VERSION_50_SP2` |
-   | FIX Latest | leave both out | | FIXT, `VERSION_LATEST` |
+   | version     | `upToVersion`  | `upToExtensionPack` | session id version     |
+   |:------------|:---------------|:--------------------|:-----------------------|
+   | FIX 4.4     | `FIX.4.4`      | `38`                | `VERSION_44`           |
+   | FIX 5.0     | `FIX.5.0`      | `41`                | FIXT, `VERSION_50`     |
+   | FIX 5.0 SP1 | `FIX.5.0SP1`   | `76`                | FIXT, `VERSION_50_SP1` |
+   | FIX 5.0 SP2 | `FIX.5.0SP2`   | `98`                | FIXT, `VERSION_50_SP2` |
+   | FIX Latest  | leave both out |                     | FIXT, `VERSION_LATEST` |
 
 2. `staffix-fix-dictionary-sanitizer-maven-plugin`, goal `sanitize`, from the cut to the file the generator reads.
 3. `staffix-fix-encoders-generator-maven-plugin`, goal `code-generator`, `packageName` `<base package>.fix`.
@@ -61,11 +61,11 @@ The session layer is FIXT.1.1:
 - for a cut, sanitize with `sanitizeMsgTypeField` false and `keepFields` BeginString, BodyLength, MsgType, MsgSeqNum,
   SenderCompID, TargetCompID, SendingTime, CheckSum and ApplVerID;
 - declare the session as FIXT: in YAML `fixVersion: "FIX.5.0-SP2"` with `fixTSession: true`; in Spring properties
-  `...sessions[0].fix-session-id.fix-version=FIXT_11` with `...sessions[0].fix-session-id.default-appl-ver-id=VERSION_50_SP2`
+  `...sessions[0].fix-session-id.fix-version=FIXT_11` with
+  `...sessions[0].fix-session-id.default-appl-ver-id=VERSION_50_SP2`
   (the same pair under an initiator's `main-target.fix-session-id`); in Java
   `FixSessionId.ofFIXT11(name, FixApplVerID.FIX50SP2, sender, target)`;
-- the application speaks the application version, not FIXT: `getFixApiVersion()` returns
-  `FixApiVersion.of(FixRegularVersion.VERSION_50_SP2)` and `getDictionaryId()` `FixDictionaryId.of(VERSION_50_SP2)`.
+- the application speaks the application version, not FIXT: `getDictionaryId()` `FixDictionaryId.of(VERSION_50_SP2)`.
 
 No reference project covers FIX 5.0+, but a generated Spring acceptor on FIX 5.0 SP2 passed its round trip with
 these settings.

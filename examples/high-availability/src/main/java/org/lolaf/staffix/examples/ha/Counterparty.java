@@ -17,11 +17,7 @@ package org.lolaf.staffix.examples.ha;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.FixEngine;
-import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.FixInitiatorBuilder;
-import org.lolaf.staffix.api.FixInitiatorTarget;
+import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
@@ -31,7 +27,6 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
@@ -48,7 +43,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import static org.lolaf.staffix.examples.ha.Topology.*;
+import static org.lolaf.staffix.examples.ha.Topology.CLIENT_SESSION;
+import static org.lolaf.staffix.examples.ha.Topology.fixAddress;
 
 /**
  * The client of the pair: an initiator given both nodes' addresses, which logs on to whichever leads and sends it an
@@ -106,11 +102,6 @@ public final class Counterparty implements FixApplication {
         if (session != null) {
             session.send(session.newEncoder(EmailEncoder.class).begin().setSubject("request " + ++sent), null);
         }
-    }
-
-    @Override
-    public FixApiVersion getFixApiVersion() {
-        return FixApiVersion.of(FixRegularVersion.VERSION_44);
     }
 
     @Override

@@ -17,31 +17,29 @@ package org.lolaf.staffix.ha.it;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.ha.FixEngineHa.EngineAccess;
+import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
-import org.lolaf.staffix.api.session.FixSession;
-import org.lolaf.staffix.api.session.FixSessionDesiredState;
-import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
-import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
@@ -55,17 +53,13 @@ import org.lolaf.staffix.tests.TestPorts;
 import org.lolaf.staffix.tests.TestingClock;
 
 import java.lang.management.ManagementFactory;
-import java.net.InetSocketAddress;
 import java.lang.management.ThreadInfo;
+import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
-
-import org.awaitility.core.ConditionTimeoutException;
-import org.lolaf.staffix.api.admin.AdminApi;
-import org.lolaf.staffix.api.ha.HaAdmin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -125,7 +119,7 @@ class TestReplicationAllocation {
     }
 
     private static ReplicationHaSettings.ReplicationHaSettingsBuilder<?, ?> ha(String nodeId, Role role, InetSocketAddress a,
-                                                                             InetSocketAddress b) {
+                                                                               InetSocketAddress b) {
         return ReplicationHaSettings.builder()
                 .nodeId(nodeId)
                 .peer("a", a)
@@ -134,6 +128,24 @@ class TestReplicationAllocation {
                 .reconnectInterval(Duration.ofMillis(50))
                 .promotionOutgoingSeqNumJump(0)
                 .leaderElection(StaticLeaderElection.Settings.builder().role(role).leaderId("a").build());
+    }
+
+    private static void logStall(ReplicationMode mode, FixEngine leaderEngine, ReplicationFixEngineHa follower,
+                                 FixSessionMessagesStore replica) {
+        log.error("STALL {}: replica outgoing seqnum {}, follower's leader {}, complete {}", mode,
+                replica.getOutgoingSeqNum(), follower.getNode().leader().getStatus(),
+                follower.getNode().leader().isCopyInSync());
+        log.error("STALL leader status: {}", ((AdminApi) leaderEngine).getHa().map(HaAdmin::getStatus).orElse(null));
+        log.error("STALL leader sessions: {}", ((AdminApi) leaderEngine).getHa().map(HaAdmin::getSessionStatuses).orElse(null));
+        log.error("STALL follower status: {}", follower.getStatus());
+        StringBuilder threads = new StringBuilder();
+        for (ThreadInfo thread : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
+            threads.append('"').append(thread.getThreadName()).append("\" ").append(thread.getThreadState()).append('\n');
+            for (StackTraceElement frame : thread.getStackTrace()) {
+                threads.append("    at ").append(frame).append('\n');
+            }
+        }
+        log.error("STALL threads:\n{}", threads);
     }
 
     @AfterEach
@@ -238,24 +250,6 @@ class TestReplicationAllocation {
         return (double) allocated / MEASURED;
     }
 
-    private static void logStall(ReplicationMode mode, FixEngine leaderEngine, ReplicationFixEngineHa follower,
-                                 FixSessionMessagesStore replica) {
-        log.error("STALL {}: replica outgoing seqnum {}, follower's leader {}, complete {}", mode,
-                replica.getOutgoingSeqNum(), follower.getNode().leader().getStatus(),
-                follower.getNode().leader().isCopyInSync());
-        log.error("STALL leader status: {}", ((AdminApi) leaderEngine).getHa().map(HaAdmin::getStatus).orElse(null));
-        log.error("STALL leader sessions: {}", ((AdminApi) leaderEngine).getHa().map(HaAdmin::getSessionStatuses).orElse(null));
-        log.error("STALL follower status: {}", follower.getStatus());
-        StringBuilder threads = new StringBuilder();
-        for (ThreadInfo thread : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
-            threads.append('"').append(thread.getThreadName()).append("\" ").append(thread.getThreadState()).append('\n');
-            for (StackTraceElement frame : thread.getStackTrace()) {
-                threads.append("    at ").append(frame).append('\n');
-            }
-        }
-        log.error("STALL threads:\n{}", threads);
-    }
-
     private FixEngine start(FixEngine engine) {
         engine.start();
         stops.add(() -> engine.stop(Deadline.of(Duration.ofSeconds(5))));
@@ -331,11 +325,6 @@ class TestReplicationAllocation {
     }
 
     private abstract static class Fix44Application implements FixApplication {
-
-        @Override
-        public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
-        }
 
         @Override
         public FixDictionaryId getDictionaryId() {

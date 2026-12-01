@@ -37,6 +37,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.benchmarks.fix44.encoders.QuoteEncoder;
 import org.lolaf.staffix.benchmarks.fix44.encoders.QuoteRequestEncoder;
@@ -217,11 +218,6 @@ public class StaffixEngine extends AbstractBenchmark {
         }
 
         @Override
-        public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
-        }
-
-        @Override
         public FixDictionaryId getDictionaryId() {
             return FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44);
         }
@@ -273,7 +269,7 @@ public class StaffixEngine extends AbstractBenchmark {
 
         @Override
         public FixApiVersion getFixApiVersion() {
-            return FixApiVersion.of(FixRegularVersion.VERSION_44);
+            return FixApiVersion.of("myFixAPI", SemVer.of(1, 0, 0));
         }
 
         @Override
