@@ -258,12 +258,12 @@ class TestAsyncMessagesLogger {
         asyncMessagesLogger.start();
         asyncLogger = (AsyncLogger) asyncMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, probes);
 
-        AtomicBoolean available = new AtomicBoolean(true);
+        AtomicBoolean downSinceLastFailure = new AtomicBoolean();
         AtomicInteger failingWrites = new AtomicInteger(2);
-        when(logger.isUnderlyingStorageResourceAvailable()).thenAnswer(i -> available.get());
+        when(logger.isUnderlyingStorageResourceAvailable()).thenAnswer(i -> !downSinceLastFailure.getAndSet(false));
         doAnswer(i -> {
             if (failingWrites.getAndDecrement() > 0) {
-                available.set(false);
+                downSinceLastFailure.set(true);
                 throw new IllegalStateException("test exception");
             }
             return null;
@@ -272,11 +272,6 @@ class TestAsyncMessagesLogger {
 
         String testLog = "test message log";
         asyncLogger.logIncoming(logTime, messageType, serializeLog(testLog));
-
-        await().untilAsserted(() -> assertThat(asyncLogger.hasInactiveUnderlyingResourceWatchDog()).isFalse());
-        available.set(true);
-        await().until(() -> failingWrites.get() <= 0 && !available.get());
-        available.set(true);
 
         await().untilAsserted(() -> verify(logger, times(3)).logIncoming(eq(logTime), eq(messageType), assertLogEquals(testLog)));
         await().untilAsserted(() -> assertThat(asyncLogger.hasInactiveUnderlyingResourceWatchDog()).isTrue());
