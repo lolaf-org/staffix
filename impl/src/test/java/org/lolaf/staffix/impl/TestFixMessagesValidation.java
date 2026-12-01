@@ -55,6 +55,9 @@ import static org.mockito.Mockito.*;
 
 class TestFixMessagesValidation extends AbstractFixTests {
 
+    // Checked from the Logon on, so it must outlast a stall of a loaded build machine.
+    private static final Duration MAX_SENDING_TIME = Duration.ofSeconds(2);
+
     @Override
     void setupMessageDecoders(ConnectorType connectorType) {
         super.setupMessageDecoders(connectorType);
@@ -149,11 +152,11 @@ class TestFixMessagesValidation extends AbstractFixTests {
 
     @Test
     void testMaxSendingTime() {
-        setupInitiatorSessionSettings(s -> s.validationSettings(FixSessionSettings.ValidationSettings.builder().maxSendingTime(Duration.ofMillis(50)).build()).build());
+        setupInitiatorSessionSettings(s -> s.validationSettings(FixSessionSettings.ValidationSettings.builder().maxSendingTime(MAX_SENDING_TIME).build()).build());
 
         logonClient();
 
-        fixAcceptorSession.send(encodeTestMessage(), UTCTime.of(Instant.now().minusMillis(100)));
+        fixAcceptorSession.send(encodeTestMessage(), UTCTime.of(Instant.now().minus(MAX_SENDING_TIME.multipliedBy(5))));
 
         await().untilAsserted(() -> verify(fixAcceptorApplication).onMessageReject(any(),
                 Mockito.contains("Sending time accuracy problem, received message is"),
@@ -177,12 +180,11 @@ class TestFixMessagesValidation extends AbstractFixTests {
      */
     @Test
     void testMaxSendingTimeInTheFuture() {
-        setupInitiatorSessionSettings(s -> s.validationSettings(FixSessionSettings.ValidationSettings.builder().maxSendingTime(Duration.ofMillis(50)).build()).build());
+        setupInitiatorSessionSettings(s -> s.validationSettings(FixSessionSettings.ValidationSettings.builder().maxSendingTime(MAX_SENDING_TIME).build()).build());
 
         logonClient();
 
-        // a full second ahead against a 50ms tolerance, so the time the message takes to arrive cannot eat the margin
-        fixAcceptorSession.send(encodeTestMessage(), UTCTime.of(Instant.now().plusSeconds(1)));
+        fixAcceptorSession.send(encodeTestMessage(), UTCTime.of(Instant.now().plus(MAX_SENDING_TIME.multipliedBy(5))));
 
         await().untilAsserted(() -> verify(fixAcceptorApplication).onMessageReject(any(),
                 Mockito.contains("Sending time accuracy problem, received message is dated"),
