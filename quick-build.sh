@@ -1,1 +1,1 @@
-./mvnw -T 1C clean install -DskipTests
+./mvnw -nsu -T 1C clean install -DskipTests

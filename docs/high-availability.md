@@ -1,27 +1,29 @@
 # High availability
 
-Two engines run the same sessions. One leads and runs them; the other is a **follower**: started, but with no acceptor
-bound and no initiator connecting. It receives every write the leader makes to its session stores, over TCP, and
-applies it to its own stores. When the leader fails, the follower takes over its sessions from where the leader left
+Two or more engines run the same sessions. One leads and runs them; the others are **followers**: started, but with no
+acceptor bound and no initiator connecting. Each receives every write the leader makes to its session stores, over TCP,
+and applies it to its own stores. When the leader fails, a follower takes over its sessions from where the leader left
 them, close enough that the counterparty only sees a disconnection and, at worst, a sequence gap it fills by itself.
 
 What it is not: **your application's state is not replicated.** Staffix replicates what the session layer stores
 (sequence numbers and the messages it may have to resend). The orders, positions or anything else your application
-built from the messages it received are yours to make available on the other node.
+built from the messages it received are yours to make available on the other nodes.
 
-The pair is two nodes: a leader and one follower. [`examples/high-availability`](../examples/high-availability) runs
-one on your machine, with a witness and a counterparty, to kill and restart by hand.
+The smallest cluster is two nodes, a leader and one follower. More followers add a second standby, or a
+disaster-recovery copy far away: see [Replication modes](#replication-modes).
+[`examples/high-availability`](../examples/high-availability) runs two nodes on your machine, with a witness and a
+counterparty, to kill and restart by hand.
 
 ---
 
 ## How it fits together
 
 - **A leader election decides which engine leads.** The shipped one is [primos](https://github.com/lolaf-org/primos),
-  which runs the election half of Raft. With two nodes it needs a third voter that never leads, a primos **witness**,
-  in a third failure domain, or losing either node would leave no majority.
+  which runs the election half of Raft. An even number of nodes, such as two, needs one more voter that never leads, a
+  primos **witness**, in another failure domain, or losing half of them would leave no majority.
 - **An engine that does not lead builds no session.** Its acceptors bind nothing and its initiators connect nowhere until it
   leads. Session actions sent to it through the admin API (logon, reset, send a message) are refused with a clear
-  message (HTTP 409), since running one there would put the session up on both nodes.
+  message (HTTP 409), since running one there would put the session up on two nodes.
 - **The leader replicates each write as it makes it**, per session, in the mode the session asks for (see below). The
   follower acknowledges what it applied. The replication itself is [replicos](https://github.com/lolaf-org/replicos),
   a library of its own: each replicated session, and the session settings, are one of its streams.
@@ -88,8 +90,8 @@ highAvailability:
   unencryptedMessageTypes: []   # MsgType(35) values an encrypted replication leaves unencrypted, such as [S]; ["*"] for all
 ```
 
-**The leader keeps the follower's session settings in line with its own**, see
-[Session settings on both nodes](#session-settings-on-both-nodes). A node that becomes leader runs the sessions it has.
+**The leader keeps its followers' session settings in line with its own**, see
+[Session settings on every node](#session-settings-on-every-node). A node that becomes leader runs the sessions it has.
 
 The other settings of `ReplicationHaSettings`, with their defaults:
 
@@ -97,20 +99,20 @@ The other settings of `ReplicationHaSettings`, with their defaults:
 |---|---|---|
 | `logCapacity` | 16 MiB | Off-heap memory holding the writes the follower has not received yet. A follower this far behind makes the sessions' writes wait for it, at most `logFullTimeout`. The largest message replicated is half of it. |
 | `replicationLanes` | 1 | How many lanes the leader splits the sessions over, each its own connection, `logCapacity` log and sender thread, with a network thread on each node. A snapshot, or a follower slow to apply, then holds back only the sessions of its lane, and the follower applies the lanes in parallel. Costs `logCapacity` of off-heap memory and the threads again per lane. The follower opens as many as the leader has. |
-| `heartbeatInterval` | 1s | How often an idle leader tells its follower where it stands. |
+| `heartbeatInterval` | 1s | How often an idle leader tells its followers where it stands. |
 | `reconnectInterval` | 1s | How long a follower waits between two attempts to reach its leader. |
 | `sendBuffers` | 4 | Write buffers per follower lane, a power of two, allocated as first needed. More help a distant follower; each costs the largest event frame (`logCapacity` / 8, 64 KiB at least) of off-heap memory per follower lane. |
 | `snapshotChunkBytes` | 64 KiB | The most bytes of a snapshot sent between two batches of the other sessions' writes. The leader reads each chunk from the session's store while the lane's live writes wait, about 70 µs from a file store at 64 KiB. Larger finishes a snapshot sooner under load, smaller delays the other sessions less. |
 | `senderIdleStrategy` | backs off | How the leader's sender, a thread per follower lane, waits for writes. It parks when idle, woken by a write; `BusySpinIdleStrategy` saves the wake-up, for a core per follower. |
 | `syncAckIdleStrategy` | backs off | How a `SYNC` send waits for its acknowledgement, on the session's thread. `BusySpinIdleStrategy` sees it at once, for that thread's core while it waits. |
 | `syncFollowers` | every follower | The peers a `SYNC` send waits for, by node id: those a failover goes to, not a disaster-recovery copy, which then replicates as if `ASYNC`. The same set on every node, its own id included; each must be among the `peers`. See [Replication modes](#replication-modes). |
-| `sessionSettingsReplicated` | true | False stops the leader changing the follower's session settings stores: differences are only reported. |
-| `replicatedSettingsStores` | every store that can be | Instance ids of the session settings stores the leader replicates to the follower; a memory store cannot be. The others are only compared. The engine refuses to start on a named store it does not have, or one that cannot be replicated. |
+| `sessionSettingsReplicated` | true | False stops the leader changing its followers' session settings stores: differences are only reported. |
+| `replicatedSettingsStores` | every store that can be | Instance ids of the session settings stores the leader replicates to its followers; a memory store cannot be. The others are only compared. The engine refuses to start on a named store it does not have, or one that cannot be replicated. |
 | `followerStoreWriterThreads` | 0 | Threads writing what the follower receives into its stores, its lanes spread over them; 0 writes on each lane's network thread. Set it to the lane count with a durable follower store or `SYNC_RECEIVED` sessions: the network thread then keeps reading while a store writes. Fewer threads than lanes make the lanes sharing one wait for each other's writes. A memory store gains nothing. |
 | `followerStoreWriterIdleStrategy` | backs off | How a store writer thread waits for what to write, woken by the network thread that read it. |
-| `selectStrategy` | betty's, blocking | How the replication's network threads wait, on both nodes. An `IdleStrategySelectStrategy` busy spinning saves a system call per wake-up, for a core on each node. |
+| `selectStrategy` | betty's, blocking | How the replication's network threads wait, on every node. An `IdleStrategySelectStrategy` busy spinning saves a system call per wake-up, for a core on each node. |
 | `promotionOutgoingSeqNumJump` | 10 000 | How far a new leader moves its outgoing sequence numbers ahead. |
-| `handOverTimeout` | 5s | How long a leader stopping cleanly waits to give its follower every write. |
+| `handOverTimeout` | 5s | How long a leader stopping cleanly waits to give its followers every write. |
 | `switchoverTimeout` | 30s | How long a planned switchover waits for a follower ready to lead, its sessions running meanwhile, then how long it may take before this node leads again. `0s` does not wait: a follower not ready now is refused, and `handOverTimeout` bounds the rest. |
 | `switchoverMaxPendingWrites` | 1 000 | The most a follower may have left to store for a switchover to go ahead. Never 0 under traffic. |
 | `followerCheckInterval` | 1s | How often a follower checks again two things: how many writes its stores still have to make, which it reports to the leader for a switchover to wait on, and whether it can now accept a session it refused because its settings were missing. Each check looks at every session of a lane. Must be positive. |
@@ -118,7 +120,7 @@ The other settings of `ReplicationHaSettings`, with their defaults:
 | `followerStallTimeout` | 10s | How long a follower owing an acknowledgement may stay silent before the leader drops it as hung; it reconnects and is caught up. A slow follower still acknowledges each read and is kept. Zero never drops. |
 | `logFullTimeout` | 1s | How long a write waits for a follower a whole `logCapacity` behind before the leader drops it as too slow; it reconnects and is caught up by snapshot. The wait holds the FIX IO thread writing, and every session on it. Must be positive. |
 | `slowFollowerHoldOff` | 1s | How long a follower dropped as too slow is refused before it may resync, since catching it up adds to the load that made it too slow. Doubled at each drop up to a minute, and started over once it stayed in sync that long. Zero never holds a follower off. |
-| `pairName` | the election's | Names the pair in the status, the same on both nodes, for a console to group them. Primos gives its `applicationName`; another election gives none unless this is set. |
+| `pairName` | the election's | Names the cluster in the status, the same on every node, for a console to group them. Primos gives its `applicationName`; another election gives none unless this is set. |
 | `monitoringInstanceId` | none | The monitoring manager publishing the replication's meters. |
 | `alertsPublisherInstanceId` | none | The alerts publisher publishing the replication's probes. |
 | `encryption` | clear | Whether the replication is encrypted, with which secret and cipher; see [Encrypting the replication](#encrypting-the-replication). |
@@ -153,10 +155,10 @@ A lost follower loses nothing because the leader still has every message: the fo
 returns. In every mode, the follower is only as durable as its store: a memory store keeps nothing across a crash, a
 file store without `syncWrites` nothing across a machine failure.
 
-**Memory stores on both nodes** survive the loss of either node, and are the fastest choice, but not the loss of
-both: a stop counts, even a clean one, since a memory store empties when its engine stops. Restarted together, the
+**Memory stores on every node** survive the loss of a node, and are the fastest choice, but not the loss of all of
+them: a stop counts, even a clean one, since a memory store empties when its engine stops. Restarted together, the
 nodes hold no session: each logs on from sequence number 1, which the counterparty refuses as too low until the
-sequence numbers are reset on both sides. Restart such a pair one node at a time, waiting for the restarted
+sequence numbers are reset on both sides. Restart such a cluster one node at a time, waiting for the restarted
 one to be back in sync, and switch over before stopping the leader. Mind also that the follower's store becomes the leader's at a failover: a memory follower makes the new
 leader memory only, whatever the old leader's store was.
 
@@ -216,7 +218,7 @@ write or the acknowledgement wakes it, so most of the wait is wake-ups, not work
 - **`senderIdleStrategy`**: the leader's sender, one thread per follower lane, busy spinning. One core per lane.
 - **`syncAckIdleStrategy`**: the session thread waiting for its acknowledgement, busy spinning. That thread's core,
   for as long as it waits.
-- **`selectStrategy`**: the replication's network threads on both nodes, busy spinning instead of blocking in the
+- **`selectStrategy`**: the replication's network threads on every node, busy spinning instead of blocking in the
   selector. One core on each node.
 
 `BusySpinIdleStrategy` (from ringos) for the first two, and an `IdleStrategySelectStrategy` around it for the third;
@@ -269,7 +271,7 @@ In production, `ha.follower.ack.latency` times the follower's part (a batch sent
 ## Failover and sequence numbers
 
 **When the old leader hands over cleanly, the new one carries on at the same sequence numbers.** The counterparty sees
-a Logout from one node and a Logon from the other, and nothing else. That is the case for:
+a Logout from one node and a Logon from another, and nothing else. That is the case for:
 
 - **a planned switchover**, below;
 - **a leader engine stopping cleanly**: it logs its sessions out, sends its followers every remaining write, then tells
@@ -284,22 +286,22 @@ before running it. The counterparty sees a gap, asks for it, and gets a Sequence
 gap fill after an unplanned failover are expected.
 
 The same applies to a follower that was not fully caught up when the leader stopped, and to **the first leader of a
-fresh pair**: a node cannot tell a first start from a failover after the other node crashed, so a new deployment's
+fresh cluster**: a node cannot tell a first start from a failover after the leader crashed, so a new deployment's
 first logon already shows a gap of the jump's size.
 
 **A node restarting as leader jumps too, even after its own clean stop.** A clean stop proves something to a running
 follower, not to the node's next start: that node cannot prove no other node led in between, and reusing numbers
-another leader sent would get the session refused. So stopping a pair, or a leader whose follower is down, and starting
+another leader sent would get the session refused. So stopping a cluster, or a leader whose followers are down, and starting
 it again shows the same gap on every replicated session, each time. No message is lost, and the resend request and gap
-fill are expected. Warn counterparties that watch their sequence numbers before a planned restart of the whole pair;
-to avoid the gap, restart one node at a time, with a switchover between the two.
+fill are expected. Warn counterparties that watch their sequence numbers before a planned restart of the whole cluster;
+to avoid the gap, restart one node at a time, switching over before stopping the leader.
 
 ## Planned switchover and maintenance
 
 The high availability has its own admin entry point, `AdminApi.getHa()`, also over HTTP (under `v1/ha`) and JMX (MBean
 `type=FixHa`); see [Runtime administration](runtime-administration.md).
 
-- **Switchover** (`POST v1/ha/switchover`) hands leadership to the follower while this node keeps running: once the
+- **Switchover** (`POST v1/ha/switchover`) hands leadership to a follower while this node keeps running: once the
   follower holds every replicated session, this node logs its sessions out, gives the follower every write, then has
   the election transfer leadership. The counterparty sees an orderly Logout and logs on to the new leader at the same
   sequence numbers. A follower also has to be close to done storing what it received, as it must store
@@ -322,23 +324,23 @@ application shares. `v1/ha` reports what the election supports.
 ## Fencing
 
 **A leader that can no longer prove it leads stops its sessions at once, without a Logout.** With primos, that is a
-leader cut off from the majority (its follower and the witness). No other node can be elected until one minimum
+leader cut off from the majority (with two nodes, its follower and the witness). No other node can be elected until one minimum
 election timeout (`electionTimeoutMin`) after the last heartbeat the majority answered was sent: the witness refuses to
 vote before then. Staffix drops the leader's sessions `fencingMargin` (`PrimosLeaderElectionSettings`, Spring
-`staffix.ha-replication.fencing-margin`, 50 ms by default) before that instant, so they are down before the other node
+`staffix.ha-replication.fencing-margin`, 50 ms by default) before that instant, so they are down before another node
 can even be elected.
 
 Raise `fencingMargin` when dropping your sessions takes longer, or your machines' clocks may drift apart over an
 election timeout (they rarely do by more than a fraction of a millisecond). It must stay below `electionTimeoutMin`:
 a leader whose heartbeats go unanswered for longer than the difference drops its sessions, then leads them again with
-a sequence number jump once contact is back. Keep the primos timings the same on all three nodes, and put the witness
-where neither node's network failure takes it down too.
+a sequence number jump once contact is back. Keep the primos timings the same on every node, the witness included, and put
+the witness where no node's network failure takes it down too.
 
-## Session settings on both nodes
+## Session settings on every node
 
-The leader sends its session settings to the follower over the replication link, so a session added, changed or removed
-at runtime reaches both nodes. It works out of the box, with a store per node (a directory or a database each) as with
-one both nodes share. Give the stores the same instance id on both nodes, and change them **on the leader**: on a
+The leader sends its session settings to its followers over the replication link, so a session added, changed or
+removed at runtime reaches every node. It works out of the box, with a store per node (a directory or a database each)
+as with one the nodes share. Give the stores the same instance id on every node, and change them **on the leader**: on a
 follower the admin API and JMX refuse to add, update, remove or reload a replicated store (HTTP 409). This guards the
 admin API only: code calling a store directly on a follower is not stopped.
 
@@ -365,7 +367,7 @@ session differs still replicates it: the leader's mode decides how a send waits.
 
 ## Each node needs its own storage
 
-Replication gives each node its own copy of every session, so the two nodes must not share a message store (session
+Replication gives each node its own copy of every session, so no two nodes may share a message store (session
 settings stores may): the same database tables or the same directory. Replicating into the leader's own storage would rewrite its data, so the follower
 detects it, logs an error and refuses the session, and the leader's `ha-replication` probe alerts until it is fixed:
 the session is not in sync, and a switchover answers `NO_FOLLOWER_IN_SYNC`. Give each node its own schema or table
@@ -378,8 +380,8 @@ storage that cannot be identified is refused too, rather than risk it.
 
 ## Encrypting the replication
 
-The replication carries every message the sessions store, their identities and their settings (which may hold a Logon
-password), in clear by default. With a secret both nodes share, it encrypts them:
+The replication carries the sessions' messages, identities and settings (a Logon password included), in clear by
+default. With a secret every node shares, it encrypts and authenticates them:
 
 ```java
 .highAvailability(ReplicationHaSettings.builder()
@@ -393,41 +395,33 @@ password), in clear by default. With a secret both nodes share, it encrypts them
 
 In Spring Boot, `staffix.ha-replication.encryption.mode` and `.secret`; see [Spring Boot](spring-boot.md#high-availability).
 
-- **The secret** is at least 16 bytes, the same on both nodes, and keep it out of the code as `clusterSecret`. It is
-  never sent nor logged: the nodes prove they share it when they connect, and each connection derives keys of its
-  own from it.
-- **Each node has a mode**, and the two decide each connection:
+- **The secret** is at least 16 bytes, the same on every node; keep it out of the code. It is never sent nor logged.
+- **The modes of the two ends decide each connection:**
 
-  | this node | the other node | the connection |
-  |---|---|---|
-  | `DISABLED` (default) | `DISABLED` | clear |
-  | `PREFERRED` | `DISABLED` | clear; an error logged, and the `ha-encryption` warning raised, on the `PREFERRED` node |
-  | `REQUIRED` | `DISABLED` | refused, an error logged on both |
-  | `PREFERRED` or `REQUIRED` | `PREFERRED` or `REQUIRED`, the same secret and cipher | encrypted, the cipher logged |
-  | `PREFERRED` or `REQUIRED` | `PREFERRED` or `REQUIRED`, another secret or cipher | refused, an error logged on both: it never falls back to clear |
+  | modes | the connection |
+  |---|---|
+  | both `DISABLED` (default) | clear |
+  | `PREFERRED` and `DISABLED` | clear, with an error and the `ha-encryption` warning on the `PREFERRED` node |
+  | `REQUIRED` and `DISABLED` | refused |
+  | `PREFERRED` or `REQUIRED` on both, same secret and cipher | encrypted |
+  | `PREFERRED` or `REQUIRED` on both, another secret or cipher | refused, never clear |
 
-  A refused follower keeps trying every `reconnectInterval`, and the leader's `ha-followers` probe alerts that it has
-  no follower.
-- **Only `REQUIRED` stops an attacker on the network.** Under `PREFERRED`, one who rewrites the connection's opening
-  to say the other node has encryption disabled gets the replication in clear. `PREFERRED` is for the rollout.
-- **Every frame after the connection's opening is authenticated**, the acknowledgements, the heartbeats and the
-  hand over of a clean stop included: one forged, altered, replayed, dropped or reordered closes the connection, and
-  the follower reconnects. An attacker on the network can cut the replication, which the alerts report, but cannot
-  acknowledge a `SYNC` send the follower never received, nor have a follower take over without moving its seqnums
-  ahead. Only the refusals of the opening go unauthenticated, as the two nodes have no agreed keys yet: forging one
-  refuses the connection, nothing more.
+  A refused follower keeps retrying, and the leader's `ha-followers` probe alerts.
+- **Use `REQUIRED` once rolled out.** `PREFERRED` is for the rollout: an attacker on the network can turn it to clear.
+- **Every frame is authenticated**, acknowledgements and heartbeats included, and one tampered with closes the
+  connection. An attacker can cut the replication, which the alerts report, but not fake an acknowledgement.
 
-**Rolling it out on a running pair**, without stopping the sessions:
+**Rolling it out on a running cluster**, without stopping the sessions:
 
-1. Set `PREFERRED` and the secret on the follower, and restart it. It replicates in clear, and warns that it does.
-2. Switch over, so that it leads.
-3. Set the same on the other node, now the follower, and restart it. The replication is encrypted.
-4. Set `REQUIRED` on the follower and restart it, switch over, then do the same on the other node.
+1. Set `PREFERRED` and the secret on each follower, restarting one at a time.
+2. Switch over to one of them.
+3. Do the same on the old leader. The replication is now encrypted.
+4. Repeat the three steps with `REQUIRED`.
 
-A restarted follower is caught up by snapshot. There is no rotation: two different secrets refuse each other in every
-mode, so a new secret goes through clear, one node back to `DISABLED` beside a `PREFERRED` one, then the rollout again.
+There is no rotation: two secrets refuse each other, so a new secret goes through clear (every node to `PREFERRED`,
+then one at a time to `DISABLED`), then the rollout again.
 
-**The cipher**, set the same on both nodes, as a difference refuses the connection like a wrong secret:
+**The cipher**, the same on every node:
 
 | setting | default | what it decides |
 |---|---|---|
@@ -436,33 +430,19 @@ mode, so a new secret goes through clear, one node back to `DISABLED` beside a `
 | `mac` | `HmacSHA256` | The JCE MAC of `AES/CTR/NoPadding` and `ChaCha20`, making tags of 16 bytes or more |
 | `provider` | the JVM's | A JCE provider to take the cipher and MAC from, installed by the application |
 
-- **The default allocates nothing per message**, on every JDK from 11, so encryption adds no garbage collection. The AEADs allocate on each frame, an acknowledgement included, in the JDK itself: about 1 KiB for
-  `AES/GCM/NoPadding`, 1.2 to 3.5 KiB for `ChaCha20-Poly1305`, which also holds twice the message to decrypt it up to
-  JDK 21. A node set with one says so at start, in an INFO naming the allocation-free default.
-- **For large messages, AES-GCM is faster.** Measured with replicos' `FrameCipherBenchmark` on a laptop
-  CPU with AES-NI, JDK 21, encrypting one message on the leader, in µs:
+- **The default allocates nothing per message.** `AES/GCM/NoPadding` and `ChaCha20-Poly1305` allocate a kilobyte or
+  more on every frame, in the JDK.
+- **For messages of a kilobyte or more, AES-GCM is faster**, the more so with the
+  [Amazon Corretto Crypto Provider](https://github.com/corretto/amazon-corretto-crypto-provider) (`provider`
+  `AmazonCorrettoCryptoProvider`), which also allocates less, at the price of a native library. ChaCha20 is slower
+  than AES on a CPU with AES-NI.
+- **Encryption adds a few microseconds to a `SYNC` round trip**, lost in the wake-ups unless every thread busy spins;
+  see [Latency](#latency).
 
-  | message | AES-CTR + HmacSHA256 | JDK AES-GCM 256 | Corretto AES-GCM 256 |
-  |---|---|---|---|
-  | 200 B | 0.46 | 0.53 | 0.50 |
-  | 1 KiB | 1.2 | 0.93 | 0.81 |
-  | 16 KiB | 14 | 9.1 | 6.5 |
-
-  Decrypting on the follower costs about as much again. [Amazon Corretto Crypto Provider](https://github.com/corretto/amazon-corretto-crypto-provider)
-  (`provider` `AmazonCorrettoCryptoProvider`) allocates 128 B a message against the JDK's 1 KiB: the choice when
-  most messages are a kilobyte or more, at the price of a native library to ship. ChaCha20 is slower than AES on any
-  CPU with AES-NI, and Bouncy Castle slower than the JDK.
-- **On a `SYNC` round trip, encryption costs about 2 µs** with the default and 3.5 µs with AES-GCM, with every
-  thread busy spinning ([Latency](#latency)); with the defaults, it is lost in the wake-ups. Authenticating the
-  follower's acknowledgement accounts for 0.5 µs of it, its RECEIVED as much again under `SYNC_RECEIVED`. Spinning, the JDK's AES-GCM
-  showed in the tail through its garbage collections: 3 ms at p99.9, where the default stayed under 60 µs.
-
-**A session can leave some of its messages unencrypted**, with `unencryptedMessageTypes` in its `highAvailability`
-settings: a list of MsgType(35) values, or `["*"]` for all. For a market data session, `[S]` or `[W, X]` leaves its
-quotes or its snapshots and updates unencrypted, so they cost the replication less, while its other messages, its
-identity and its settings stay encrypted. An unencrypted message is still authenticated, so it cannot be altered in
-transit. A Logon, which carries the password, is always encrypted: a list naming `A` is refused. The leader's settings
-decide, as it is the one encrypting.
+**A session can leave some message types unencrypted**, so they cost the replication less: `unencryptedMessageTypes`
+in its `highAvailability` settings, such as `[S]`, or `["*"]` for all. They stay authenticated, and the session's
+other messages, identity and settings stay encrypted. A Logon is always encrypted: a list naming `A` is refused. The
+leader's settings decide.
 
 ## Caveats
 
@@ -492,7 +472,7 @@ decide, as it is the one encrypting.
   follower its reconnections and what it received; see [Monitoring](monitoring.md).
 - **Probes**: the node's (`ha-followers`, `ha-leader-connection`, `ha-leadership`, `ha-session-settings`, `ha-encryption`)
   and each replicated session's (`ha-replication`); see [Alerting](alerting.md).
-- **Status**: `GET v1/ha` and `GET v1/ha/sessions` say who leads, whether the follower holds each session and how far
+- **Status**: `GET v1/ha` and `GET v1/ha/sessions` say who leads, whether each follower holds each session and how far
   behind it is, which followers were dropped as too slow and are not back in sync, and, on the follower, whether a
   session would be taken over cleanly now. Each follower lane's `cipher`, on the leader, and the leader's, on the
   follower, names the cipher of an encrypted replication, and is absent in clear. With several followers,

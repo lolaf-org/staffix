@@ -63,7 +63,7 @@ An engine with [high availability](high-availability.md) also registers `type=Fi
 operations `switchover()` and `switchoverTo(nodeId)` (answering its outcome), `updateElectable(boolean)` (maintenance mode), `resync()` and
 `resyncSession(String fixSessionId, String fixSessionType)`. An engine that does not lead refuses the session actions above, since
 running one there would put the session up on both nodes. Changes to a replicated settings store are refused there too:
-make them on the leader, which [passes them to the follower](high-availability.md#session-settings-on-both-nodes).
+make them on the leader, which [passes them to the follower](high-availability.md#session-settings-on-every-node).
 
 The engine-level MBean names a session by its full `toString()` form, `alpha.trading:VERSION_44:SENDER->TARGET`, in
 both `getInitiatorsTargets()` and `switchInitiatorSession(String)`: a session name is unique only within its group.
@@ -150,7 +150,7 @@ state: read `status` again to see it.
 A session switching config while an operation on it runs answers 409: retry. The read-only token is answered 403 for
 anything but a `GET`.
 
-With [high availability](high-availability.md#session-settings-on-both-nodes), a change to a replicated settings store is
+With [high availability](high-availability.md#session-settings-on-every-node), a change to a replicated settings store is
 made on the leader (409 on a follower) and reaches the follower without the call waiting for it; on a follower,
 `GET ha` lists what still differs in `sessionSettingsDifferences`.
 
