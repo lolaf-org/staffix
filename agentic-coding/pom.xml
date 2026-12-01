@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.lolaf.staffix</groupId>
+        <artifactId>staffix-parent</artifactId>
+        <version>0.9.2-SNAPSHOT</version>
+    </parent>
+    <artifactId>staffix-agentic-coding-parent</artifactId>
+    <packaging>pom</packaging>
+    <name>Staffix Agentic Coding (Parent)</name>
+    <description>
+        The Claude Code plugin, its release archive and the reference projects its skills start from.
+    </description>
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
+    <modules>
+        <module>claude-plugin-archive</module>
+    </modules>
+    <profiles>
+        <!-- in the reactor so a refactoring that breaks one fails CI, and so a release rewrites their versions;
+             the release plugin's arguments turn it off in its builds, so they are never deployed -->
+        <profile>
+            <id>reference-projects</id>
+            <activation>
+                <property>
+                    <name>env.CI</name>
+                </property>
+            </activation>
+            <modules>
+                <module>claude-plugin-reference-projects</module>
+            </modules>
+        </profile>
+    </profiles>
+</project>

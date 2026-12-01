@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.lolaf.staffix</groupId>
-        <artifactId>staffix-parent</artifactId>
+        <artifactId>staffix-agentic-coding-parent</artifactId>
         <version>0.9.2-SNAPSHOT</version>
     </parent>
     <artifactId>staffix-claude-plugin-archive</artifactId>
@@ -13,7 +13,6 @@
         The Claude Code plugin as a zip, and the marketplace.json listing it, both attached to the GitHub Release.
     </description>
     <properties>
-        <maven.deploy.skip>true</maven.deploy.skip>
         <claude.plugin.dir>${project.basedir}/../claude-plugin</claude.plugin.dir>
         <claude.plugin.archive>staffix-claude-plugin-${project.version}</claude.plugin.archive>
         <claude.plugin.download.url>https://github.com/lolaf-org/staffix/releases/download/v${project.version}</claude.plugin.download.url>

@@ -44,7 +44,7 @@ class TestQuickfixjKeys {
             "quickfix.mina.NetworkingOptions", "quickfix.mina.ssl.SSLSupport");
     private static final Set<String> SESSION_ID_CONSTANTS = Set.of("BEGINSTRING", "SENDERCOMPID", "SENDERSUBID",
             "SENDERLOCID", "TARGETCOMPID", "TARGETSUBID", "TARGETLOCID", "SESSION_QUALIFIER");
-    private static final Path CFG_KEYS = Path.of("../../claude-plugin/skills/migrate-from-quickfixj/references/cfg-keys.md");
+    private static final Path CFG_KEYS = Path.of("../../agentic-coding/claude-plugin/skills/migrate-from-quickfixj/references/cfg-keys.md");
 
     @Test
     void theConverterHandlesEveryKeyQuickfixjDeclaresAndNoOther() throws ReflectiveOperationException {

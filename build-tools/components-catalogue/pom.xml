@@ -346,8 +346,8 @@
                         <configuration>
                             <documentation>
                                 <directory>${maven.multiModuleProjectDirectory}/docs</directory>
-                                <directory>${maven.multiModuleProjectDirectory}/claude-plugin/references</directory>
-                                <directory>${maven.multiModuleProjectDirectory}/claude-plugin/skills</directory>
+                                <directory>${maven.multiModuleProjectDirectory}/agentic-coding/claude-plugin/references</directory>
+                                <directory>${maven.multiModuleProjectDirectory}/agentic-coding/claude-plugin/skills</directory>
                             </documentation>
                             <!-- Maven properties of the generated projects, which the plugin's guides name in prose -->
                             <ignoredKeys>

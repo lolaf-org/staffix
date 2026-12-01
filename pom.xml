@@ -82,7 +82,7 @@
         <module>jvm-warmup</module>
         <module>module-path-tests</module>
         <module>coverage-report</module>
-        <module>claude-plugin-archive</module>
+        <module>agentic-coding</module>
     </modules>
 
     <properties>
@@ -471,9 +471,9 @@
                                 <exclude>**/lombok.config</exclude>
                                 <exclude>**/.env</exclude>
                                 <exclude>**/.env.example</exclude>
-                                <exclude>claude-plugin-reference-projects/**</exclude>
-                                <exclude>claude-plugin/**/reference-projects/**</exclude>
-                                <exclude>claude-plugin/dictionaries/**</exclude>
+                                <exclude>agentic-coding/claude-plugin-reference-projects/**</exclude>
+                                <exclude>agentic-coding/claude-plugin/**/reference-projects/**</exclude>
+                                <exclude>agentic-coding/claude-plugin/dictionaries/**</exclude>
                                 <exclude>**/*.ini</exclude>
                             </excludes>
                         </licenseSet>
@@ -529,19 +529,6 @@
                     </plugin>
                 </plugins>
             </build>
-        </profile>
-        <!-- in the reactor so a refactoring that breaks one fails CI, and so a release rewrites their versions;
-             the release plugin's arguments turn it off in its builds, so they are never deployed -->
-        <profile>
-            <id>reference-projects</id>
-            <activation>
-                <property>
-                    <name>env.CI</name>
-                </property>
-            </activation>
-            <modules>
-                <module>claude-plugin-reference-projects</module>
-            </modules>
         </profile>
         <profile>
             <id>release</id>
@@ -602,6 +589,7 @@
                                 <excludeArtifact>staffix-examples-spring-boot-starter</excludeArtifact>
                                 <excludeArtifact>staffix-examples-alerting</excludeArtifact>
                                 <excludeArtifact>staffix-quickfixj-cfg-converter</excludeArtifact>
+                                <excludeArtifact>staffix-agentic-coding-parent</excludeArtifact>
                                 <excludeArtifact>staffix-claude-plugin-archive</excludeArtifact>
                                 <excludeArtifact>staffix-claude-plugin-reference-projects</excludeArtifact>
                                 <excludeArtifact>fix-client</excludeArtifact>

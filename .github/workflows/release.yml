@@ -68,12 +68,12 @@ jobs:
           cache: maven
 
       - name: Build the plugin zip and its marketplace.json
-        run: ./mvnw -B package -pl claude-plugin-archive -am -DskipTests
+        run: ./mvnw -B package -pl agentic-coding/claude-plugin-archive -am -DskipTests
 
       - name: Attach them to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$TAG" --clobber \
-            claude-plugin-archive/target/staffix-claude-plugin-*.zip \
-            claude-plugin-archive/target/marketplace.json
+            agentic-coding/claude-plugin-archive/target/staffix-claude-plugin-*.zip \
+            agentic-coding/claude-plugin-archive/target/marketplace.json

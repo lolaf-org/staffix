@@ -65,8 +65,8 @@ counterparty only sees a disconnection. See [High availability](docs/high-availa
 [staffix-admin](https://github.com/lolaf-org/staffix-admin) is a web console for staffix engines. It shows every
 session of every engine at a glance, controls them (logon, logout, sequence numbers, switching to a backup), edits
 their settings, sends messages, and reads their availability, metrics and FIX logs from your Prometheus, Loki,
-Elasticsearch or ClickHouse backends. Logged messages are decoded with the remote session's own dictionary, and an
-order can be traced across sessions and engines.
+Elasticsearch or ClickHouse backends. Logged messages are decoded with the remote session's own dictionary, and an order
+can be traced across sessions and engines.
 
 ## Why another FIX engine
 
@@ -76,8 +76,7 @@ order touches on the way out: it sits inside your tick-to-trade twice, and there
 You can spend months tuning a trading system: lock-free structures, allocation-free hot paths, GC pauses hunted down,
 threads pinned to cores. Then you put a FIX engine built without latency in mind at the boundary, and every message
 goes through something that allocates kilobytes and adds tens of microseconds per round trip, its garbage landing in
-the heap you tuned.
-**A low-latency system with a high-latency FIX engine at its edge is not a low-latency system.**
+the heap you tuned. **A low-latency system with a high-latency FIX engine at its edge is not a low-latency system.**
 
 Open source Java has two production-grade FIX engines, QuickFIX/J and Artio, and each makes you give up something.
 **QuickFIX/J is a library, but it is not low latency**: it was designed when a millisecond was a small number, and no
@@ -125,24 +124,24 @@ The dependencies for a first application are the engine and an implementation of
     <version>${staffix.version}</version>
 </dependency>
 <dependency>
-    <groupId>org.lolaf.staffix</groupId>
-    <artifactId>staffix-application-factory-simple</artifactId>
-    <version>${staffix.version}</version>
+<groupId>org.lolaf.staffix</groupId>
+<artifactId>staffix-application-factory-simple</artifactId>
+<version>${staffix.version}</version>
 </dependency>
 <dependency>
-    <groupId>org.lolaf.staffix</groupId>
-    <artifactId>staffix-messages-store-memory-impl</artifactId>
-    <version>${staffix.version}</version>
+<groupId>org.lolaf.staffix</groupId>
+<artifactId>staffix-messages-store-memory-impl</artifactId>
+<version>${staffix.version}</version>
 </dependency>
 <dependency>
-    <groupId>org.lolaf.staffix</groupId>
-    <artifactId>staffix-sessions-settings-store-memory-impl</artifactId>
-    <version>${staffix.version}</version>
+<groupId>org.lolaf.staffix</groupId>
+<artifactId>staffix-sessions-settings-store-memory-impl</artifactId>
+<version>${staffix.version}</version>
 </dependency>
 <dependency>
-    <groupId>org.lolaf.staffix</groupId>
-    <artifactId>staffix-messages-logger-slf4j-impl</artifactId>
-    <version>${staffix.version}</version>
+<groupId>org.lolaf.staffix</groupId>
+<artifactId>staffix-messages-logger-slf4j-impl</artifactId>
+<version>${staffix.version}</version>
 </dependency>
 ```
 
@@ -182,11 +181,12 @@ Then build an engine, hand it an application per session, and start an acceptor 
 [`QuickstartExample`](examples/quickstart/src/main/java/org/lolaf/staffix/examples/quickstart/QuickstartExample.java)
 is that program, and it is the one the command above runs.
 
-## AI ready
+## AI agentic coding ready
 
-Staffix is AI ready: its [Claude Code plugin](claude-plugin/README.md) creates a new application, changes the components
-of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the documentation
-and a catalogue of every component, at your staffix version.
+Staffix is AI ready: its [Claude Code plugin](agentic-coding/claude-plugin/README.md) creates a new application, changes
+the components
+of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
+documentation and a catalogue of every component, at your staffix version.
 
 ## Documentation
 

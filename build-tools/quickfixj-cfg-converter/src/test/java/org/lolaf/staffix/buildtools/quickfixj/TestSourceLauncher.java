@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TestSourceLauncher {
 
-    private static final Path PLUGIN_COPY = Path.of("../../claude-plugin/skills/migrate-from-quickfixj/scripts/"
+    private static final Path PLUGIN_COPY = Path.of("../../agentic-coding/claude-plugin/skills/migrate-from-quickfixj/scripts/"
             + "org/lolaf/staffix/buildtools/quickfixj/CfgToStaffix.java");
 
     @TempDir
