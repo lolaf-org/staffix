@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -120,6 +121,7 @@ class FixSessionsSettingsStoreListenersTest {
             store.register(new RecordingListener(store, false));
         }
         AtomicBoolean stop = new AtomicBoolean();
+        AtomicReference<Throwable> registeringFailure = new AtomicReference<>();
         Thread registering = new Thread(() -> {
             while (!stop.get()) {
                 RecordingListener listener = new RecordingListener(store, false);
@@ -127,6 +129,7 @@ class FixSessionsSettingsStoreListenersTest {
                 store.unregister(listener);
             }
         });
+        registering.setUncaughtExceptionHandler((thread, failure) -> registeringFailure.set(failure));
         registering.start();
         try {
             for (int i = 0; i < 20_000; i++) {
@@ -136,6 +139,7 @@ class FixSessionsSettingsStoreListenersTest {
             stop.set(true);
             registering.join();
         }
+        assertThat(registeringFailure.get()).as("the registering thread's failure").isNull();
     }
 
     private static class RecordingListener implements FixSessionsSettingsStore.Listener {

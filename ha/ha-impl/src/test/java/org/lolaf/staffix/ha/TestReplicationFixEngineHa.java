@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -838,7 +839,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     void aSettingsStoreOnlyComparedCanBeChangedAnywhere() {
         a.start();
 
-        a.ha.requireSettingsStoreWritable(settingsStore("memory", Optional.empty()));
+        assertThatCode(() -> a.ha.requireSettingsStoreWritable(settingsStore("memory", Optional.empty())))
+                .doesNotThrowAnyException();
     }
 
     @Test

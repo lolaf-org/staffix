@@ -239,13 +239,14 @@ class TestQueuePretoucher {
 
     @Test
     void pretouchingAfterCloseDoesNothing() {
+        try (ExcerptAppender appender = queue.createAppender()) {
+            appender.writeText("first");
+        }
         pretoucher.close();
 
         pretoucher.pretouch();
 
-        try (ExcerptAppender appender = queue.createAppender()) {
-            appender.writeText("first");
-        }
+        assertThat(holders(queue.lastCycle())).as("holders of the last cycle").isZero();
     }
 
     @Test
