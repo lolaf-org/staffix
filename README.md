@@ -6,6 +6,7 @@
 
 [![build](https://github.com/lolaf-org/staffix/actions/workflows/build.yml/badge.svg)](https://github.com/lolaf-org/staffix/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/org.lolaf.staffix/staffix-impl)](https://central.sonatype.com/artifact/org.lolaf.staffix/staffix-impl)
+[![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=lolaf-org_staffix&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=lolaf-org_staffix)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
 
 **Streaming API for FIX**: a FIX engine for Java that treats latency as a correctness property.
