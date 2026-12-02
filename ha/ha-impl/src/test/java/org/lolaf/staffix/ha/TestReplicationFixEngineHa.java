@@ -293,7 +293,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         a.ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore().start(), new RecordingProbes());
 
         await().until(() -> b.engine.store(MAIN) != replicaStore && b.ha.getSessionStatuses().get(0).isInSync());
-        assertThat(a.engine.meters.read("ha.snapshots")).as("b caught up twice, and the settings once").isEqualTo(3);
+        await().untilAsserted(() ->
+                assertThat(a.engine.meters.read("ha.snapshots")).as("b caught up twice, and the settings once").isEqualTo(3));
     }
 
     @Test
