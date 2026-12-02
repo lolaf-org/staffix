@@ -184,9 +184,10 @@ is that program, and it is the one the command above runs.
 ## AI agentic coding ready
 
 Staffix is AI ready: its [Claude Code plugin](agentic-coding/claude-plugin/README.md) creates a new application, changes
-the components
-of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
+the components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
 documentation and a catalogue of every component, at your staffix version.
+
+Install the Claude Staffix plugin using Lolaf market place at [http://lolaf.org/claude/marketplace.json](http://lolaf.org/claude/marketplace.json)
 
 ## Documentation
 
