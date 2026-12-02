@@ -90,6 +90,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private final Set<SessionLifecycleListener> sessionLifecycleListeners;
     @Getter
     private final FixSessionRegistryImpl fixSessionRegistry;
+    private final Object settingsChangesLock;
     private volatile boolean active;
     private volatile FixSessionAdminControl[] sessionAdminControls;
     private volatile List<FixInitiatorTargets> initiatorsTargets;
@@ -106,6 +107,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixEngineBuilder = fixEngineBuilder;
         this.sessionLifecycleListeners = new CopyOnWriteArraySet<>();
         this.fixSessionRegistry = new FixSessionRegistryImpl();
+        this.settingsChangesLock = new Object();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(FixApplicationFactorySettings::instance).collect(Collectors.toList());
         if (fixApplicationFactories.isEmpty()) {
@@ -428,7 +430,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     private List<FixSessionSettings> reloadStore(String instanceId) {
         FixSessionsSettingsStore store = store(instanceId);
-        synchronized (store) {
+        synchronized (settingsChangesLock) {
             return reconcile(store, store.load());
         }
     }
@@ -479,7 +481,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
         requireResolvableComponents(settings);
-        synchronized (store) {
+        synchronized (settingsChangesLock) {
             requireUnusedName(settings.getFixSessionId(), null);
             store.add(settings);
         }
@@ -501,7 +503,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
         requireResolvableComponents(settings);
-        synchronized (store) {
+        synchronized (settingsChangesLock) {
             FixSessionSettings current = store.find(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
             if (!idChanges) {
                 store.update(settings);
@@ -522,7 +524,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         FixSessionsSettingsStore store = storeHolding(fixSessionId, fixSessionType)
                 .orElseThrow(() -> noStoreHolds(fixSessionId, fixSessionType));
         fixEngineHa.requireSettingsStoreWritable(store);
-        synchronized (store) {
+        removeFrom(store, fixSessionId, fixSessionType);
+    }
+
+    private void removeFrom(FixSessionsSettingsStore store, FixSessionId fixSessionId, FixSession.FixSessionType fixSessionType) {
+        synchronized (settingsChangesLock) {
             store.find(fixSessionId, fixSessionType).ifPresent(store::remove);
         }
     }
@@ -937,7 +943,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             FixSessionsSettingsStore store = store(storeInstanceId);
             validate(settings);
             requireResolvableComponents(settings);
-            synchronized (store) {
+            synchronized (settingsChangesLock) {
                 Optional<FixSessionSettings> current = store.find(settings.getFixSessionId(), settings.getFixSessionType());
                 if (current.isEmpty()) {
                     requireUnusedName(settings.getFixSessionId(), null);
@@ -950,6 +956,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                     store.add(settings);
                 }
             }
+        }
+
+        @Override
+        public void removeSessionSettings(String storeInstanceId, FixSessionSettings settings) {
+            removeFrom(store(storeInstanceId), settings.getFixSessionId(), settings.getFixSessionType());
         }
 
         @Override

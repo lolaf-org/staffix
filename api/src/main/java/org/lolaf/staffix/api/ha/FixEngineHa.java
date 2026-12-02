@@ -96,6 +96,14 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
         void applySessionSettings(String storeInstanceId, FixSessionSettings settings);
 
         /**
+         * Removes the session from the store, if it holds it.
+         *
+         * @param storeInstanceId the store to remove it from
+         * @param settings        the session to remove, found by its id and type
+         */
+        void removeSessionSettings(String storeInstanceId, FixSessionSettings settings);
+
+        /**
          * Applies what the store's backing source now holds.
          */
         void reloadSessionSettings(String storeInstanceId);

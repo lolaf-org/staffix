@@ -74,18 +74,16 @@ final class SessionSettingsApplier {
                 .forEach(digest -> applySession(storeId, digest, codec));
     }
 
-    private static void remove(FixSessionsSettingsStore store, Digest digest) {
+    private void remove(FixSessionsSettingsStore store, Digest digest) {
         try {
-            synchronized (store) {
-                store.getSettings().stream()
-                        .filter(settings -> settings.getFixSessionType() == digest.getFixSessionType()
-                                && settings.getFixSessionId().toString().equals(digest.getFixSessionId()))
-                        .findFirst()
-                        .ifPresent(settings -> {
-                            store.remove(settings);
-                            log.info("Removed FIX session {} from store {}, as the leader did", digest.getFixSessionId(), store.getInstanceId());
-                        });
-            }
+            store.getSettings().stream()
+                    .filter(settings -> settings.getFixSessionType() == digest.getFixSessionType()
+                            && settings.getFixSessionId().toString().equals(digest.getFixSessionId()))
+                    .findFirst()
+                    .ifPresent(settings -> {
+                        engine.removeSessionSettings(store.getInstanceId(), settings);
+                        log.info("Removed FIX session {} from store {}, as the leader did", digest.getFixSessionId(), store.getInstanceId());
+                    });
         } catch (RuntimeException e) {
             log.error("Cannot remove FIX session {} from store {}", digest.getFixSessionId(), store.getInstanceId(), e);
         }

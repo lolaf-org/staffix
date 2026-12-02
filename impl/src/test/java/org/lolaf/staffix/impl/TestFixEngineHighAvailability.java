@@ -310,6 +310,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         engine.applySessionSettings(storeId, added);
         engine.reloadSessionSettings(storeId);
         assertThat(acceptorStore().find(added.getFixSessionId(), added.getFixSessionType())).isPresent();
+
+        engine.removeSessionSettings(storeId, added);
+        assertThat(acceptorStore().find(added.getFixSessionId(), added.getFixSessionType())).isEmpty();
     }
 
     @Test

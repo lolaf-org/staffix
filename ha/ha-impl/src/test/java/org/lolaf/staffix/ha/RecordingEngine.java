@@ -68,6 +68,11 @@ public final class RecordingEngine implements EngineAccess {
     }
 
     @Override
+    public void removeSessionSettings(String storeInstanceId, FixSessionSettings settings) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void reloadSessionSettings(String storeInstanceId) {
         throw new UnsupportedOperationException();
     }

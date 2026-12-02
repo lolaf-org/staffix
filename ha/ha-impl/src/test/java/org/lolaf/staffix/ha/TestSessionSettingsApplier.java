@@ -110,7 +110,7 @@ class TestSessionSettingsApplier {
 
         applier.apply(List.of(Digest.removal(new StoredSession(STORE, TypedSessionId.of(gone)), LEADER_STORAGE)));
 
-        verify(here).remove(gone);
+        verify(engine).removeSessionSettings(STORE, gone);
         verify(engine, never()).applySessionSettings(anyString(), any());
     }
 
@@ -170,7 +170,7 @@ class TestSessionSettingsApplier {
     void aRemovalThatFailsIsLogged() {
         FixSessionSettings gone = session("gone");
         FixSessionsSettingsStore here = store("file:here", gone);
-        doThrow(new IllegalStateException("read only")).when(here).remove(gone);
+        doThrow(new IllegalStateException("read only")).when(engine).removeSessionSettings(STORE, gone);
         storesHere(here);
 
         applier.apply(List.of(Digest.removal(new StoredSession(STORE, TypedSessionId.of(gone)), LEADER_STORAGE)));
