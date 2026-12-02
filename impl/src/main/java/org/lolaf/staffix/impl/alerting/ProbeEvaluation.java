@@ -67,7 +67,7 @@ final class ProbeEvaluation {
     }
 
     private static long toTicks(Duration interval) {
-        long tickMillis = ProbesManager.TICK.toMillis();
+        long tickMillis = ProbesManager.TICK_INTERVAL.toMillis();
         return (interval.toMillis() + tickMillis - 1) / tickMillis;
     }
 

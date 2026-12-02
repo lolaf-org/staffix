@@ -116,6 +116,7 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
                 }
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.debug("Alertmanager alerts publisher {} stopped", settings.getInstanceId());
         }
     }

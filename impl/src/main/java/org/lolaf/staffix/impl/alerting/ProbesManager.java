@@ -48,7 +48,7 @@ import java.util.function.BooleanSupplier;
 @Slf4j
 public final class ProbesManager extends Startable.SimpleStartable<ProbesManager> {
 
-    static final Duration TICK = Probe.MIN_INTERVAL;
+    static final Duration TICK_INTERVAL = Probe.MIN_INTERVAL;
 
     private final String source;
     private final Clock clock;
@@ -141,7 +141,7 @@ public final class ProbesManager extends Startable.SimpleStartable<ProbesManager
             thread.setDaemon(true);
             return thread;
         });
-        newScheduler.scheduleAtFixedRate(this::tickSafely, TICK.toMillis(), TICK.toMillis(), TimeUnit.MILLISECONDS);
+        newScheduler.scheduleAtFixedRate(this::tickSafely, TICK_INTERVAL.toMillis(), TICK_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
         scheduler = newScheduler;
     }
 

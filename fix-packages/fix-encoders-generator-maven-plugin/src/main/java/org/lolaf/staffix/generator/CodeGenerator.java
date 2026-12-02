@@ -288,7 +288,7 @@ public class CodeGenerator {
     private static List<List<String>> paragraphs(String text) {
         List<String> lines = new ArrayList<>();
         for (String line : text.replace("\r", "").split("\n")) {
-            lines.add(line.replaceAll("\\s+$", ""));
+            lines.add(line.stripTrailing());
         }
         int indent = lines.stream().filter(line -> !line.isEmpty())
                 .mapToInt(line -> line.length() - line.stripLeading().length()).min().orElse(0);

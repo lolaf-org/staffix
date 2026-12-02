@@ -351,8 +351,9 @@ public final class CfgToStaffix {
 
     private void validation(Session session) {
         boolean qfj = options.validation == Validation.QFJ;
-        boolean dictionaryChecks = bool(session, "UseDataDictionary", true)
-                & bool(session, "ValidateIncomingMessage", true);
+        boolean useDictionary = bool(session, "UseDataDictionary", true);
+        boolean validateIncoming = bool(session, "ValidateIncomingMessage", true);
+        boolean dictionaryChecks = useDictionary && validateIncoming;
         String outOfOrder = session.take("ValidateFieldsOutOfOrder");
         String unorderedGroups = session.take("ValidateUnorderedGroupFields");
         String haveValues = session.take("ValidateFieldsHaveValues");
@@ -1194,25 +1195,25 @@ public final class CfgToStaffix {
      * What the conversion could not do by itself, for the migration report.
      */
     static final class Report {
-        final List<String[]> noEquivalent = new ArrayList<>();
-        final List<String[]> code = new ArrayList<>();
-        final List<String[]> behaviour = new ArrayList<>();
+        final List<String[]> noEquivalents = new ArrayList<>();
+        final List<String[]> needsCode = new ArrayList<>();
+        final List<String[]> behaviourChanges = new ArrayList<>();
         final List<String[]> questions = new ArrayList<>();
         final List<String[]> applicationSettings = new ArrayList<>();
-        final List<String[]> notConverted = new ArrayList<>();
+        final List<String[]> notConvertedSessions = new ArrayList<>();
         final List<String[]> dictionaries = new ArrayList<>();
         final Map<String, Map<String, List<String>>> components = new LinkedHashMap<>();
 
         void noEquivalent(Session session, String key, String closest) {
-            noEquivalent.add(new String[]{session.name, key, session.values.get(key), closest});
+            noEquivalents.add(new String[]{session.name, key, session.values.get(key), closest});
         }
 
         void code(Session session, String key, String value, String how) {
-            code.add(new String[]{session.name, key, value, how});
+            needsCode.add(new String[]{session.name, key, value, how});
         }
 
         void behaviour(Session session, String change) {
-            behaviour.add(new String[]{session.name, change});
+            behaviourChanges.add(new String[]{session.name, change});
         }
 
         void question(Session session, String question) {
@@ -1224,7 +1225,7 @@ public final class CfgToStaffix {
         }
 
         void notConverted(Session session, String version) {
-            notConverted.add(new String[]{session.where(), version});
+            notConvertedSessions.add(new String[]{session.where(), version});
         }
 
         void dictionary(Session session, String key, String file) {
@@ -1245,7 +1246,7 @@ public final class CfgToStaffix {
                             + " defaults otherwise is written, so each session behaves as it did.\n");
             table(md, "Sessions", new String[]{"session", "type", "from", "store"}, rows(sessions));
             table(md, "Sessions not converted: staffix starts at FIX 4.2", new String[]{"from", "version"},
-                    notConverted);
+                    notConvertedSessions);
             List<String[]> initiators = new ArrayList<>();
             for (Session session : sessions) {
                 if (session.initiatorSettings != null) {
@@ -1278,9 +1279,9 @@ public final class CfgToStaffix {
             }
             table(md, "Components and transport, to wire in code or properties", new String[]{"key", "value",
                     "staffix", "sessions"}, componentRows);
-            table(md, "Needs code", new String[]{"session", "key", "value", "how"}, code);
-            table(md, "Behaviour changes", new String[]{"session", "change"}, behaviour);
-            table(md, "No equivalent", new String[]{"session", "key", "value", "closest"}, noEquivalent);
+            table(md, "Needs code", new String[]{"session", "key", "value", "how"}, needsCode);
+            table(md, "Behaviour changes", new String[]{"session", "change"}, behaviourChanges);
+            table(md, "No equivalent", new String[]{"session", "key", "value", "closest"}, noEquivalents);
             table(md, "Application settings, written to fixApplicationSessionSettings", new String[]{"session", "key",
                     "value"}, applicationSettings);
             table(md, "Questions", new String[]{"session", "question"}, questions);

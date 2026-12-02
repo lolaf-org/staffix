@@ -39,7 +39,7 @@ public final class SessionSettingsDocuments {
     /**
      * For an application setting no application declared: its name is all there is to go on.
      */
-    private static final Pattern SECRET_NAME = Pattern.compile("(?i).*(password|passwd|secret|token|credential|private.?key).*");
+    private static final Pattern SECRET_NAME = Pattern.compile("(?i)password|passwd|secret|token|credential|private.?key");
     private static final ObjectMapper MAPPER = FixSessionSettingsDocumentMapper.configure(new ObjectMapper());
 
     private SessionSettingsDocuments() {
@@ -92,7 +92,7 @@ public final class SessionSettingsDocuments {
 
     public static boolean isSecret(String applicationSettingId) {
         return FixApplicationSessionSettingDescriptor.of(applicationSettingId).isSecret()
-                || SECRET_NAME.matcher(applicationSettingId).matches();
+                || SECRET_NAME.matcher(applicationSettingId).find();
     }
 
     private static void restoreMaskedSecrets(FixSessionSettingsDocument document, FixSessionSettings current) {

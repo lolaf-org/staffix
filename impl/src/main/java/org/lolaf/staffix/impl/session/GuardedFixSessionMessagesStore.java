@@ -66,7 +66,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     private String lastFailure;
     private volatile boolean readable;
     private volatile long skippedOrFailedMessages;
-    private volatile long acknowledgedLostWrites;
+    private long acknowledgedLostWrites;
 
     public GuardedFixSessionMessagesStore(FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore, FixSessionId fixSessionId,
                                           FixMessagesStoreSettings settings, UnderlyingResourceChecker checker) {
@@ -110,7 +110,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     }
 
     @Override
-    public long getLostWrites() {
+    public synchronized long getLostWrites() {
         long lost = skippedOrFailedMessages + fixSessionMessagesStore.getLostWrites();
         if (lost < acknowledgedLostWrites) {
             acknowledgedLostWrites = lost;
@@ -301,9 +301,13 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
 
         @Override
         public boolean clear() {
-            acknowledgedLostWrites += getLostWrites();
+            acknowledgeLostWrites();
             return true;
         }
+    }
+
+    private synchronized void acknowledgeLostWrites() {
+        acknowledgedLostWrites += getLostWrites();
     }
 
     private void raiseResourceDown() {

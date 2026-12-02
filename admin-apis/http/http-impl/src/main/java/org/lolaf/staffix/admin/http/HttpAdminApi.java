@@ -98,7 +98,15 @@ public class HttpAdminApi implements AdminApiExporter {
             root = (settings.getSslContext() != null ? "https" : "http") + "://" + host + ":" + server.getAddress().getPort();
         }
         String encodedId = URLEncoder.encode(instanceId, StandardCharsets.UTF_8).replace("+", "%20");
-        return URI.create(root.replaceAll("/+$", "") + "/engines/" + encodedId);
+        return URI.create(withoutTrailingSlashes(root) + "/engines/" + encodedId);
+    }
+
+    private static String withoutTrailingSlashes(String root) {
+        int end = root.length();
+        while (end > 0 && root.charAt(end - 1) == '/') {
+            end--;
+        }
+        return root.substring(0, end);
     }
 
     private static String randomToken() {

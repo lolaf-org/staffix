@@ -97,7 +97,7 @@ class FixExamplesBase {
     static final String INITIATOR = "INITIATOR";
     static final String ALERTS_PUBLISHER = "alerts";
 
-    private static final Pattern SECRET_OPTION = Pattern.compile("(?i).*(auth|password|secret|token|credential).*");
+    private static final Pattern SECRET_OPTION = Pattern.compile("(?i)auth|password|secret|token|credential");
 
     static String getInitiatorSenderCompId(int i) {
         return INITIATOR + "_" + i;
@@ -178,7 +178,7 @@ class FixExamplesBase {
             return "<none>";
         }
         String rendered = value.getClass().isArray() ? Arrays.deepToString(new Object[]{value}) : String.valueOf(value);
-        if (SECRET_OPTION.matcher(optionName(option)).matches() && !rendered.isEmpty()) {
+        if (SECRET_OPTION.matcher(optionName(option)).find() && !rendered.isEmpty()) {
             return "<set, masked>";
         }
         return rendered.isEmpty() ? "<empty>" : rendered;

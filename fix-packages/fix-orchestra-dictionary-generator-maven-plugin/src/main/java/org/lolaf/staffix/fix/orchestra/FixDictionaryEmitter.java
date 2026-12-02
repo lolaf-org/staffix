@@ -435,7 +435,7 @@ public final class FixDictionaryEmitter {
     private static List<String> dedented(String text) {
         List<String> lines = new ArrayList<>();
         for (String line : text.replace("\r", "").split("\n", -1)) {
-            lines.add(line.replaceAll("\\s+$", ""));
+            lines.add(line.stripTrailing());
         }
         while (!lines.isEmpty() && lines.get(0).isEmpty()) {
             lines.remove(0);

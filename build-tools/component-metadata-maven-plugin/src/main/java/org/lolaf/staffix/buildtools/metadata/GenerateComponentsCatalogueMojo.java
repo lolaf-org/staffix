@@ -51,7 +51,7 @@ import java.util.zip.ZipFile;
 
 /**
  * Gathers the metadata of every staffix module the project depends on into its own classes, unchanged, with
- * {@value ComponentsCatalogue#INDEX} indexing them, so a skill resolves one artifact to learn every component.
+ * {@value ComponentsCatalogue#INDEX_FILE} indexing them, so a skill resolves one artifact to learn every component.
  */
 @Mojo(name = "generate-components-catalogue", defaultPhase = LifecyclePhase.PROCESS_CLASSES,
         requiresDependencyResolution = ResolutionScope.COMPILE, threadSafe = true)
@@ -133,7 +133,7 @@ public class GenerateComponentsCatalogueMojo extends AbstractMojo {
                         + " bytes, over its budget of " + indexBudget + ": shorten the guide summaries or raise it");
             }
             checkDocumentation(parsed, index);
-            write(ComponentsCatalogue.INDEX, indexContent);
+            write(ComponentsCatalogue.INDEX_FILE, indexContent);
             getLog().info("Catalogued " + index.get("components").size() + " components in " + indexContent.length
                     + " bytes of index");
         } catch (IOException | RuntimeException e) {

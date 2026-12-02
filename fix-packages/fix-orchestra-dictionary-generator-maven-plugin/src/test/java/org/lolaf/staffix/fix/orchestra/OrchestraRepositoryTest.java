@@ -59,17 +59,19 @@ public class OrchestraRepositoryTest {
     }
 
     @Test
-    public void testZipStreamWithTwoXmlEntriesIsAmbiguous() {
-        IOException thrown = assertThrows(IOException.class,
-                () -> OrchestraRepository.load(zipOf("a.xml", "b.xml"), "fixture.zip"));
+    public void testZipStreamWithTwoXmlEntriesIsAmbiguous() throws IOException {
+        InputStream zip = zipOf("a.xml", "b.xml");
+
+        IOException thrown = assertThrows(IOException.class, () -> OrchestraRepository.load(zip, "fixture.zip"));
 
         assertTrue(thrown.getMessage().contains("a.xml and b.xml"));
     }
 
     @Test
-    public void testZipStreamWithoutXmlEntry() {
-        IOException thrown = assertThrows(IOException.class,
-                () -> OrchestraRepository.load(zipOf("readme.txt"), "fixture.zip"));
+    public void testZipStreamWithoutXmlEntry() throws IOException {
+        InputStream zip = zipOf("readme.txt");
+
+        IOException thrown = assertThrows(IOException.class, () -> OrchestraRepository.load(zip, "fixture.zip"));
 
         assertTrue(thrown.getMessage().contains("holds no XML entry"));
     }

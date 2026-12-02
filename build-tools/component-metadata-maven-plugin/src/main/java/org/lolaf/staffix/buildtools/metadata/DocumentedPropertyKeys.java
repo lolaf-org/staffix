@@ -44,7 +44,7 @@ public class DocumentedPropertyKeys {
      * after {@code <} or <code>{</code> (a Maven property).
      */
     private static final Pattern KEY =
-            Pattern.compile("(?<![\\w./<{$-])staffix\\.[a-z][a-z0-9-]*(?:\\.[A-Za-z0-9_<>*-]+|\\[[0-9a-z*]+])*");
+            Pattern.compile("(?<![\\w./<{$-])staffix\\.[a-z][a-z0-9-]*(?:\\.[A-Za-z0-9_<>*-]++|\\[[0-9a-z*]++])*+");
     private static final Pattern ROOT = Pattern.compile("^staffix\\.[a-z0-9-]+");
 
     private enum Shape { VALUE, OBJECT, LIST, VALUE_MAP, OBJECT_MAP }

@@ -99,7 +99,7 @@ class TestCfgToStaffix {
             }
         }
 
-        assertThat(yaml.sessions.size() + yaml.report.notConverted.size()).isEqualTo(quickfixj.size());
+        assertThat(yaml.sessions.size() + yaml.report.notConvertedSessions.size()).isEqualTo(quickfixj.size());
         for (CfgToStaffix.Session session : yaml.sessions) {
             assertThat(session.values).as(session.where()).isEqualTo(quickfixj.get(sessionId(session)));
         }
@@ -193,7 +193,7 @@ class TestCfgToStaffix {
     void theQuickfixjExamplesKeepTheirFix42AndLaterSessionsAndTheirApplicationSettings() throws IOException {
         CfgToStaffix converted = converted("quickfixj-examples");
 
-        assertThat(converted.report.notConverted).hasSize(4);
+        assertThat(converted.report.notConvertedSessions).hasSize(4);
         assertThat(converted.sessions).extracting(s -> s.name).containsExactly("banzai-exec-fix42",
                 "banzai-exec-fix43", "banzai-exec-fix44", "banzai-exec-fix50", "exec-banzai-fix42", "exec-banzai-fix43",
                 "exec-banzai-fix44", "exec-banzai-fix50");

@@ -33,7 +33,7 @@ public class ComponentsCatalogue {
     public static final String SPRING = "spring/";
     public static final String SCHEMA_SUFFIX = ".v" + ComponentSchemaGenerator.FORMAT_VERSION + ".schema.json";
     public static final String SPRING_SUFFIX = ".v" + ComponentSchemaGenerator.FORMAT_VERSION + ".json";
-    public static final String INDEX = "catalogue.v" + ComponentSchemaGenerator.FORMAT_VERSION + ".json";
+    public static final String INDEX_FILE = "catalogue.v" + ComponentSchemaGenerator.FORMAT_VERSION + ".json";
 
     /**
      * @param files the metadata files of every component jar, keyed by their path under {@value #ROOT}
