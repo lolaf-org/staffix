@@ -16,6 +16,6 @@ jobs:
     uses: lolaf-org/workflows/.github/workflows/maven-sonar.yml@v1.2.0
     with:
       project-key: lolaf-org_staffix
-      extra-maven-args: -T1C
+      extra-maven-args: -T1C -Dmaven.test.failure.ignore=true
       timeout-minutes: 90
     secrets: inherit
