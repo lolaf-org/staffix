@@ -4,7 +4,7 @@ site_description: Open-source FIX protocol engine for Java, an alternative to Qu
 repo_url: https://github.com/lolaf-org/staffix
 repo_name: lolaf-org/staffix
 edit_uri: ""
-copyright: Apache License 2.0 · <a href="https://www.lolaf.org/">lolaf.org</a>
+copyright: Apache License 2.0 · <a href="https://www.lolaf.org/">lolaf.org</a> · <a href="https://github.com/lolaf-org/staffix/tags">Older versions</a>
 
 docs_dir: docs
 hooks:
