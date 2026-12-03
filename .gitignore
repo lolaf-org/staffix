@@ -34,3 +34,4 @@ build/
 /profile.jfr
 /.profileconfig.json
 /examples/advanced-monitoring/.env
+/site/
