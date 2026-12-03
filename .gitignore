@@ -35,3 +35,4 @@ build/
 /.profileconfig.json
 /examples/advanced-monitoring/.env
 /site/
+__pycache__/

@@ -8,6 +8,13 @@ updates:
     commit-message:
       prefix: ci
 
+  - package-ecosystem: pip
+    directory: /docs-site
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: docs
+
   - package-ecosystem: maven
     directory: /
     schedule:
