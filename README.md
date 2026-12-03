@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="http://lolaf.org/staffix.png" alt="Staffix" width="320">
+  <img src="https://www.lolaf.org/staffix.png" alt="Staffix" width="320">
 </p>
 
 # Staffix
@@ -9,12 +9,13 @@
 [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=lolaf-org_staffix&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=lolaf-org_staffix)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
 [![Documentation](https://img.shields.io/badge/docs-staffix.lolaf.org-blue.svg)](https://staffix.lolaf.org/)
+[![Javadoc](https://javadoc.io/badge2/org.lolaf.staffix/staffix-api/javadoc.svg)](https://javadoc.io/doc/org.lolaf.staffix/staffix-api)
 
 **Streaming API for FIX**: a FIX engine for Java that treats latency as a correctness property.
 
-Staffix is a full FIX protocol implementation for Java 11 and up: session layer, type-safe message encoders for every
-FIX version from 4.2 to FIX Latest, persistence, logging, monitoring and administration. It is an ordinary library: it
-runs in your process and on your threads, with nothing else to deploy or operate.
+Staffix is a full FIX protocol implementation for Java 11 and up: session layer, type-safe message encoders for
+FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, persistence, logging, monitoring and administration. It is
+an ordinary library: it runs in your process and on your threads, with nothing else to deploy or operate.
 
 - **19.5 µs round trip**, against QuickFIX/J's 37.1 on identical settings, and 11.2 µs busy-spinning
 - **Under one byte allocated per message**, against QuickFIX/J's sixteen kilobytes
@@ -24,7 +25,8 @@ See [Performance](docs/performance.md) for the full measurements and how they ar
 
 ## What you get
 
-- **Protocol**: FIX 4.2 to FIX Latest and the FIXT.1.1 session layer, with type-safe generated encoders.
+- **Protocol**: FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, and the FIXT.1.1 session layer, with
+  type-safe generated encoders.
 - **Session layer**: initiator and acceptor, resend handling, gap fill, heartbeats, cancel-on-disconnect.
 - **Persistence and logging**: in memory, file, JDBC, SLF4J and OTLP, each optionally behind an off-heap async
   handoff that keeps the I/O off the session thread.
@@ -189,7 +191,7 @@ Staffix is AI ready: its [Claude Code plugin](agentic-coding/claude-plugin/READM
 the components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
 documentation and a catalogue of every component, at your staffix version.
 
-Install the Claude Staffix plugin using Lolaf market place at [http://lolaf.org/claude/marketplace.json](http://lolaf.org/claude/marketplace.json)
+Install the Claude Staffix plugin using Lolaf market place at [https://www.lolaf.org/claude/marketplace.json](https://www.lolaf.org/claude/marketplace.json)
 
 ## Documentation
 

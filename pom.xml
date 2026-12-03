@@ -16,8 +16,8 @@
     <name>Staffix</name>
     <description>
         A FIX engine for Java 11 and up, for systems that treat latency as a correctness property: the session
-        layer, type-safe encoders for every version from FIX 4.2 to FIX Latest, message persistence and logging,
-        monitoring and runtime administration.
+        layer, type-safe encoders for FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, message persistence
+        and logging, monitoring and runtime administration.
     </description>
     <url>https://github.com/lolaf-org/staffix</url>
 
