@@ -19,14 +19,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.primos.ClusterConfig;
+import org.lolaf.primos.Leader;
 import org.lolaf.primos.Peer;
+import org.lolaf.primos.PrimosListener;
 import org.lolaf.primos.PrimosNode;
+import org.lolaf.primos.RoleAndTerm;
 import org.lolaf.primos.store.MemoryStateStore;
 import org.lolaf.primos.transport.UdpTransport;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.tests.TestPorts;
+import org.mockito.ArgumentCaptor;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +46,9 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * A three node primos cluster on localhost, each node run by staffix.
@@ -154,6 +161,27 @@ class TestPrimosLeaderElection {
         await().until(() -> leader(remaining).isPresent());
         assertThat(leader(remaining).orElseThrow().getEpoch()).isGreaterThan(firstEpoch);
         assertThat(changes).as("no leader known between the two").contains("FOLLOWER->UNKNOWN", "UNKNOWN->LEADER");
+    }
+
+    @Test
+    void listenersHearTheRoleAndEpochOfEachEventEvenOnceTheNodeHasMovedOn() {
+        PrimosNode node = mock(PrimosNode.class);
+        when(node.config()).thenReturn(cluster(2));
+        when(node.roleAndTerm()).thenReturn(new RoleAndTerm(org.lolaf.primos.Role.LEADER, 3));
+        when(node.leader()).thenReturn(Optional.of(Leader.self(2)));
+        LeaderElection election = new PrimosLeaderElection(node, false, false, Duration.ZERO);
+        ArgumentCaptor<PrimosListener> primos = ArgumentCaptor.forClass(PrimosListener.class);
+        verify(node).addListener(primos.capture());
+        List<String> changes = new ArrayList<>();
+        election.addListener((previous, current, epoch) -> changes.add(previous + "->" + current + "@" + epoch));
+
+        primos.getValue().onLeaderChanged(Optional.of(Leader.byId(1)), 1);
+        primos.getValue().onLeaderChanged(Optional.empty(), 1);
+        primos.getValue().onRoleChanged(org.lolaf.primos.Role.FOLLOWER, org.lolaf.primos.Role.CANDIDATE, 2);
+        primos.getValue().onRoleChanged(org.lolaf.primos.Role.CANDIDATE, org.lolaf.primos.Role.LEADER, 3);
+
+        assertThat(changes).containsExactly("UNKNOWN->FOLLOWER@1", "FOLLOWER->UNKNOWN@1", "UNKNOWN->UNKNOWN@2",
+                "UNKNOWN->LEADER@3");
     }
 
     @Test

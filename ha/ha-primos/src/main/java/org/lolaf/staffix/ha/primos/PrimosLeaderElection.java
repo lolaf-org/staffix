@@ -34,7 +34,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>A follower that knows no leader, a candidate and a failed node are all {@link Role#UNKNOWN}: none can tell the
  * engine where to replicate from. Leadership is valid until the fencing margin before one minimum election timeout
  * after the latest heartbeat a quorum answered was sent, since no successor can be elected sooner. Listeners are also
- * called when the leader changes and the role does not.
+ * called when the leader changes and the role does not, with the role and epoch primos reported for that event rather
+ * than the node's current ones, which may already have moved on.
  */
 @Slf4j
 public final class PrimosLeaderElection implements LeaderElection {
@@ -44,7 +45,9 @@ public final class PrimosLeaderElection implements LeaderElection {
     private final boolean leadershipControl;
     private final long leaseNanos;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
-    private volatile Role reportedRole = Role.UNKNOWN;
+    private volatile org.lolaf.primos.Role lastEventRole;
+    private volatile Optional<Leader> lastEventLeader;
+    private volatile long lastEventTerm;
     private volatile boolean started;
 
     PrimosLeaderElection(PrimosNode node, boolean owned, boolean leadershipControl, Duration fencingMargin) {
@@ -57,38 +60,51 @@ public final class PrimosLeaderElection implements LeaderElection {
                     + "less than the minimum election timeout " + electionTimeoutMin);
         }
         this.leaseNanos = electionTimeoutMin.minus(fencingMargin).toNanos();
+        this.lastEventRole = org.lolaf.primos.Role.FOLLOWER;
+        this.lastEventLeader = Optional.empty();
         node.addListener(new PrimosListener() {
             @Override
             public void onRoleChanged(org.lolaf.primos.Role previous, org.lolaf.primos.Role current, long term) {
                 if (current == org.lolaf.primos.Role.FAILED) {
                     log.error("primos node {} failed: this engine cannot lead until the process restarts", node.config().nodeId());
                 }
-                changed();
+                Role before = roleAtLastEvent();
+                lastEventRole = current;
+                lastEventTerm = term;
+                tellListeners(before);
             }
 
             @Override
             public void onLeaderChanged(Optional<Leader> leader, long term) {
-                changed();
+                Role before = roleAtLastEvent();
+                lastEventLeader = leader;
+                lastEventTerm = term;
+                tellListeners(before);
             }
         });
     }
 
-    private void changed() {
-        Role previous = reportedRole;
-        Role current = getRole();
-        reportedRole = current;
-        long epoch = getEpoch();
+    private Role roleAtLastEvent() {
+        return toRole(lastEventRole, lastEventLeader);
+    }
+
+    private void tellListeners(Role previous) {
+        Role current = roleAtLastEvent();
+        long epoch = lastEventTerm;
         listeners.forEach(listener -> listener.onRoleChanged(previous, current, epoch));
     }
 
     @Override
     public Role getRole() {
-        RoleAndTerm roleAndTerm = node.roleAndTerm();
-        switch (roleAndTerm.role()) {
+        return toRole(node.roleAndTerm().role(), node.leader());
+    }
+
+    private static Role toRole(org.lolaf.primos.Role role, Optional<Leader> leader) {
+        switch (role) {
             case LEADER:
                 return Role.LEADER;
             case FOLLOWER:
-                return node.leader().filter(leader -> !leader.isSelf()).isPresent() ? Role.FOLLOWER : Role.UNKNOWN;
+                return leader.filter(known -> !known.isSelf()).isPresent() ? Role.FOLLOWER : Role.UNKNOWN;
             default:
                 return Role.UNKNOWN;
         }
