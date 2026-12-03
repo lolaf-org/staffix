@@ -10,7 +10,7 @@
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <staffix.version>0.9.3-SNAPSHOT</staffix.version>
-        <spring-boot.version>4.1.1</spring-boot.version>
+        <spring-boot.version>4.2.0</spring-boot.version>
         <lombok.version>1.18.48</lombok.version>
         <!-- @Contended padding, staffix's zero-allocation clock and decoding, and Chronicle Queue behind the async
              store and logger: without them staffix falls back to slower paths and Chronicle fails to start -->
