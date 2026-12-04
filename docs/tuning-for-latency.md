@@ -141,8 +141,8 @@ protocol path alone. Turning on a real store is what the async wrapper exists to
 
 ## 9. Warm up before you measure
 
-`staffix-jvm-warmup` exists because the first thousand messages through a cold JIT are not representative of
-anything. Warm the path before you trust a number, and before the market opens.
+The first thousand messages through a cold JIT are not representative of anything. Warm the path before you trust a
+number, and before real traffic: see [JVM warmup](jvm-warmup.md).
 
 ## Measuring your own changes
 
