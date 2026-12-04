@@ -61,6 +61,7 @@ nav:
       - Examples: examples.md
   - Writing an application:
       - threading-model.md
+      - fix-application.md
       - decoding-messages.md
       - decoding-messages-advanced.md
       - efficient-identifiers-usage.md

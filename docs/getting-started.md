@@ -245,6 +245,7 @@ does.
 
 - [Examples](examples.md): the other runnable programs, and which one shows what.
 - [Threading model](threading-model.md): the one thread your callbacks run on, and what that allows.
+- [Writing a FixApplication](fix-application.md): every callback, in the order a session calls them, and logon checks.
 - [Configuring a session](configuring-sessions.md): sequence numbers, heartbeats, schedules and validation.
 - [Stores and loggers](stores-and-loggers.md): persistence that survives a restart.
 - [Spring Boot](spring-boot.md): the same engine declared in `application.properties`.

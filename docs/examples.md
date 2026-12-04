@@ -29,7 +29,7 @@ the JVM flags then go in `MAVEN_OPTS`, and `-q` would hide the example's own log
 | example | what it shows | launcher |
 |---------|---------------|----------|
 | [`quickstart`](../examples/quickstart) | an acceptor and an initiator, a QuoteRequest and a Quote: see [Getting started](getting-started.md) | [`QuickstartExample.sh`](../examples/quickstart/QuickstartExample.sh) |
-| [`staffix-api-examples`](../examples/staffix-api-examples) → `SessionLifecycleExample` | every `FixApplication` callback of a session's life, driven by a schedule; [below](#sessionlifecycleexample) | [`SessionLifecycleExample.sh`](../examples/staffix-api-examples/SessionLifecycleExample.sh) |
+| [`staffix-api-examples`](../examples/staffix-api-examples) → `SessionLifecycleExample` | every `FixApplication` callback of a session's life, driven by a schedule; walked through in [Writing a FixApplication](fix-application.md#a-session-from-start-to-end) | [`SessionLifecycleExample.sh`](../examples/staffix-api-examples/SessionLifecycleExample.sh) |
 | [`staffix-api-examples`](../examples/staffix-api-examples) → `QuoteRequestExample` | quote request and response streaming, user-defined fields, cached and thread-local field decoding | [`QuoteRequests.sh`](../examples/staffix-api-examples/QuoteRequests.sh) |
 | [`staffix-api-examples`](../examples/staffix-api-examples) → `TradingExample` | NewOrderSingle and ExecutionReport | [`TradingExample.sh`](../examples/staffix-api-examples/TradingExample.sh) |
 | [`staffix-api-examples`](../examples/staffix-api-examples) → `MarketDataStreamerExample` | MarketDataSnapshotFullRefresh streaming, routed per symbol with a `MessageExecutor` | [`MarkedDataStreamer.sh`](../examples/staffix-api-examples/MarkedDataStreamer.sh) |
@@ -49,60 +49,6 @@ the JVM flags then go in `MAVEN_OPTS`, and `-q` would hide the example's own log
   stored in PostgreSQL, started by Testcontainers (Docker must be running), written on the session thread or behind the
   [async store](stores-and-loggers.md#taking-io-off-the-session-thread). Compare the `Received N execution reports/s`
   lines: the async store's is about twice the other's, since the session no longer waits for the database.
-
-## `SessionLifecycleExample`
-
-`SessionLifecycleExample` is the one to run after `quickstart`, and the only one of these that is about the session
-rather than about messages: it sends no business message at all, implements every `FixApplication` callback with a
-single log line, and lets a schedule drive the session through its whole life in about fifteen seconds. The trick is
-that the schedule is not configured trading hours: it is **computed from the wall clock when the example starts**, a
-window opening two seconds from now and closing five seconds later, then a second one after a three-second gap (`-w`,
-`-g` and `-u` change those three numbers). Everything the log shows follows from it: the engine logs the
-session on when the window opens, logs it out when it closes, brings it back when it reopens, and the run ends with
-the engine being stopped while the session is up, so the shutdown path is in the output too.
-
-```
-12:00:17.083 [acceptor ] setup: decoders are asked for on acceptor-session-1, before anything else. This application maps none
-12:00:17.085 [acceptor ] onSessionCreated: acceptor-session-1 exists and its plugins are up, nothing is connected yet
-12:00:17.125 [initiator] setup: decoders are asked for on initiator-session-1, before anything else. This application maps none
-12:00:17.125 [initiator] onSessionCreated: initiator-session-1 exists and its plugins are up, nothing is connected yet
-12:00:19.171 [initiator] onInsideSessionTime: the schedule window is open, the session may come up
-12:00:19.189 [acceptor ] onFixSessionAccepted: a connection is bound to acceptor-session-1
-12:00:19.191 [acceptor ] validateLogon: the peer's Logon is in, credentials would be checked here
-12:00:19.193 [acceptor ] onLogon: the session is usable, sequence numbers are settled
-12:00:19.193 [initiator] onLogon: the session is usable, sequence numbers are settled
-12:00:20.006 [initiator] onHeartbeat: sent by the peer at 2026-08-17T10:00:20.003679Z
-        ... a heartbeat a second, each with the onAdminMessageEncoding hook that let fields be added to it ...
-12:00:22.506 [acceptor ] onPreOutsideSessionTime: the window closes in 773ms
-12:00:23.502 [initiator] onOutsideSessionTime: the window is closed, the session logs out and stays down until it reopens
-12:00:23.503 [initiator] onPreLogout: this end is sending a Logout, a last message could go out here - 'Outside of session timeframe'
-12:00:23.503 [acceptor ] onPreLogout: this end is sending a Logout, a last message could go out here - 'Outside of session timeframe'
-12:00:23.506 [initiator] onLogout: logged out - 'Outside of session timeframe' (Logout received)
-12:00:23.506 [initiator] onDisconnected: the connection is gone
-12:00:23.508 [acceptor ] onLogout: logged out - 'Outside of session timeframe' (Logout received)
-12:00:23.508 [acceptor ] onDisconnected: the connection is gone
-12:00:26.522 [initiator] onInsideSessionTime: the schedule window is open, the session may come up
-12:00:26.525 [acceptor ] onLogon: the session is usable, sequence numbers are settled
-        ... up again, until the engine is stopped ...
-12:00:31.325 [initiator] onSessionPreDestroy: the session is going away; it may still be logged in, so a last message could go out here
-12:00:31.326 [initiator] onPreLogout: this end is sending a Logout, a last message could go out here - 'Fix initiator stop'
-12:00:31.326 [acceptor ] onPreLogout: the peer asked to log out, this end answers next, a last message could go out here - 'Fix initiator stop'
-12:00:31.327 [initiator] onLogout: logged out - 'Fix initiator stop' (Logout received)
-12:00:31.327 [initiator] onDisconnected: the connection is gone
-12:00:31.327 [acceptor ] onLogout: logged out - 'Fix initiator stop' (Logout received)
-12:00:31.327 [acceptor ] onDisconnected: the connection is gone
-12:00:31.380 [acceptor ] onSessionDestroyed: logged out and past sending anything
-12:00:31.390 [acceptor ] destroy: the application itself is being discarded
-```
-
-Two things that output teaches by omission. There is no `onConnected` on `FixApplication`: the TCP connection is not
-a session-layer event, an acceptor learns of it through `FixSessionEventsListener.onFixSessionAccepted` (logged above
-next to the application callbacks) and an initiator only ever sees the logon that follows. And the engine says
-`has no incoming FixMessageDecoder` once per session on the way up, because this application maps none, which is
-expected here, where session-level messages are the whole subject, and a sign of a missing decoder anywhere else.
-
-Unlike the others it does not wait for a keypress before starting, and ignores `-d`: its windows are computed at
-startup, so a run held at a prompt would begin with its schedule already in the past.
 
 ## `alerting`
 

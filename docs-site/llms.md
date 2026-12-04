@@ -18,6 +18,7 @@ and on its threads, and its message path does not allocate.
 - [Getting started](getting-started.md): How do I run a first session, which dependencies and plugin do I add, and what does a program look like?
 - [Examples](examples.md): What does a working Staffix program look like, and which one do I copy from?
 - [Threading model](threading-model.md): Which thread runs my code, what may I share, and how do I get work off the message path?
+- [Writing a FixApplication](fix-application.md): Which callbacks does a session call, in what order, and how do I check a logon without blocking?
 - [Decoding a message](decoding-messages.md): How do I read an inbound message, and why does Staffix only decode the fields I asked for?
 - [Decoding in depth](decoding-messages-advanced.md): Why decoding works this way, what a header field costs, and what do I use when typed bindings are not enough?
 - [Efficient identifier usage](efficient-identifiers-usage.md): How do I mint and decode ids without allocating, and do I want a UUID or a Snowflake?

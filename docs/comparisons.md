@@ -34,7 +34,8 @@ Ordinary things to ask of a FIX engine, each of which you would otherwise build 
   takes, and whether the two clocks agree. See [Network monitoring](network-monitoring.md).
 - **Logon authentication that does not hold the I/O thread**: `validateLogon` returns a
   `CompletableFuture<Optional<String>>` and is handed an executor, so a directory lookup runs off the session's thread
-  and the reject message comes back when it answers. A JAAS login module is one call away (`JaasHelper.jaasLogin`).
+  and the reject message comes back when it answers. A JAAS login module is one call away (`JaasHelper.jaasLogin`,
+  see [Checking a logon](fix-application.md#checking-a-logon)).
   QuickFIX/J authenticates by throwing `RejectLogon` out of `fromAdmin`, on the thread processing the message, so
   whatever your credential store takes is time the session spends blocked.
 - **Obfuscation on the logging path**: a `LogObfuscator` decides what a logged message may carry, so account
