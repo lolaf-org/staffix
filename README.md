@@ -100,90 +100,9 @@ pluggable and kept off the message path.
 ## Getting started
 
 Staffix is published on [Maven Central](https://central.sonatype.com/namespace/org.lolaf.staffix) under the
-`org.lolaf.staffix` group id. The examples below run from a clone, built once with `mvn clean install` at the
-repository root.
-
-The quickest look at a working session is the quickstart: an acceptor and an initiator in one process, a QuoteRequest
-sent and a Quote returned:
-
-```bash
-mvn compile exec:java -pl examples/quickstart \
-    -Dexec.mainClass=org.lolaf.staffix.examples.quickstart.QuickstartExample
-```
-
-[`QuickstartExample`](examples/quickstart/src/main/java/org/lolaf/staffix/examples/quickstart/QuickstartExample.java) is
-the whole of what a first Staffix program needs, with nothing hidden in a base class. The other worked examples are
-indexed in [Examples](docs/examples.md): a session plugin adding a field the application never wrote, a trading
-example, a market data streamer, a quote request client, YAML session settings, a Spring Boot application, and one wired
-up with full monitoring.
-
-### In your own project
-
-The dependencies for a first application are the engine and an implementation of each pluggable part:
-
-```xml
-<dependency>
-    <groupId>org.lolaf.staffix</groupId>
-    <artifactId>staffix-impl</artifactId>
-    <version>${staffix.version}</version>
-</dependency>
-<dependency>
-<groupId>org.lolaf.staffix</groupId>
-<artifactId>staffix-application-factory-simple</artifactId>
-<version>${staffix.version}</version>
-</dependency>
-<dependency>
-<groupId>org.lolaf.staffix</groupId>
-<artifactId>staffix-messages-store-memory-impl</artifactId>
-<version>${staffix.version}</version>
-</dependency>
-<dependency>
-<groupId>org.lolaf.staffix</groupId>
-<artifactId>staffix-sessions-settings-store-memory-impl</artifactId>
-<version>${staffix.version}</version>
-</dependency>
-<dependency>
-<groupId>org.lolaf.staffix</groupId>
-<artifactId>staffix-messages-logger-slf4j-impl</artifactId>
-<version>${staffix.version}</version>
-</dependency>
-```
-
-The encoders for the FIX version you speak are generated into your build, from the dictionary the matching
-`staffix-fix-*` artifact carries:
-
-```xml
-<plugin>
-    <groupId>org.lolaf.staffix</groupId>
-    <artifactId>staffix-fix-encoders-generator-maven-plugin</artifactId>
-    <version>${staffix.version}</version>
-    <configuration>
-        <dictionaryFile>classpath:FIX44.xml</dictionaryFile>
-        <sourcesOutputDirectory>${project.build.directory}/generated-sources/fix</sourcesOutputDirectory>
-        <packageName>org.lolaf.staffix.fix44</packageName>
-    </configuration>
-    <executions>
-        <execution>
-            <goals>
-                <goal>code-generator</goal>
-            </goals>
-        </execution>
-    </executions>
-    <dependencies>
-        <dependency>
-            <groupId>org.lolaf.staffix</groupId>
-            <artifactId>staffix-fix-44</artifactId>
-            <version>${staffix.version}</version>
-        </dependency>
-    </dependencies>
-</plugin>
-```
-
-[FIX versions and dictionaries](docs/fix-versions-and-dictionaries.md) lists the versions and explains the options.
-
-Then build an engine, hand it an application per session, and start an acceptor or an initiator from it.
-[`QuickstartExample`](examples/quickstart/src/main/java/org/lolaf/staffix/examples/quickstart/QuickstartExample.java)
-is that program, and it is the one the command above runs.
+`org.lolaf.staffix` group id. [Getting started](docs/getting-started.md) runs the quickstart, an acceptor and an
+initiator exchanging a QuoteRequest and a Quote in one process, then shows the dependencies, the encoder plugin and the
+shape of a program. The other runnable programs are in [Examples](docs/examples.md).
 
 ## AI agentic coding ready
 

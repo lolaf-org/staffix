@@ -14,7 +14,8 @@ and on its threads, and its message path does not allocate.
 
 ## Docs
 
-- [Overview](index.md): what Staffix is, its figures and a quickstart
+- [Overview](index.md): what Staffix is, what it offers and its measured figures
+- [Getting started](getting-started.md): How do I run a first session, which dependencies and plugin do I add, and what does a program look like?
 - [Examples](examples.md): What does a working Staffix program look like, and which one do I copy from?
 - [Threading model](threading-model.md): Which thread runs my code, what may I share, and how do I get work off the message path?
 - [Decoding a message](decoding-messages.md): How do I read an inbound message, and why does Staffix only decode the fields I asked for?

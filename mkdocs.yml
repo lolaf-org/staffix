@@ -57,6 +57,7 @@ validation:
 nav:
   - Getting started:
       - Overview: index.md
+      - getting-started.md
       - Examples: examples.md
   - Writing an application:
       - threading-model.md
