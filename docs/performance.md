@@ -254,7 +254,7 @@ queue depth, not round-trip time. [Message stores](#message-stores) measures bot
 
 **And none of it counts until the code is compiled.** Every rule above describes compiled code; a JVM started on
 Saturday and idle until Monday serves the open interpreted, which is the one moment you cannot afford it. The
-[`jvm-warmup`](../jvm-warmup) module runs a full loopback FIX session against a synthetic message carrying one field of
+[`jvm-warmup`](jvm-warmup.md) module runs a full loopback FIX session against a synthetic message carrying one field of
 every type the codec knows, so C2 has compiled and specialised the whole message path (parser, encoders, session state
 machine, and your own store, logger and plugins when you hand it your engine builder) before the first real order
 arrives.

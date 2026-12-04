@@ -6,8 +6,6 @@ registered on the engine and attached to sessions by instance id, exactly like s
 The design constraint is the same one that governs everything else: **observability must not land on the message
 path.** The plugin wrappers in this guide are how that is arranged.
 
----
-
 ## The pieces
 
 | module | what it does |
@@ -22,8 +20,6 @@ path.** The plugin wrappers in this guide are how that is arranged.
 
 None of them is privileged. Micrometer and OpenTelemetry are *implementations of an API in `staffix-api`*, and if
 neither suits you, the same API is open to you; see [Writing your own](#writing-your-own).
-
----
 
 ## Metrics
 
@@ -136,8 +132,6 @@ A session behind an [async store or logger](async-queue-tuning.md) gets a counte
 |---|---|
 | `async.store.pretouch.missed.pages`, `async.logger.pretouch.missed.pages` | pages of the queue the session thread reached before the pretouch thread, each a page fault it paid for; rising steadily means `pretouchAheadTime` is too short |
 
----
-
 ## Tracing
 
 ```java
@@ -158,8 +152,6 @@ found".
 **W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow an order
 across firms. That has a configuration consequence: the session must be willing to accept fields outside the
 dictionary. Set `allowUserDefinedFields(true)` in the validation settings, or the incoming context field is rejected.
-
----
 
 ## Keeping monitoring off the message path
 
@@ -218,8 +210,6 @@ when you want *representative* numbers rather than *complete* ones.
 
 The two compose: throttle to reduce the volume, then wrap that in async to get what remains off the message path.
 
----
-
 ## Writing your own
 
 Both shipped backends are ordinary session plugins, so replacing one is writing a plugin: the mechanics (settings
@@ -253,8 +243,6 @@ trace-context field gets mapped without the application knowing.
 
 Either way, your plugin composes with the [async and throttling wrappers](#keeping-monitoring-off-the-message-path)
 for free.
-
----
 
 ## Somewhere to send it
 

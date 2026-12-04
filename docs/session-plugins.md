@@ -9,8 +9,6 @@ terms.
 The runnable version of everything below is [`examples/plugin-api`](../examples/plugin-api), a plugin that adds a
 user-defined field to every outbound `Email`, with the applications on both sides unaware of it.
 
----
-
 ## Two interfaces
 
 Both live in `staffix-api`, in `org.lolaf.staffix.api.session.plugins`.
@@ -40,8 +38,6 @@ is the reason a plugin can hold mutable state (counters, buffers, the last messa
 the engine gives you nothing back if you break it.
 
 Every callback is a `default` method, so you implement only the ones you want.
-
----
 
 ## Registering one
 
@@ -96,8 +92,6 @@ references go unchecked.
 In Spring Boot the same plugin joins the properties model through `FixSessionsPluginSettingsContributor`; see
 [Spring Boot](spring-boot.md#extending-it).
 
----
-
 ## The callbacks
 
 | callback | fires |
@@ -120,8 +114,6 @@ Admin messages go through the encoding callbacks too. A plugin that only cares a
 
 Several plugins can serve one session. They are invoked in registration order, each with its own encoding token, and
 each unaware of the others.
-
----
 
 ## Which thread you are on
 
@@ -147,8 +139,6 @@ abandoned after `begin()` without being encoded never has its token handed back,
 
 The general threading rules are in [Threading model](threading-model.md); the two wrappers that move plugin callbacks
 off the session thread entirely are in [Monitoring](monitoring.md#keeping-monitoring-off-the-message-path).
-
----
 
 ## Adding a field to an outbound message
 
@@ -197,8 +187,6 @@ field nobody maps is never parsed, which is where the latency goes. If it should
 knowing either, `onDecoderSetup` hands you the decoder and its mapper as it is built, which is how cross-firm trace
 propagation works.
 
----
-
 ## Not making the session pay
 
 The engine's stance applies to plugins as much as to itself: nothing costs anything unless someone asks for it.
@@ -217,8 +205,6 @@ taken from the message path. If the work is real, wrap the plugin in the
 [async or throttling wrapper](monitoring.md#keeping-monitoring-off-the-message-path): both take any
 `FixSessionsPlugin`, including yours, and neither needs a line of code from you.
 
----
-
 ## Exposing state back to the application
 
 `FixSessionPlugin` is generic in `C`, a `PluginContext`, for the case where the application wants to read something
@@ -234,16 +220,12 @@ The engine walks the session's plugins, asks each `isForPluginContext(pluginClas
 `FixApplication.setup(…)`, which runs first so that the plugin can see what the session encodes and decodes;
 `getPluginContext` resolves from `FixApplication.onSessionCreated(…)` onwards.
 
----
-
 ## What the engine does for you
 
 Every plugin is wrapped in a `FailSafeFixSessionPlugin` before it sees a single callback, so an exception out of your
 code is logged and swallowed rather than disturbing the session. That is a safety net, not a licence: the message
 still goes out, your work on it simply did not happen, and the only trace is a line in the log. Test the plugin as
 you would test the application.
-
----
 
 ## The whole thing, running
 

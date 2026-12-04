@@ -9,8 +9,6 @@ The runnable version of this guide is [`examples/alerting`](../examples/alerting
 probes once per session (its own evaluator, an alerting counter and timer, and alerts raised from code), with the alerts
 logged through SLF4J.
 
----
-
 ## Probes, alerts and levels
 
 Everything lives in `staffix-api`, in `org.lolaf.staffix.api.alerting`.

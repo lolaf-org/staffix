@@ -12,8 +12,6 @@ Three stores ship with Staffix:
 | file | `staffix-sessions-settings-store-file-impl` | YAML files, in a directory or at URIs | to the directory, never to URIs |
 | JDBC | `staffix-sessions-settings-store-jdbc-impl` | a database table, one row per session | to the table |
 
----
-
 ## How the engine uses a store
 
 A store is registered on the engine like every other component, under an instance id:
@@ -49,8 +47,6 @@ disconnected by it.
 A store is looked up by `FixSessionId` **and** `FixSessionType`, so one store may hold the acceptor and the initiator
 side of the same id.
 
----
-
 ## The memory store
 
 The sessions are declared in Java and held in memory:
@@ -73,8 +69,6 @@ The store has no backing source: `add`, `update` and `remove` change what it hol
 for tests, for sessions built from your own configuration system, and for Spring Boot, where
 `staffix.sessions-settings-stores-memory.instances.<name>.sessions[n]` declares its sessions (see [Spring
 Boot](spring-boot.md#sessions)).
-
----
 
 ## The file store
 
@@ -224,8 +218,6 @@ The file store is declared under `staffix.sessions-settings-stores-file.instance
 `.uris`, never both. `.config-value-resolver-beans` names extra `ConfigValueResolver` beans; they are asked after the
 system-property and environment resolvers and before Spring's own `Environment`.
 
----
-
 ## The JDBC store
 
 The sessions are rows of a `fix_sessions_settings` table, reached through a `DataSource` you supply:
@@ -286,8 +278,6 @@ fails the start or the reload with an error naming that row.
 The JDBC store is declared under `staffix.sessions-settings-stores-jdbc.instances.<name>`, with `.data-source-bean`
 naming the `DataSource` bean (required) and an optional `.table-prefix`.
 
----
-
 ## Changing settings on a running engine
 
 Every store accepts `add`, `update` and `remove` while the engine runs, and the engine's acceptors and initiators react
@@ -297,8 +287,6 @@ ones until it next connects, unless the reload asks for a restart, and a session
 [Runtime administration](runtime-administration.md#reloading-settings) covers the reload, and
 [Configuring a session](configuring-sessions.md#when-settings-change-under-a-running-session) how a session takes a
 change.
-
----
 
 ## Writing your own store
 

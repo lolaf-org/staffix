@@ -7,8 +7,6 @@ worth tuning. Both wrappers take the same `AsyncStoreSettings`, and everything o
 Each session gets its own queue, a subdirectory of `asyncQueueDirectory`, written as one file per roll cycle. A file
 is deleted once the background thread has read past it and Chronicle has moved on to the next one.
 
----
-
 ## Where to put the queue
 
 The directory decides what survives and what an append costs.
@@ -30,8 +28,6 @@ unsynced file store, and no more.
 cycle, and the previous one stays until it is read past, so plan for up to two cycles of messages per session. With
 the default hourly cycle, 300-byte messages at 20,000 per second fill about 21 GB an hour. Size the mount for it, and
 shorten the cycle with `rollCycleProvider` (for example `RollCycles.FIVE_MINUTELY`) when the rate is high.
-
----
 
 ## Huge pages on tmpfs
 
@@ -63,8 +59,6 @@ in `/proc/meminfo` shows how much tmpfs memory is in huge pages, and `ShmemPmdMa
 the engine's mappings are.
 
 Huge pages do not reach a queue on disk: ext4 maps its files in 4 KB pages.
-
----
 
 ## Pretouching
 
@@ -120,8 +114,6 @@ pretouching:
 
 It only warns, since the queue works either way, and it checks nothing on disk or off Linux.
 
----
-
 ## Reading the queue
 
 | setting                                   | default             | what it is for                                                                                    |
@@ -139,8 +131,6 @@ up, and the session thread's typical append costs less.
 **One reader thread is enough while the wrapped store keeps up.** Add threads when several sessions write to a slow
 store and the queue depth keeps rising: the async store's probe raises an alert at the depths set in
 `queueSizeThresholdsSettings`; see [Alerting](alerting.md#built-in-probes).
-
----
 
 ## Every setting
 
@@ -172,8 +162,6 @@ staffix:
 
 `builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholdsSettings` are set in Java
 only, through `AsyncStoreSettings.builder()`.
-
----
 
 ## Measured
 

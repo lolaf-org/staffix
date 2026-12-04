@@ -10,8 +10,6 @@ whose acceptor reads two fields out of a `QuoteRequest` and answers it. [Decodin
 covers what this guide leaves out: why it is built this way, the message lifecycle in detail, header fields, raw
 access and the whole-message decoder.
 
----
-
 ## Writing one
 
 Three methods carry a decoder: which message type it is for, which fields it wants, and what to do once they are
@@ -77,8 +75,6 @@ One decoder per message type. A type you do not return a decoder for reaches
 `FixApplication.onNoDecoderSetupForMessage`, which logs a warning by default and can return `true` to answer the
 peer with a `BusinessMessageReject`.
 
----
-
 ## Binding a field
 
 Every `mapXxxField` returns the mapper, so declarations chain. There is one method per FIX data type, and the type
@@ -120,8 +116,6 @@ mapper.mapLongField(userField, this::setUserDefinedField, -1);
 The session's `ValidationSettings` decides whether such a tag is allowed through at all:
 `allowUserDefinedFields` for tags in the user-defined range, `allowUnknownFields` for standard tags this dictionary
 does not define, which is how a peer on a later FIX version reaches you. Both are off by default.
-
----
 
 ## Repeating groups
 
@@ -169,8 +163,6 @@ reach for it:
 
 With it off, clearing state between messages is yours to do, typically in `onBegin`.
 
----
-
 ## What a decoded object costs
 
 For fields that must become objects, the mapper takes an `ObjectInstanceStrategy`:
@@ -196,8 +188,6 @@ outlive the call.
 [Tuning for latency](tuning-for-latency.md#6-choose-an-object-strategy-per-field) is where these trade-offs are
 argued in full.
 
----
-
 ## When your code runs
 
 For each message, on the session's I/O thread: `onBegin`, then your setters as their tags go past (with the
@@ -217,8 +207,6 @@ call. Bigger work goes to
 [`FixSession.getMessageExecutor`](threading-model.md#getting-work-off-the-io-thread-messageexecutor), which keeps
 per-key ordering and allocates nothing to enqueue.
 
----
-
 ## Failing a message
 
 `validate()` runs after the last field and before `onDecoded`. Throw `ValidationException` from it and the message
@@ -230,8 +218,6 @@ session down.
 The session layer can also reject for you (required fields, duplicate tags, field order, empty values), each check
 costing something on every message and most of them off by default: see
 [Configuring a session](configuring-sessions.md#validation).
-
----
 
 ## The rules that come with the speed
 

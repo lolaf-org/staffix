@@ -5,8 +5,6 @@ type-safe encoders, field classes and registries from a dictionary, into your ow
 dictionaries; you generate the code. This guide covers choosing a version, generating its encoders, running more than
 one, and bringing a dictionary of your own.
 
----
-
 ## The dictionaries
 
 Each application-layer artifact holds one dictionary, as a resource at the root of the jar, and no code:
@@ -32,8 +30,6 @@ in `org.lolaf.staffix.fixt11`, since every FIX 5.0+ session needs the same ones.
   the messages you do not use, generates less code, builds faster and keeps your API to what you actually speak.
   See [Cutting a dictionary from an orchestration](#cutting-a-dictionary-from-an-orchestration) and
   [Generating a package from your own dictionary](#generating-a-package-from-your-own-dictionary).
-
----
 
 ## Generating the encoders
 
@@ -108,8 +104,6 @@ FixSessionId.of(FixRegularVersion.VERSION_44, FixSessionId.FixSessionIdBuilder.b
 `FixRegularVersion` has `VERSION_42`, `VERSION_43`, `VERSION_44`, `VERSION_50`, `VERSION_50_SP1`, `VERSION_50_SP2`
 and `VERSION_LATEST`.
 
----
-
 ## What a package gives you
 
 For a message like QuoteRequest, in `org.lolaf.staffix.fix44`:
@@ -136,8 +130,6 @@ Decoding is the mirror image: implement `FixMessageDecoder`, declare the message
 onto setters. Fields you do not map are never parsed, see
 [Tuning for latency](tuning-for-latency.md#5-map-only-the-fields-you-use).
 
----
-
 ## Deprecation is carried into the API
 
 Staffix generates its dictionaries from the FIX Trading Community's Orchestra repository, and carries the standard's
@@ -146,8 +138,6 @@ types.
 
 The practical effect: **your compiler warns you when you use something the standard has retired.** A hand-maintained
 dictionary carries deprecated elements with nothing to distinguish them, so nothing tells you.
-
----
 
 ## Running more than one version in one engine
 
@@ -158,8 +148,6 @@ the session. An application speaks one version, so each version needs its own ap
 
 What each session must not share is its *instance ids* if it needs its own store, logger or application, see
 [Configuring a session](configuring-sessions.md#wiring-the-session-to-the-engine).
-
----
 
 ## FIX Latest
 
@@ -186,8 +174,6 @@ the dictionary beside it:
 mvn -Porchestra-dictionary initialize -pl fix-packages/fix-latest
 ```
 
----
-
 ## Where the dictionaries come from
 
 Every `fix-*` module keeps its dictionary in its own `src/main/resources/`, checked into the repository, and ships
@@ -205,8 +191,6 @@ Two versions cannot be generated this way and keep hand-maintained dictionaries 
 Orchestra repository describes each message's *current* shape, and FIX 4.3 replaced the inline instrument fields with
 the `Instrument` component, so cutting back to 4.2 removes that reference whole and produces messages missing
 fields they should have. The pre-4.3 layouts are not in the file to recover.
-
----
 
 ## Generating a package from your own dictionary
 
@@ -243,8 +227,6 @@ speaks your dictionary, while applications returning the default keep it. See th
 Two companion plugins serve the same pipeline, and the rest of this guide covers them: the **Orchestra dictionary
 generator**, if you would rather cut your dictionary from an orchestration than maintain XML, and the **dictionary
 sanitizer**, which strips what nothing in a dictionary references.
-
----
 
 ## Cutting a dictionary from an orchestration
 
@@ -323,8 +305,6 @@ And `dryRun` on the `generate` goal reports what a cut would remove without writ
 
 What the kept messages no longer reference is still written out, so the sanitizer below is the natural next step,
 which is exactly how [`fix-latest`](../fix-packages/fix-latest/pom.xml) is built.
-
----
 
 ## Sanitizing a dictionary
 

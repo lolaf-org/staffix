@@ -14,8 +14,6 @@ Staffix ships two generators in `org.lolaf.staffix.api.ids`, both able to run wi
 
 In a hurry: [Choosing between them](#choosing-between-them) and the [cheat sheet](#cheat-sheet).
 
----
-
 ## Why not `UUID.randomUUID().toString()`
 
 Per identifier it draws from one process-wide `SecureRandom` that concurrent senders contend on, then allocates a
@@ -24,8 +22,6 @@ allocations for one field, on the path where a GC pause costs the most.
 
 The usual escapes are worse: a per-session counter is not unique across restarts or instances, and a hand-built
 `symbol + "-" + timestamp + "-" + counter` allocates more than the UUID did.
-
----
 
 # Part 1: UUIDs
 
@@ -137,8 +133,6 @@ into the timestamp, so ordering and uniqueness hold but the timestamp runs ahead
 For more with truthful timestamps, shard: each `UUIDsGenerator.instance("orders-a")`, `instance("orders-b")`, … has
 its own budget.
 
----
-
 # Part 2: Snowflake ids
 
 A Snowflake id is a single `long`: nothing to allocate, no thread-local instance to be careful with, and a primary key
@@ -190,8 +184,6 @@ steps backwards (an NTP correction, a leap-second smear) the generator neither t
 implementations do: the counter keeps advancing, so ids stay unique and strictly increasing, at the cost of a little
 timestamp accuracy.
 
----
-
 # Choosing between them
 
 | | UUID v7 | UUID v4 | Snowflake |
@@ -213,8 +205,6 @@ organisations.
 **Snowflake** when the id is yours end to end and its size matters in bulk: a high-volume table, a hot map keyed by id,
 a field you would rather compare as a primitive. Node ids then become part of your deployment configuration. If you
 cannot say which process holds node id 3, use UUIDs.
-
----
 
 ## Cheat sheet
 

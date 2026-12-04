@@ -4,8 +4,6 @@ A FIX session has to remember what it sent, so it can resend it. It usually also
 operations and compliance. Both are I/O, and both sit between receiving a message and answering it, so Staffix makes
 them pluggable, and gives you a way to take them off the session thread entirely.
 
----
-
 ## The two things, and why they are different
 
 **A message store is protocol machinery.** Resend requests are answered from it. Lose it and the session cannot
@@ -15,8 +13,6 @@ recover a gap. It holds outgoing messages and the session's sequence state.
 
 They are configured the same way and can be wrapped the same way, but that difference decides how much durability
 each one needs.
-
----
 
 ## Message stores
 
@@ -101,8 +97,6 @@ Every store takes a `messageFilter`, a `BiPredicate<MessageType, ByteBuffer>` th
 default keeps everything. Dropping high-volume message types you will never resend is the cheapest way to make
 persistence affordable.
 
----
-
 ## Message loggers
 
 Registered the same way, selected per session by `fixMessageLoggerInstanceId`.
@@ -151,8 +145,6 @@ With Spring Boot, `line-format=logfmt`, with `logfmt.fix-message-fields-delimite
 format's prefixes are under `plain.`. A format of your own implements `FileLogLineFormat`, set in Java or named by
 `line-format-bean`.
 
----
-
 ## When a store or logger fails
 
 A store or logger failure never reaches the session, which keeps running. The engine logs it and raises the session's
@@ -184,8 +176,6 @@ messages and never to the caller, so staffix cannot see it and raises no alert.
 A store you write must keep its sequence numbers in memory: the getters must never fail, and storing a sequence
 number must update it in memory before persisting it, so the session keeps the right numbers while the resource is
 down.
-
----
 
 ## Taking I/O off the session thread
 
@@ -229,8 +219,6 @@ an incomplete store would gap fill the missing messages, and the peer would neve
 logon. If your
 compliance position is that a message must be durably in the database before it goes on the wire, the async wrapper
 is not what you want: a queue that survives a crash is not the same guarantee as a committed transaction.
-
----
 
 ## Choosing
 

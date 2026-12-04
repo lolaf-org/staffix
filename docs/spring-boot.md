@@ -13,8 +13,6 @@ cannot write for you: the `FixApplication` beans that handle your business messa
 
 Working example: [`spring-boot-starter-example`](../examples/spring-boot-starter-example).
 
----
-
 ## The shape of the configuration
 
 Every pluggable part is a property namespace, and instances are keyed by the same **instance ids** used in Java;
@@ -34,8 +32,6 @@ staffix.messages-stores-memory.instances.INITIATOR.max-entries-in-memory=1024
 staffix.messages-loggers-slf4j.instances.ACCEPTOR.message-fields-delimiter=|
 staffix.messages-loggers-slf4j.instances.INITIATOR.message-fields-delimiter=|
 ```
-
----
 
 ## Sessions
 
@@ -70,8 +66,6 @@ public FixApplication acceptorApp() {
 ```
 
 The session speaks that bean's dictionary, `getDictionaryId()`, so its `fix-version` must be the dictionary's.
-
----
 
 ## Acceptors and initiators
 
@@ -113,8 +107,6 @@ configuration.
 
 `scheduler-bean` names a bean to use as the scheduler, so the engine's timers share your application's executor
 rather than creating their own.
-
----
 
 ## Monitoring and admin
 
@@ -165,8 +157,6 @@ Note the difference from the Java API here: in properties both plugins are decla
 one it wraps by key, whereas in Java the wrapper *contains* the delegate's settings as `delegateSettings` and is
 registered in its place. Same result, and the wrapper is transparent either way: sessions go on naming the delegate.
 
----
-
 ## High availability
 
 `staffix-ha-spring-boot` replicates the sessions' stores to a follower engine, and `staffix-ha-primos-spring-boot`
@@ -208,8 +198,6 @@ looks that name up in `peers`. The other `ReplicationHaSettings` settings bind t
 
 The engine stops one lifecycle phase before the primos node, so a leader shutting down hands its sessions over
 before primos hands its leadership over, and its follower takes them over without moving its sequence numbers.
-
----
 
 ## Extending it
 

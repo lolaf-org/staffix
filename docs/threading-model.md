@@ -3,8 +3,6 @@
 Almost everything your application code sees happens on **one thread per session: the session's I/O thread**. Most
 of the rules below follow from it, and most bugs come from assuming otherwise.
 
----
-
 ## The threads in a running engine
 
 | thread | how many | what runs on it |
@@ -30,8 +28,6 @@ IOWorkersGroupSettings.builder()
         .build().newInstance()
 ```
 
----
-
 ## What runs on the session's I/O thread
 
 Everything on the message path:
@@ -52,8 +48,6 @@ session; you are stopping every session that worker owns.
 **But you may reuse state freely.** Because it is the same thread every time, a decoder's fields, a reusable encoder
 and any per-session scratch space need no synchronisation at all. That is why `asReusable()` is safe inside
 `onDecoded`, and it is most of where the engine's speed comes from.
-
----
 
 ## Sending, and the one asymmetry worth knowing
 
@@ -96,8 +90,6 @@ Use it when you need to touch per-session state that the I/O thread owns, rather
 
 `bufferize(...)` accumulates messages and `flush()` writes them in one go: better use of the TCP window at the cost
 of slightly higher latency for the earlier messages. Prefer it to calling `send` in a loop.
-
----
 
 ## Getting work off the I/O thread: `MessageExecutor`
 
@@ -157,8 +149,6 @@ MessageExecutorSettings.builder()
 
 Defaults: one thread, 64 tasks per thread, `WaitNotifyIdleStrategy`.
 
----
-
 ## Plugins
 
 A `FixSessionsPlugin` is asked, per session, for a plugin instance, and **must return a dedicated instance for each
@@ -173,15 +163,11 @@ The exception to "one session, one thread" is the pair of encoding callbacks tha
 thread (`getMessageEncodingToken` and `onMessageEncodingStarted`), which may run concurrently and must be
 thread-safe. See [Session plugins](session-plugins.md#which-thread-you-are-on).
 
----
-
 ## Stores and loggers
 
 By default a store or logger runs **on the session's I/O thread**, which is why a synchronous JDBC store puts a
 network round trip inside your FIX round trip. The async decorators move that work to their own consumer threads;
 see [Stores and loggers](stores-and-loggers.md#taking-io-off-the-session-thread).
-
----
 
 ## Choosing thread counts
 
@@ -193,8 +179,6 @@ I/O thread costs a full core; see [Tuning for latency](tuning-for-latency.md#2-c
 that matter, a blocking one for the rest, on the same engine.
 
 **Message executor threads.** Only useful if you actually route work to them. One is plenty otherwise.
-
----
 
 ## The rules, in one place
 

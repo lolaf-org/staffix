@@ -7,8 +7,6 @@ Every default quoted here is read from
 [`FixSessionSettings`](../api/src/main/java/org/lolaf/staffix/api/session/FixSessionSettings.java); the javadoc there
 is the authority.
 
----
-
 ## The minimum
 
 ```java
@@ -30,8 +28,6 @@ be safe and cheap.
 A `FixSessionId` is the FIX version plus the CompID pair. It is the identity of the session on the wire *and* the key
 the engine uses to find the right application, store and logger. Its `name` is unique only within its `group`, so two
 counterparties can each have a `trading` session; `getQualifiedName()` (`group.name`) is what is unique in the engine.
-
----
 
 ## Wiring the session to the engine
 
@@ -77,8 +73,6 @@ The FIX dictionary is not a setting: a session speaks its application's, `FixApp
 session whose FIX version, or for FIXT its DefaultApplVerID, is not the application's is refused when its settings
 are saved and when it starts.
 
----
-
 ## Sequence numbers and recovery
 
 | setting | default | notes |
@@ -101,8 +95,6 @@ the recovery, so a slow but progressing resend never trips it. On expiry the mis
 second expiry logs the session out. The application then sees `onResendRequestInitiated` twice for one gap, and
 `onResendRequestTerminated` once.
 
----
-
 ## Heartbeats, timeouts and schedules
 
 | setting | default |
@@ -121,8 +113,6 @@ Session schedules live in `sessionScheduleSettings` and decide when the session 
 `sessionSchedules`, `nonStopSchedules`, a `timeZone` (default: the JVM's), a `withinSessionTimeCheckInterval`
 (1 second) and `outsideSessionTimePreTriggerDelay` (2 seconds), which is how much warning
 `FixApplication#onPreOutsideSessionTime` gets before the window closes.
-
----
 
 ## Validation
 
@@ -170,8 +160,6 @@ Third-party routing has two more: `expectedOnBehalfOfCompIds` and `expectedDeliv
 restrict who the peer may send on behalf of, or address through you. A value outside the set is rejected with
 SessionRejectReason 9, *CompID problem*, without dropping the session.
 
----
-
 ## Message size limits
 
 | setting | default | effect |
@@ -189,15 +177,11 @@ Two more limits come from the connector rather than the session:
 - **A single field value is at most 2048 bytes**, set with the `staffix.FixMessageParser.maxFieldValueSize` system
   property. A longer one stops the session.
 
----
-
 ## Measuring round-trip time and clock offset
 
 Set `rttMeasurementSettings.probeInterval` and the session continuously measures round-trip time and the peer's
 clock offset with TestRequest probes. Off by default. The settings, how to calibrate the offset and where the numbers
 surface are in [Network monitoring](network-monitoring.md#turning-it-on).
-
----
 
 ## Cancel on disconnect
 
@@ -284,8 +268,6 @@ The window is a grace period, not a delay to be minimised. Too short and a brief
 would have recovered on reconnect; too long and orders rest unmanaged after a real failure. It is a risk decision
 rather than a technical one, and it usually belongs to the same people who set your kill-switch thresholds.
 
----
-
 ## When settings change under a running session
 
 Settings can change while the session is up: through the admin API, a reload of the settings store, or a direct
@@ -304,8 +286,6 @@ A session that is not connected is rebuilt on the new settings at once. Either w
 outlives the rebuild, unless the update changes `desiredSessionState` itself.
 
 **A removal stops the session**: a live one is logged out and disconnected, whoever removed its settings.
-
----
 
 ## Where settings come from
 

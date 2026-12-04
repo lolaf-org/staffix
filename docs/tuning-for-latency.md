@@ -5,8 +5,6 @@ first number into the second, and what each step costs you.
 
 Work down it in order. The first two items are worth more than everything below them combined.
 
----
-
 ## 1. JVM flags
 
 Without these, the concurrent structures do not get their cache-line padding and the zero-allocation serdes fall back
@@ -27,8 +25,6 @@ without it they still work, but allocate a fresh object per field and say so onc
 as an `Integer`, which allocates once the descriptor is above 127, so on every message read in any process holding
 more than about 128 files and sockets. The flag widens the `Integer` cache so those boxes come from it instead. Set it
 to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536.
-
----
 
 ## 2. Choose where the CPU goes
 
@@ -64,15 +60,11 @@ a small affinity-setting subclass of their own in
 [`FixExamplesBase`](../examples/examples-core/src/main/java/org/lolaf/staffix/examples/FixExamplesBase.java);
 there is no affinity thread factory in the library itself.
 
----
-
 ## 3. Do not turn on validation you do not need
 
 Staffix ships almost every validation **off**, the opposite of most engines: each check you enable is paid on every
 message. `detectGarbledMessages` is the most expensive, checking the position of every header field. Turn on what your
 counterparty requires and no more; the list is in [Configuring a session](configuring-sessions.md#validation).
-
----
 
 ## 4. Ship a dictionary that holds only what you use
 
@@ -99,15 +91,11 @@ Two cuts, in this order, both covered in
 2. **Sanitize what is left.** The [sanitizer](fix-versions-and-dictionaries.md#sanitizing-a-dictionary) plugin removes
    components and fields nothing references, and reports what it removed.
 
----
-
 ## 5. Map only the fields you use
 
 A decoder parses what you map and skips the rest. A field nobody maps is never converted, never allocated and never
 stored. This is not an optimisation to apply later; it is the default behaviour, and the way to lose it is to map
 fields "just in case".
-
----
 
 ## 6. Choose an object strategy per field
 
@@ -120,8 +108,6 @@ For fields that must become objects, `ObjectInstanceStrategy` decides the alloca
   message only if it is the decoder's only `THREAD_LOCAL` field. Copy what you need, never store the reference.
 - **`NEW_INSTANCE`**, the default, for anything kept or handed to another thread.
 
----
-
 ## 7. Reuse encoders
 
 `session.newEncoder(X.class).asReusable()` gives an encoder you fill in and send repeatedly instead of building a new
@@ -129,8 +115,6 @@ one per message. Inside a decoder's `onDecoded` you are on the session's I/O thr
 as soon as `send` returns, which is what makes reuse safe there, and the quickstart's acceptor does exactly this.
 
 Sessions also expose a pool via `newEncodersPool()` for the paths where a single reusable instance will not do.
-
----
 
 ## 8. Keep persistence and logging off the message path
 
@@ -141,14 +125,10 @@ async queue](async-queue-tuning.md) for where to put that queue and how to keep 
 The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so they measure the
 protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the round trip.
 
----
-
 ## 9. Warm up before you measure
 
 `staffix-jvm-warmup` exists because the first thousand messages through a cold JIT are not representative of
 anything. Warm the path before you trust a number, and before the market opens.
-
----
 
 ## Measuring your own changes
 

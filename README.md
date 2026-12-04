@@ -113,7 +113,7 @@ mvn compile exec:java -pl examples/quickstart \
 
 [`QuickstartExample`](examples/quickstart/src/main/java/org/lolaf/staffix/examples/quickstart/QuickstartExample.java) is
 the whole of what a first Staffix program needs, with nothing hidden in a base class. The other worked examples are
-indexed in [`examples/`](examples/README.md): a session plugin adding a field the application never wrote, a trading
+indexed in [Examples](docs/examples.md): a session plugin adding a field the application never wrote, a trading
 example, a market data streamer, a quote request client, YAML session settings, a Spring Boot application, and one wired
 up with full monitoring.
 
@@ -188,14 +188,16 @@ is that program, and it is the one the command above runs.
 ## AI agentic coding ready
 
 Staffix is AI ready: its [Claude Code plugin](agentic-coding/claude-plugin/README.md) creates a new application, changes
-the components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
+the components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from
+the
 documentation and a catalogue of every component, at your staffix version.
 
-Install the Claude Staffix plugin using Lolaf market place at [https://www.lolaf.org/claude/marketplace.json](https://www.lolaf.org/claude/marketplace.json)
+Install the Claude Staffix plugin using Lolaf market place
+at [https://www.lolaf.org/claude/marketplace.json](https://www.lolaf.org/claude/marketplace.json)
 
 ## Documentation
 
-Everything else is in the [documentation](docs/README.md).
+Everything else is in the [documentation](https://staffix.lolaf.org/).
 
 ## Is it production ready?
 

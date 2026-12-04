@@ -4,8 +4,6 @@ Sessions need operating: log one on, reset a sequence number after a counterpart
 without a restart. Staffix separates **what those operations are** from **how they reach the engine**, so you are not
 forced onto a management protocol you do not use.
 
----
-
 ## The two layers
 
 **`AdminApi`** is the contract: transport-independent, and the whole administrative surface:
@@ -27,8 +25,6 @@ forced onto a management protocol you do not use.
 
 **`AdminApiExporter`** is the SPI that publishes that contract over a transport. `JmxAdminApi` and `HttpAdminApi`
 are two implementations of it, and nothing more privileged than that.
-
----
 
 ## JMX, the shipped exporter
 
@@ -68,8 +64,6 @@ make them on the leader, which [passes them to the follower](high-availability.m
 The engine-level MBean names a session by its full `toString()` form, `alpha.trading:VERSION_44:SENDER->TARGET`, in
 both `getInitiatorsTargets()` and `switchInitiatorSession(String)`: a session name is unique only within its group.
 Copy the string from the first into the second.
-
----
 
 ## HTTP, for the staffix admin console
 
@@ -164,8 +158,6 @@ Serve it over HTTPS outside a test setup (`sslContext`), and announce to an `htt
 every request and in the announcement, and the API can send messages on your sessions. An engine announcing to a
 plain `http` console logs a warning at start.
 
----
-
 ## Writing your own exporter
 
 If JMX is not your operational protocol, implement `AdminApiExporter` and register it with a settings object like
@@ -182,8 +174,6 @@ rather than a fork. Look at
 [`JmxAdminApi`](../admin-apis/jmx/jmx-impl/src/main/java/org/lolaf/staffix/admin/jmx/JmxAdminApi.java) as the
 worked example: it is a thin adapter, and yours should be too.
 
----
-
 ## Spring Boot
 
 The starter wires the JMX and HTTP exporters from properties, and the actuator module adds a `fix-sessions` endpoint; the
@@ -196,8 +186,6 @@ A session outside its session time, or logged out through the admin API, stays U
 `desiredState` and `withinSessionTime`, so a DOWN can be traced to its session. It is off by
 default: a load balancer should usually see a counterparty outage, but a liveness probe should not restart the
 application over it, so feed it to a readiness check, not a liveness one.
-
----
 
 ## Switching an initiator to a backup
 
@@ -240,8 +228,6 @@ engine-level MBean. A switch:
 The other admin operations address the session an initiator runs now. A change of the main target's settings applies
 to the session running now, whichever target it is, and while they are removed from their store no switch is
 possible.
-
----
 
 ## Reloading settings
 

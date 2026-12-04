@@ -39,7 +39,7 @@ Ordinary things to ask of a FIX engine, each of which you would otherwise build 
   whatever your credential store takes is time the session spends blocked.
 - **Obfuscation on the logging path**: a `LogObfuscator` decides what a logged message may carry, so account
   identifiers and client data need not land in the log verbatim. QuickFIX/J writes the raw message.
-- **Warmup before the open**: [`jvm-warmup`](../jvm-warmup) drives a full loopback session over a message carrying one
+- **Warmup before the open**: [`jvm-warmup`](jvm-warmup.md) drives a full loopback session over a message carrying one
   field of every type the codec knows, so the whole path (parser, encoders, session state machine, and your own store,
   logger and plugins) is compiled before the first real order rather than the open being served interpreted.
 

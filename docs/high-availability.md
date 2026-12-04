@@ -14,8 +14,6 @@ disaster-recovery copy far away: see [Replication modes](#replication-modes).
 [`examples/high-availability`](../examples/high-availability) runs two nodes on your machine, with a witness and a
 counterparty, to kill and restart by hand.
 
----
-
 ## How it fits together
 
 - **A leader election decides which engine leads.** The shipped one is [primos](https://github.com/lolaf-org/primos),
