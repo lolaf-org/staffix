@@ -1,7 +1,7 @@
 # Threading model
 
-Almost everything your application code sees happens on **one thread per session: the session's I/O thread**. Most
-of the rules below follow from it, and most bugs come from assuming otherwise.
+Almost everything your code sees happens on **the session's I/O thread**: always the same thread for a session, and
+shared with the other sessions of its worker. Most rules below follow from it, and most bugs come from forgetting it.
 
 ## The threads in a running engine
 
@@ -40,10 +40,8 @@ Everything on the message path:
 
 Which gives one rule with two faces:
 
-**Never block on this thread.** No database calls, no locks that another thread can hold, no network I/O of your own,
-no unbounded loops. The javadoc for the send callbacks says it outright: *"any blocking IO methods calls in this
-callback should be completely avoided to avoid destroying IO thread throughput"*. You are not slowing down one
-session; you are stopping every session that worker owns.
+**Never block on this thread.** No database calls, no locks another thread can hold, no network I/O of your own, no
+unbounded loops. A blocked callback does not slow one session: it stops every session of that worker.
 
 **But you may reuse state freely.** Because it is the same thread every time, a decoder's fields, a reusable encoder
 and any per-session scratch space need no synchronisation at all. That is why `asReusable()` is safe inside
@@ -72,12 +70,10 @@ Use it when you need to touch per-session state that the I/O thread owns, rather
 
 ## Getting work off the I/O thread: `MessageExecutor`
 
-When processing genuinely costs too much to sit on the I/O thread, hand it to an executor **without losing
-ordering**:
-
-The routing key is a **namespace plus an index**. All tasks for the same key run on the same thread, in order, so
-per-symbol or per-account ordering is preserved while unrelated keys proceed in parallel. The namespace lets the same
-index mean different things in different subsystems without colliding.
+Work too slow for the I/O thread goes to a `MessageExecutor`, **without losing order**. Its routing key is a
+**namespace plus an index**: every task of one key runs on one thread, in order, so per-symbol or per-account order
+holds while other keys run in parallel. The namespace lets one index mean different things in different parts of your
+code.
 
 The index must start at zero and increment by one per distinct value, and you do not have to compute it yourself:
 `indexer` assigns a dense index to a field's values as they are decoded:
@@ -108,8 +104,8 @@ Two `execute` overloads, and the difference matters under load:
 | `execute(processor, m, p1, p2, p3)` → `boolean` | **rejects**, returns `false`, and the decision is yours |
 | `execute(processor, m, p1, p2, p3, queueFullIdleStrategy)` | **blocks**, applying the idle strategy between attempts |
 
-Try the non-blocking one first and fall back, as above: that way a full queue costs you a branch rather than
-stalling the I/O thread by default.
+Try the non-blocking one first and fall back, as above, so a full queue costs a branch rather than stalling the I/O
+thread.
 
 Call `release()` when a routing key is finished with, or you leak executors; `execute` on a released instance throws
 `IllegalStateException`.
@@ -130,17 +126,14 @@ Defaults: one thread, 64 tasks per thread, `WaitNotifyIdleStrategy`.
 
 ## Plugins
 
-A `FixSessionsPlugin` is asked, per session, for a plugin instance, and **must return a dedicated instance for each
-session**; shared instances are not supported. That is the same bargain as everywhere else: because the instance
-belongs to one session, its callbacks are single-threaded and it can hold mutable state without locks.
+A `FixSessionsPlugin` **returns a dedicated instance for each session**. Its callbacks are then single-threaded, and
+it can hold mutable state without locks.
 
-Wrapping a plugin in the async wrapper moves its callbacks to a consumer pool, which changes the bargain: the
-delegate's callbacks then run on a pool thread, not the session's. Since each session's queue is drained by one
-consumer, per-session ordering survives; per-session state remains safe, cross-session state does not.
+The async wrapper moves the callbacks to a consumer pool thread. One consumer drains each session's queue, so
+per-session order and state stay safe; cross-session state does not.
 
-The exception to "one session, one thread" is the pair of encoding callbacks that fire on the **producing**
-thread (`getMessageEncodingToken` and `onMessageEncodingStarted`), which may run concurrently and must be
-thread-safe. See [Session plugins](session-plugins.md#which-thread-you-are-on).
+Two encoding callbacks, `getMessageEncodingToken` and `onMessageEncodingStarted`, run on the **sending** thread, may
+run concurrently, and must be thread-safe. See [Session plugins](session-plugins.md#which-thread-you-are-on).
 
 ## Stores and loggers
 
@@ -163,8 +156,7 @@ that matter, a blocking one for the rest, on the same engine.
 
 1. Never block the I/O thread.
 2. On the I/O thread, reuse everything; off it, share nothing.
-3. A reusable encoder is safe on the I/O thread and unsafe across threads, so use a pool with
-   `multiThreadedBorrows = true`.
+3. A reusable encoder belongs to the I/O thread; other threads borrow from a pool.
 4. `send` off the I/O thread can block when the write queue is full.
 5. Use `processTask` to get onto the session's thread; use `MessageExecutor` to get off it while keeping order.
 6. Per-session plugin state is safe. Cross-session state never is.

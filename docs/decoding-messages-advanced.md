@@ -5,8 +5,8 @@ typed field bindings are not enough.
 
 ## Why it is built this way
 
-A FIX message carries what the *standard* allows, not what *you* trade. An `ExecutionReport` has well over a
-hundred defined fields; a counterparty sends you thirty; your matching logic reads six. An engine that materializes
+A FIX message carries what the *standard* allows, not what *you* use. An `ExecutionReport` has well over a
+hundred defined fields; a counterparty sends you thirty; your code reads six. An engine that materializes
 a message before you look at it pays for all thirty: a substring per field, a `HashMap` entry per field, a boxed
 number per field, and the garbage that follows.
 
@@ -43,11 +43,11 @@ For each message, on the session's I/O thread:
 By the time `onDecoded` runs, your variables already hold this message's values. That is why a decoder overrides
 almost nothing: the work happened as the bytes went past.
 
-### Business action belongs in `onDecoded` and `onDecodingFailed`, nowhere else
+### Act in `onDecoded` and `onDecodingFailed`, nowhere else
 
-**Steps 2 to 4 populate state. They decide nothing.** Send an order, book a fill, release a latch, publish to
-another system only from `onDecoded`, or from `onDecodingFailed` when the failure is what your business has to
-react to. Everything before that is the message still being read.
+**Steps 2 to 4 populate state. They decide nothing.** Send a message, update what other code reads, release a
+latch or publish to another system only from `onDecoded`, or from `onDecodingFailed` when the failure is what your
+application has to react to. Everything before that is the message still being read.
 
 A setter fires the moment its tag goes past, but the message is only known to be valid once the last field is in:
 

@@ -191,8 +191,8 @@ For each message, on the session's I/O thread: `onBegin`, then your setters as t
 `onGroup*` callbacks around group entries), then `validate()`, then **`onDecoded`** on success or
 **`onDecodingFailed`** on failure.
 
-**Act only in `onDecoded` and `onDecodingFailed`.** Send an order, book a fill, publish to another system from there,
-never from a setter: until the last field is in, the message may still turn out garbled, out of sequence or invalid,
+**Act only in `onDecoded` and `onDecodingFailed`.** Send a message, update what other code reads or publish to
+another system from there, never from a setter: until the last field is in, the message may still turn out garbled, out of sequence or invalid,
 and a garbled message is retransmitted, so its setters run twice. The other callbacks accumulate, clear and shape
 state. [Decoding in depth](decoding-messages-advanced.md#the-lifecycle-of-one-inbound-message) has the reasons one by
 one.

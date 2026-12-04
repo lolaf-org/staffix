@@ -130,7 +130,7 @@ An application that needs a value per session, an account or a password, declare
 
 ```java
 static final FixApplicationSessionSettingDescriptor ACCOUNT =
-        FixApplicationSessionSettingDescriptor.of("account", "Account the session's orders are booked to");
+        FixApplicationSessionSettingDescriptor.of("account", "Account the session's messages carry");
 
 @Override
 public Collection<FixApplicationSessionSettingDescriptor> getRequiredFixSessionSettings() {

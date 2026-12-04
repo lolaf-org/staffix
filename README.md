@@ -32,7 +32,7 @@ See [Performance](docs/performance.md) for the full measurements and how they ar
   handoff that keeps the I/O off the session thread.
 - **Configuration**: in memory, YAML files or a database table, with a JSON schema your editor validates against.
 - **Administration**: logon, logout, sequence resets, sending messages, adding, editing and removing sessions,
-  settings reload and switching to a backup, exposed through an SPI, JMX and HTTP impls;
+  settings reload and switching to a backup, through an SPI with JMX and HTTP implementations;
   see [Runtime administration](docs/runtime-administration.md).
 - **Alerting**: probes on session health and your own conditions, published through an SPI, with SLF4J and Prometheus
   Alertmanager implementations; see [Alerting](docs/alerting.md).
@@ -69,8 +69,8 @@ counterparty only sees a disconnection. See [High availability](docs/high-availa
 [staffix-admin](https://github.com/lolaf-org/staffix-admin) is a web console for staffix engines. It shows every
 session of every engine at a glance, controls them (logon, logout, sequence numbers, switching to a backup), edits
 their settings, sends messages, and reads their availability, metrics and FIX logs from your Prometheus, Loki,
-Elasticsearch or ClickHouse backends. Logged messages are decoded with the remote session's own dictionary, and an order
-can be traced across sessions and engines.
+Elasticsearch or ClickHouse backends. Logged messages are decoded with the remote session's own dictionary, and a
+message can be followed across sessions and engines.
 
 ## Why another FIX engine
 
@@ -106,13 +106,12 @@ shape of a program. The other runnable programs are in [Examples](docs/examples.
 
 ## AI agentic coding ready
 
-Staffix is AI ready: its [Claude Code plugin](agentic-coding/claude-plugin/README.md) creates a new application, changes
-the components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from
-the
+Staffix's [Claude Code plugin](agentic-coding/claude-plugin/README.md) creates a new application, changes the
+components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
 documentation and a catalogue of every component, at your staffix version.
 
-Install the Claude Staffix plugin using Lolaf market place
-at [https://www.lolaf.org/claude/marketplace.json](https://www.lolaf.org/claude/marketplace.json)
+Install it from the Lolaf marketplace,
+[https://www.lolaf.org/claude/marketplace.json](https://www.lolaf.org/claude/marketplace.json).
 
 ## Documentation
 
@@ -120,9 +119,9 @@ Everything else is in the [documentation](https://staffix.lolaf.org/).
 
 ## Is it production ready?
 
-Not yet proven in production: no one runs it on a live trading session today. Every build
-runs the engine's own suite, 22 of the official FIX session conformance scenarios, and a real QuickFIX/J engine driven
-against Staffix in both roles; a soak test trades Staffix against QuickFIX/J continuously over a real network. The API
+Not yet proven in production: no one runs it on a live production session today. Every build runs the engine's own
+suite, 22 of the official FIX session conformance scenarios, and a real QuickFIX/J engine driven against Staffix in
+both roles; a soak test runs Staffix against QuickFIX/J continuously over a real network. The API
 is settled, and any breaking change is listed in the [changelog](CHANGELOG.md).
 
 Support is community only, on a best-effort basis: [issues](https://github.com/lolaf-org/staffix/issues) are read and

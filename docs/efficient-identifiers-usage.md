@@ -114,7 +114,7 @@ allocating. `newV7()` / `newV4()` work on any runtime.
 A v7 UUID is a 48-bit millisecond timestamp, a 12-bit counter and 62 random bits
 ([RFC 9562](https://www.rfc-editor.org/rfc/rfc9562#name-uuid-version-7)); a v4 is 122 random bits.
 
-**Ids sort by creation time.** Byte order, string order and creation order agree, so logs and blotters sort without an
+**Ids sort by creation time.** Byte order, string order and creation order agree, so logs and tables sort without an
 extra column, and an id found in a log tells you when it was minted. Within one sequence, every id is strictly greater
 than the previous one, across threads.
 
