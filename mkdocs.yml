@@ -7,8 +7,6 @@ edit_uri: ""
 copyright: Apache License 2.0 · <a href="https://www.lolaf.org/">lolaf.org</a> · <a href="https://github.com/lolaf-org/staffix/tags">Older versions</a>
 
 docs_dir: docs
-hooks:
-  - docs-site/hooks.py
 
 theme:
   name: material

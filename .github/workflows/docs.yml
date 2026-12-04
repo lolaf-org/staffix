@@ -33,13 +33,14 @@ jobs:
 
       - run: pip install -r docs-site/requirements.txt
 
-      - run: mkdocs build --strict
-        env:
-          NO_MKDOCS_2_WARNING: '1'
+      - run: python docs-site/stage.py
+
+      - run: zensical build --strict
+        working-directory: target/docs-site
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: target/docs-site/site
 
   deploy:
     needs: build
