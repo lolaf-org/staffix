@@ -37,8 +37,8 @@ cd examples/advanced-monitoring
 ./MetricsLogsTracesExample.sh -d=660 -w=1000 -jw -em -am -et -lt=OTLP -oe="http://localhost:4318"
 ```
 
-The [launcher script](MetricsLogsTracesExample.sh) is the way to run this one: it passes the JVM flags listed in the
-[examples README](../../docs/examples.md#jvm-flags), which the latency numbers on the dashboard depend on.
+The [launcher script](MetricsLogsTracesExample.sh) is the way to run this one: it passes the JVM flags listed in
+[Tuning for latency](../../docs/tuning-for-latency.md#1-jvm-flags), which the latency numbers on the dashboard depend on.
 
 Then open **<http://localhost:3000>**. Anonymous access is enabled with the Admin role and the login form is turned off,
 so there is nothing to log in with, and the *Staffix FIX monitoring* dashboard is the home dashboard — it is what you
@@ -120,7 +120,7 @@ is only reachable inside the compose network). You will find `fix-msg-decoding` 
 
 ## Options that matter here
 
-The example takes all the [shared example options](../../docs/examples.md#the-rest); these are the ones this example exists to
+The example takes all the [shared example options](../../docs/examples.md#running-one); these are the ones this example exists to
 demonstrate. `--help` lists the rest.
 
 | option        | effect                                                                                 |

@@ -8,7 +8,7 @@ Work down it in order. The first two items are worth more than everything below 
 ## 1. JVM flags
 
 Without these, the concurrent structures do not get their cache-line padding and the zero-allocation serdes fall back
-to allocating. Staffix logs a warning at startup for the ones it can detect.
+to allocating. Each one missing costs a warning at startup and a slower path, not a failure:
 
 ```
 --enable-native-access=ALL-UNNAMED
@@ -18,13 +18,30 @@ to allocating. Staffix logs a warning at startup for the ones it can detect.
 -XX:AutoBoxCacheMax=65536
 ```
 
-The first three make `@Contended` actually pad. The `--add-opens` enables the thread-local serdes described below;
-without it they still work, but allocate a fresh object per field and say so once at startup.
+| flag | what it is for |
+|------|----------------|
+| `-XX:-RestrictContended`, `-XX:ContendedPaddingWidth=64`, `--enable-native-access=ALL-UNNAMED` | `@Contended` pads the ring buffers and the other concurrent structures to a cache line each; without them it is silently ignored |
+| `--add-opens java.base/jdk.internal.misc` | the thread-local serdes reuse one object per field; without it they allocate a fresh one and say so once. The [thread-local UUIDs](efficient-identifiers-usage.md#the-rules-for-thread-local-values) throw instead |
+| `-XX:AutoBoxCacheMax=65536` | the JDK's epoll selector looks each ready socket up by its file descriptor boxed as an `Integer`, which allocates once descriptors pass 127. Set it to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536 |
 
-`-XX:AutoBoxCacheMax` is for the JDK's own epoll selector: it looks each ready socket up by its file descriptor boxed
-as an `Integer`, which allocates once the descriptor is above 127, so on every message read in any process holding
-more than about 128 files and sockets. The flag widens the `Integer` cache so those boxes come from it instead. Set it
-to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536.
+**JDK 16 and older refuse `--enable-native-access`** and do not start: leave it out there.
+
+The [async store and logger](stores-and-loggers.md#taking-io-off-the-session-thread) run on Chronicle Queue, which
+**fails to start** without these:
+
+```
+--add-opens java.base/jdk.internal.ref=ALL-UNNAMED
+--add-exports java.base/jdk.internal.ref=ALL-UNNAMED
+--add-opens java.base/java.lang=ALL-UNNAMED
+--add-opens java.base/java.lang.reflect=ALL-UNNAMED
+--add-opens java.base/sun.nio.ch=ALL-UNNAMED
+--add-opens java.base/java.nio=ALL-UNNAMED
+--add-opens java.base/java.nio.channels.spi=ALL-UNNAMED
+```
+
+To profile, add `-XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints`, so a sampling profiler attributes samples
+to the frames that really ran rather than to the nearest safepoint. The examples' `*.sh` launchers pass these, the
+engine flags and most of Chronicle's.
 
 ## 2. Choose where the CPU goes
 

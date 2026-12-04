@@ -140,7 +140,7 @@ Two things to keep in mind when scheduling it:
 - **It does not warm your `FixApplication`.** The warmup drives its own applications, so your business logic — your
   decoders, your order book, your risk checks — is not compiled by it. It warms the engine underneath.
 - **It does not survive a restart.** JIT state dies with the process; the warmup has to run on every start.
-- **It is not a substitute for the JVM flags.** See the [examples README](examples.md#jvm-flags) — a warmup
+- **It is not a substitute for the JVM flags.** See the [examples README](tuning-for-latency.md#1-jvm-flags) — a warmup
   cannot make `@Contended` pad if `-XX:-RestrictContended` is missing.
 
 ## Seeing it run
