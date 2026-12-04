@@ -92,7 +92,7 @@ the recovery, so a slow but progressing resend never trips it. On expiry the mis
 second expiry logs the session out. The application then sees `onResendRequestInitiated` twice for one gap, and
 `onResendRequestTerminated` once.
 
-## Heartbeats, timeouts and schedules
+## Heartbeats and timeouts
 
 | setting | default |
 |---------|---------|
@@ -100,16 +100,90 @@ second expiry logs the session out. The application then sees `onResendRequestIn
 | `logInOrOutResponseTimeout` | 10 seconds |
 | `disconnectMessagesFlushDeadline` | 2 seconds |
 | `desiredSessionState` | `LOGGED_IN` |
-| `sessionScheduleSettings` | see below |
+| `sessionScheduleSettings` | none: always up; see [Session schedules](#session-schedules) |
 
 `desiredSessionState` is the state the engine works to maintain: leave it `LOGGED_IN` and an initiator reconnects and
 logs on by itself. `LOGGED_OUT` keeps the session down: an initiator does not dial, and an acceptor answers a Logon with
 a Logout saying why. `FixSession.logoutPermanently()` and `logon()` change it at run time.
 
-Session schedules live in `sessionScheduleSettings` and decide when the session is allowed to be up:
-`sessionSchedules`, `nonStopSchedules`, a `timeZone` (default: the JVM's), a `withinSessionTimeCheckInterval`
-(1 second) and `outsideSessionTimePreTriggerDelay` (2 seconds), which is how much warning
-`FixApplication#onPreOutsideSessionTime` gets before the window closes.
+## Session schedules
+
+Without a schedule a session is always up. A schedule, given to the session's `sessionScheduleSettings`, says when it
+may be, in the counterparty's time zone:
+
+```java
+SessionScheduleSettings schedule = SessionScheduleSettings.builder()
+        .timeZone(TimeZone.getTimeZone("America/New_York"))
+        .sessionSchedule(ScheduleEntry.builder()
+                .startDay(DayOfWeek.SUNDAY).startTime(LocalTime.of(17, 0))
+                .endDay(DayOfWeek.FRIDAY).endTime(LocalTime.of(17, 0))
+                .build())
+        .build();
+```
+
+`SessionScheduleSettings` and its entries are nested in `FixSessionSettings`.
+
+**One entry is one continuous window**, from its start day and time to its end day and time: the entry above is up
+from Sunday evening to Friday evening without a break. A session up from 08:00 to 18:00 every weekday needs five
+entries, one per day. At each close the session logs out, and it stays down until the next open; the application sees
+`onPreOutsideSessionTime` `outsideSessionTimePreTriggerDelay` before the close (2 seconds), then
+`onOutsideSessionTime` (see [Writing a FixApplication](fix-application.md#a-session-from-start-to-end)).
+
+| `SessionScheduleSettings` | default | |
+|---|---|---|
+| `timeZone` | the JVM's | the zone the times are read in. Set it: the JVM's is wrong for a counterparty abroad, and twice a year for one whose daylight saving changes on other dates |
+| `sessionSchedules` | none | windows, as above |
+| `nonStopSchedules` | none | days the session stays up around the clock. A day in neither list is down |
+| `withinSessionTimeCheckInterval` | 1 second | how often the schedule is checked, so how late an open or a close can be acted on |
+| `outsideSessionTimePreTriggerDelay` | 2 seconds | the warning before a close |
+
+**A new window does not reset sequence numbers.** QuickFIX/J starts each session period at 1; staffix carries the
+numbers on. They restart only with `resetSeqNumOnLogon`, a peer's Logon carrying ResetSeqNumFlag(141), an operator's
+reset through the [runtime administration](runtime-administration.md) APIs, or a non-stop day's reset time.
+
+To start each window at 1, set the staffix session setting `resetSeqNumOnLogon(true)` on `FixSessionSettings`
+(`resetSeqNumOnLogon: true` in a session file). It resets on every logon, though, not only the first of a window: a
+reconnection after a drop also starts at 1, and the messages lost in the drop are not resent.
+
+### Non-stop days and a daily reset
+
+A session that never logs out restarts its numbering in session, with the Logon exchange of section 4.4.2 of the FIX
+session specification. Each non-stop day can carry the time of that reset, and which end sends it, which the two
+counterparties agree between them:
+
+```java
+SessionScheduleSettings schedule = SessionScheduleSettings.builder()
+        .timeZone(TimeZone.getTimeZone("UTC"))
+        .nonStopSchedule(NonStopScheduleEntry.builder()
+                .dayOfWeek(DayOfWeek.MONDAY)
+                .sequenceResetTime(LocalTime.of(0, 0))
+                .initiatesReset(true)
+                .build())
+        // one entry for each other day
+        .build();
+```
+
+- **`sequenceResetTime` and `initiatesReset` go together**, or neither: a day without them stays up and does not
+  reset, which is how a weekly reset is written (six such days and one with a time).
+- **The end that waits (`initiatesReset(false)`) acts on the peer's Logon**, not on its clock.
+- **A session down at the reset time skips that day's reset**, rather than reset later than agreed.
+- **A day is either non-stop or windowed, never both.** Consecutive non-stop days, and a window that starts or ends at
+  the midnight of one, join into one stretch with no close.
+
+In a session file:
+
+```yaml
+sessionScheduleSettings:
+  timeZone: "America/New_York"
+  sessionSchedules:
+    - startDay: "SUNDAY"
+      startTime: "17:00:00"
+      endDay: "FRIDAY"
+      endTime: "17:00:00"
+```
+
+and with Spring Boot, under the session, `schedule.time-zone`, `schedule.session-schedules[0].start-day` and so on,
+`schedule.non-stop-schedules[0].day-of-week`, `.sequence-reset-time` and `.initiates-reset`.
 
 ## Validation
 
