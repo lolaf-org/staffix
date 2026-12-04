@@ -1,7 +1,7 @@
 # Tuning for latency
 
-[Performance](performance.md) quotes a round trip of 19.5 µs at stock settings and 11.2 µs busy-spinning. This guide is what turns the
-first number into the second, and what each step costs you.
+[Performance](performance.md) quotes a round trip of 19.5 µs at stock settings and 11.2 µs busy-spinning. This guide
+is what turns the first number into the second, and what each step costs you.
 
 Work down it in order. The first two items are worth more than everything below them combined.
 
@@ -100,11 +100,11 @@ over 6,000 fields; a real counterparty relationship uses a small fraction of the
 
 ### Cutting it down
 
-Two cuts, in this order, both covered in
-[FIX versions and dictionaries](fix-versions-and-dictionaries.md):
+Two cuts, in this order, both covered in [FIX versions and dictionaries](fix-versions-and-dictionaries.md):
 
-1. **Generate only the messages you trade.** With an Orchestra cut, a message list does this; `fix-latest` ships 93
-   messages out of the whole standard for exactly this reason. See [FIX Latest](fix-versions-and-dictionaries.md#fix-latest).
+1. **Generate only the messages you use.** With an Orchestra cut, a message list does this; `fix-latest` ships 93
+   messages out of the whole standard for exactly this reason. See
+   [FIX Latest](fix-versions-and-dictionaries.md#fix-latest).
 2. **Sanitize what is left.** The [sanitizer](fix-versions-and-dictionaries.md#sanitizing-a-dictionary) plugin removes
    components and fields nothing references, and reports what it removed.
 
@@ -131,8 +131,8 @@ A store or logger that does I/O inline puts that I/O inside your round trip. Wra
 hands the work to a Chronicle Queue and returns. See [Stores and loggers](stores-and-loggers.md), and [Tuning the
 async queue](async-queue-tuning.md) for where to put that queue and how to keep its appends fast.
 
-The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so they measure the
-protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the round trip.
+The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so
+they measure the protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the round trip.
 
 ## 9. Warm up before you measure
 
@@ -145,11 +145,11 @@ The benchmarks are in [`benchmarks`](../benchmarks), including the round-trip ha
 [Performance](performance.md) figures:
 
 ```bash
-mvn clean install -pl benchmarks -am
+./mvnw package -DskipTests -pl benchmarks -am
 java -jar benchmarks/target/benchmarks.jar
 ```
 
-Two habits worth keeping. Measure allocation as well as time: JMH's GC profiler is what shows a change that trades
-0.4 bytes per message for a microsecond. And measure the tail, not the mean: the difference between Staffix's stock
-and busy-spin modes is visible in the mean, but it is *dramatic* at the maximum, and the maximum is what a latency-sensitive
-system feels.
+Two habits worth keeping. Measure allocation as well as time: JMH's GC profiler is what shows a change that saves a
+microsecond by allocating on every message. And measure the tail, not only the mean: Staffix's busy-spin mode halves
+the mean round trip, and more than halves the p99.9 (15 µs against 33), which is what a latency-sensitive system
+feels.

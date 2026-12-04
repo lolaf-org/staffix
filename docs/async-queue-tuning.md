@@ -31,9 +31,9 @@ shorten the cycle with `rollCycleProvider` (for example `RollCycles.FIVE_MINUTEL
 
 ## Huge pages on tmpfs
 
-A tmpfs hands out memory in 4 KB pages unless it is mounted with huge pages, 2 MB each. Huge pages mean fewer TLB misses for
-the thread appending and the thread reading, which appears to be what is left of the slowest appends once pretouching
-takes the page faults off the session thread. Mounting needs root:
+A tmpfs hands out memory in 4 KB pages unless it is mounted with huge pages, 2 MB each. Huge pages mean fewer TLB
+misses for the thread appending and the thread reading, which appears to be what is left of the slowest appends once
+pretouching takes the page faults off the session thread. Mounting needs root:
 
 ```bash
 sudo mkdir -p /var/lib/my-app/queues
@@ -64,8 +64,8 @@ Huge pages do not reach a queue on disk: ext4 maps its files in 4 KB pages.
 
 An append-only file keeps writing to memory nobody has touched yet, so without help every new page faults on the
 session thread: on tmpfs about once every 4 KB, on disk less often but at the price of a block allocation. Staffix
-runs one thread per async store or logger, `Staffix-async-queue-pretoucher-<instanceId>`, that touches the pages ahead of
-each queue's writer so they are ready when it gets there. It is on by default.
+runs one thread per async store or logger, `Staffix-async-queue-pretoucher-<instanceId>`, that touches the pages ahead
+of each queue's writer so they are ready when it gets there. It is on by default.
 
 | setting                 | default | what it is for                                                                                         |
 |-------------------------|---------|--------------------------------------------------------------------------------------------------------|
@@ -99,8 +99,8 @@ than its interval, and `pretouchAheadTime` has to outlast those pauses: raise it
 queue can be kept ahead up to about 256 MB per second, 250,000 messages of 1 KB. Past that, shorten `pretouchInterval`.
 One thread serves every queue of the store, so several busy queues share that budget.
 
-**Turning it off** (`pretouchInterval(Duration.ZERO)`) puts the page faults back on the session thread. Do it to save the
-thread when the store's latency does not matter, and then keep the queue off huge pages.
+**Turning it off** (`pretouchInterval(Duration.ZERO)`) puts the page faults back on the session thread. Do it to save
+the thread when the store's latency does not matter, and then keep the queue off huge pages.
 
 ### The startup warning
 

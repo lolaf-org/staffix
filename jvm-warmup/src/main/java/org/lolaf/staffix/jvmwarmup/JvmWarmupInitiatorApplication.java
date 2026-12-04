@@ -40,8 +40,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Initiator-side application. On logon and on every received echo, schedules the next send through
- * the provided {@link WheelTimer}; with throttling==0 the send runs inline. Uses VarHandle-style
- * decoder mappings (inside {@link JvmWarmupMessageDecoder}) to warm the alternate dispatch path.
+ * the provided {@link WheelTimer}; with throttling==0 the send runs inline.
  */
 @Slf4j
 class JvmWarmupInitiatorApplication implements FixApplication {

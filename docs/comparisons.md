@@ -8,8 +8,8 @@ engine. It is a list of specific, checkable differences.
 ### Latency, and the garbage behind it
 
 Half the round-trip time on identical settings, a tighter tail, and the difference that outlasts any one benchmark:
-sixteen kilobytes of garbage per message against under one byte. The [numbers](performance.md#measured) come from a harness that starts both
-engines the same way. Staffix additionally offers a busy-spin mode that QuickFIX/J has no equivalent of.
+sixteen kilobytes of garbage per message against under one byte. The [numbers](performance.md#measured) come from a
+harness that starts both engines the same way. Staffix additionally offers a busy-spin mode that QuickFIX/J has no equivalent of.
 
 ### Persistence and logging do not cost you the session thread
 
@@ -40,9 +40,9 @@ Ordinary things to ask of a FIX engine, each of which you would otherwise build 
   whatever your credential store takes is time the session spends blocked.
 - **Obfuscation on the logging path**: a `LogObfuscator` decides what a logged message may carry, so account
   identifiers and client data need not land in the log verbatim. QuickFIX/J writes the raw message.
-- **Warmup before the open**: [`jvm-warmup`](jvm-warmup.md) drives a full loopback session over a message carrying one
-  field of every type the codec knows, so the whole path (parser, encoders, session state machine, and your own store,
-  logger and plugins) is compiled before the first real order rather than the open being served interpreted.
+- **Warmup before the first message**: [`jvm-warmup`](jvm-warmup.md) drives a full loopback session over a message
+  carrying one field of every type the codec knows, so the whole path (parser, encoders, session state machine, and
+  your own store, logger and plugins) is compiled before the first real message rather than serving it interpreted.
 
 ### Configuration your editor checks
 
@@ -77,9 +77,10 @@ QuickFIX/J's JMX beans let an operator log a session on or off, reset it and set
 ### Extending it
 
 Both engines let you write your own message store. Staffix also publishes the contract suite that holds yours to the
-same standard as the ones that ship ([`staffix-messages-store-test-kit`](writing-components.md#testing-it)); QuickFIX/J's equivalent tests never leave its
-own repository. Staffix adds session plugins (attach to every message of a session from outside the application, to
-measure it, audit it or add a field on the way out) and an admin SPI, so the operational surface is not tied to JMX or HTTP.
+same standard as the ones that ship ([`staffix-messages-store-test-kit`](writing-components.md#testing-it));
+QuickFIX/J's equivalent tests never leave its own repository. Staffix adds session plugins (attach to every message of
+a session from outside the application, to measure it, audit it or add a field on the way out) and an admin SPI, so
+the operational surface is not tied to JMX or HTTP.
 
 ### FIX protocol conformance
 
@@ -115,8 +116,8 @@ operate, a log directory to size, and a round trip that crosses process boundari
 
 Staffix is a library, in your process, on your threads. There is no media driver, no archive, no second process: a FIX
 session is objects on a heap and a socket in an NIO selector you configured. That is a smaller architecture with a
-smaller operational surface, and in the [round-trip benchmark](performance.md#measured) it is the faster one: 19.5 µs against 40.4 at stock
-settings, 11.2 against 29.7 when both are told to prioritise latency, with a 99th percentile nearly three times tighter
+smaller operational surface, and in the [round-trip benchmark](performance.md#measured) it is the faster one: 19.5 µs
+against 40.4 at stock settings, 11.2 against 29.7 when both are told to prioritise latency, with a 99th percentile nearly three times tighter
 and a worst case twenty-five times tighter in that mode.
 
 **That architecture also shows up long before you measure anything, in what it takes to get a session up.** Artio needs

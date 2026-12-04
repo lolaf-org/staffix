@@ -60,19 +60,16 @@ Be clear about what this table does not say: **Artio allocates essentially nothi
 are peers, and if allocation is what you need to get rid of, either one gets you there.
 
 <sub>JMH 1.37, JDK 21.0.12, 1 fork, 2 warmup + 3 measurement iterations of 10 s, single thread, single session, both
-ends on one
-host over loopback. Latency figures are sample mode; allocation figures agree across sample, average and throughput
-modes. Store and logging configuration per engine: Staffix an in-memory store holding zero entries, QuickFIX/J a
-`NoopStoreFactory`, Artio with inbound and outbound message logging disabled. Single-shot mode allocation is excluded:
-it measures one cold invocation and is dominated by one-time setup for every engine. Raw results:
-[
-`jmh-result-FixEngineRTTBenchmark-2026-08-13.json`](../benchmarks/results/jmh-result-FixEngineRTTBenchmark-2026-08-13.json).
+ends on one host over loopback. Latency figures are sample mode; allocation figures agree across sample, average and
+throughput modes. Store and logging configuration per engine: Staffix an in-memory store holding zero entries,
+QuickFIX/J a `NoopStoreFactory`, Artio with inbound and outbound message logging disabled. Single-shot mode allocation
+is excluded: it measures one cold invocation and is dominated by one-time setup for every engine. Raw results:
+[`jmh-result-FixEngineRTTBenchmark-2026-08-13.json`](../benchmarks/results/jmh-result-FixEngineRTTBenchmark-2026-08-13.json).
 This is a benchmark, not a production measurement: one message type, one session, no contention, no network. Run it
-yourself:
-`mvn clean install -pl benchmarks -am && java -jar benchmarks/target/benchmarks.jar`. For numbers that compare from one
-run to the next, use [`benchmarks/run.sh`](../benchmarks/run.sh), which pins each benchmark with `taskset`: set
-`BENCHMARK_CPUS` and `BENCHMARK_RTT_CPUS` to the cores of one die on your machine, since its defaults describe ours, and
-leave the round trip enough of them for Artio's threads.</sub>
+yourself: `./mvnw package -DskipTests -pl benchmarks -am && java -jar benchmarks/target/benchmarks.jar`. For numbers
+that compare from one run to the next, use [`benchmarks/run.sh`](../benchmarks/run.sh), which pins each benchmark with
+`taskset`: set `BENCHMARK_CPUS` and `BENCHMARK_RTT_CPUS` to the cores of one die on your machine, since its defaults
+describe ours, and leave the round trip enough of them for Artio's threads.</sub>
 
 **Every run is kept.** [`benchmarks/results/`](../benchmarks/results) holds the raw JMH JSON for each benchmark and each
 date it was run (the round trips above, the id generators, the serdes, the clock), so a number quoted anywhere in this
@@ -169,6 +166,6 @@ Not by one trick, but by a set of rules applied everywhere on the message path:
   one key's messages stay in order while others run in parallel.
 - **Persistence and logging come off the message path.** The async store and logger hand the write to an off-heap
   Chronicle Queue and return; a slow database then costs queue depth, not round-trip time
-  ([Message stores](#message-stores) measures the trade; see [Stores and loggers](stores-and-loggers.md)).
+  ([Message stores](#message-stores) measures both sides; see [Stores and loggers](stores-and-loggers.md)).
 - **None of it counts until the code is compiled.** A freshly started JVM serves its first messages interpreted;
   [JVM warmup](jvm-warmup.md) compiles the message path before they arrive.

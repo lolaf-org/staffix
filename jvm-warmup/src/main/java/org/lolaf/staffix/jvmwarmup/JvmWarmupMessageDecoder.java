@@ -38,9 +38,9 @@ import java.util.function.IntSupplier;
 
 /**
  * Decoder for the synthetic {@code JVMWarmup} message. Its sole purpose is to exercise as many
- * {@code mapXxxField(...)} branches of {@link FixFieldsDecoderMapper} as possible — body fields are
- * registered with a mix of lambda-Consumer and VarHandle styles, and the {@code NoWarmupEntries}
- * group entries are registered VarHandle-only so the JIT also warms the group-scoped dispatch.
+ * {@code mapXxxField(...)} branches of {@link FixFieldsDecoderMapper} as possible. Both sides use it: body fields
+ * mix lambda and VarHandle mappings, and the {@code NoWarmupEntries} group entries are VarHandle only, so the JIT
+ * warms both dispatch paths and the group-scoped one.
  *
  * <p>Field values are stored back into instance fields purely so the engine has somewhere to write
  * them; the decoder itself doesn't read them. {@link #onDecoded} bumps the provided counter.

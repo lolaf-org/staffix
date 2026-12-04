@@ -90,8 +90,8 @@ In Spring Boot the same plugin joins the properties model through `FixSessionsPl
 | `onRttMeasurement(measurement)` | an accepted round-trip sample, if RTT probing is on |
 | `onSessionDestroyed(instanceId, sessionId)` | the acceptor or initiator is stopping, so release what you hold |
 
-Admin messages go through the encoding callbacks too. A plugin that only cares about business flow filters on
-`messageType.isAdmin()`, as the tracing plugin does.
+Admin messages go through the encoding callbacks too. A plugin that only cares about application messages filters
+on `messageType.isAdmin()`, as the tracing plugin does.
 
 Several plugins can serve one session. They are invoked in registration order, each with its own encoding token, and
 each unaware of the others.
@@ -103,7 +103,7 @@ application thread called `begin()`, and **may run concurrently for the same ses
 encode on one session at once. Their implementations must be thread-safe and cheap: this is the latency-critical
 producing path.
 
-**Every other callback runs on the session's single I/O thread**, and never concurrently with another. Including
+**Every other callback runs on the session's single I/O thread**, and never concurrently with another. That includes
 `onMessageEncodedBody` and `onMessageEncodingFinished`, which fire later, from `FixMessageEncoder.encode()`, just
 before the message goes to the socket.
 
@@ -157,16 +157,16 @@ Two constraints:
 
 - **The tag must be in the user-defined range 5000..39999** (`FixField.isUserDefined(int)`). A tag the standard owns
   is refused rather than registered, whether or not this dictionary happens to define it.
-- **`fixFieldsEncoder` is `null` when the plugin runs behind the [async wrapper](monitoring.md#async-move-the-work-to-other-threads)**:
-  a pooled encoder cannot cross threads, so only the encoded bytes are replayed to the delegate. A plugin that
+- **`fixFieldsEncoder` is `null` when the plugin runs behind the
+  [async wrapper](monitoring.md#async-move-the-work-to-other-threads)**: a pooled encoder cannot cross threads, so only the encoded bytes are replayed to the delegate. A plugin that
   writes fields cannot be made asynchronous; throw, as the shipped tracing plugin does, rather than silently
   dropping the field.
 
 The counterparty needs the tag too. On the receiving side it is registered the same way and mapped in the decoder:
 `fieldsRegistry.addUserDefinedField(…)` inside `mapFieldsForDecoding`, then `mapper.mapStringField(field, …)`. A
 field nobody maps is never parsed, which is where the latency goes. If it should be mapped without the application
-knowing either, `onDecoderSetup` hands you the decoder and its mapper as it is built, which is how cross-firm trace
-propagation works.
+knowing either, `onDecoderSetup` hands you the decoder and its mapper as it is built, which is how trace propagation
+across organisations works.
 
 ## Not making the session pay
 
@@ -212,7 +212,7 @@ you would test the application.
 ## The whole thing, running
 
 ```bash
-mvn package -pl examples/plugin-api -am
+./mvnw package -DskipTests -pl examples/plugin-api -am
 cd examples/plugin-api
 ./PluginApiExample.sh -d 10 -c 2
 ```
