@@ -34,6 +34,8 @@ and on its threads, and its message path does not allocate.
 - [Network monitoring](network-monitoring.md): How long is the line to my counterparty, and do our clocks agree?
 - [Runtime administration](runtime-administration.md): How do I log a session on, reset a sequence number, or reload settings on a running engine, over the protocol I actually use?
 - [High availability](high-availability.md): How do I run a follower engine that takes over my sessions when the leader fails, and what does my counterparty see?
+- [Operating high availability](high-availability-operations.md): What happens to sequence numbers on a failover, how do I switch over or fence a leader, and what do I watch?
+- [High availability settings](high-availability-settings.md): What does every high availability setting decide, and what is its default?
 - [Performance](performance.md): What are the measured latency and allocation figures, and how is that latency achieved?
 - [Tuning for latency](tuning-for-latency.md): What do I actually change to get the numbers in [Performance](performance.md), and what does each one cost?
 - [Tuning the async queue](async-queue-tuning.md): Where do I put the async store's and logger's queue, should it use huge pages, and what do the pretouch, batching and reader settings change?

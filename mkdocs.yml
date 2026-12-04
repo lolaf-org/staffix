@@ -79,6 +79,8 @@ nav:
       - network-monitoring.md
       - runtime-administration.md
       - high-availability.md
+      - high-availability-operations.md
+      - high-availability-settings.md
   - Performance:
       - performance.md
       - tuning-for-latency.md

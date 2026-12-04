@@ -193,7 +193,7 @@ looks that name up in `peers`. The other `ReplicationHaSettings` settings bind t
 `promotion-outgoing-seq-num-jump`, `hand-over-timeout`, `switchover-timeout`, `switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`,
 `follower-stall-timeout`, `log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`, `sync-followers`); their defaults are in the guide.
 `sender-idle-strategy`, `sync-ack-idle-strategy` and `select-strategy` take `default` or `busy-spin`; see
-[Latency](high-availability.md#latency). `encryption.mode` takes `disabled`, `preferred` or `required`, beside
+[Latency](high-availability-operations.md#latency). `encryption.mode` takes `disabled`, `preferred` or `required`, beside
 `encryption.cipher`, `encryption.key-bits`, `encryption.mac` and `encryption.provider`.
 
 The engine stops one lifecycle phase before the primos node, so a leader shutting down hands its sessions over

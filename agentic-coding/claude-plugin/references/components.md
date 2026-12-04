@@ -30,7 +30,7 @@ built while writing this plugin; for the others, the generated environment test 
 | `session-plugin` | `docs/monitoring.md`, `docs/session-plugins.md` |
 | `alerts-publisher` | `docs/alerting.md` |
 | `admin-api-exporter` | `docs/runtime-administration.md` |
-| `high-availability` | `docs/high-availability.md`, and its section in `docs/spring-boot.md` |
+| `high-availability` | `docs/high-availability.md`, `docs/high-availability-operations.md`, `docs/high-availability-settings.md`, and its section in `docs/spring-boot.md` |
 
 ## Naming a session plugin
 

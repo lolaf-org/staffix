@@ -19,9 +19,9 @@ counterparty, to kill and restart by hand.
 - **A leader election decides which engine leads.** The shipped one is [primos](https://github.com/lolaf-org/primos),
   which runs the election half of Raft. An even number of nodes, such as two, needs one more voter that never leads, a
   primos **witness**, in another failure domain, or losing half of them would leave no majority.
-- **An engine that does not lead builds no session.** Its acceptors bind nothing and its initiators connect nowhere until it
-  leads. Session actions sent to it through the admin API (logon, reset, send a message) are refused with a clear
-  message (HTTP 409), since running one there would put the session up on two nodes.
+- **An engine that does not lead builds no session.** Its acceptors bind nothing and its initiators connect nowhere
+  until it leads. Session actions sent to it through the admin API (logon, reset, send a message) are refused with a
+  clear message (HTTP 409), since running one there would put the session up on two nodes.
 - **The leader replicates each write as it makes it**, per session, in the mode the session asks for (see below). The
   follower acknowledges what it applied. The replication itself is [replicos](https://github.com/lolaf-org/replicos),
   a library of its own: each replicated session, and the session settings, are one of its streams.
@@ -34,7 +34,7 @@ counterparty, to kill and restart by hand.
   while it lasts, if more slowly: `replicationLanes` keeps that to the sessions sharing its lane.
 - **On taking over**, the new leader runs the sessions at the sequence numbers the old one left them, when the old
   leader handed over cleanly. After a failure it moves them ahead first, since the old leader may have sent messages it
-  never received (see [Failover and sequence numbers](#failover-and-sequence-numbers)).
+  never received (see [Failover and sequence numbers](high-availability-operations.md#failover-and-sequence-numbers)).
 
 ## Setting it up
 
@@ -91,37 +91,8 @@ highAvailability:
 **The leader keeps its followers' session settings in line with its own**, see
 [Session settings on every node](#session-settings-on-every-node). A node that becomes leader runs the sessions it has.
 
-The other settings of `ReplicationHaSettings`, with their defaults:
-
-| setting | default | what it decides |
-|---|---|---|
-| `logCapacity` | 16 MiB | Off-heap memory holding the writes the follower has not received yet. A follower this far behind makes the sessions' writes wait for it, at most `logFullTimeout`. The largest message replicated is half of it. |
-| `replicationLanes` | 1 | How many lanes the leader splits the sessions over, each its own connection, `logCapacity` log and sender thread, with a network thread on each node. A snapshot, or a follower slow to apply, then holds back only the sessions of its lane, and the follower applies the lanes in parallel. Costs `logCapacity` of off-heap memory and the threads again per lane. The follower opens as many as the leader has. |
-| `heartbeatInterval` | 1s | How often an idle leader tells its followers where it stands. |
-| `reconnectInterval` | 1s | How long a follower waits between two attempts to reach its leader. |
-| `sendBuffers` | 4 | Write buffers per follower lane, a power of two, allocated as first needed. More help a distant follower; each costs the largest event frame (`logCapacity` / 8, 64 KiB at least) of off-heap memory per follower lane. |
-| `snapshotChunkBytes` | 64 KiB | The most bytes of a snapshot sent between two batches of the other sessions' writes. The leader reads each chunk from the session's store while the lane's live writes wait, about 70 µs from a file store at 64 KiB. Larger finishes a snapshot sooner under load, smaller delays the other sessions less. |
-| `senderIdleStrategy` | backs off | How the leader's sender, a thread per follower lane, waits for writes. It parks when idle, woken by a write; `BusySpinIdleStrategy` saves the wake-up, for a core per follower. |
-| `syncAckIdleStrategy` | backs off | How a `SYNC` send waits for its acknowledgement, on the session's thread. `BusySpinIdleStrategy` sees it at once, for that thread's core while it waits. |
-| `syncFollowers` | every follower | The peers a `SYNC` send waits for, by node id: those a failover goes to, not a disaster-recovery copy, which then replicates as if `ASYNC`. The same set on every node, its own id included; each must be among the `peers`. See [Replication modes](#replication-modes). |
-| `sessionSettingsReplicated` | true | False stops the leader changing its followers' session settings stores: differences are only reported. |
-| `replicatedSettingsStores` | every store that can be | Instance ids of the session settings stores the leader replicates to its followers; a memory store cannot be. The others are only compared. The engine refuses to start on a named store it does not have, or one that cannot be replicated. |
-| `followerStoreWriterThreads` | 0 | Threads writing what the follower receives into its stores, its lanes spread over them; 0 writes on each lane's network thread. Set it to the lane count with a durable follower store or `SYNC_RECEIVED` sessions: the network thread then keeps reading while a store writes. Fewer threads than lanes make the lanes sharing one wait for each other's writes. A memory store gains nothing. |
-| `followerStoreWriterIdleStrategy` | backs off | How a store writer thread waits for what to write, woken by the network thread that read it. |
-| `selectStrategy` | betty's, blocking | How the replication's network threads wait, on every node. An `IdleStrategySelectStrategy` busy spinning saves a system call per wake-up, for a core on each node. |
-| `promotionOutgoingSeqNumJump` | 10 000 | How far a new leader moves its outgoing sequence numbers ahead. |
-| `handOverTimeout` | 5s | How long a leader stopping cleanly waits to give its followers every write. |
-| `switchoverTimeout` | 30s | How long a planned switchover waits for a follower ready to lead, its sessions running meanwhile, then how long it may take before this node leads again. `0s` does not wait: a follower not ready now is refused, and `handOverTimeout` bounds the rest. |
-| `switchoverMaxPendingWrites` | 1 000 | The most a follower may have left to store for a switchover to go ahead. Never 0 under traffic. |
-| `followerCheckInterval` | 1s | How often a follower checks again two things: how many writes its stores still have to make, which it reports to the leader for a switchover to wait on, and whether it can now accept a session it refused because its settings were missing. Each check looks at every session of a lane. Must be positive. |
-| `followerLagAlertThreshold` | 5s | How long a connected follower may go without applying a write before the leader raises a major alert. A follower stalled while connected still reads as in sync, as of its last acknowledgement. |
-| `followerStallTimeout` | 10s | How long a follower owing an acknowledgement may stay silent before the leader drops it as hung; it reconnects and is caught up. A slow follower still acknowledges each read and is kept. Zero never drops. |
-| `logFullTimeout` | 1s | How long a write waits for a follower a whole `logCapacity` behind before the leader drops it as too slow; it reconnects and is caught up by snapshot. The wait holds the FIX IO thread writing, and every session on it. Must be positive. |
-| `slowFollowerHoldOff` | 1s | How long a follower dropped as too slow is refused before it may resync, since catching it up adds to the load that made it too slow. Doubled at each drop up to a minute, and started over once it stayed in sync that long. Zero never holds a follower off. |
-| `pairName` | the election's | Names the cluster in the status, the same on every node, for a console to group them. Primos gives its `applicationName`; another election gives none unless this is set. |
-| `monitoringInstanceId` | none | The monitoring manager publishing the replication's meters. |
-| `alertsPublisherInstanceId` | none | The alerts publisher publishing the replication's probes. |
-| `encryption` | clear | Whether the replication is encrypted, with which secret and cipher; see [Encrypting the replication](#encrypting-the-replication). |
+Every other setting of `ReplicationHaSettings`, with its default, is in
+[High availability settings](high-availability-settings.md).
 
 ## Replication modes
 
@@ -136,10 +107,11 @@ Each session picks one.
   into memory, not to have written it. The counterparty never receives a message the follower does not have: a leader
   that fails is replaced by a follower that first writes everything it received. A send does not wait for the
   follower's store write, so a durable follower store costs it nothing, given `followerStoreWriterThreads`; see
-  [Latency](#latency).
-- **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store. Each
-  send pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
-  `ASYNC` with the defaults, 15 µs with the replication busy spinning; see [Latency](#latency).
+  [Latency](high-availability-operations.md#latency).
+- **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store. Each send
+  pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
+  `ASYNC` with the defaults, 15 µs with the replication busy spinning; see
+  [Latency](high-availability-operations.md#latency).
 
 What each mode loses when a node fails:
 
@@ -153,19 +125,19 @@ A lost follower loses nothing because the leader still has every message: the fo
 returns. In every mode, the follower is only as durable as its store: a memory store keeps nothing across a crash, a
 file store without `syncWrites` nothing across a machine failure.
 
-**Memory stores on every node** survive the loss of a node, and are the fastest choice, but not the loss of all of
-them: a stop counts, even a clean one, since a memory store empties when its engine stops. Restarted together, the
-nodes hold no session: each logs on from sequence number 1, which the counterparty refuses as too low until the
-sequence numbers are reset on both sides. Restart such a cluster one node at a time, waiting for the restarted
-one to be back in sync, and switch over before stopping the leader. Mind also that the follower's store becomes the leader's at a failover: a memory follower makes the new
-leader memory only, whatever the old leader's store was.
+**Memory stores on every node** survive the loss of a node, and are the fastest choice, but not the loss of all of them:
+a stop counts, even a clean one, since a memory store empties when its engine stops. Restarted together, the nodes hold
+no session: each logs on from sequence number 1, which the counterparty refuses as too low until the sequence numbers
+are reset on both sides. Restart such a cluster one node at a time, waiting for the restarted one to be back in sync,
+and switch over before stopping the leader. Mind also that the follower's store becomes the leader's at a failover: a
+memory follower makes the new leader memory only, whatever the old leader's store was.
 
 **`SYNC` never stops a session for a missing follower.** A send waits at most `replicationAckTimeout` (1 s by default),
 then goes out anyway, and the sends after it do not wait for that follower until it has caught up, so a hung follower
-costs one timeout, not one per message; the leader drops it after `followerStallTimeout`. With no follower in sync
-(not connected, catching up), a send does not wait at all. Either way the
-session is flagged `lastSendUnacknowledged` and its `ha-replication` probe alerts, and waiting resumes once a follower is back in
-sync. `syncAckLatencyEnabled: true` adds a timer of the wait to the session's own meters.
+costs one timeout, not one per message; the leader drops it after `followerStallTimeout`. With no follower in sync (not
+connected, catching up), a send does not wait at all. Either way the session is flagged `lastSendUnacknowledged` and its
+`ha-replication` probe alerts, and waiting resumes once a follower is back in sync. `syncAckLatencyEnabled: true` adds a
+timer of the wait to the session's own meters.
 
 **With several followers, a `SYNC` send waits only for the sync followers**, `syncFollowers` (every follower when
 unset), and only for those in sync. Name the local standby a failover goes to, and leave out a disaster-recovery copy
@@ -178,161 +150,8 @@ picks any electable node. With the default quorum every sync follower in sync ho
 quorum below the number of sync followers, the one elected may lack what only another acknowledged, and the messages
 it sent and lacks are then gap filled, so lost. Keep the default quorum where the election is automatic.
 
-`v1/ha` lists the `syncFollowers`, connected or not, and tags each follower connection `syncFollower`, with its
-`appliedOffset`: on one lane, the gap between two followers' is how many bytes of the log one is behind the other.
-`catchUpNanos` is how long the lane's last return to sync took, after connecting, a re-sync or a session added; -1
-before the first.
-**To promote a disaster-recovery copy by hand, compare positions first**: with the leader down, each node's
-`lanePositions` gives the last write it holds on each lane; two compare only at the same `epoch` and `leadership`,
-the larger `offset` holding more. Keep a disaster-recovery copy unelectable (`{"electable": false}`, see
-[maintenance mode](#planned-switchover-and-maintenance)), or an election after a crash may promote it short of some
-writes; make it electable again to switch over to it.
-
-**A follower that cannot keep up slows the writes, briefly, and is then dropped.** The leader keeps what a connected
-follower has not been sent in its replication log, `logCapacity` bytes. When the follower falls that far behind, a
-session's next write waits for it, holding the FIX IO thread it runs on, and every session on that thread, for at most
-`logFullTimeout` (1 s by default). Past that, the leader drops the follower, carries on, and refuses it for
-`slowFollowerHoldOff` (1 s, doubling at each drop up to a minute; `0s` never refuses it) before it catches up by
-snapshot, so its catching up does not add to the load. Until it is back in sync, the `ha-followers` probe raises a
-major alert and the status lists it under `droppedFollowers`. Size `logCapacity` so a healthy follower never falls a
-whole log behind.
-
-**More replication lanes keep a slow stream to its own sessions.** With `replicationLanes` above 1, session `n` (in
-the order the sessions were created) goes over lane `n` modulo the lane count. Each lane has its own log, so a follower
-behind on one lane makes only that lane's sessions wait, and is dropped from that lane alone; a snapshot of a session
-with many messages delays only its lane's sessions. The status has an entry per follower and lane, and the
-per-follower meters a `lane` tag. Raise it when snapshots of a busy session slow the others, or when the follower's
-store applies one stream too slowly, a database for instance.
-
 No mode replicates what the session receives as it arrives: only the expected incoming sequence number, after the
 message was processed. A new leader that is a few messages behind asks the counterparty to resend them, which it does.
-
-## Latency
-
-A `SYNC` send waits for the leader's sender to pick the write up, for the follower to apply it and acknowledge it, and
-for the session to see the acknowledgement. By default each of those threads backs off when idle and parks, and the
-write or the acknowledgement wakes it, so most of the wait is wake-ups, not work. Three settings trade cores for it:
-
-- **`senderIdleStrategy`**: the leader's sender, one thread per follower lane, busy spinning. One core per lane.
-- **`syncAckIdleStrategy`**: the session thread waiting for its acknowledgement, busy spinning. That thread's core,
-  for as long as it waits.
-- **`selectStrategy`**: the replication's network threads on every node, busy spinning instead of blocking in the
-  selector. One core on each node.
-
-`BusySpinIdleStrategy` (from ringos) for the first two, and an `IdleStrategySelectStrategy` around it for the third;
-in Spring Boot, `busy-spin` for each. Measured with `HaRttBenchmark` (in `benchmarks`): a counterparty's request and the
-leader's answer, the answer's store write replicated `SYNC`, leader, follower and counterparty in one JVM on 14 cores,
-the FIX side busy spinning. Round trip in µs, mean / p99:
-
-| busy spinning | one session | beside a second session sending continuously |
-|---|---|---|
-| nothing (the defaults) | 43 / 60 | 82 / 98 |
-| sender | 42 / 57 | 79 / 85 |
-| sender and waiter | 35 / 41 | 73 / 86 |
-| sender, waiter and network threads | 28 / 31 | 51 / 56 |
-
-For comparison, the same round trip is 11 µs without replication and 15 µs with `ASYNC`.
-
-- **Spin all three, or none.** Spinning the sender or the waiter alone saves a few µs; spinning the network threads
-  too is what pays. Each spinning thread needs a core of its own: pin them, or keep their count below the free cores,
-  else a thread still blocking wakes late.
-- **These are lower bounds.** Both nodes ran in one JVM over loopback: a network between them adds its round trip to
-  every `SYNC` send, typically tens of microseconds in one data center.
-- **One message at a time.** The benchmark waits for each answer before sending the next, which measures latency, not
-  the latency at a high message rate.
-- **A snapshot slows the `SYNC` sends of its lane while it runs.** The leader sends a snapshot in chunks between the
-  lane's live writes, so a write can wait for the chunk in progress, and the follower for the one it is applying.
-  With a snapshot always running beside a busy session, a `SYNC` send's wait for its acknowledgement went from 35 to
-  93 µs at p50 and from 68 to 229 µs at p99. A snapshot is the exception (a follower that connects late or lost the stream, one dropped as
-  too slow, a re-sync from the admin API), `ASYNC` sends do not wait for it, and more `replicationLanes` keep it to the
-  sessions of one lane.
-
-**A durable follower store is where the modes part.** A store forcing its writes to disk, a file store with
-`syncWrites` or a database, adds its write to every `SYNC_APPLIED` send. `SYNC_RECEIVED` skips it, but only with
-`followerStoreWriterThreads` set to the lane count: otherwise the follower's network thread writes, and reads the next
-send only once the write before it is forced. Same benchmark, a file store with `syncWrites` on an NVMe disk as the
-follower's, the defaults otherwise, mean / p99 in µs:
-
-| mode | store writer threads | one session | beside a second session sending continuously |
-|---|---|---|---|
-| `SYNC_APPLIED` | 0 or 1 | 2 625 / 3 386 | 5 657 / 8 765 |
-| `SYNC_RECEIVED` | 0 | 2 043 / 5 259 | 5 304 / 7 932 |
-| `SYNC_RECEIVED` | 1 | 52 / 81 | 90 / 169 |
-
-With a writer thread, `SYNC_RECEIVED` costs what it does with a memory store, while the follower's store stays a few
-milliseconds behind: a writer forces many messages at once and keeps up. A memory store gains nothing from a writer
-thread and pays a few µs for the hand-off.
-
-In production, `ha.follower.ack.latency` times the follower's part (a batch sent to its acknowledgement) and
-`ha.sync.ack.latency` the whole wait; a large gap between them is the leader's wake-ups. See [Monitoring](monitoring.md).
-
-## Failover and sequence numbers
-
-**When the old leader hands over cleanly, the new one carries on at the same sequence numbers.** The counterparty sees
-a Logout from one node and a Logon from another, and nothing else. That is the case for:
-
-- **a planned switchover**, below;
-- **a leader engine stopping cleanly**: it logs its sessions out, sends its followers every remaining write, then tells
-  them so. With the primos election staffix runs, or your own with `leadershipControl`, it then hands leadership to
-  the sync follower in sync with the least left to store, never to a disaster-recovery copy; with none in sync,
-  primos picks. With your own primos node, stop the engine before the node.
-
-**When the old leader failed instead** (crashed, killed, cut off), the new leader cannot know whether it sent messages
-the follower never received. Reusing their numbers would make the counterparty refuse the next message as too low, so
-the new leader moves the outgoing sequence number of every replicated session ahead by `promotionOutgoingSeqNumJump`
-before running it. The counterparty sees a gap, asks for it, and gets a SequenceReset-GapFill. A resend request and a
-gap fill after an unplanned failover are expected.
-
-The same applies to a follower that was not fully caught up when the leader stopped, and to **the first leader of a
-fresh cluster**: a node cannot tell a first start from a failover after the leader crashed, so a new deployment's
-first logon already shows a gap of the jump's size.
-
-**A node restarting as leader jumps too, even after its own clean stop.** A clean stop proves something to a running
-follower, not to the node's next start: that node cannot prove no other node led in between, and reusing numbers
-another leader sent would get the session refused. So stopping a cluster, or a leader whose followers are down, and starting
-it again shows the same gap on every replicated session, each time. No message is lost, and the resend request and gap
-fill are expected. Warn counterparties that watch their sequence numbers before a planned restart of the whole cluster;
-to avoid the gap, restart one node at a time, switching over before stopping the leader.
-
-## Planned switchover and maintenance
-
-The high availability has its own admin entry point, `AdminApi.getHa()`, also over HTTP (under `v1/ha`) and JMX (MBean
-`type=FixHa`); see [Runtime administration](runtime-administration.md).
-
-- **Switchover** (`POST v1/ha/switchover`) hands leadership to a follower while this node keeps running: once the
-  follower holds every replicated session, this node logs its sessions out, gives the follower every write, then has
-  the election transfer leadership. The counterparty sees an orderly Logout and logs on to the new leader at the same
-  sequence numbers. A follower also has to be close to done storing what it received, as it must store
-  all of it before it can lead: see `switchoverMaxPendingWrites`. With several followers, leadership goes to the
-  sync follower in sync with the least left to store; `?to=<node id>` names the follower to hand it to, a
-  disaster-recovery copy included, and waits for that one. As it is given every write first, it loses none. The answer names the outcome: `TRANSFERRED`;
-  `NO_FOLLOWER_IN_SYNC` or `FOLLOWER_STORE_BEHIND`, nothing was changed; `NOT_HANDED_OVER` or `NOT_TRANSFERRED`, this node
-  leads its sessions again.
-- **Maintenance mode** (`POST v1/ha/electable`, `{"electable": false}`) takes a node out of elections: it still votes,
-  but will not lead. A leader withdrawing switches over first, so its sessions move as cleanly as in a switchover;
-  when that does not succeed the call fails, and the node stays electable and keeps leading.
-- **Re-sync** (`POST v1/ha/resync`, or one session with `POST v1/ha/sessions/{group}/{name}/resync`) sends the follower
-  a fresh copy of each replicated session. Until it holds a session again, that session's `SYNC` sends do not wait
-  for it.
-
-Switchover and maintenance need an election that can do them. A primos node staffix runs always can. With your own
-primos node, set `PrimosLeaderElectionSettings.leadershipControl(true)` to let staffix move a leadership your
-application shares. `v1/ha` reports what the election supports.
-
-## Fencing
-
-**A leader that can no longer prove it leads stops its sessions at once, without a Logout.** With primos, that is a
-leader cut off from the majority (with two nodes, its follower and the witness). No other node can be elected until one minimum
-election timeout (`electionTimeoutMin`) after the last heartbeat the majority answered was sent: the witness refuses to
-vote before then. Staffix drops the leader's sessions `fencingMargin` (`PrimosLeaderElectionSettings`, Spring
-`staffix.ha-replication.fencing-margin`, 50 ms by default) before that instant, so they are down before another node
-can even be elected.
-
-Raise `fencingMargin` when dropping your sessions takes longer, or your machines' clocks may drift apart over an
-election timeout (they rarely do by more than a fraction of a millisecond). It must stay below `electionTimeoutMin`:
-a leader whose heartbeats go unanswered for longer than the difference drops its sessions, then leads them again with
-a sequence number jump once contact is back. Keep the primos timings the same on every node, the witness included, and put
-the witness where no node's network failure takes it down too.
 
 ## Session settings on every node
 
@@ -365,11 +184,11 @@ session differs still replicates it: the leader's mode decides how a send waits.
 
 ## Each node needs its own storage
 
-Replication gives each node its own copy of every session, so no two nodes may share a message store (session
-settings stores may): the same database tables or the same directory. Replicating into the leader's own storage would rewrite its data, so the follower
-detects it, logs an error and refuses the session, and the leader's `ha-replication` probe alerts until it is fixed:
-the session is not in sync, and a switchover answers `NO_FOLLOWER_IN_SYNC`. Give each node its own schema or table
-prefix, or its own directory. A highly available database is fine underneath, with one copy per node.
+Replication gives each node its own copy of every session, so no two nodes may share a message store (session settings
+stores may): the same database tables or the same directory. Replicating into the leader's own storage would rewrite its
+data, so the follower detects it, logs an error and refuses the session, and the leader's `ha-replication` probe alerts
+until it is fixed: the session is not in sync, and a switchover answers `NO_FOLLOWER_IN_SYNC`. Give each node its own
+schema or table prefix, or its own directory. A highly available database is fine underneath, with one copy per node.
 
 Each store names its storage: the JDBC store from the database server's own id (or its URL) plus catalog, schema and
 table prefix; the file store from a marker file in its directory. When the derived names match for two different
@@ -391,7 +210,8 @@ default. With a secret every node shares, it encrypts and authenticates them:
         .build())
 ```
 
-In Spring Boot, `staffix.ha-replication.encryption.mode` and `.secret`; see [Spring Boot](spring-boot.md#high-availability).
+In Spring Boot, `staffix.ha-replication.encryption.mode` and `.secret`; see [Spring
+Boot](spring-boot.md#high-availability).
 
 - **The secret** is at least 16 bytes, the same on every node; keep it out of the code. It is never sent nor logged.
 - **The modes of the two ends decide each connection:**
@@ -419,23 +239,8 @@ In Spring Boot, `staffix.ha-replication.encryption.mode` and `.secret`; see [Spr
 There is no rotation: two secrets refuse each other, so a new secret goes through clear (every node to `PREFERRED`,
 then one at a time to `DISABLED`), then the rollout again.
 
-**The cipher**, the same on every node:
-
-| setting | default | what it decides |
-|---|---|---|
-| `cipher` | `AES/CTR/NoPadding` | `AES/CTR/NoPadding` or `ChaCha20`, authenticated by `mac`; or `AES/GCM/NoPadding` or `ChaCha20-Poly1305`, which authenticate themselves |
-| `keyBits` | 256 | 128, 192 or 256 for AES; 256 for ChaCha20 |
-| `mac` | `HmacSHA256` | The JCE MAC of `AES/CTR/NoPadding` and `ChaCha20`, making tags of 16 bytes or more |
-| `provider` | the JVM's | A JCE provider to take the cipher and MAC from, installed by the application |
-
-- **The default allocates nothing per message.** `AES/GCM/NoPadding` and `ChaCha20-Poly1305` allocate a kilobyte or
-  more on every frame, in the JDK.
-- **For messages of a kilobyte or more, AES-GCM is faster**, the more so with the
-  [Amazon Corretto Crypto Provider](https://github.com/corretto/amazon-corretto-crypto-provider) (`provider`
-  `AmazonCorrettoCryptoProvider`), which also allocates less, at the price of a native library. ChaCha20 is slower
-  than AES on a CPU with AES-NI.
-- **Encryption adds a few microseconds to a `SYNC` round trip**, lost in the wake-ups unless every thread busy spins;
-  see [Latency](#latency).
+**The cipher** defaults to AES-CTR with an HMAC, which allocates nothing per message; the others are in
+[High availability settings](high-availability-settings.md#encryption).
 
 **A session can leave some message types unencrypted**, so they cost the replication less: `unencryptedMessageTypes`
 in its `highAvailability` settings, such as `[S]`, or `["*"]` for all. They stay authenticated, and the session's
@@ -455,35 +260,16 @@ leader's settings decide.
   in pieces, but a large message takes a large share of the log, and a follower a whole log behind makes writes wait:
   size `logCapacity` to at least four times your largest message.
 - **A snapshot copying a whole session copies every message the leader's store keeps, and the follower's store then
-  keeps what its own settings allow.** Give the follower's store at least the leader's retention (`maxEntriesInMemory`, the file store's
-  `blocksCount` and `blockSize`, `maxMessagesPerSession`): a resend asking for a message it dropped is answered with a
-  gap fill once it leads. A store keeping everything makes a long snapshot, which slows the `SYNC` sends of its lane a little
-  (see Latency), and the session is not in sync until it ends.
+  keeps what its own settings allow.** Give the follower's store at least the leader's retention (`maxEntriesInMemory`,
+  the file store's `blocksCount` and `blockSize`, `maxMessagesPerSession`): a resend asking for a message it dropped is
+  answered with a gap fill once it leads. A store keeping everything makes a long snapshot, which slows the `SYNC` sends
+  of its lane a little (see [Latency](high-availability-operations.md#latency)), and the session is not in sync until it
+  ends.
 - **A restarted follower is caught up by snapshot**: it does not remember where it left the stream. With a store that
   keeps its messages across the restart, the snapshot copies only those it misses.
 
-## Watching it
+## Next
 
-- **Meters** (`ha.*`): role, epoch, followers connected and in sync, unsent bytes, how far each follower is behind,
-  `SYNC` sends that went out unacknowledged, snapshots, followers dropped as too slow, writes held by a full log, the
-  acknowledgement round trip per follower and lane, connections closed by reason, and on the
-  follower its reconnections and what it received; see [Monitoring](monitoring.md).
-- **Probes**: the node's (`ha-followers`, `ha-leader-connection`, `ha-leadership`, `ha-session-settings`, `ha-encryption`)
-  and each replicated session's (`ha-replication`); see [Alerting](alerting.md).
-- **Status**: `GET v1/ha` and `GET v1/ha/sessions` say who leads, whether each follower holds each session and how far
-  behind it is, which followers were dropped as too slow and are not back in sync, and, on the follower, whether a
-  session would be taken over cleanly now. Each follower lane's `cipher`, on the leader, and the leader's, on the
-  follower, names the cipher of an encrypted replication, and is absent in clear. With several followers,
-  `syncFollowers`, `appliedOffset` and `lanePositions` tell them apart: see [Replication modes](#replication-modes).
-- **A follower in sync may still have writes to store.** With the async store, in sync means queued: `pendingWrites` in
-  `GET v1/ha/sessions` counts what it has not stored yet, and it must store all of it before it can lead, so a large
-  count delays a takeover, a snapshot after a restart above all. A switchover waits for it; a failover cannot, and past
-  `flushPendingMessagesOnStartupDelay` a session fails to start. So set `eventsBatching` on an async store in front of a
-  database: on one machine with Postgres, a snapshot of about 58 000 messages took 126 s to store one at a time and under
-  3 s with `eventsBatching` 1000, and a leader killed during it left no leader for 123 s, against 2 s.
-- **A store can lose a write and the node stay in sync.** A write failing with its resource up, a bug or a message the
-  store refuses, is given up rather than stopping the session or the replication of the others, on either node.
-  `lostWrites` in `GET v1/ha/sessions` counts them, per node, and a resend gap fills them. Clearing `messages-lost` on the
-  leader acknowledges its count. A re-sync clears the follower's by copying the leader's store, so it wipes what only
-  the follower holds: compare both counts first. A follower's store alerts are on its engine, though it has no sessions. With
-  the resource down nothing is lost: the follower's stream resumes once it is back.
+- [Operating high availability](high-availability-operations.md): failover, switchover, fencing, slow followers,
+  latency, and what to watch.
+- [High availability settings](high-availability-settings.md): every setting and its default.

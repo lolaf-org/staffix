@@ -107,61 +107,34 @@ times a store that does nothing. That is the cost of the measurement itself, and
 from every figure below.
 
 Every cell uses the same unit: the typical call of the file store without sync, the cheapest store whose messages
-outlive the process. Every store is called once per message, as a session calls it. Batching is a setting of the async
-store only: it is how the async store hands the messages it queued to the store behind it.
+outlive the process.
 
-| store                                              | typical call (p50) | p99           | p99.9          |
-|----------------------------------------------------|--------------------|---------------|----------------|
-| in memory                                          | below 1×           | about 4×      | about 7×       |
-| file, no sync, on tmpfs or on disk                 | 1×                 | about 5×      | about 10×      |
-| file, synced, on tmpfs                             | about 6×           | about 13×     | about 35×      |
-| async, queue on tmpfs with huge pages, batching    | about 3×           | about 8×      | about 25×      |
-| async, queue on tmpfs with huge pages, no batching | about 7×           | about 10×     | about 30×      |
-| async, queue on disk, batching                     | about 3×           | about 9×      | about 40×      |
-| async, queue on disk, no batching                  | about 6×           | about 11×     | about 45×      |
-| async, queue on tmpfs, batching                    | about 3×           | about 9×      | about 75×      |
-| async, queue on tmpfs, no batching                 | about 4×           | about 9×      | about 75×      |
-| file, synced, on disk                              | about 30,000×      | about 50,000× | about 110,000× |
+| store                                           | typical call (p50) | p99           | p99.9          |
+|-------------------------------------------------|--------------------|---------------|----------------|
+| in memory                                       | below 1×           | about 4×      | about 7×       |
+| file, no sync, on tmpfs or on disk              | 1×                 | about 5×      | about 10×      |
+| file, synced, on tmpfs                          | about 6×           | about 13×     | about 35×      |
+| async, queue on tmpfs with huge pages, batching | about 3×           | about 8×      | about 25×      |
+| async, queue on disk, batching                  | about 3×           | about 9×      | about 40×      |
+| file, synced, on disk                           | about 30,000×      | about 50,000× | about 110,000× |
 
 What it shows:
 
 - **At a typical call, memory, the unsynced file store and the async store sit within one order of magnitude of each
-  other**, and a synced write to disk sits four orders above them all. That gap is the choice that matters. Their
-  slowest calls spread a little wider, about one order of magnitude, and that is where they differ most.
-- **The in-memory store's typical call is lost in the harness's own noise.**
-- **An unsynced file store costs the same on disk as on tmpfs**: the write lands in the page cache, and the kernel
-  writes it back later. The messages survive the process crashing, not the machine losing power.
-- **A synced write to disk waits for the drive to flush.** The store flushes twice per message, once for the message
-  and once for the header, so a single flush would halve the cost without changing its order of magnitude.
-- **Syncing on tmpfs protects nothing**, since tmpfs is memory and does not survive a reboot. Leave `syncWrites` off
-  there.
-- **The async store costs a few times the unsynced file store at a typical call**, about twice at the p99 and three
-  to eight times at the p99.9, whatever it wraps, because the session only pays for the queue append. In front of an unsynced
-  file store it is a slowdown. **In front of a synced disk store it is thousands of times faster** on the session
-  thread, but the message is only on disk once the background write has happened.
-- **The async store's slowest calls would be page faults, and pretouching takes them off the session thread.** The
-  queue only appends, so it keeps writing to pages the process has not touched yet, and the kernel has to provide each
-  one: on tmpfs about one call in twelve, on disk fewer but each at the price of a block allocation. A thread of the
-  async store's own touches the pages ahead of the writer, on by default, which is what takes its p99 on tmpfs and its
-  p99.9 on disk down by an order of magnitude or more (Chronicle's own pretoucher is an Enterprise feature). The file
-  store escapes this because it reuses a fixed-size file: once it has filled it, it writes only to pages already in
-  memory. Given a file too large to fill during the run, it shows the same tail on disk.
-- **Behind a slow store, the async store needs batching.** Writing one message at a time, a synced disk store drains
-  far fewer messages per second than the benchmark sends, and the queue grows without bound. With batching it keeps up,
-  and the session thread's typical call costs about half as much; its slowest calls do not change.
-- **Where the queue lives changes the slowest calls and what survives.** A typical call costs about the same
-  everywhere. The p99.9 is lowest on a tmpfs with huge pages, then on disk, then on a plain tmpfs. A queue on tmpfs
-  survives the process crashing but not a reboot; one on disk also survives a reboot, but not a power loss. What each
-  setting does, how to mount a tmpfs with huge pages and what pretouching costs: [Tuning the async
-  queue](async-queue-tuning.md).
-- **The queue is never synced per write.** Chronicle's `syncMode`, which `builderConfigurer` can set, only syncs a
-  piece of the queue file when Chronicle stops using it. So a queue on disk is as durable as the unsynced file store,
-  whatever its settings.
+  other**, and a synced write to disk four orders above them all. That gap is the choice that matters.
+- **An unsynced file store costs the same on disk as on tmpfs**: the write lands in the page cache. The messages
+  survive the process crashing, not the machine losing power.
+- **A synced write to disk waits for the drive to flush**, twice per message: once for the message, once for the
+  header. **Syncing on tmpfs protects nothing**, since tmpfs does not survive a reboot.
+- **The async store costs a few times the unsynced file store**, whatever it wraps, because the session only pays for
+  the queue append. In front of an unsynced file store it is a slowdown; **in front of a synced disk store it is
+  thousands of times faster** on the session thread, the message reaching disk once the background write has happened.
+  Behind a slow store it needs batching to keep up. Where to put its queue, and every other row:
+  [Tuning the async queue](async-queue-tuning.md#measured).
 
 <sub>JMH sample mode at 20,000 messages per second, 300-byte messages, pacing outside the timed call; disk is ext4 on
 NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages a tmpfs mounted with `huge=within_size`. The async store is measured
-in front of a store that drops every write, so its rows show the queue alone, with pretouching at its defaults; its
-rows without pretouching are in [Tuning the async queue](async-queue-tuning.md#measured). Ratios are rounded: between
+in front of a store that drops every write, so its rows show the queue alone, with pretouching at its defaults. Ratios are rounded: between
 two runs on the same machine every figure moved by up to 2×, but the stores kept their order. Raw results:
 [`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-11-15.json),
 [`Memory`](../benchmarks/results/jmh-result-MemoryMessagesStoreBenchmark-2026-11-15.json),
@@ -171,90 +144,31 @@ two runs on the same machine every figure moved by up to 2×, but the stores kep
 
 ## How the latency is achieved
 
-Not by one trick. By a set of rules applied everywhere on the message path.
+Not by one trick, but by a set of rules applied everywhere on the message path:
 
-**Nothing is allocated on the happy path.** The parser compares hashes instead of materialising strings, decodes fields
-lazily, parsing `SendingTime(52)` only when a check actually needs it, and builds strings, exceptions and collections
-only on the reject branch. Encoders come from a pool and are reusable across messages.
-
-**Field values are decoded from bytes, never through a `String`.** This is where a FIX engine spends its parsing time,
-so Staffix does not use the JDK's converters, not because they are slow, but because of what they require:
-`Integer.parseInt` and `Double.parseDouble` take a `String`, and on a wire protocol that means allocating one before you
-can begin. Staffix's serdes read the byte buffer directly, with length-specialised paths for the integer widths a FIX
-message actually contains, and decimals decoded into a `DecimalFloat` value rather than a `BigDecimal` object graph. The
-`String` that the JDK route makes mandatory never exists.
-
-**Every type on the wire has its own serde, both directions.** Not one generic converter with a type switch, but a
-dedicated path for each thing a FIX field can hold: `int` and `long` with length-specialised variants and signed and
-unsigned forms, `double`, `boolean`, `char` and raw byte arrays; `DecimalFloat` and `BigDecimal` for prices; `String`
-and `UUID`; and the six temporal types the protocol actually uses (UTC timestamp, date and time, the two
-timezone-qualified forms, and local market date), which are the fiddliest fields in FIX to parse and the easiest to
-parse slowly. Every one is a static method, so there is no serde instance to allocate and no virtual call to dispatch
-through. Encoding writes into a buffer you already own, `serialize(value, dst, size, offset)`, rather than handing back
-a fresh array, and a timestamp you do not need as an object decodes straight to a primitive `long` of epoch nanoseconds,
-so the object is never born at all.
-
-**And where a value must become an object, you choose what it costs.** Each of the object-valued serdes comes in three
-forms, picked per field:
-
-- **plain**: a fresh object per message, the ordinary behaviour;
-- **cached**: a per-session content-hash map, so a repeated value allocates once and is a lookup thereafter. FIX fields
-  are full of values that repeat forever: symbols, CompIDs, account and currency codes;
-- **thread-local**: a reused instance whose contents are rewritten in place through `Unsafe`, allocating nothing at
-  all. The returned value is valid only within the processing thread's scope, which is the trade you are making. Without
-  that flag it degrades to allocating normally and logs a warning once, rather than failing.
-
-`String` and `DecimalFloat` have all three forms; `UUID` has plain and thread-local. That is the pattern the whole
-engine follows: the fast path is available, its cost is stated, and nothing silently does the expensive thing.
-
-**The identifiers you mint are on that path too.** Every order needs a `ClOrdID`, and the obvious
-`UUID.randomUUID().toString()` costs a contended `SecureRandom`, four allocations and a 36-character string per message:
-application code, but on the engine's hot path, and pointless to optimise everything around it. Staffix ships the
-generators: `UUIDsGenerator` for time-ordered v7 or random v4 UUIDs, and `SnowflakeId` for 64-bit ids that are a
-primitive. A v7 id costs **20 ns and no allocation**, a Snowflake id **19 ns and no allocation**: thread-local forms
-written into a reused instance and handed straight to the encoder, so the id reaches the wire without an object being
-born. Against `UUID.randomUUID()`'s 111 ns and 128 bytes, measured on the machine and in the run that produced the round
-trips above. A v4 id keeps its `SecureRandom` floor, which is the JDK's, not ours. See
-[Efficient identifier usage](efficient-identifiers-usage.md).
-
-**Optional behaviour costs nothing when it is off.** The established idiom is a strategy swapped once at construction,
-not a branch tested per field. Checksum calculation, garbled-message detection and field processing each have an
-`Active…`/`Void…` pair chosen from the session settings; the void implementation does nothing, so a disabled feature is
-not a branch on the parsing loop; it is absent from it. Every validation flag is off by default and documents its cost
-in its own javadoc.
-
-**The plumbing is lock-free.** Staffix sits on two libraries built for it and shipped with it: `ringos`, a set of
-lock-free MPMC/SPSC ring buffers with selectable idle strategies (busy-spin, backoff, yield, wait-notify) and a
-hashed-wheel timer, and `betty`, an NIO transport with pluggable select strategies. Publishing to a ring buffer goes
-through an event translator so nothing is allocated to enqueue.
-
-**False sharing is designed out.** `@Contended` padding on the concurrent structures, with the build configured for
-`-XX:ContendedPaddingWidth=64 -XX:-RestrictContended`.
-
-**You choose where the CPU goes.** The same engine runs on a blocking selector or a busy-spin loop, which is the
-difference between the two tables above, and it is one setting.
-
-**Ordering without a global lock.** `MessageExecutor` routes by field hash across threads, so messages for one key stay
-ordered while unrelated keys proceed in parallel. Each executor thread draws its work from its own ringos
-multi-producer/single-consumer ring buffer, whose task slots are pre-allocated once and filled in place through an event
-translator, so handing a message to another thread takes no lock and allocates nothing, and a full queue applies the
-idle strategy you chose rather than parking on a monitor.
-
-**Persistence and logging come off the message path entirely.** A FIX engine has to store what it sends and log what it
-sees, and both are I/O, the two things you least want between receiving a message and answering it. Staffix's async
-store and async logger are decorators you can wrap around any implementation: the session thread hands the operation to
-a **Chronicle Queue** and returns, and a background thread does the database write, the file append or the network call.
-Chronicle's queue is off-heap and memory-mapped, so handing over costs no allocation and no garbage, and the queued work
-survives a process crash rather than living in a buffer that dies with it. A watchdog tracks the health of the backing
-store and keeps queueing through an outage instead of pushing the failure back onto the session, and batching is
-available where throughput matters more than per-operation latency.
-
-The point is the shape of the guarantee: wrapping a JDBC store in the async decorator means a slow database costs you
-queue depth, not round-trip time. [Message stores](#message-stores) measures both sides of that trade.
-
-**And none of it counts until the code is compiled.** Every rule above describes compiled code; a JVM started on
-Saturday and idle until Monday serves the open interpreted, which is the one moment you cannot afford it. The
-[`jvm-warmup`](jvm-warmup.md) module runs a full loopback FIX session against a synthetic message carrying one field of
-every type the codec knows, so C2 has compiled and specialised the whole message path (parser, encoders, session state
-machine, and your own store, logger and plugins when you hand it your engine builder) before the first real order
-arrives.
+- **Nothing is allocated on the happy path.** The parser compares hashes instead of building strings, decodes fields
+  lazily, and builds strings, exceptions and collections only on the reject branch. Encoders are
+  [pooled or reused](sending-messages.md#which-encoder-to-use).
+- **Field values are decoded from the bytes, never through a `String`.** `Integer.parseInt` and
+  `Double.parseDouble` need a `String`, so Staffix has a static serde per wire type, both directions, with
+  length-specialised integer paths, decimals as `DecimalFloat` and timestamps decodable straight to a `long`.
+- **Where a value must become an object, you choose its cost**, per field: a fresh object, a per-session cache for
+  values that repeat, or a reused thread-local instance; see
+  [What a decoded object costs](decoding-messages.md#what-a-decoded-object-costs).
+- **The identifiers you mint are on that path too.** `UUIDsGenerator` and `SnowflakeId` write ids without allocating;
+  see [Using identifiers efficiently](efficient-identifiers-usage.md).
+- **Optional behaviour costs nothing when it is off.** Checksums, garbled-message detection and field processing each
+  have an active and a void implementation, picked once from the session settings, so a disabled feature is absent
+  from the parsing loop rather than a branch in it. Every validation flag is off by default.
+- **The plumbing is lock-free.** `ringos` ring buffers, filled in place through event translators, and the `betty` NIO
+  transport, with padded structures against false sharing (`-XX:-RestrictContended`, see
+  [Tuning for latency](tuning-for-latency.md#1-jvm-flags)).
+- **You choose where the CPU goes.** Blocking or busy spinning is one setting, the difference between the two tables
+  above.
+- **Ordering without a global lock.** A [`MessageExecutor`](threading-model.md) routes work by key across threads, so
+  one key's messages stay in order while others run in parallel.
+- **Persistence and logging come off the message path.** The async store and logger hand the write to an off-heap
+  Chronicle Queue and return; a slow database then costs queue depth, not round-trip time
+  ([Message stores](#message-stores) measures the trade; see [Stores and loggers](stores-and-loggers.md)).
+- **None of it counts until the code is compiled.** A freshly started JVM serves its first messages interpreted;
+  [JVM warmup](jvm-warmup.md) compiles the message path before they arrive.
