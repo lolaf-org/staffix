@@ -589,9 +589,9 @@ class TestFixMessagesSending extends AbstractFixTests {
         encoder.begin().setSubject("sent-while-disconnected");
         fixInitiatorSession.send(encoder, null);
 
-        await().untilAsserted(() -> assertThat(getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum())
-                .as("the offline message was numbered and stored").isGreaterThan(seqNumOfOfflineMessage));
-        assertThat(storedMessage(seqNumOfOfflineMessage)).contains("sent-while-disconnected");
+        // numbering moves the store's counter before the message is stored, so the counter alone proves nothing
+        await().untilAsserted(() -> assertThat(storedMessage(seqNumOfOfflineMessage))
+                .as("the offline message was numbered and stored").contains("sent-while-disconnected"));
 
         fixInitiatorSession.logon();
         await().untilAsserted(() -> assertThat(fixInitiatorSession.isLoggedIn()).isTrue());
@@ -622,10 +622,9 @@ class TestFixMessagesSending extends AbstractFixTests {
         reusable.begin().setSubject("second-while-down");
         fixInitiatorSession.send(reusable, null);
 
-        await().untilAsserted(() -> assertThat(getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum())
-                .isEqualTo(firstSeqNum + 2));
+        await().untilAsserted(() -> assertThat(storedMessage(firstSeqNum + 1)).contains("second-while-down"));
         assertThat(storedMessage(firstSeqNum)).contains("first-while-down");
-        assertThat(storedMessage(firstSeqNum + 1)).contains("second-while-down");
+        assertThat(getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum()).isEqualTo(firstSeqNum + 2);
     }
 
     /**
