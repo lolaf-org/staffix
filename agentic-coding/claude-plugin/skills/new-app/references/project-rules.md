@@ -27,7 +27,7 @@ them.
 - **A group is encoded in separate statements**: `addNoXxx(count)` returns the group's encoder, which cannot return to
   the message, so set the message's fields, add the group and fill each entry, then send the message.
 - **Encoders are reused** (`session.newEncoder(...).asReusable()`, `begin()` per message): one per message type per
-  session, created in `setup` or the decoder's constructor, never per message.
+  session, created in `setup` or the decoder's constructor, never per message (`docs/sending-messages.md`).
 - **A decoder is reused for the next message**: anything that outlives `onDecoded`, a listener included, copies the
   values during the call. A test reads them during the call too, not afterwards (a Mockito `argThat` is too late).
 - **One application instance serves every session it is named by**; per-session state lives in what `setup` creates.

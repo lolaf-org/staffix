@@ -17,7 +17,7 @@ silently dropped.
 | `settings.getString(sessionID, key)` for the application's own key | the session's `fixApplicationSessionSettings`, read in `setup` as `fixSessionSettings.getFixApplicationSessionSettings().get(FixApplicationSessionSettingDescriptor.of(key))`; list the descriptors in `getRequiredFixSessionSettings()`, which admin tools show |
 | `SessionID` (BeginString, SenderCompID, TargetCompID, qualifier) | `FixSessionId.of(name, version, senderCompId, targetCompId)`; the name is staffix's own and replaces the qualifier |
 | `Session.lookupSession(sessionID)` | `engine.getFixSessionRegistry().find(fixSessionId)` |
-| `Session.sendToTarget(message, sessionID)` | `fixSession.send(encoder.begin().set...(...), null)` with a reusable encoder created once per session (`session.newEncoder(XEncoder.class).asReusable()`) |
+| `Session.sendToTarget(message, sessionID)` | `fixSession.send(encoder.begin().set...(...), null)` with a reusable encoder created once per session (`session.newEncoder(XEncoder.class).asReusable()`, `docs/sending-messages.md`) |
 | `session.logon()`, `session.logout(reason)` | `fixSession.logon()`, `fixSession.logout(reason)` |
 | `session.reset()`, `setNextSenderMsgSeqNum`, `setNextTargetMsgSeqNum` | **no equivalent** in application code: an operator does it through an admin API exporter (`AdminApi.resetSession`, `setOutgoingSeqNum`, `setIncomingSeqNum`, `docs/runtime-administration.md`); report each call |
 | `MessageStoreFactory`: `MemoryStoreFactory` | the memory messages store |
@@ -34,8 +34,8 @@ silently dropped.
 
 ## The application
 
-A QuickFIX/J `Application` becomes a staffix `FixApplication`. Every callback has a default but `getFixApiVersion`,
-`getDictionaryId` and `setup`.
+A QuickFIX/J `Application` becomes a staffix `FixApplication` (`docs/fix-application.md`). Every callback has a
+default but `getDictionaryId` and `setup`.
 
 | QuickFIX/J | staffix |
 | :- | :- |
