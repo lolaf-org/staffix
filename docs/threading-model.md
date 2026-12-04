@@ -28,6 +28,9 @@ IOWorkersGroupSettings.builder()
         .build().newInstance()
 ```
 
+The group goes to an acceptor's or initiator's `ioWorkersGroup`; one without gets a one-thread group of its own. See
+[Acceptors and initiators](acceptors-and-initiators.md#io-threads).
+
 ## What runs on the session's I/O thread
 
 Everything on the message path:

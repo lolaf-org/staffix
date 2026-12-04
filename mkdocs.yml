@@ -68,6 +68,7 @@ nav:
       - efficient-identifiers-usage.md
   - Configuring:
       - configuring-sessions.md
+      - acceptors-and-initiators.md
       - session-settings-stores.md
       - fix-versions-and-dictionaries.md
       - stores-and-loggers.md

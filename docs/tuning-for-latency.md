@@ -59,6 +59,8 @@ IOWorkersGroupSettings.builder()
         .build().newInstance()
 ```
 
+and give the group to the acceptor or initiator (see [I/O threads](acceptors-and-initiators.md#io-threads)).
+
 | strategy | behaviour | when |
 |----------|-----------|------|
 | `WakeupSelectStrategy` | blocking selector, woken on work | default; costs no CPU while idle |

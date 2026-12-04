@@ -24,6 +24,7 @@ and on its threads, and its message path does not allocate.
 - [Sending messages](sending-messages.md): Which encoder do I use from which thread, how do I batch, and how do I know a message went out?
 - [Efficient identifier usage](efficient-identifiers-usage.md): How do I mint and decode ids without allocating, and do I want a UUID or a Snowflake?
 - [Configuring a session](configuring-sessions.md): How do I declare a session, wire it to the engine's parts, and make it behave the way my counterparty expects?
+- [Acceptors and initiators](acceptors-and-initiators.md): How do I connect a session: reconnection, backup targets, TLS, I/O threads, socket options and stopping?
 - [Session settings stores](session-settings-stores.md): Where are my session settings kept, and how do I load them from YAML, the classpath or the environment?
 - [FIX versions and dictionaries](fix-versions-and-dictionaries.md): Which package do I depend on, how do I run several FIX versions at once, and how do I generate one from a counterparty's dictionary?
 - [Stores and loggers](stores-and-loggers.md): Where do my messages get persisted and logged, and how do I keep that off the latency path?

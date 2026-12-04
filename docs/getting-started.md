@@ -178,6 +178,16 @@ FixAcceptor acceptor = engine.newAcceptor(FixAcceptorBuilder.builder()
         .build()).start();
 ```
 
+When the Quote arrives, it stops them, then the engine:
+
+```java
+initiator.stop();
+acceptor.stop();
+engine.stop(Deadline.of(Duration.ofSeconds(5)));
+```
+
+[Acceptors and initiators](acceptors-and-initiators.md) covers reconnection, TLS, I/O threads and what stopping does.
+
 ### The application
 
 A `FixApplication` handles a session: it says which messages it sends, returns a decoder for each message it
@@ -255,5 +265,6 @@ does.
 - [Threading model](threading-model.md): the one thread your callbacks run on, and what that allows.
 - [Writing a FixApplication](fix-application.md): every callback, in the order a session calls them, and logon checks.
 - [Configuring a session](configuring-sessions.md): sequence numbers, heartbeats, schedules and validation.
+- [Acceptors and initiators](acceptors-and-initiators.md): reconnection, TLS, I/O threads and stopping.
 - [Stores and loggers](stores-and-loggers.md): persistence that survives a restart.
 - [Spring Boot](spring-boot.md): the same engine declared in `application.properties`.
