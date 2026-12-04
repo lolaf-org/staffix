@@ -23,9 +23,9 @@ import java.util.List;
 public enum JvmFlagSet {
 
     /**
-     * Pads the {@code @Contended} structures, lets the serdes reuse thread-local buffers and keeps the JDK selector from
-     * boxing file descriptors; without them staffix runs, but slower. {@code --enable-native-access} is refused by JDK
-     * 16 and older.
+     * Pads the {@code @Contended} structures, lets the serdes reuse thread-local buffers, lets the async components'
+     * idle threads narrow their timer slack and keeps the JDK selector from boxing file descriptors; without them
+     * staffix runs, but slower. {@code --enable-native-access} is refused by JDK 16 and older.
      */
     ENGINE(List.of(
             "--enable-native-access=ALL-UNNAMED",

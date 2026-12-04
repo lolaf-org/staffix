@@ -7,8 +7,9 @@ Work down it in order. The first two items are worth more than everything below 
 
 ## 1. JVM flags
 
-Without these, the concurrent structures do not get their cache-line padding and the zero-allocation serdes fall back
-to allocating. Each one missing costs a warning at startup and a slower path, not a failure:
+Without these, the concurrent structures do not get their cache-line padding, the zero-allocation serdes fall back
+to allocating, and short idle parks are rounded up. Each one missing costs a warning at startup and a slower path,
+not a failure:
 
 ```
 --enable-native-access=ALL-UNNAMED
@@ -20,7 +21,8 @@ to allocating. Each one missing costs a warning at startup and a slower path, no
 
 | flag | what it is for |
 |------|----------------|
-| `-XX:-RestrictContended`, `-XX:ContendedPaddingWidth=64`, `--enable-native-access=ALL-UNNAMED` | `@Contended` pads the ring buffers and the other concurrent structures to a cache line each; without them it is silently ignored |
+| `-XX:-RestrictContended`, `-XX:ContendedPaddingWidth=64` | `@Contended` pads the ring buffers and the other concurrent structures to a cache line each; without them it is silently ignored |
+| `--enable-native-access=ALL-UNNAMED` | the threads of the [async store and logger](stores-and-loggers.md#taking-io-off-the-session-thread) and of the [async monitoring wrapper](monitoring.md#async-move-the-work-to-other-threads) idle by default on a strategy that narrows their Linux timer slack through the C library, so a park of a few microseconds is not rounded up to 50. From JDK 24 that call warns at startup without the flag, and where native access is denied it does nothing |
 | `--add-opens java.base/jdk.internal.misc` | the thread-local serdes reuse one object per field; without it they allocate a fresh one and say so once. The [thread-local UUIDs](efficient-identifiers-usage.md#the-rules-for-thread-local-values) throw instead |
 | `-XX:AutoBoxCacheMax=65536` | the JDK's epoll selector looks each ready socket up by its file descriptor boxed as an `Integer`, which allocates once descriptors pass 127. Set it to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536 |
 
@@ -132,7 +134,8 @@ hands the work to a Chronicle Queue and returns. See [Stores and loggers](stores
 async queue](async-queue-tuning.md) for where to put that queue and how to keep its appends fast.
 
 The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so
-they measure the protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the round trip.
+they measure the protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the
+round trip.
 
 ## 9. Warm up before you measure
 
