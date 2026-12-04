@@ -192,8 +192,8 @@ For each message, on the session's I/O thread: `onBegin`, then your setters as t
 **`onDecodingFailed`** on failure.
 
 **Act only in `onDecoded` and `onDecodingFailed`.** Send a message, update what other code reads or publish to
-another system from there, never from a setter: until the last field is in, the message may still turn out garbled, out of sequence or invalid,
-and a garbled message is retransmitted, so its setters run twice. The other callbacks accumulate, clear and shape
+another system from there, never from a setter: until the last field is in, the message may still turn out garbled,
+out of sequence or invalid, and a garbled message is retransmitted, so its setters run twice. The other callbacks accumulate, clear and shape
 state. [Decoding in depth](decoding-messages-advanced.md#the-lifecycle-of-one-inbound-message) has the reasons one by
 one.
 
@@ -207,8 +207,9 @@ the peer if that is the whole job, and hand anything slower to a
 `validate()` runs after the last field and before `onDecoded`. Throw `ValidationException` from it and the message
 is not delivered: `onDecodingFailed` is called instead and a `BusinessMessageReject` goes back to the peer.
 
-An exception escaping a setter or `onDecoded` is caught too, and answered with a reject rather than taking the
-session down.
+An exception escaping a setter is caught and answered with a `BusinessMessageReject`, the message not delivered. One
+escaping `onDecoded` is only logged: the message was delivered, its sequence number is consumed, and the peer is told
+nothing. Neither takes the session down.
 
 The session layer can also reject for you (required fields, duplicate tags, field order, empty values), each check
 costing something on every message and most of them off by default: see

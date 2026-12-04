@@ -88,10 +88,19 @@ empty `<header>` for exactly this reason.
 </dependency>
 ```
 
-Then name the version on the session id:
+Then name the version on the session id. Up to FIX 4.4 a session names its FIX version; from FIX 5.0 it runs over
+FIXT.1.1 and names its application version, sent as DefaultApplVerID(1137) on the Logon:
 
 ```java
+// FIX 4.2 to 4.4
 FixSessionId.of(FixRegularVersion.VERSION_44, FixSessionId.FixSessionIdBuilder.builder()
+        .name("initiator-session")
+        .senderCompID("initiator")
+        .targetCompID("acceptor")
+        .build());
+
+// FIX 5.0 and later
+FixSessionId.ofFIXT11(FixApplVerID.FIX50SP2, FixSessionId.FixSessionIdBuilder.builder()
         .name("initiator-session")
         .senderCompID("initiator")
         .targetCompID("acceptor")
@@ -99,7 +108,10 @@ FixSessionId.of(FixRegularVersion.VERSION_44, FixSessionId.FixSessionIdBuilder.b
 ```
 
 `FixRegularVersion` has `VERSION_42`, `VERSION_43`, `VERSION_44`, `VERSION_50`, `VERSION_50_SP1`, `VERSION_50_SP2`
-and `VERSION_LATEST`.
+and `VERSION_LATEST`; `FixApplVerID` has the same versions, `FIX42` to `FIX_LATEST`. In a session file, a FIXT session
+is `fixVersion: "FIX.5.0-SP2"` with `fixTSession: true`; in Spring Boot properties, `fix-session-id.fix-version=FIXT_11`
+with `fix-session-id.default-appl-ver-id=VERSION_50_SP2`. Either way the application's `getDictionaryId()` names the
+application version, `FixDictionaryId.of(FixRegularVersion.VERSION_50_SP2)`.
 
 ## What a package gives you
 

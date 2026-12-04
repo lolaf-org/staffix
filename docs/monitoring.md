@@ -263,7 +263,7 @@ cd monitoring/grafana
 docker compose up -d
 ```
 
-Grafana is on `http://localhost:3000` (admin / password), and the collector accepts OTLP on
+Grafana is on `http://localhost:3000`, open without a login, and the collector accepts OTLP on
 `http://localhost:4318`. Point the settings above at it and run the
 [`advanced-monitoring`](../examples/advanced-monitoring) example, which wires up metrics, logs and traces together.
 

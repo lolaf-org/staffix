@@ -40,7 +40,7 @@ See [Performance](docs/performance.md) for the full measurements and how they ar
 - **Extension points**: SPIs for stores, loggers, settings stores, admin exporters, alerts publishers and session
   plugins.
 - **Integration**: a plain application factory or a Spring Boot starter.
-- **Runtime**: Java 11 source and target, running on JDK 11 through 25.
+- **Runtime**: Java 11 source and target, running on JDK 11 through 27 (checked by hand; CI builds on JDK 21).
 
 ### High availability
 
