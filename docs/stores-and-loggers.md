@@ -16,8 +16,8 @@ each one needs.
 
 ## Message stores
 
-All are registered on the engine and selected per session by `fixMessageStoreInstanceId`. Every implementation is
-verified against one shared contract test suite, including one you write yourself.
+All are registered on the engine and selected per session by `fixMessageStoreInstanceId`. Every implementation passes
+one shared contract test suite, which [your own store](writing-components.md#testing-it) can run too.
 
 ### In memory
 
@@ -50,13 +50,13 @@ FileMessageStoreSettings.builder()
 | setting                     | default                 |
 |-----------------------------|-------------------------|
 | `storageDirectoryPath`      | *required*              |
-| `blocksCount` / `blockSize` | implementation defaults |
+| `blocksCount` / `blockSize` | 163,840 blocks of 64 bytes: 10,000 messages of 1 KiB |
 | `syncWrites`                | `true`                  |
 
 `syncWrites(true)` is the durable setting and the reason a file store costs more than a memory one: it forces the
 write to disk before the session continues, so it survives an OS crash or a power loss. Off, a write survives the
-process crashing but not the machine. Turn it off and you trade recovery guarantees for latency; better still, keep
-it on and put the store behind the [async wrapper](#taking-io-off-the-session-thread).
+process crashing but not the machine. Rather than turn it off for latency, keep it on and put the store behind the
+[async wrapper](#taking-io-off-the-session-thread).
 
 ### Over JDBC
 
@@ -77,9 +77,10 @@ JdbcMessageStoreSettings.builder()
 | `findFetchSize`            | 500                |
 | `scheduledExecutorService` | supplied if absent |
 
-Create the tables with the [DDL generator plugin](../jdbc-ddl-generator-maven-plugin/README.md), `<schema>MESSAGES</schema>`,
-which writes the script for your database; its `tablePrefix` must match the store's. `maxMessagesPerSession` with `pruningCheckInterval` keeps the table bounded: each check deletes a session's rows
-past its newest `maxMessagesPerSession`, 10 000 rows per transaction.
+Create the tables with the [DDL generator plugin](../jdbc-ddl-generator-maven-plugin/README.md),
+`<schema>MESSAGES</schema>`, which writes the script for your database; its `tablePrefix` must match the store's.
+`maxMessagesPerSession` with `pruningCheckInterval` keeps the table bounded: each check deletes a session's rows past
+its newest `maxMessagesPerSession`, 10,000 rows per transaction.
 
 `findFetchSize` is how many rows a resend, or a high availability snapshot, reads per round trip. It is what lets a
 wide read stream: without it PostgreSQL reads the whole range into memory first. MySQL streams only with
@@ -159,8 +160,9 @@ it back:
 
 A sent message that was not stored is gap filled if the peer later asks for it again: the peer stays in sequence but
 never receives that message a second time. The store counts them, as `getLostWrites()`, until its next sequence number
-reset or an operator clears the `messages-lost` alert, which stays raised until then. To lose nothing through an outage, put the store behind the
-[async wrapper](#taking-io-off-the-session-thread), which queues to local disk and replays once the resource is back.
+reset or an operator clears the `messages-lost` alert, which stays raised until then. To lose nothing through an
+outage, put the store behind the [async wrapper](#taking-io-off-the-session-thread), which queues to local disk and
+replays once the resource is back.
 
 | setting                 | default    | what it is for                                                                     |
 |-------------------------|------------|------------------------------------------------------------------------------------|
@@ -173,9 +175,8 @@ Both are on every store but the memory one, which cannot fail, and on every logg
 The SLF4J logger is the exception: its backend (logback, log4j2) reports a failing appender through its own status
 messages and never to the caller, so staffix cannot see it and raises no alert.
 
-A store you write must keep its sequence numbers in memory: the getters must never fail, and storing a sequence
-number must update it in memory before persisting it, so the session keeps the right numbers while the resource is
-down.
+A store you write keeps its sequence numbers in memory so the session has them while the resource is down; see
+[the session's store](writing-components.md#the-sessions-store).
 
 ## Taking I/O off the session thread
 
@@ -196,16 +197,16 @@ AsyncMessagesStoreSettings.builder()
 ```
 
 Chronicle's queue is off-heap and memory-mapped, so the handover allocates nothing, and queued work survives a
-process crash rather than dying with the buffer that held it. Stopping drains the queue within the stop deadline; what is left
-is written at the next start, which waits for it up to `flushPendingMessagesOnStartupDelay` and fails rather than run
-on stale sequence numbers. A store also fails to start while what it wraps is unavailable. Where to put the queue, batching, the reader threads
-and pretouching are in [Tuning the async queue](async-queue-tuning.md).
+process crash. Stopping drains the queue within the stop deadline. What is left is written at the next start, which
+waits for it up to `flushPendingMessagesOnStartupDelay` and fails rather than run on stale sequence numbers. A store
+also fails to start while what it wraps is unavailable. Where to put the queue, batching, the reader threads and
+pretouching are in [Tuning the async queue](async-queue-tuning.md).
 
 | setting                                      | default    | what it is for                                                                 |
 |----------------------------------------------|------------|--------------------------------------------------------------------------------|
-| `messageByteBufferSize`                      | `2048`     | sized to your largest message                                                  |
+| `messageByteBufferSize` (a logger: `logByteBufferSize`) | `2048` | sized to your largest message                                     |
 | `useDirectByteBuffer`                        | `true`     | off-heap handover                                                              |
-| `underlyingStoreResourceWatchTaskCheckDelay` | 2 seconds  | how often the watchdog re-checks a failed backend                              |
+| `underlyingStoreResourceWatchTaskCheckDelay` (a logger: `underlyingLoggerResourceWatchTaskCheckDelay`) | 2 seconds  | how often the watchdog re-checks a failed backend                              |
 | `flushPendingMessagesOnStartupDelay`         | 120 seconds (a logger: 60) | how long start waits for writes left by a previous run before failing to start |
 | `findWaitForEmptyQueueTimeout`               | 5 seconds  | how long a resend waits for pending writes before failing                      |
 
@@ -214,13 +215,12 @@ depth, not round-trip time. A watchdog tracks the backing store's health and kee
 of pushing the failure back onto the session. Probes on the session raise an alert while the backing store is down
 and when the queue grows too deep; see [Alerting](alerting.md#built-in-probes).
 
-**And the trade:** a store answers resend requests, so a message still in the queue is a message not yet in the
+**And the cost:** a store answers resend requests, so a message still in the queue is a message not yet in the
 database. A resend first waits, up to `findWaitForEmptyQueueTimeout`, for every pending write to land. If they have not
 landed by then, or the database is down, the read fails and the session logs out instead of answering: a resend from
 an incomplete store would gap fill the missing messages, and the peer would never see them. It asks again on its next
-logon. If your
-compliance position is that a message must be durably in the database before it goes on the wire, the async wrapper
-is not what you want: a queue that survives a crash is not the same guarantee as a committed transaction.
+logon. If a message must be in the database before it goes on the wire, the async wrapper is not what you want: a
+queue that survives a crash is not the same guarantee as a committed transaction.
 
 ## Choosing
 

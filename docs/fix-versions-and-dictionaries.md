@@ -37,7 +37,6 @@ Add `staffix-fix-encoders-generator-maven-plugin` to your build, with the dictio
 the plugin**, and point `dictionaryFile` at the resource with a `classpath:` prefix:
 
 ```xml
-
 <plugin>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-fix-encoders-generator-maven-plugin</artifactId>
@@ -79,11 +78,10 @@ carries a copy of the dictionary itself (see below).
 
 **From FIX 5.0 onwards add `staffix-fixt-11` as well**, as an ordinary dependency of your project. The session
 layer moved to FIXT.1.1 in FIX 5.0: the header, the trailer and the session messages belong to the transport
-dictionary, and the application dictionary carries only business messages. A FIX 5.0+ application dictionary has an
+dictionary, and the application dictionary carries only application messages. A FIX 5.0+ application dictionary has an
 empty `<header>` for exactly this reason.
 
 ```xml
-
 <dependency>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-fixt-11</artifactId>
@@ -123,9 +121,8 @@ For a message like QuoteRequest, in `org.lolaf.staffix.fix44`:
 
 Encoders come from the session, bound to it: see [Sending messages](sending-messages.md).
 
-Decoding is the mirror image: implement `FixMessageDecoder`, declare the message type, map the fields you care about
-onto setters. Fields you do not map are never parsed, see
-[Tuning for latency](tuning-for-latency.md#5-map-only-the-fields-you-use).
+Decoders are not generated: you write a `FixMessageDecoder` mapping the fields you want onto setters, and the others
+are never parsed. See [Decoding a message](decoding-messages.md).
 
 ## Deprecation is carried into the API
 
@@ -139,9 +136,9 @@ dictionary carries deprecated elements with nothing to distinguish them, so noth
 ## Running more than one version in one engine
 
 Nothing stops an engine hosting FIX 4.2 and FIX 4.4 sessions at once: generate both, one execution each with its own
-`packageName`, and give each session the matching `FixSessionId`. The registries are per-version and resolved through
-the SPI, so the right metadata follows
-the session. An application speaks one version, so each version needs its own application.
+`packageName`, and give each session the matching `FixSessionId`. The registries are per version and found through
+the SPI, so the right metadata follows the session. An application speaks one version, so each version needs its own
+application.
 
 What each session must not share is its *instance ids* if it needs its own store, logger or application, see
 [Configuring a session](configuring-sessions.md#wiring-the-session-to-the-engine).
@@ -160,7 +157,7 @@ beside the dictionary as `fix-latest-messages.txt`. To cut your own list, run th
 In this repository, the whole standard is one flag away, which is how a new extension pack is proven to generate:
 
 ```bash
-mvn -Pfull-fix-latest compile -pl fix-packages/fix-latest
+./mvnw -Pfull-fix-latest compile -pl fix-packages/fix-latest
 ```
 
 To change which messages the shipped dictionary includes, edit
@@ -168,7 +165,7 @@ To change which messages the shipped dictionary includes, edit
 the dictionary beside it:
 
 ```bash
-mvn -Porchestra-dictionary initialize -pl fix-packages/fix-latest
+./mvnw -Porchestra-dictionary initialize -pl fix-packages/fix-latest
 ```
 
 ## Where the dictionaries come from
@@ -177,7 +174,7 @@ Every `fix-*` module keeps its dictionary in its own `src/main/resources/`, chec
 that file. The dictionary is regenerated on demand, never during a normal build:
 
 ```bash
-mvn -Porchestra-dictionary initialize -pl fix-packages/fix-44
+./mvnw -Porchestra-dictionary initialize -pl fix-packages/fix-44
 ```
 
 That cuts the Orchestra repository to a version **and an extension pack**: `FIX50SP2.xml` is 5.0SP2 as amended
@@ -195,7 +192,6 @@ Counterparty-specific dictionaries are common in FIX, and the encoders generator
 from a file in your project as well as from the classpath:
 
 ```xml
-
 <plugin>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-fix-encoders-generator-maven-plugin</artifactId>
@@ -236,7 +232,6 @@ The plugin depends on `staffix-fix-orchestra`, which carries the latest publishe
 otherwise. So a cut needs no orchestration of your own:
 
 ```xml
-
 <plugin>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-fix-orchestra-dictionary-generator-maven-plugin</artifactId>
@@ -278,11 +273,10 @@ Three more are worth knowing:
 - **`includeDeprecated`** keeps what was already deprecated at the cut, and is on by default: deprecated means "do not
   use this in new work", not withdrawn, and the field has to stay so that a peer still sending it can be decoded.
   Turning it off is the deliberate act of not generating encoders for what the standard tells you not to use.
-- **`includeMessagesFile`** names a file, or a `classpath:` resource, listing the messages to keep, one per line by name
-  (`NewOrderSingle`) or by
-  msgType (`D`), with `#` for comments. Left out, every message of the cut is kept. It earns its place on a wide cut
-  such as FIX Latest, where one message expands into hundreds of classes once its groups and components are expanded,
-  and an entry naming a message the cut does not hold fails the build rather than being ignored.
+- **`includeMessagesFile`** names a file, or a `classpath:` resource, listing the messages to keep, one per line by
+  name (`NewOrderSingle`) or by msgType (`D`), with `#` for comments. Left out, every message of the cut is kept. It
+  earns its place on a wide cut such as FIX Latest, where one message expands into hundreds of classes once its groups
+  and components are expanded. An entry naming a message the cut does not hold fails the build.
 
 Before cutting, ask the orchestration what it holds. The `versions` goal needs no project and lists every version
 with its extension-pack range, its element counts, and the exact arguments that select it:
@@ -312,7 +306,6 @@ The sanitizer removes only what the dictionary itself never refers to: component
 nothing references. It logs what it removed, and runs before generation in the same build:
 
 ```xml
-
 <plugin>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-fix-dictionary-sanitizer-maven-plugin</artifactId>
@@ -354,6 +347,6 @@ Two options exist because "unreferenced" is not always the same as "unused":
 with `sanitizeMsgTypeField` off and the session fields named in `keepFields`.
 
 Sanitizing is the second of two cuts, and the smaller one. The first is choosing which messages to generate at all,
-which is the message list in [FIX Latest](#fix-latest) above. Cut the message list to what you trade, then sanitize
+which is the message list in [FIX Latest](#fix-latest) above. Cut the message list to what you use, then sanitize
 what that leaves. [Tuning for latency](tuning-for-latency.md#4-ship-a-dictionary-that-holds-only-what-you-use) explains
 why both matter at runtime.

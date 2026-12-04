@@ -27,16 +27,13 @@ be safe and cheap.
 
 A `FixSessionId` is the FIX version plus the CompID pair. It is the identity of the session on the wire *and* the key
 the engine uses to find the right application, store and logger. Its `name` is unique only within its `group`, so two
-counterparties can each have a `trading` session; `getQualifiedName()` (`group.name`) is what is unique in the engine.
+counterparties can each have a `main` session; `getQualifiedName()` (`group.name`) is what is unique in the engine.
 
 ## Wiring the session to the engine
 
-Every pluggable component (store, logger, application factory, settings store, admin exporter, monitoring plugin)
-follows the same pattern: a `…Settings` builder handed to `FixEngineBuilder`, and an implementation chosen by which
-jar is on the classpath.
-
-A session does not hold a store or an application; it holds the **instance id** of one. You register components on
-the engine under an id, and the session names the id it wants:
+A session does not hold a store or an application; it holds the **instance id** of one. You register each component
+on the engine with its settings, under an id, and the session names the id it wants (see
+[Writing your own components](writing-components.md) for how a settings class finds its implementation):
 
 ```java
 FixEngineBuilder.builder()
@@ -99,7 +96,7 @@ second expiry logs the session out. The application then sees `onResendRequestIn
 
 | setting | default |
 |---------|---------|
-| `heartBeatInterval` | `HeartbeatInterval.builder().build()` |
+| `heartBeatInterval` | an initiator asks for 10 seconds; an acceptor accepts 1 to 20 |
 | `logInOrOutResponseTimeout` | 10 seconds |
 | `disconnectMessagesFlushDeadline` | 2 seconds |
 | `desiredSessionState` | `LOGGED_IN` |
@@ -200,8 +197,7 @@ public void onCancelOnDisconnectTriggered(FixSession session, CancelOnDisconnect
 }
 ```
 
-Cancelling is your side's job because only your application knows what an order is. The engine's job is to tell you,
-reliably and on time.
+Cancelling is your application's job, since only it knows what an order is; the engine's is to tell it on time.
 
 ### Turning it on
 

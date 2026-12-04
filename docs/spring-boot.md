@@ -1,7 +1,7 @@
 # Spring Boot
 
 The starter declares the whole engine in `application.properties`. Your Java is reduced to the one thing Spring
-cannot write for you: the `FixApplication` beans that handle your business messages.
+cannot write for you: the `FixApplication` beans that handle your messages.
 
 ```xml
 <dependency>
@@ -49,8 +49,8 @@ staffix.sessions-settings-stores-memory.instances.SHARED.sessions[0].fix-applica
 staffix.sessions-settings-stores-memory.instances.SHARED.sessions[0].reset-seq-num-on-logon=true
 ```
 
-Every setting from [Configuring a session](configuring-sessions.md) is available here in kebab-case, including
-nested groups:
+Every setting from [Configuring a session](configuring-sessions.md) is available here in kebab-case, nested groups
+included; `heartBeatInterval` is `heartbeat`:
 
 ```properties
 …sessions[1].heartbeat.initiator-interval=2s
@@ -95,7 +95,7 @@ staffix.initiators.primary.backup-targets[0].connect-addresses[0]=dr-host:17001
 
 `main-target` is the session the initiator runs when it starts. `backup-targets` are sessions it can be
 [switched to through the Admin API](runtime-administration.md#switching-an-initiator-to-a-backup); it never switches
-on its own. The main target needs session settings in a sessions settings store; a backup runs on them under its own
+on its own. The main target needs session settings in a session settings store; a backup runs on them under its own
 session id and must have none of its own. The same session on another host is one more entry in its
 `connect-addresses`.
 

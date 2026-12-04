@@ -226,7 +226,7 @@ The sessions are rows of a `fix_sessions_settings` table, reached through a `Dat
 JdbcSessionsSettingsStoreSettings.builder()
         .instanceId("ACCEPTOR")
         .dataSource(dataSource)
-        .tablePrefix("desk") // optional: the table is then desk_fix_sessions_settings
+        .tablePrefix("gateway") // optional: the table is then gateway_fix_sessions_settings
         .build();
 ```
 
@@ -244,8 +244,7 @@ nodes on one table each have their own rows.
 A value in a row may be a `${...}` placeholder, as in a session file: resolved when the row is read, by the store's
 `configValueResolvers` (system properties then environment variables by default; in Spring Boot, as for the file store,
 with `config-value-resolver-beans`). The row keeps the expression and never the value it resolved to, and changing a
-value backed by a placeholder through the store is refused. Nothing escapes an opening brace, so a value that merely
-looks like a placeholder is treated as one.
+value backed by a placeholder through the store is refused.
 
 **Create the table with the DDL plugin**, which writes the script for your database:
 
@@ -257,7 +256,7 @@ looks like a placeholder is treated as one.
     <configuration>
         <schema>SESSIONS_SETTINGS</schema>
         <dialect>org.hibernate.dialect.PostgreSQLDialect</dialect>
-        <tablePrefix>desk</tablePrefix>
+        <tablePrefix>gateway</tablePrefix>
     </configuration>
 </plugin>
 ```
