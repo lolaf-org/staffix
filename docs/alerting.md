@@ -363,10 +363,10 @@ staffix.sessions-settings-stores-memory.instances.SHARED.sessions[0].fix-alerts-
 
 ## Writing a publisher
 
-Implement `FixAlertsPublisher`, give it a settings class implementing `FixAlertsPublisherSettings` (extending
-`AbstractFixAlertsPublisherSettings` gives you the instance id), and a `FixAlertsPublisherFactory` listed in
-`META-INF/services/org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory`.
-`Slf4jAlertsPublisher` is a complete one in about a hundred lines.
+Implement `FixAlertsPublisher`, with a settings class implementing `FixAlertsPublisherSettings` (extending
+`AbstractFixAlertsPublisherSettings` gives you the instance id) and a factory, as every component is plugged in: see
+[Writing your own components](writing-components.md). `Slf4jAlertsPublisher` is a complete one in about a hundred
+lines.
 
 **`publish` is called on the probes thread, one event at a time**: a slow publisher delays the next evaluations, so
 hand anything blocking (an HTTP call, a pager) to a thread of your own. An exception is logged and the event dropped.

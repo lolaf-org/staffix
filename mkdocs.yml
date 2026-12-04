@@ -86,5 +86,6 @@ nav:
       - JVM warmup: jvm-warmup.md
   - Extending:
       - session-plugins.md
+      - writing-components.md
   - Compared to other FIX engines: comparisons.md
   - API reference: https://javadoc.io/doc/org.lolaf.staffix/staffix-api

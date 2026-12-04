@@ -292,8 +292,8 @@ change.
 ## Writing your own store
 
 When sessions live somewhere no store reads, such as a configuration service, write a store. A
-store is plugged in like every other Staffix component: a settings class, a factory found through `ServiceLoader`,
-and an instance id.
+store is plugged in like every other Staffix component (see [Writing your own components](writing-components.md)): a
+settings class, a factory found through `ServiceLoader`, and an instance id.
 
 **1. A settings class** implementing `FixSessionsSettingsStoreSettings`, carrying what your store needs and the
 `instanceId` acceptors target it by:
@@ -351,32 +351,10 @@ A store persisting the session document (JSON or YAML) can use `FixSessionSettin
 placeholders, and writes settings back with the expressions, so what a placeholder resolved to never reaches the
 storage.
 
-**3. A factory**, usually nested in the store, and a `ServiceLoader` declaration for it in
-`src/main/resources/META-INF/services/org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory`:
-
-```java
-public static class DbStoreFactory
-        implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<DbSessionsSettingsStoreSettings> {
-
-    @Override
-    public Class<DbSessionsSettingsStoreSettings> getSettingsClass() {
-        return DbSessionsSettingsStoreSettings.class;
-    }
-
-    @Override
-    public FixSessionsSettingsStore newInstance(DbSessionsSettingsStoreSettings settings) {
-        return new DbSessionsSettingsStore(settings);
-    }
-}
-```
-
-The engine picks the factory whose `getSettingsClass()` is **exactly** the class of the settings it was given, so a
-subclass of your settings needs a factory of its own. Miss the services file and the engine fails at startup with
-`Unable to find any SPI instance for target settings class`.
-
-**4. Register it** with `FixEngineBuilder.fixSessionsSettingsStore(...)` and target it from an acceptor, exactly as
-the two stores above. Under Spring Boot, a `FixSessionsSettingsStoreSettingsContributor` bean adds your settings to
-the stores the starter builds, keyed by instance id; the two shipped stores use one each.
+**3. A factory and a `ServiceLoader` file**, then register the settings with
+`FixEngineBuilder.fixSessionsSettingsStore(...)` and target the store from an acceptor, as for the two stores above.
+[Writing your own components](writing-components.md) shows the factory, the services file and the Spring Boot
+contributor, `FixSessionsSettingsStoreSettingsContributor`.
 
 [`MemoryFixSessionsSettingsStore`](../sessions-settings-stores/memory/memory-impl/src/main/java/org/lolaf/staffix/stores/sessions/memory/MemoryFixSessionsSettingsStore.java)
 is the smallest complete store to start from.

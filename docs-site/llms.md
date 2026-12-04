@@ -39,4 +39,5 @@ and on its threads, and its message path does not allocate.
 - [Tuning the async queue](async-queue-tuning.md): Where do I put the async store's and logger's queue, should it use huge pages, and what do the pretouch, batching and reader settings change?
 - [JVM warmup](jvm-warmup.md): How do I get the message path compiled before the first real message arrives?
 - [Session plugins](session-plugins.md): How do I attach my own behaviour to every message (stamp a field, audit, measure) without touching the application?
+- [Writing your own components](writing-components.md): How do I write my own message store, logger, settings store, publisher or admin exporter, test it and plug it into Spring Boot?
 - [Compared to other FIX engines](comparisons.md): How does Staffix differ from QuickFIX/J and Artio, and when should I pick one of them instead?

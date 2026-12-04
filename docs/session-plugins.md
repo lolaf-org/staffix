@@ -41,32 +41,13 @@ Every callback is a `default` method, so you implement only the ones you want.
 
 ## Registering one
 
-Same shape as every other pluggable part of Staffix: a settings object, an SPI factory, an id.
+Same shape as every other pluggable part of Staffix (see [Writing your own components](writing-components.md)):
 
 **1. A settings class** implementing `FixSessionsPluginSettings<YourPlugin>`, carrying whatever your plugin needs
 plus the `instanceId` sessions will name it by.
 
-**2. An SPI factory**, usually a nested class of the settings, and a `ServiceLoader` declaration for it in
-`src/main/resources/META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory`:
-
-```java
-public static class StampingFixSessionsPluginFactory
-        implements FixSessionsPluginFactory<StampingFixSessionsPluginSettings> {
-
-    @Override
-    public Class<StampingFixSessionsPluginSettings> getSettingsClass() {
-        return StampingFixSessionsPluginSettings.class;
-    }
-
-    @Override
-    public FixSessionsPlugin<?> newInstance(StampingFixSessionsPluginSettings settings) {
-        return new StampingFixSessionsPlugin(settings);
-    }
-}
-```
-
-Miss the services file and the engine fails at startup with `Unable to find any SPI instance for target settings
-class`; the settings object alone tells it nothing about what to build.
+**2. A factory**, `FixSessionsPluginFactory`, declared in
+`META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory`.
 
 **3. Register it on the engine**, and **name it from the sessions that want it**:
 
@@ -90,7 +71,7 @@ worth knowing: when the engine has no plugins registered at all, the selection i
 references go unchecked.
 
 In Spring Boot the same plugin joins the properties model through `FixSessionsPluginSettingsContributor`; see
-[Spring Boot](spring-boot.md#extending-it).
+[Writing your own components](writing-components.md#in-spring-boot).
 
 ## The callbacks
 

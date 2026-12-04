@@ -216,3 +216,4 @@ wired separately. `staffix-spring-boot-spi` defines the contribution points:
 
 That last one is the escape hatch: if a setting has no property yet, or you need to derive one at startup, a post
 processor lets you reach every session's settings in Java without giving up properties for everything else.
+[Writing your own components](writing-components.md#in-spring-boot) shows a contributor end to end.

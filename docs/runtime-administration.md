@@ -160,8 +160,9 @@ plain `http` console logs a warning at start.
 
 ## Writing your own exporter
 
-If JMX is not your operational protocol, implement `AdminApiExporter` and register it with a settings object like
-any other part: the whole administrative surface is then available over REST, gRPC or your own management bus.
+If JMX is not your operational protocol, implement `AdminApiExporter` and plug it in with its settings and a factory
+like any other part (see [Writing your own components](writing-components.md)): the whole administrative surface is
+then available over REST, gRPC or your own management bus.
 
 ```java
 public class RestAdminApi implements AdminApiExporter {
@@ -169,8 +170,7 @@ public class RestAdminApi implements AdminApiExporter {
 }
 ```
 
-The exporter is chosen by settings like every other pluggable part, so swapping transports is a configuration change
-rather than a fork. Look at
+Swapping transports is then a configuration change rather than a fork. Look at
 [`JmxAdminApi`](../admin-apis/jmx/jmx-impl/src/main/java/org/lolaf/staffix/admin/jmx/JmxAdminApi.java) as the
 worked example: it is a thin adapter, and yours should be too.
 

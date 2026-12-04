@@ -77,7 +77,7 @@ QuickFIX/J's JMX beans let an operator log a session on or off, reset it and set
 ### Extending it
 
 Both engines let you write your own message store. Staffix also publishes the contract suite that holds yours to the
-same standard as the ones that ship (`staffix-messages-store-test-kit`); QuickFIX/J's equivalent tests never leave its
+same standard as the ones that ship ([`staffix-messages-store-test-kit`](writing-components.md#testing-it)); QuickFIX/J's equivalent tests never leave its
 own repository. Staffix adds session plugins (attach to every message of a session from outside the application, to
 measure it, audit it or add a field on the way out) and an admin SPI, so the operational surface is not tied to JMX or HTTP.
 
