@@ -105,7 +105,7 @@ Overwriting a `UUID` in place needs, at least:
 --add-opens java.base/jdk.internal.misc=ALL-UNNAMED
 ```
 
-(Java 11–14 also need `jdk.internal.ref` and `sun.nio.ch`; see [Tuning for latency](tuning-for-latency.md).) Without
+(Java 11–14 also need `jdk.internal.ref` and `sun.nio.ch`; see [Tuning for latency](tuning-for-latency.md#1-jvm-flags).) Without
 it, the `threadLocal*` methods throw an `IllegalStateException` naming the missing flag rather than silently
 allocating. `newV7()` / `newV4()` work on any runtime.
 

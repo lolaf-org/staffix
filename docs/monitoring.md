@@ -152,7 +152,8 @@ found". Metrics and traces publish through the JDK HTTP client unless told other
 
 **W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow an order
 across firms. That has a configuration consequence: the session must be willing to accept fields outside the
-dictionary. Set `allowUserDefinedFields(true)` in the validation settings, or the incoming context field is rejected.
+dictionary. Set `allowUserDefinedFields(true)` in the [validation settings](configuring-sessions.md#validation), or
+the incoming context field is rejected.
 
 ## Keeping monitoring off the message path
 

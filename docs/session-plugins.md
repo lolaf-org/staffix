@@ -181,8 +181,9 @@ message.
 
 **Decide on the producing thread, act on the I/O thread.** A `null` token costs the I/O thread one null check.
 
-**Do not block, allocate or do I/O in a callback.** They run on the session's I/O thread, and whatever they take is
-taken from the message path. If the work is real, wrap the plugin in the
+**Do not block, allocate or do I/O in a callback.** They run on the session's
+[I/O thread](threading-model.md#what-runs-on-the-sessions-io-thread), and whatever they take is taken from the message
+path. If the work is real, wrap the plugin in the
 [async or throttling wrapper](monitoring.md#keeping-monitoring-off-the-message-path): both take any
 `FixSessionsPlugin`, including yours, and neither needs a line of code from you.
 

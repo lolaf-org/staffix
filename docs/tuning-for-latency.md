@@ -116,14 +116,9 @@ fields "just in case".
 
 ## 6. Choose an object strategy per field
 
-For fields that must become objects, `ObjectInstanceStrategy` decides the allocation (table in
-[Decoding a message](decoding-messages.md#what-a-decoded-object-costs)):
-
-- **`CACHED`** for values that repeat forever: symbols, currencies, exchanges, enumerations. **On a high-cardinality
-  field it leaks memory**: the cache belongs to the session and never evicts, so an order id grows it without limit.
-- **`THREAD_LOCAL`** for zero allocation, with the tightest constraint: valid inside the setter, and across the
-  message only if it is the decoder's only `THREAD_LOCAL` field. Copy what you need, never store the reference.
-- **`NEW_INSTANCE`**, the default, for anything kept or handed to another thread.
+A field that must become an object allocates one per message by default. `CACHED` allocates once per distinct value,
+for symbols and other values that repeat, and `THREAD_LOCAL` never, for a value read and dropped within the message.
+Both have constraints: see [What a decoded object costs](decoding-messages.md#what-a-decoded-object-costs).
 
 ## 7. Reuse encoders
 

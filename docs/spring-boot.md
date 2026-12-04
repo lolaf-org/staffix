@@ -187,11 +187,13 @@ staffix.ha-replication.fencing-margin=50ms
 …sessions[0].ha.sync-ack-latency-enabled=true
 ```
 
-**`node-id` and the `peers` keys are the primos node ids**: primos names the leader by its id, and the replication
-looks that name up in `peers`. The other `ReplicationHaSettings` settings bind the same way (`pair-name`, `log-capacity`,
-`replication-lanes`, `heartbeat-interval`, `reconnect-interval`, `send-buffers`, `snapshot-chunk-bytes`,
-`promotion-outgoing-seq-num-jump`, `hand-over-timeout`, `switchover-timeout`, `switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`,
-`follower-stall-timeout`, `log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`, `sync-followers`); their defaults are in the guide.
+**`node-id` and the `peers` keys are the primos node ids**, as in
+[Setting it up](high-availability.md#setting-it-up). The other `ReplicationHaSettings` settings bind the same way
+(`pair-name`, `log-capacity`, `replication-lanes`, `heartbeat-interval`, `reconnect-interval`, `send-buffers`,
+`snapshot-chunk-bytes`, `promotion-outgoing-seq-num-jump`, `hand-over-timeout`, `switchover-timeout`,
+`switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`, `follower-stall-timeout`,
+`log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`,
+`sync-followers`); their defaults are in [High availability settings](high-availability-settings.md).
 `sender-idle-strategy`, `sync-ack-idle-strategy` and `select-strategy` take `default` or `busy-spin`; see
 [Latency](high-availability-operations.md#latency). `encryption.mode` takes `disabled`, `preferred` or `required`, beside
 `encryption.cipher`, `encryption.key-bits`, `encryption.mac` and `encryption.provider`.

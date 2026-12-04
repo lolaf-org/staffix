@@ -275,4 +275,7 @@ through the store's `add`, `remove` and `update`, which is what initiators and a
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.
 
-Calling `add`, `remove` or `update` on a store directly behaves as a reload with `restartLiveSessions` false.
+Calling `add`, `remove` or `update` on a store directly, or `updateFixSessionSettings(sessionId, settings, restart)` on
+the admin API, applies the same rules. A live session waiting for its next connection reports it:
+`FixSession.hasPendingSettingsUpdate()`, and `pendingSettingsUpdate` in `GET status`. An operator's logon or logout
+outlives the rebuild, unless the change sets `desiredSessionState` itself.

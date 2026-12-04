@@ -113,9 +113,8 @@ FixField userField = fieldsRegistry.addUserDefinedField(5001, FieldType.INT, Fie
 mapper.mapLongField(userField, this::setUserDefinedField, -1);
 ```
 
-The session's `ValidationSettings` decides whether such a tag is allowed through at all:
-`allowUserDefinedFields` for tags in the user-defined range, `allowUnknownFields` for standard tags this dictionary
-does not define, which is how a peer on a later FIX version reaches you. Both are off by default.
+Such a tag is let through only with `allowUserDefinedFields`, or `allowUnknownFields` for a standard tag this
+dictionary lacks, both off by default; see [Validation](configuring-sessions.md#validation).
 
 ## Repeating groups
 
@@ -179,14 +178,12 @@ mapper.mapStringField(Symbol.get(), this::setSymbol, null, CACHED)
 ```
 
 `CACHED` suits symbols, currencies, exchanges and enumerations: values that repeat forever. On an order id it is a
-memory leak.
+memory leak, since the cache belongs to the session and never evicts. A `THREAD_LOCAL` value is valid inside its
+setter, and across the message only if it is the decoder's only `THREAD_LOCAL` field: copy what you need.
 
 `UTCTime` follows the same rule without asking for a strategy: the instance handed to a `mapUtcDateTimeField`
 setter is reused across fields and messages. Read it there, and call `asImmutable()` or `asInstant()` if it must
 outlive the call.
-
-[Tuning for latency](tuning-for-latency.md#6-choose-an-object-strategy-per-field) is where these trade-offs are
-argued in full.
 
 ## When your code runs
 
@@ -200,12 +197,10 @@ and a garbled message is retransmitted, so its setters run twice. The other call
 state. [Decoding in depth](decoding-messages-advanced.md#the-lifecycle-of-one-inbound-message) has the reasons one by
 one.
 
-**All of it runs on the I/O thread**, with no queue between the wire and your decoder. What you do in `onDecoded` is
-inside your round trip, your peer's, and in front of every other session on that thread. Read your fields, and answer
-the peer if that is the whole job, as the quickstart does; no database write, no lock another thread holds, no HTTP
-call. Bigger work goes to
-[`FixSession.getMessageExecutor`](threading-model.md#getting-work-off-the-io-thread-messageexecutor), which keeps
-per-key ordering and allocates nothing to enqueue.
+**All of it runs on the I/O thread**, in front of every other session on that thread: read your fields and answer
+the peer if that is the whole job, and hand anything slower to a
+[`MessageExecutor`](threading-model.md#getting-work-off-the-io-thread-messageexecutor). See
+[Threading model](threading-model.md#what-runs-on-the-sessions-io-thread).
 
 ## Failing a message
 

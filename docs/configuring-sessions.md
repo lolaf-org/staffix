@@ -271,21 +271,10 @@ rather than a technical one, and it usually belongs to the same people who set y
 ## When settings change under a running session
 
 Settings can change while the session is up: through the admin API, a reload of the settings store, or a direct
-`add`/`remove`/`update` on the store.
-
-**An update does not interrupt a live session.** The new settings are managed at once, and the running session keeps
-the ones it was created with until it next connects: a reconnection, its session time window reopening, or an
-operator's logout and logon. Nothing is applied in place, which is one rule rather than a list of which settings can
-be changed live and which cannot. Until then the session reports a pending update:
-`FixSession.hasPendingSettingsUpdate()`, and `pendingSettingsUpdate` in the HTTP admin API's `status`.
-
-To apply an update now, ask for a restart: `updateFixSessionSettings(sessionId, settings, true)` on the admin API, or
-`restart=true` over HTTP. The live session is logged out and reconnects on the new settings.
-
-A session that is not connected is rebuilt on the new settings at once. Either way an operator's logon or logout
-outlives the rebuild, unless the update changes `desiredSessionState` itself.
-
-**A removal stops the session**: a live one is logged out and disconnected, whoever removed its settings.
+`add`/`remove`/`update` on the store. **Nothing is applied in place**: a live session keeps the settings it was created
+with until it next connects (a reconnection, its window reopening, an operator's logout and logon), unless the change
+asks for a restart. A disconnected session is rebuilt at once, and a removal stops the session.
+[Reloading settings](runtime-administration.md#reloading-settings) has the rule for each change.
 
 ## Where settings come from
 
