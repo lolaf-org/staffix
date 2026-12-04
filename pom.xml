@@ -54,6 +54,7 @@
     </issueManagement>
 
     <modules>
+        <module>bom</module>
         <module>build-tools</module>
         <module>api</module>
         <module>collections</module>
@@ -77,7 +78,6 @@
         <module>examples</module>
         <module>compatibility-tests</module>
         <module>jvm-warmup</module>
-        <module>module-path-tests</module>
         <module>coverage-report</module>
         <module>agentic-coding</module>
     </modules>
@@ -134,6 +134,7 @@
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
+        <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
         <maven-antrun-plugin.version>3.2.0</maven-antrun-plugin.version>
         <!-- Appended to what maven-release-plugin passes to its forked builds -->
         <release.extraArguments />
@@ -571,7 +572,6 @@
                                 <excludeArtifact>staffix-compatibility-tests</excludeArtifact>
                                 <excludeArtifact>staffix-compatibility-tests-quickfixj</excludeArtifact>
                                 <excludeArtifact>staffix-fix-conformance-tests</excludeArtifact>
-                                <excludeArtifact>staffix-module-path-tests</excludeArtifact>
                                 <excludeArtifact>staffix-ha-integration-tests</excludeArtifact>
                                 <excludeArtifact>staffix-coverage-report</excludeArtifact>
                                 <excludeArtifact>staffix-test-utils</excludeArtifact>

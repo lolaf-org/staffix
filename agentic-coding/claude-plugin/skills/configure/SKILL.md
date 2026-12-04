@@ -28,7 +28,8 @@ Find the staffix version, unpack the catalogue of that version as `catalogue.md`
 user in a few lines:
 
 - **Wiring and version**: plain Java or Spring Boot, the staffix version and the staffix artifacts in the `pom.xml`.
-  Use that version for every artifact added; upgrading staffix is the user's call.
+  Add artifacts without a version if the project imports `staffix-bom`, at that version otherwise; upgrading staffix
+  is the user's call.
 - **Environments**: how one is chosen (`STAFFIX_ENV`, Spring profiles, or the project's own way) and which components
   each registers: the index's `settingsClass` found in the plain Java code, its `spring.prefix` in a profile's
   properties.

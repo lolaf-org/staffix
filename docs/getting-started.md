@@ -38,39 +38,47 @@ loggers](stores-and-loggers.md) and [Session settings stores](session-settings-s
     <staffix.version><!-- the latest release on Maven Central --></staffix.version>
 </properties>
 
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-bom</artifactId>
+            <version>${staffix.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
 <dependencies>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-impl</artifactId>
-        <version>${staffix.version}</version>
     </dependency>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-application-factory-simple</artifactId>
-        <version>${staffix.version}</version>
     </dependency>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-messages-store-memory-impl</artifactId>
-        <version>${staffix.version}</version>
     </dependency>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-messages-logger-slf4j-impl</artifactId>
-        <version>${staffix.version}</version>
     </dependency>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-sessions-settings-store-memory-impl</artifactId>
-        <version>${staffix.version}</version>
     </dependency>
 </dependencies>
 ```
 
+`staffix-bom` puts every Staffix artifact on the same version: add the others the same way, without a version.
 Staffix logs through SLF4J, so add the binding your application uses; the quickstart uses `slf4j-simple`.
 
 The encoders for the FIX version you speak are generated into your build by a Maven plugin, from the dictionary the
-matching `staffix-fix-*` artifact carries:
+matching `staffix-fix-*` artifact carries. A BOM does not reach plugins, so they keep their version:
 
 ```xml
 <plugin>

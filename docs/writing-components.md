@@ -128,7 +128,6 @@ one transaction.
 <dependency>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-messages-store-test-kit</artifactId>
-    <version>${staffix.version}</version>
     <classifier>tests</classifier>
     <scope>test</scope>
 </dependency>

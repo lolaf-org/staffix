@@ -7,10 +7,10 @@ cannot write for you: the `FixApplication` beans that handle your messages.
 <dependency>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-spring-boot-starter</artifactId>
-    <version>${staffix.version}</version>
 </dependency>
 ```
 
+Its version comes from `staffix-bom`, imported as in [Getting started](getting-started.md#add-staffix-to-a-project).
 Working example: [`spring-boot-starter-example`](../examples/spring-boot-starter-example).
 
 ## The shape of the configuration

@@ -15,7 +15,6 @@ has compiled the message path before the first real message arrives.
 <dependency>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-jvm-warmup</artifactId>
-    <version>${staffix.version}</version>
 </dependency>
 ```
 

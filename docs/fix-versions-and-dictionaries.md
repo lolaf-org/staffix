@@ -85,7 +85,6 @@ empty `<header>` for exactly this reason.
 <dependency>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-fixt-11</artifactId>
-    <version>${staffix.version}</version>
 </dependency>
 ```
 

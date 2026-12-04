@@ -6,9 +6,11 @@ them.
 
 ## Build
 
-- **A standalone Maven project**: no staffix parent (there is no staffix BOM), a `staffix.version` property set to
-  `version` in the bundled catalogue's index (`catalogue.md`), never to the reference project's or one from memory.
-  The project's own coordinates are the user's (`0.1.0-SNAPSHOT` unless they say), not the reference project's.
+- **A standalone Maven project**: no staffix parent, a `staffix.version` property set to `version` in the bundled
+  catalogue's index (`catalogue.md`), never to the reference project's or one from memory. The project's own
+  coordinates are the user's (`0.1.0-SNAPSHOT` unless they say), not the reference project's.
+- **`staffix-bom` imported at `staffix.version`**, and every staffix dependency declared without a version. The staffix
+  Maven plugins keep `${staffix.version}`: a BOM does not manage plugins.
 - **Java 11** in plain Java, **Java 17** with Spring Boot, at the `spring-boot.version` of the `spring-boot-initiator`
   reference project (the version staffix is built with). Spring Boot comes in as an imported BOM, not as the parent,
   so the user can keep their own parent.

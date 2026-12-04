@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.modulepath;
+package org.lolaf.staffix.bom;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,12 +35,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * <p>Nothing else in the build can see these failures. Every other test runs on the classpath, where
  * the one-package-one-module rule does not exist and a jar's module name is never read, so a split
  * package or a name derived from a file name stays invisible until a consumer with a
- * {@code module-info} — or anyone running {@code jlink} — cannot use the library at all.
+ * {@code module-info}, or anyone running {@code jlink}, cannot use the library at all.
  *
  * <p>It reads {@code target/module-path}, filled by {@code maven-dependency-plugin} at
  * {@code process-test-classes}, rather than the test classpath: on a bare {@code mvn test} a reactor
  * dependency resolves to an exploded {@code target/classes} directory, which {@link ModuleFinder} would
- * name {@code classes}. Run it through {@code mvn install}, so the jars exist.
+ * name {@code classes}. Run it through {@code package} or later, so the jars exist.
  */
 class ModulePathResolutionTest {
 
@@ -48,12 +48,11 @@ class ModulePathResolutionTest {
             Paths.get(System.getProperty("staffix.module.path", "target/module-path"));
 
     /**
-     * The published non-pom modules, each of which names itself with an {@code Automatic-Module-Name}.
-     * The count is the gate: publishing a new module means raising this too, and the alternative is a
-     * module whose name nobody checked. Modules held back from the release bundle keep the parent's
-     * sentinel name and are deliberately not counted here.
+     * The published jars, each of which names itself with an {@code Automatic-Module-Name}. The count is
+     * the gate: publishing a new module means adding it to this module's POM and raising this, or it is
+     * neither managed by the BOM nor checked here.
      */
-    private static final int PUBLISHED_MODULES = 79;
+    static final int PUBLISHED_MODULES = 79;
 
     /**
      * {@code PooledBytesString} extends protobuf's {@code ByteString} to serialize OTLP log records
