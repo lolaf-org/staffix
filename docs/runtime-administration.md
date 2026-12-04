@@ -1,7 +1,7 @@
 # Runtime administration
 
-Sessions need operating: log one on, reset a sequence number after a counterparty's overnight, reload settings
-without a restart. Staffix separates **what those operations are** from **how they reach the engine**, so you are not
+Sessions need operating: log one on, reset a sequence number at a counterparty's request, reload settings without
+a restart. Staffix separates **what those operations are** from **how they reach the engine**, so you are not
 forced onto a management protocol you do not use.
 
 ## The two layers
@@ -32,7 +32,7 @@ are two implementations of it, and nothing more privileged than that.
 FixEngineBuilder.builder()
         .adminApiExporter(JmxAdminApiSettings.builder()
                 .instanceId("my-fix-jmx-admin")
-                .jmxDomain("com.example.trading")
+                .jmxDomain("com.example.gateway")
                 .build())
         // …
 ```
@@ -56,12 +56,13 @@ as its high availability, are listed by the engine-level MBean's `ProbedComponen
 
 An engine with [high availability](high-availability.md) also registers `type=FixHa`: `Status` and `SessionStatuses`
 (the role, the epoch, the leader, what the election supports, each follower and replicated session), and the
-operations `switchover()` and `switchoverTo(nodeId)` (answering its outcome), `updateElectable(boolean)` (maintenance mode), `resync()` and
-`resyncSession(String fixSessionId, String fixSessionType)`. An engine that does not lead refuses the session actions above, since
-running one there would put the session up on both nodes. Changes to a replicated settings store are refused there too:
-make them on the leader, which [passes them to the follower](high-availability.md#session-settings-on-every-node).
+operations `switchover()` and `switchoverTo(nodeId)` (answering its outcome), `updateElectable(boolean)` (maintenance
+mode), `resync()` and `resyncSession(String fixSessionId, String fixSessionType)`. An engine that does not lead
+refuses the session actions above, since running one there would put the session up on both nodes. Changes to a
+replicated settings store are refused there too: make them on the leader, which
+[passes them to the follower](high-availability.md#session-settings-on-every-node).
 
-The engine-level MBean names a session by its full `toString()` form, `alpha.trading:VERSION_44:SENDER->TARGET`, in
+The engine-level MBean names a session by its full `toString()` form, `alpha.main:VERSION_44:SENDER->TARGET`, in
 both `getInitiatorsTargets()` and `switchInitiatorSession(String)`: a session name is unique only within its group.
 Copy the string from the first into the second.
 
@@ -123,7 +124,7 @@ has every request and response body.
 | `POST sessions/{session}/reset` | `{"mode": "RESET_SEQUENCE"}` |
 | `PUT sessions/{session}/seqnums` | `{"incoming": 1, "outgoing": 1}`, either left out to keep it |
 | `POST sessions/{session}/messages` | `{"messages": ["35=B|148=hello|"], "separator": "|", "possDup": false}`: sent in order, stopping at the first refused |
-| `POST sessions/{session}/activate` | `{"config": "trading-drp"}`: switches an initiator session to one of its configs |
+| `POST sessions/{session}/activate` | `{"config": "main-dr"}`: switches an initiator session to one of its configs |
 
 **Settings**
 
@@ -169,15 +170,16 @@ has every request and response body.
 A session switching config while an operation on it runs answers 409: retry. The read-only token gets 403 for
 anything but a `GET`.
 
-With [high availability](high-availability.md#session-settings-on-every-node), a change to a replicated settings store is
-made on the leader (409 on a follower) and reaches the follower without the call waiting for it; on a follower,
-`GET ha` lists what still differs in `sessionSettingsDifferences`.
+With [high availability](high-availability.md#session-settings-on-every-node), a change to a replicated settings
+store is made on the leader (409 on a follower) and reaches the follower without the call waiting for it; on a
+follower, `GET ha` lists what still differs in `sessionSettingsDifferences`.
 
-An error answers with its status and an `application/problem+json` body, `{"status": 409, "detail": "..."}`.
-The OpenAPI 3.1 document is served without a token.
+An error answers with its status and an `application/problem+json` body, `{"status": 409, "detail": "..."}`. The
+OpenAPI 3.1 document is served without a token.
+
 A failed announcement is logged and retried; it never stops the engine or the API. The announcement is the console's
-protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to `<url>/api/engines/announce`
-with HTTP Basic credentials; another tool can receive it on that path.
+protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to `<url>/api/engines/announce` with HTTP
+Basic credentials; another tool can receive it on that path.
 
 Serve it over HTTPS outside a test setup (`sslContext`), and announce to an `https` console: the token travels in
 every request and in the announcement, and the API can send messages on your sessions. An engine announcing to a
@@ -201,16 +203,16 @@ worked example: it is a thin adapter, and yours should be too.
 
 ## Spring Boot
 
-The starter wires the JMX and HTTP exporters from properties, and the actuator module adds a `fix-sessions` endpoint; the
-properties are in [Spring Boot](spring-boot.md#monitoring-and-admin).
+The starter wires the JMX and HTTP exporters from properties, and the actuator module adds a `fix-sessions`
+endpoint; the properties are in [Spring Boot](spring-boot.md#monitoring-and-admin).
 
 `staffix.actuator.fix-session-state-contributes-to-health-status=true` turns the health endpoint DOWN when a session
 that should be logged in is not: it is inside its schedule, nobody logged it out on purpose, and it is not logged in.
 A session outside its session time, or logged out through the admin API, stays UP: DOWN is exactly a
 `logonStatus` of `LOGGED_OUT_INSIDE_SESSION_TIME`. The health details show each session's `logonStatus`,
-`desiredState` and `withinSessionTime`, so a DOWN can be traced to its session. It is off by
-default: a load balancer should usually see a counterparty outage, but a liveness probe should not restart the
-application over it, so feed it to a readiness check, not a liveness one.
+`desiredState` and `withinSessionTime`, so a DOWN can be traced to its session. It is off by default: a load
+balancer should usually see a counterparty outage, but a liveness probe should not restart the application over it,
+so feed it to a readiness check, not a liveness one.
 
 ## Switching an initiator to a backup
 
@@ -222,11 +224,11 @@ target it starts on, and backup targets it can be switched to:
 FixInitiatorBuilder.builder()
         .mainTarget(FixInitiatorTarget.builder()
                 .fixSessionId(mainSessionId)
-                .connectAddress(new InetSocketAddress("fix.broker.com", 9876))
+                .connectAddress(new InetSocketAddress("fix.peer.example", 9876))
                 .build())
         .backupTarget(FixInitiatorTarget.builder()
                 .fixSessionId(backupSessionId)
-                .connectAddress(new InetSocketAddress("dr.broker.com", 9876))
+                .connectAddress(new InetSocketAddress("dr.peer.example", 9876))
                 .build())
         .build();
 ```

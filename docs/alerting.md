@@ -1,8 +1,8 @@
 # Alerting
 
 An alert says that something about a session is wrong **right now**: it is down inside its session time, its async
-store has stopped keeping up, no application message has arrived for ten minutes. Staffix evaluates these conditions itself, once a
-second, and tells a publisher each time one starts, changes or ends. What you do with that (a log line, a page, a
+store has stopped keeping up, no application message has arrived for ten minutes. Staffix evaluates these conditions
+itself, once a second, and tells a publisher each time one starts, changes or ends. What you do with that (a log line, a page, a
 dashboard) is the publisher's job.
 
 The runnable version of this guide is [`examples/alerting`](../examples/alerting): an application that adds its own
@@ -31,7 +31,7 @@ Probe probe = Probe.builder()
         .reminderInterval(Duration.ofMinutes(1))     // default none
         .label("team", "fix_ops")                    // default none
         .runbookUrl(URI.create("https://wiki.example.com/runbooks/order-flow"))
-        .onlyWhileActive(true)                     // default true
+        .onlyWhileActive(true)                       // default true
         .build();
 
 session.getProbes().add(probe);
@@ -52,7 +52,7 @@ reported without a break for the delay, so a condition that comes and goes faste
 
 ```java
 ProbeEvaluator gatewayDown = () -> gateway.isConnected() ? Optional.empty() : GATEWAY_DOWN;
-Probe.builder().name("gateway").description("Order gateway connection").evaluator(gatewayDown.withRaiseDelay(Duration.ofSeconds(30)))...
+Probe.builder().name("gateway").description("Upstream gateway connection").evaluator(gatewayDown.withRaiseDelay(Duration.ofSeconds(30)))...
 ```
 
 Only the first raise waits: a level change while already in alert, and the clear, are reported at once. The alert's
@@ -67,8 +67,8 @@ once, and calling its `clear()` skips the delay. Both delays combine, in either 
 **Labels and a runbook URL travel with every alert of the probe.** Labels are for routing and grouping, such as the
 owning team; their names follow Prometheus' label syntax (`[a-zA-Z_][a-zA-Z0-9_]*`) and cannot be one of the names
 that already identify an alert: `alertname`, `source` and `severity` (`AlertLabel`), and the session's
-`fixSessionGroup` and `fixSessionName`. The runbook URL points an operator at what to do. Both are optional, and both are shown by the admin
-API and passed on by the Alertmanager publisher.
+`fixSessionGroup` and `fixSessionName`. The runbook URL points an operator at what to do. Both are optional, shown
+by the admin API and passed on by the Alertmanager publisher.
 
 **Both intervals are at least one second** (`Probe.MIN_INTERVAL`), and are rounded up to whole seconds: the engine
 ticks once a second and evaluates a probe on the first tick at or after it is due.
@@ -81,18 +81,18 @@ earlier, before the session's plugins are ready, so an alerting meter could not 
 ### Only while the session is logged in
 
 **A probe is evaluated only while its session is logged in**, by default (`onlyWhileActive`: a probe's scope is
-active, and a session is active while logged in). An application probe usually watches business traffic, which stops
-at logout: without this, a probe on the order flow would alert all night. While the session is logged out, whether
+active, and a session is active while logged in). An application probe usually watches application messages, which
+stop at logout: without this, a probe on their flow would alert all night. While the session is logged out, whether
 by an operator, outside its session time or inside it, the probe is suspended:
 
 - **at logout, an ongoing alert is cleared**, published as any other clear;
 - **nothing is evaluated** until the next logon, and an operator has nothing to clear;
 - **at logon, the evaluator's `reset()` is called**, then it is evaluated at once. Override `reset()` to forget what
-  was measured before, such as the time of the previous session's last order, or the probe alerts the moment the
+  was measured before, such as the time of the previous session's last message, or the probe alerts the moment the
   session is back. The evaluators and alerting meters of this guide already do.
 
 A logout inside session time suspends the probe too: the built-in `session-down` probe raises the one alert that
-matters then, and a probe on the order flow would only add a consequence of it.
+matters then, and a probe on the message flow would only add a consequence of it.
 
 **For a probe whose subject outlives the logon**, such as a disk, a queue still draining, or a connection of your own,
 build it with `.onlyWhileActive(false)`: it is then evaluated whatever the session's state, as every built-in probe
@@ -106,7 +106,7 @@ writing an evaluator over a field:
 
 ```java
 RaisedAlertEvaluator gateway = new RaisedAlertEvaluator();
-session.getProbes().add(Probe.builder().name("gateway").description("Order gateway errors").evaluator(gateway).build());
+session.getProbes().add(Probe.builder().name("gateway").description("Upstream gateway errors").evaluator(gateway).build());
 
 // in the catch block, on any thread
 gateway.raise(Alert.major("gateway refused: " + reason), Duration.ofMinutes(5));
@@ -129,7 +129,7 @@ RateAlertEvaluator rejects = RateAlertEvaluator.builder()
         .threshold(AlertLevel.MAJOR, 50)
         .build();
 
-// on any thread, each time an order is rejected
+// on any thread, each time a request is rejected
 rejects.record();
 ```
 
@@ -140,8 +140,8 @@ cheap enough for the session thread. `clear()` forgets the events counted so far
 
 An operator can clear a probe's alert from the admin API (`AdminApi.clearAlert`, HTTP or JMX). The engine asks the
 probe's evaluator, so only an evaluator that can forget its alert accepts: a `RaisedAlertEvaluator`, a
-`RateAlertEvaluator`, an `AlertingCounter` or `AlertingTimer`, and a `withClearDelay` evaluator whose condition is already back to normal. A polled condition
-refuses, since it would only raise the alert again. Once accepted, the alert clears at the next tick, whatever the
+`RateAlertEvaluator`, an `AlertingCounter` or `AlertingTimer`, and a `withClearDelay` evaluator whose condition is
+already back to normal. A polled condition refuses, since it would only raise the alert again. Once accepted, the alert clears at the next tick, whatever the
 probe's evaluation interval, and every publisher is told as for any other clear. To accept it in your own evaluator,
 override `clear()`.
 
@@ -162,12 +162,12 @@ Counter orders = session.getProbes().watch("order-rate", "NewOrderSingle over th
                 .threshold(AlertLevel.WARNING, 8)
                 .build());
 
-// on the session thread, for each order
+// on the session thread, for each NewOrderSingle
 orders.increment();
 ```
 
-Without monitoring the meter publishes nothing and still alerts. `watch` gives the probe `Probe`'s defaults; for labels,
-a runbook or other intervals, build the `Probe` with the meter as its evaluator and `add` it.
+Without monitoring the meter publishes nothing and still alerts. `watch` gives the probe `Probe`'s defaults; for
+labels, a runbook or other intervals, build the `Probe` with the meter as its evaluator and `add` it.
 
 | meter | raises a level when | options |
 |-------|---------------------|---------|
@@ -214,7 +214,8 @@ ongoing, and one of four types. `getLabels()` gives every label of the alert, re
 publish every second. Opt into `reminderInterval` if an ongoing alert must be repeated.
 
 **Removing a probe clears its alert**, at the next tick, and so does replacing it under the same name, removing the
-session from the engine, or the session logging out for a probe evaluated only while logged in. **Stopping the engine does not**: a shutdown is not the problem going away.
+session from the engine, or the session logging out for a probe evaluated only while logged in. **Stopping the
+engine does not**: a shutdown is not the problem going away.
 
 ## Built-in probes
 

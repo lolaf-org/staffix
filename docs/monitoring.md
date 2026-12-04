@@ -150,8 +150,8 @@ and on the session, `fixSessionPluginsInstanceId(OtelTracing.class, "tracing-acc
 found". Metrics and traces publish through the JDK HTTP client unless told otherwise: see
 [Choosing an HTTP client](http-clients.md).
 
-**W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow an order
-across firms. That has a configuration consequence: the session must be willing to accept fields outside the
+**W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow a message
+across organisations. That has a configuration consequence: the session must be willing to accept fields outside the
 dictionary. Set `allowUserDefinedFields(true)` in the [validation settings](configuring-sessions.md#validation), or
 the incoming context field is rejected.
 
@@ -189,10 +189,9 @@ Fire-and-forget callbacks go onto a per-session ring buffer and are replayed on 
 | `backpressurePolicy` | `DROP` |
 | `consumerIdleStrategySupplier` / `producerIdleStrategySupplier` | `TimerSlackAwareBackoffIdleStrategy` |
 
-`backpressurePolicy(DROP)` is what keeps this honest: when a queue is full, monitoring data is discarded rather than
-the session being slowed down. That is the right trade (**metrics are not worth latency**), but it means dashboards
-can lose samples under load, and you want to know that before you spend an afternoon debugging a gap in a chart.
-`BLOCK` makes the opposite choice, and applies the producer idle strategy while waiting for a slot.
+With `DROP`, a full queue discards monitoring data rather than slow the session down (**metrics are not worth
+latency**), so dashboards can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite
+choice, applying the producer idle strategy while it waits for a slot.
 
 If the delegate is `Startable`, the wrapper drives its lifecycle: started before the pool and stopped after it, so
 buffered callbacks are fully drained into the delegate before it shuts down.
@@ -204,11 +203,19 @@ buffered callbacks are fully drained into the delegate before it shuts down.
         .delegateSettings(OtlpMicrometerMonitoringManagerSettings.builder()
                 .instanceId("monitoring-acceptor")
                 .build())
+        .maxReceivedMessages(1_000)
+        .maxSentMessages(1_000)
         .build())
 ```
 
-Rate-limits the wrapped plugin's per-message callbacks so the delegate is not overwhelmed at peak throughput. Use it
-when you want *representative* numbers rather than *complete* ones.
+Forwards at most that many messages' callbacks to the delegate per `window`, so it is not overwhelmed at peak
+throughput. Use it when you want *representative* numbers rather than *complete* ones.
+
+| setting | default |
+|---------|---------|
+| `maxReceivedMessages` | `0`, unthrottled |
+| `maxSentMessages` | `0`, unthrottled; counted apart for the encoding callbacks and for `onMessageSent` |
+| `window` | 1 second, rolling |
 
 The two compose: throttle to reduce the volume, then wrap that in async to get what remains off the message path.
 

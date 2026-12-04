@@ -6,8 +6,8 @@ and applies it to its own stores. When the leader fails, a follower takes over i
 them, close enough that the counterparty only sees a disconnection and, at worst, a sequence gap it fills by itself.
 
 What it is not: **your application's state is not replicated.** Staffix replicates what the session layer stores
-(sequence numbers and the messages it may have to resend). The orders, positions or anything else your application
-built from the messages it received are yours to make available on the other nodes.
+(sequence numbers and the messages it may have to resend). Whatever your application built from the messages it
+received is yours to make available on the other nodes.
 
 The smallest cluster is two nodes, a leader and one follower. More followers add a second standby, or a
 disaster-recovery copy far away: see [Replication modes](#replication-modes).
@@ -27,11 +27,11 @@ counterparty, to kill and restart by hand.
   a library of its own: each replicated session, and the session settings, are one of its streams.
 - **A follower that connects late, or lost the stream, catches up**: from where it left off when the leader still holds
   those writes, else by a snapshot of each session. A snapshot carries the session's sequence numbers and the messages
-  the follower's store misses: only those after its last messages when its last 16 are byte for byte the leader's, as
-  after a restart with a store that keeps them or a drop as too slow; every message the leader's store keeps
-  otherwise, as for a store holding nothing or a deposed leader holding messages the new one never got. A snapshot
-  goes in chunks between the other sessions' writes, so they keep replicating, and their `SYNC` sends keep flowing,
-  while it lasts, if more slowly: `replicationLanes` keeps that to the sessions sharing its lane.
+  the follower's store misses. When the follower's last 16 messages are byte for byte the leader's (after a restart
+  with a store that keeps them, or a drop as too slow), only the messages after them are sent; otherwise (an empty
+  store, a deposed leader holding messages the new one never got), every message the leader's store keeps. A snapshot
+  goes in chunks between the other sessions' writes, so they keep replicating while it lasts, if more slowly;
+  `replicationLanes` limits that to the sessions of its lane.
 - **On taking over**, the new leader runs the sessions at the sequence numbers the old one left them, when the old
   leader handed over cleanly. After a failure it moves them ahead first, since the old leader may have sent messages it
   never received (see [Failover and sequence numbers](high-availability-operations.md#failover-and-sequence-numbers)).

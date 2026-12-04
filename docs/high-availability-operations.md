@@ -34,24 +34,28 @@ avoid the gap, restart one node at a time, switching over before stopping the le
 
 ## Planned switchover and maintenance
 
-The high availability has its own admin entry point, `AdminApi.getHa()`, also over HTTP (under `v1/ha`) and JMX (MBean
+High availability has its own admin entry point, `AdminApi.getHa()`, also over HTTP (under `v1/ha`) and JMX (MBean
 `type=FixHa`); see [Runtime administration](runtime-administration.md).
 
-- **Switchover** (`POST v1/ha/switchover`) hands leadership to a follower while this node keeps running: once the
-  follower holds every replicated session, this node logs its sessions out, gives the follower every write, then has the
-  election transfer leadership. The counterparty sees an orderly Logout and logs on to the new leader at the same
-  sequence numbers. A follower also has to be close to done storing what it received, as it must store all of it before
-  it can lead: see `switchoverMaxPendingWrites`. With several followers, leadership goes to the sync follower in sync
-  with the least left to store; `?to=<node id>` names the follower to hand it to, a disaster-recovery copy included, and
-  waits for that one. As it is given every write first, it loses none. The answer names the outcome: `TRANSFERRED`;
-  `NO_FOLLOWER_IN_SYNC` or `FOLLOWER_STORE_BEHIND`, nothing was changed; `NOT_HANDED_OVER` or `NOT_TRANSFERRED`, this
-  node leads its sessions again.
+- **Switchover** (`POST v1/ha/switchover`) hands leadership to a follower while this node keeps running. Once the
+  follower holds every replicated session, with at most `switchoverMaxPendingWrites` left to store (it must store all
+  of it before it can lead), this node logs its sessions out, gives the follower every write, then has the election
+  transfer leadership. The counterparty sees an orderly Logout and logs on to the new leader at the same sequence
+  numbers. With several followers, leadership goes to the sync follower in sync with the least left to store;
+  `?to=<node id>` names one instead, a disaster-recovery copy included, and waits for it. The answer names the outcome
+  (table below).
 - **Maintenance mode** (`POST v1/ha/electable`, `{"electable": false}`) takes a node out of elections: it still votes,
   but will not lead. A leader withdrawing switches over first, so its sessions move as cleanly as in a switchover;
   when that does not succeed the call fails, and the node stays electable and keeps leading.
 - **Re-sync** (`POST v1/ha/resync`, or one session with `POST v1/ha/sessions/{group}/{name}/resync`) sends the follower
   a fresh copy of each replicated session. Until it holds a session again, that session's `SYNC` sends do not wait
   for it.
+
+| switchover outcome | what happened |
+|---|---|
+| `TRANSFERRED` | the follower leads, with every write |
+| `NO_FOLLOWER_IN_SYNC`, `FOLLOWER_STORE_BEHIND` | nothing was changed |
+| `NOT_HANDED_OVER`, `NOT_TRANSFERRED` | this node leads its sessions again |
 
 Switchover and maintenance need an election that can do them. A primos node staffix runs always can. With your own
 primos node, set `PrimosLeaderElectionSettings.leadershipControl(true)` to let staffix move a leadership your
@@ -109,7 +113,7 @@ before the first.
 
 A `SYNC` send waits for the leader's sender to pick the write up, for the follower to apply it and acknowledge it, and
 for the session to see the acknowledgement. By default each of those threads backs off when idle and parks, and the
-write or the acknowledgement wakes it, so most of the wait is wake-ups, not work. Three settings trade cores for it:
+write or the acknowledgement wakes it, so most of the wait is wake-ups, not work. Three settings spend cores on it:
 
 - **`senderIdleStrategy`**: the leader's sender, one thread per follower lane, busy spinning. One core per lane.
 - **`syncAckIdleStrategy`**: the session thread waiting for its acknowledgement, busy spinning. That thread's core,
@@ -169,21 +173,21 @@ In production, `ha.follower.ack.latency` times the follower's part (a batch sent
 
 - **Meters** (`ha.*`): role, epoch, followers connected and in sync, unsent bytes, how far each follower is behind,
   `SYNC` sends that went out unacknowledged, snapshots, followers dropped as too slow, writes held by a full log, the
-  acknowledgement round trip per follower and lane, connections closed by reason, and on the
-  follower its reconnections and what it received; see [Monitoring](monitoring.md).
+  acknowledgement round trip per follower and lane, connections closed by reason, and on the follower its
+  reconnections and what it received; see [Monitoring](monitoring.md#the-high-availabilitys-meters).
 - **Probes**: the node's (`ha-followers`, `ha-leader-connection`, `ha-leadership`, `ha-session-settings`,
   `ha-encryption`) and each replicated session's (`ha-replication`); see [Alerting](alerting.md).
 - **Status**: `GET v1/ha` and `GET v1/ha/sessions` say who leads, whether each follower holds each session and how far
   behind it is, which followers were dropped as too slow and are not back in sync, and, on the follower, whether a
   session would be taken over cleanly now. Each follower lane's `cipher`, on the leader, and the leader's, on the
   follower, names the cipher of an encrypted replication, and is absent in clear. With several followers,
-  `syncFollowers`, `appliedOffset` and `lanePositions` tell them apart: see [Replication
-  modes](high-availability.md#replication-modes).
+  `syncFollowers`, `appliedOffset` and `lanePositions` tell them apart: see
+  [Promoting a disaster-recovery copy](#promoting-a-disaster-recovery-copy).
 - **A follower in sync may still have writes to store.** With the async store, in sync means queued: `pendingWrites` in
   `GET v1/ha/sessions` counts what it has not stored yet, and it must store all of it before it can lead, so a large
   count delays a takeover, a snapshot after a restart above all. A switchover waits for it; a failover cannot, and past
   `flushPendingMessagesOnStartupDelay` a session fails to start. So set `eventsBatching` on an async store in front of a
-  database: on one machine with Postgres, a snapshot of about 58 000 messages took 126 s to store one at a time and
+  database: on one machine with Postgres, a snapshot of about 58,000 messages took 126 s to store one at a time and
   under 3 s with `eventsBatching` 1000, and a leader killed during it left no leader for 123 s, against 2 s.
 - **A store can lose a write and the node stay in sync.** A write failing with its resource up, a bug or a message the
   store refuses, is given up rather than stopping the session or the replication of the others, on either node.

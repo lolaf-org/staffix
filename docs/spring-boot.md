@@ -111,7 +111,7 @@ rather than creating their own.
 ## Monitoring and admin
 
 ```properties
-staffix.admin-api-jmx.domain=com.example.trading
+staffix.admin-api-jmx.domain=com.example.gateway
 
 staffix.admin-api-http.port=8686
 staffix.admin-api-http.ssl-bundle=admin
