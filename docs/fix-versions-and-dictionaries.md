@@ -24,8 +24,8 @@ in `org.lolaf.staffix.fixt11`, since every FIX 5.0+ session needs the same ones.
 
 ### Why the encoders are not shipped
 
-- **Size.** Maven Central limits artifact size since end of 2026, and a full FIX package is large: the complete FIX
-  Latest alone generates 10MB jars.
+- **Size.** Maven Central limits the size of a published artifact, and a full FIX package is large: the complete
+  FIX Latest alone generates 10 MB jars.
 - **You rarely need all of it.** Most applications use a handful of messages. A dictionary of your own, stripped of
   the messages you do not use, generates less code, builds faster and keeps your API to what you actually speak.
   See [Cutting a dictionary from an orchestration](#cutting-a-dictionary-from-an-orchestration) and
@@ -67,7 +67,8 @@ The goal runs at `generate-sources` and adds the generated sources to the compil
 The dictionary artifact is only read at build time and is not a dependency of your project; the generated package
 carries a copy of the dictionary itself (see below).
 
-- **`packageName`** is yours to choose. The examples in these guides use `org.lolaf.staffix.fix44`.
+- **`packageName`** is yours to choose. The guides use `com.example.fix44`; the runnable
+  [examples](examples.md) use `org.lolaf.staffix.fix44`.
 - **`dictionaryId`** names the dictionary to the engine. It defaults to `default`. An application returns it, with
   the version, from `FixApplication.getDictionaryId()`, see
   [your own dictionary](#generating-a-package-from-your-own-dictionary).
@@ -115,7 +116,7 @@ application version, `FixDictionaryId.of(FixRegularVersion.VERSION_50_SP2)`.
 
 ## What a package gives you
 
-For a message like QuoteRequest, in `org.lolaf.staffix.fix44`:
+For a message like QuoteRequest, in `com.example.fix44`:
 
 - **`encoders.QuoteRequestEncoder`**: a fluent, type-safe builder. `setQuoteReqID(String)` exists; a misspelling is
   a compile error, not a runtime reject. Session-level messages and BusinessMessageReject have none: the session
