@@ -233,6 +233,8 @@ SessionRejectReason 9, *CompID problem*, without dropping the session.
 
 ## Message size limits
 
+Both are in `ValidationSettings`, on the session's `validationSettings`:
+
 | setting | default | effect |
 |---------|---------|--------|
 | `maxMessageSize` | `null` | advertised to the peer in MaxMessageSize(383) on the Logon, and used to reject oversized inbound messages |

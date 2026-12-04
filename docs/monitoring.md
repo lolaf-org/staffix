@@ -51,6 +51,31 @@ FixSessionSettings.builder()
 `baseTimeUnit(MICROSECONDS)` is worth setting deliberately: the default unit will quantise away most of what is
 interesting about a FIX engine measured in microseconds.
 
+To publish to a registry of your own, a Prometheus one scraped over HTTP for instance, use
+`MicrometerMonitoringManagerSettings` from `staffix-monitoring-micrometer-impl` instead, with
+`.meterRegistrySupplier(() -> registry)`. Staffix never closes that registry; pass
+`.stoppingMeterRegistryConsumer(MeterRegistry::close)` if it should close at stop. Under Spring Boot,
+`staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
+`staffix.monitoring.meter-registry-bean` names.
+
+### The engine's meters
+
+Per session and per message type, tagged `fix.eid` (engine), `fix.iid` (acceptor or initiator), `fix.sn` (session
+name), `fix.sg` (session group), `fix.mt` (MsgType(35)) and `fix.md` (`i` received, `o` sent):
+
+| timer | on by default | measures |
+|---|---|---|
+| `messages.read.latency` | yes | a received message, from its bytes off the socket until the engine is done with it: decoding, your handling, the logger and the store |
+| `messages.write.latency` | yes | a sent message, from its handover to the network layer until it is written to the socket |
+| `messages.decoding.latency` | no | a received message until your decoder returns, without the logger and the store |
+| `messages.encoding.latency` | no | a sent message, from the moment you start building it until it is encoded on the I/O thread, its wait in the outgoing queue included |
+
+`readLatencyEnabled`, `writeLatencyEnabled`, `decodingLatencyEnabled` and `encodingLatencyEnabled` switch them, on
+both managers.
+Histograms are shaped by `defaultTimersSettings` (`TimerSettings`: percentiles, published histogram, service level
+objectives, expected range), `builtInTimerSettings` per message type, and `timerSettings` by name for your
+application's timers. Each timer is registered for every message type the session sends or decodes.
+
 Every session also publishes the `session.logon.status` gauge, its `FixSession.getStatus()` as a code: 1 logged in,
 0 logged out inside session time (the one to alert on), 2 logged out outside session time, 3 logged out by an operator.
 A stopped session reads 3 until the engine stops, so a push registry's final publish reports it logged out. A pull
@@ -69,9 +94,9 @@ tags plus the ones passed:
 FixSessionsMonitoringContext monitoring = session.getPluginContext(FixSessionsMonitoringContext.class)
         .orElse(VoidFixSessionsMonitoringContext.getInstance());
 
-Counter orders = monitoring.getCounter("orders.received", "NewOrderSingle received", Map.of("venue", "xpar"));
-Timer pricing = monitoring.getTimer("orders.pricing", "Pricing an order", Map.of());
-Gauge inFlight = monitoring.getGauge("orders.in.flight", "Orders sent, not yet acknowledged", Map.of());
+Counter received = monitoring.getCounter("requests.received", "Requests received", Map.of("source", "desk-1"));
+Timer handling = monitoring.getTimer("requests.handling", "Handling a request", Map.of());
+Gauge pending = monitoring.getGauge("requests.pending", "Requests sent, not yet answered", Map.of());
 ```
 
 The same id and tags return the same meter, so asking again is cheap. A counter only goes up, and the backend turns

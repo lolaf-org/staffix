@@ -13,6 +13,24 @@ cannot write for you: the `FixApplication` beans that handle your messages.
 Its version comes from `staffix-bom`, imported as in [Getting started](getting-started.md#add-staffix-to-a-project).
 Working example: [`spring-boot-starter-example`](../examples/spring-boot-starter-example).
 
+**The starter brings the engine and no component.** Each property namespace below is read by its own module, so add
+the module of every namespace you use; a namespace whose module is missing is silently ignored.
+
+| namespace | module |
+|---|---|
+| `staffix.sessions-settings-stores-memory`, `-file`, `-jdbc` | `staffix-sessions-settings-store-memory-spring-boot`, `-file-`, `-jdbc-` |
+| `staffix.messages-stores-memory`, `-file`, `-jdbc`, `-async` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-`, `-async-` |
+| `staffix.messages-loggers-slf4j`, `-file`, `-otlp`, `-async` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-`, `-async-` |
+| `staffix.monitoring`, `staffix.monitoring.otlp` | `staffix-monitoring-micrometer-spring-boot`, `staffix-monitoring-micrometer-otlp-spring-boot` |
+| `staffix.tracing.otel` | `staffix-monitoring-tracing-otlp-spring-boot` |
+| `staffix.async-plugin`, `staffix.throttling-plugin` | `staffix-monitoring-async-plugin-spring-boot`, `staffix-monitoring-throttling-plugin-spring-boot` |
+| `staffix.alerts-publishers-slf4j`, `-alertmanager` | `staffix-alerts-publisher-slf4j-spring-boot`, `-alertmanager-` |
+| `staffix.admin-api-http`, `staffix.admin-api-jmx` | `staffix-admin-api-http-spring-boot`, `staffix-admin-api-jmx-spring-boot` |
+| `staffix.actuator` | `staffix-spring-boot-actuator` |
+| `staffix.ha-replication` | `staffix-ha-spring-boot` |
+
+The configuration below needs the memory settings store, the memory message store and the SLF4J logger.
+
 ## The shape of the configuration
 
 Every pluggable part is a property namespace, and instances are keyed by the same **instance ids** used in Java;

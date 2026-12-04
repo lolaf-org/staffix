@@ -19,6 +19,15 @@ each one needs.
 All are registered on the engine and selected per session by `fixMessageStoreInstanceId`. Every implementation passes
 one shared contract test suite, which [your own store](writing-components.md#testing-it) can run too.
 
+| store | settings | module |
+|---|---|---|
+| in memory | `MemoryMessageStoreSettings` | `staffix-messages-store-memory-impl` |
+| on file | `FileMessageStoreSettings` | `staffix-messages-store-file-impl` |
+| over JDBC | `JdbcMessageStoreSettings` | `staffix-messages-store-jdbc-impl` |
+| async wrapper | `AsyncMessagesStoreSettings` | `staffix-messages-store-async-impl` |
+
+Each has a `-spring-boot` module of the same name for [Spring Boot](spring-boot.md).
+
 ### In memory
 
 ```java
@@ -102,13 +111,15 @@ persistence affordable.
 
 Registered the same way, selected per session by `fixMessageLoggerInstanceId`.
 
-| logger                        | use                                                                                   |
-|-------------------------------|---------------------------------------------------------------------------------------|
-| `Slf4jMessagesLoggerSettings` | into your existing logging stack. `logIncoming` / `logOutgoing` toggle each direction |
-| `FileMessagesLoggerSettings`  | straight to file, without going through a logging framework                           |
-| `OtlpMessagesLoggerSettings`  | exports over OTLP, so messages land beside your metrics and traces; see [Choosing an HTTP client](http-clients.md) |
-| `DemuxMessagesLoggerSettings` | fans out to several of the above                                                      |
-| `AsyncMessagesLoggerSettings` | wraps any of them, see below                                                          |
+| logger | module | use |
+|---|---|---|
+| `Slf4jMessagesLoggerSettings` | `staffix-messages-logger-slf4j-impl` | into your existing logging stack. `logIncoming` / `logOutgoing` toggle each direction |
+| `FileMessagesLoggerSettings` | `staffix-messages-logger-file-impl` | straight to file, without going through a logging framework |
+| `OtlpMessagesLoggerSettings` | `staffix-messages-logger-otlp-impl` | exports over OTLP, so messages land beside your metrics and traces; see [Choosing an HTTP client](http-clients.md) |
+| `DemuxMessagesLoggerSettings` | `staffix-messages-logger-demux` | fans out to several of the above |
+| `AsyncMessagesLoggerSettings` | `staffix-messages-logger-async-impl` | wraps any of them, see below |
+
+All but the demux logger have a `-spring-boot` module of the same name.
 
 The quickstart uses the SLF4J logger with both directions on, which is why you can watch the session come up.
 
