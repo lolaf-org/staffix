@@ -189,7 +189,7 @@ the system property the tracing SPI reads — the three things the sections belo
 port: gRPC collectors listen on **4317**, not 4318.
 
 gRPC is not the faster choice. It allocates 1.3–2.7× what OTLP/HTTP does per publish, most of that being the HTTP/2
-it runs on rather than the framing; see [`http-clients`](../../http-clients/README.md#what-grpc-costs). Pick it when
+it runs on rather than the framing; see [`http-clients`](../../http-clients/README.md#measurements). Pick it when
 the collector offers no HTTP ingress.
 
 **What can and cannot do it.** gRPC reports its outcome in HTTP/2 trailers, and `java.net.http.HttpResponse` exposes

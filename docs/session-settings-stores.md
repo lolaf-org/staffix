@@ -262,7 +262,8 @@ looks like a placeholder is treated as one.
 </plugin>
 ```
 
-`mvn staffix-jdbc-ddl:generate-ddl` then writes `target/generated-ddl/schema.sql`.
+`mvn staffix-jdbc-ddl:generate-ddl` then writes `target/generated-ddl/schema.sql`. The
+[plugin's README](../jdbc-ddl-generator-maven-plugin/README.md) lists every parameter.
 
 **Two writers cannot overwrite each other.** Every row carries a version that each write checks and increments. When
 another engine or a person changed the row since this store read it, an `update` fails with an error saying so and the

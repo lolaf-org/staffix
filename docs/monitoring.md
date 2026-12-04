@@ -147,7 +147,8 @@ and on the session, `fixSessionPluginsInstanceId(OtelTracing.class, "tracing-acc
 
 **Add a sender beside the tracing module**: `staffix-monitoring-tracing-otlp-sender` for OTLP/HTTP, the default, or
 `staffix-monitoring-tracing-otlp-sender-grpc`. Without one, the engine fails at start with "No HttpSenderProvider
-found".
+found". Metrics and traces publish through the JDK HTTP client unless told otherwise: see
+[Choosing an HTTP client](http-clients.md).
 
 **W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow an order
 across firms. That has a configuration consequence: the session must be willing to accept fields outside the

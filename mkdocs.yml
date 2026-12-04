@@ -75,6 +75,7 @@ nav:
   - Operating:
       - monitoring.md
       - alerting.md
+      - http-clients.md
       - network-monitoring.md
       - runtime-administration.md
       - high-availability.md

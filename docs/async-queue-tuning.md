@@ -128,6 +128,9 @@ It only warns, since the queue works either way, and it checks nothing on disk o
 far fewer messages per second than a busy session sends, and the queue grows without end. With batching it keeps
 up, and the session thread's typical append costs less.
 
+Batching needs a wrapped store or logger that takes writes in batches: the file and JDBC stores, and the file, OTLP and
+demux loggers. Any other fails to start with `eventsBatching` above zero.
+
 **One reader thread is enough while the wrapped store keeps up.** Add threads when several sessions write to a slow
 store and the queue depth keeps rising: the async store's probe raises an alert at the depths set in
 `queueSizeThresholdsSettings`; see [Alerting](alerting.md#built-in-probes).
@@ -162,6 +165,16 @@ staffix:
 
 `builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholdsSettings` are set in Java
 only, through `AsyncStoreSettings.builder()`.
+
+```java
+AsyncStoreSettings.builder()
+        .asyncQueueDirectory("/var/lib/my-app/queues")
+        .queueSizeThresholdsSettings(AsyncStoreSettings.QueueSizeThresholdsSettings.builder()
+                .thresholds(Map.of(AlertLevel.WARNING, 100, AlertLevel.CRITICAL, 1000))
+                .evaluationInterval(Duration.ofSeconds(5))
+                .build())
+        .build()
+```
 
 ## Measured
 

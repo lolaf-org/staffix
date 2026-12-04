@@ -30,6 +30,7 @@ and on its threads, and its message path does not allocate.
 - [Spring Boot](spring-boot.md): How do I declare the whole engine in `application.properties`?
 - [Monitoring](monitoring.md): How do I get metrics, traces and dashboards without putting them on the message path?
 - [Alerting](alerting.md): How do I get told when a session is down, a store falls behind, or my own condition goes wrong?
+- [Choosing an HTTP client](http-clients.md): Which HTTP client should OTLP logs, metrics, traces and Alertmanager publish through, and how do I plug it in?
 - [Network monitoring](network-monitoring.md): How long is the line to my counterparty, and do our clocks agree?
 - [Runtime administration](runtime-administration.md): How do I log a session on, reset a sequence number, or reload settings on a running engine, over the protocol I actually use?
 - [High availability](high-availability.md): How do I run a follower engine that takes over my sessions when the leader fails, and what does my counterparty see?

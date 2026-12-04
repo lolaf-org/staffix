@@ -237,7 +237,7 @@ The async probes are added by `staffix-messages-store-async-impl` and `staffix-m
 session using them. The queue probe raises the highest level whose depth is reached in
 `QueueSizeThresholdsSettings.thresholds` (by default `WARNING` from 250, `MAJOR` from 1000, `CRITICAL` from 5000),
 measured every `evaluationInterval` (10 seconds by default). The resource probe holds until what failed to be written
-has been replayed. See the [async store README](../messages-stores/async/async-impl/README.md#queue-monitoring).
+has been replayed. [Tuning the async queue](async-queue-tuning.md#every-setting) shows how to set the thresholds.
 On a [high availability](high-availability.md) follower, the store probes of each session it holds a copy of are
 evaluated too, under the session's scope, although the session does not run there.
 
@@ -344,8 +344,8 @@ runs on its own thread, so an Alertmanager that is slow or down never delays the
 until that Alertmanager answers again.
 
 TLS, a proxy, timeouts and headers such as an `Authorization` go in `httpSenderSettings`, shared by every
-Alertmanager. The JDK HTTP client is used by default; `httpSenderFactory` swaps in another `HttpSender`, such as the
-OkHttp one.
+Alertmanager. The JDK HTTP client is used by default; `httpSenderFactory` swaps in another, see
+[Choosing an HTTP client](http-clients.md).
 
 From Spring Boot, add `staffix-alerts-publisher-alertmanager-spring-boot` and declare an instance:
 

@@ -77,8 +77,8 @@ JdbcMessageStoreSettings.builder()
 | `findFetchSize`            | 500                |
 | `scheduledExecutorService` | supplied if absent |
 
-Schemas are generated rather than shipped as a fixed `.sql`: the DDL generator plugin produces them for several
-dialects via Hibernate. `maxMessagesPerSession` with `pruningCheckInterval` keeps the table bounded: each check deletes a session's rows
+Create the tables with the [DDL generator plugin](../jdbc-ddl-generator-maven-plugin/README.md), `<schema>MESSAGES</schema>`,
+which writes the script for your database; its `tablePrefix` must match the store's. `maxMessagesPerSession` with `pruningCheckInterval` keeps the table bounded: each check deletes a session's rows
 past its newest `maxMessagesPerSession`, 10 000 rows per transaction.
 
 `findFetchSize` is how many rows a resend, or a high availability snapshot, reads per round trip. It is what lets a
@@ -105,7 +105,7 @@ Registered the same way, selected per session by `fixMessageLoggerInstanceId`.
 |-------------------------------|---------------------------------------------------------------------------------------|
 | `Slf4jMessagesLoggerSettings` | into your existing logging stack. `logIncoming` / `logOutgoing` toggle each direction |
 | `FileMessagesLoggerSettings`  | straight to file, without going through a logging framework                           |
-| `OtlpMessagesLoggerSettings`  | exports over OTLP, so messages land beside your metrics and traces                    |
+| `OtlpMessagesLoggerSettings`  | exports over OTLP, so messages land beside your metrics and traces; see [Choosing an HTTP client](http-clients.md) |
 | `DemuxMessagesLoggerSettings` | fans out to several of the above                                                      |
 | `AsyncMessagesLoggerSettings` | wraps any of them, see below                                                          |
 
@@ -196,7 +196,9 @@ AsyncMessagesStoreSettings.builder()
 ```
 
 Chronicle's queue is off-heap and memory-mapped, so the handover allocates nothing, and queued work survives a
-process crash rather than dying with the buffer that held it. Where to put the queue, batching, the reader threads
+process crash rather than dying with the buffer that held it. Stopping drains the queue within the stop deadline; what is left
+is written at the next start, which waits for it up to `flushPendingMessagesOnStartupDelay` and fails rather than run
+on stale sequence numbers. A store also fails to start while what it wraps is unavailable. Where to put the queue, batching, the reader threads
 and pretouching are in [Tuning the async queue](async-queue-tuning.md).
 
 | setting                                      | default    | what it is for                                                                 |

@@ -109,7 +109,8 @@ and `VERSION_LATEST`.
 For a message like QuoteRequest, in `org.lolaf.staffix.fix44`:
 
 - **`encoders.QuoteRequestEncoder`**: a fluent, type-safe builder. `setQuoteReqID(String)` exists; a misspelling is
-  a compile error, not a runtime reject.
+  a compile error, not a runtime reject. Session-level messages and BusinessMessageReject have none: the session
+  sends those itself.
 - **`fields.QuoteReqID`, `fields.Symbol`, …**: one class per field, carrying its tag, type and location.
 - **`msg.MessageTypes`**: the message-type constants, `MessageTypes.QuoteRequest`.
 - **enum classes** for fields the dictionary enumerates, so `Side.SideValues.BUY` rather than `'1'`.
@@ -217,8 +218,8 @@ from a file in your project as well as from the classpath:
 
 `dictionaryId` is how an application selects it: return `FixDictionaryId.of("counterparty-a",
 FixRegularVersion.VERSION_44)` from `FixApplication.getDictionaryId()` and every session bound to that application
-speaks your dictionary, while applications returning the default keep it. See the
-[plugin's own README](../fix-packages/fix-encoders-generator-maven-plugin/README.md) for the full option list.
+speaks your dictionary, while applications returning the default keep it. The
+[plugin's README](../fix-packages/fix-encoders-generator-maven-plugin/README.md) lists every parameter.
 
 Two companion plugins serve the same pipeline, and the rest of this guide covers them: the **Orchestra dictionary
 generator**, if you would rather cut your dictionary from an orchestration than maintain XML, and the **dictionary

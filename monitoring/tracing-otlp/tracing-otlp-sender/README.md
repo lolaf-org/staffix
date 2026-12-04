@@ -77,7 +77,7 @@ injects into it, including an `HttpVersion`. A factory passed this way ignores t
 where it also replaces that provider's otherwise-mandatory property.
 
 **The default is not the recommendation.** A production collector is HTTPS, and over TLS the JDK client allocates
-4.3× what OkHttp does. See the [`http-clients` comparison](../../../http-clients/README.md) before deciding.
+4.3× what OkHttp does. See [Choosing an HTTP client](https://staffix.lolaf.org/http-clients/) before deciding.
 
 ---
 
