@@ -120,11 +120,7 @@ For a message like QuoteRequest, in `org.lolaf.staffix.fix44`:
   the [HTTP admin API](runtime-administration.md#http-for-the-staffix-admin-console)
   decodes a session's messages with exactly the dictionary it runs.
 
-Encoders come from the session so they are bound to it:
-
-```java
-QuoteRequestEncoder encoder = session.newEncoder(QuoteRequestEncoder.class).asReusable();
-```
+Encoders come from the session, bound to it: see [Sending messages](sending-messages.md).
 
 Decoding is the mirror image: implement `FixMessageDecoder`, declare the message type, map the fields you care about
 onto setters. Fields you do not map are never parsed, see

@@ -155,11 +155,11 @@ A session gives the value with `fixApplicationSessionSetting(ACCOUNT, "ACC-1")` 
 |----------|-------------|
 | `onNoDecoderSetupForMessage` | a message arrives whose type has no decoder. Logs a warning by default; return `true` to answer with a BusinessMessageReject |
 | `onMessageReject`, `onBusinessMessageReject` | the peer rejected one of your messages, at the session or the application level. Both log a warning by default |
-| `onMessageSendingFailure` | a message could not be written |
+| `onMessageSendingFailure` | a message could not be written; see [Knowing a message went out](sending-messages.md#knowing-a-message-went-out) |
 | `onResendRequest` | a message is about to be resent at the peer's request: return `false` to have it covered by a gap fill instead |
 | `onSequenceReset` | this side sends a SequenceReset, as a gap fill or a reset |
 | `onHeartbeat`, `onTestRequest`, `onTestRequestResponse` | a Heartbeat, a TestRequest or its answer arrived. [Network monitoring](network-monitoring.md) derives round-trip time and clock offset from them |
 | `onAdminMessageEncoding`, `onMessageEncoding` | a session-level or an application message is being encoded: append fields to its header or trailer, and to the body of a session-level one |
 | `onCancelOnDisconnectTriggered` | cancel on disconnect fired; see [Cancel on disconnect](configuring-sessions.md#cancel-on-disconnect) |
-| `onNetworkWatermarkEvent` | the bytes waiting for the socket rose above `writeHighWatermark` (32 MiB by default) or fell back below `writeLowWatermark` (8 KiB), both in the acceptor's or initiator's `ioSettings`. A send is never refused: this is the signal to pause until the backlog drains |
+| `onNetworkWatermarkEvent` | the bytes waiting for the socket crossed a watermark: the signal to pause sending, or to resume. See [When the peer reads slower than you send](sending-messages.md#when-the-peer-reads-slower-than-you-send) |
 | `getFixApiVersion` | the name and version of the API this application implements, sent in the Logon as ApplicationSystemName(1603) and its version (1604) when the session sets `advertiseApplicationOnLogon`. Defaults to the dictionary's FIX version |

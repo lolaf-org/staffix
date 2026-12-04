@@ -49,34 +49,18 @@ session; you are stopping every session that worker owns.
 and any per-session scratch space need no synchronisation at all. That is why `asReusable()` is safe inside
 `onDecoded`, and it is most of where the engine's speed comes from.
 
-## Sending, and the one asymmetry worth knowing
+## Sending
 
-`send()` behaves differently depending on where you call it from.
+`send` is safe from any thread, but **an encoder is free again at a different moment**: on the session's I/O thread
+as soon as `send` returns, from any other thread only once the message is written. A reusable encoder therefore
+belongs to the I/O thread, and other threads take one per message from a pool. Off the I/O thread, `send` also
+**blocks** when the session's write queue is full. [Sending messages](sending-messages.md#which-encoder-to-use) has the
+details, and what happens with no connection.
 
-**On the I/O thread** the message is usually encoded and written inline. When it has to wait, behind a write the
-socket has not fully taken, while the session recovers missing messages, or with no connection, the session copies it
-into an encoder of its own. Either way **a reusable encoder is free again as soon as `send` returns**, and the
-quickstart's acceptor relies on exactly this.
-
-**Off the I/O thread** the call enqueues a write task. Two consequences:
-
-1. The encoder is **not** free when `send` returns; it is read later, on the I/O thread. Reusing a single encoder
-   instance across threads is a race. Use `newEncodersPool(id, multiThreadedBorrows = true, …)` instead.
-2. The queue is bounded, by `getWriteTasksQueueCapacity()`. When it is full, **your thread blocks** until the I/O
-   thread drains it. That is backpressure, and it is deliberate, but it means a slow socket can stall your producer.
-
-**With no connection** there is no I/O thread to enqueue to, so the call is handed to the engine's
-disconnected-sessions thread instead. The message still takes its MsgSeqNum(34) and reaches the store, which is how
-the counterparty comes to ask for it on the next logon, but that now happens just after `send` returns rather than
-within it: read the store straight back and you may still see the old number. Your callback is told
-`NO_CONNECTED_SESSION`.
-
-One thread serves every disconnected session of the engine, that work being rare and small.
-`FixEngineBuilder.disconnectedSessionsExecutor` takes one of your own to pool it with the rest of the application's
-threads; it **must be single threaded**, since it stands in for the one I/O thread that owns a connected session.
-
-`send` and `bufferize`/`flush` are documented as safe to call from any thread; the encoder you hand them is what
-needs care.
+A session with no connection has no I/O thread: one engine thread serves every disconnected session, that work being
+rare and small. `FixEngineBuilder.disconnectedSessionsExecutor` takes one of your own to pool it with the rest of the
+application's threads; it **must be single threaded**, since it stands in for the one I/O thread that owns a
+connected session.
 
 ### Getting onto the I/O thread deliberately
 
@@ -85,11 +69,6 @@ session.processTask(() -> { /* runs on this session's I/O thread */ });
 ```
 
 Use it when you need to touch per-session state that the I/O thread owns, rather than reaching into it from outside.
-
-### Batching
-
-`bufferize(...)` accumulates messages and `flush()` writes them in one go: better use of the TCP window at the cost
-of slightly higher latency for the earlier messages. Prefer it to calling `send` in a loop.
 
 ## Getting work off the I/O thread: `MessageExecutor`
 

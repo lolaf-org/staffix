@@ -21,6 +21,7 @@ and on its threads, and its message path does not allocate.
 - [Writing a FixApplication](fix-application.md): Which callbacks does a session call, in what order, and how do I check a logon without blocking?
 - [Decoding a message](decoding-messages.md): How do I read an inbound message, and why does Staffix only decode the fields I asked for?
 - [Decoding in depth](decoding-messages-advanced.md): Why decoding works this way, what a header field costs, and what do I use when typed bindings are not enough?
+- [Sending messages](sending-messages.md): Which encoder do I use from which thread, how do I batch, and how do I know a message went out?
 - [Efficient identifier usage](efficient-identifiers-usage.md): How do I mint and decode ids without allocating, and do I want a UUID or a Snowflake?
 - [Configuring a session](configuring-sessions.md): How do I declare a session, wire it to the engine's parts, and make it behave the way my counterparty expects?
 - [Session settings stores](session-settings-stores.md): Where are my session settings kept, and how do I load them from YAML, the classpath or the environment?

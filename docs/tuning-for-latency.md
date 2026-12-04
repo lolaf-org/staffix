@@ -127,11 +127,8 @@ For fields that must become objects, `ObjectInstanceStrategy` decides the alloca
 
 ## 7. Reuse encoders
 
-`session.newEncoder(X.class).asReusable()` gives an encoder you fill in and send repeatedly instead of building a new
-one per message. Inside a decoder's `onDecoded` you are on the session's I/O thread, where the encoder is yours again
-as soon as `send` returns, which is what makes reuse safe there, and the quickstart's acceptor does exactly this.
-
-Sessions also expose a pool via `newEncodersPool()` for the paths where a single reusable instance will not do.
+A new encoder per message allocates. On the session's I/O thread, keep one `asReusable()` encoder per message type;
+from other threads, borrow from a pool. See [Which encoder to use](sending-messages.md#which-encoder-to-use).
 
 ## 8. Keep persistence and logging off the message path
 
