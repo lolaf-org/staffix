@@ -66,7 +66,7 @@ counterparty only sees a disconnection. See [High availability](docs/high-availa
 
 ## Admin console
 
-[staffix-admin](https://github.com/lolaf-org/staffix-admin) is a web console for staffix engines. It shows every
+[staffix-admin](https://staffix-admin.lolaf.org/) is a web console for staffix engines. It shows every
 session of every engine at a glance, controls them (logon, logout, sequence numbers, switching to a backup), edits
 their settings, sends messages, and reads their availability, metrics and FIX logs from your Prometheus, Loki,
 Elasticsearch or ClickHouse backends. Logged messages are decoded with the remote session's own dictionary, and a

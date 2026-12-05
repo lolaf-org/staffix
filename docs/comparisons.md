@@ -72,7 +72,7 @@ QuickFIX/J's JMX beans let an operator log a session on or off, reset it and set
   growing) and on your application's own conditions, and published to SLF4J or Prometheus Alertmanager. See
   [Alerting](alerting.md). QuickFIX/J has none.
 - **HTTP as well as JMX**: the same API is served over an authenticated HTTP API, which the
-  [staffix admin console](https://github.com/lolaf-org/staffix-admin) drives to monitor and operate every engine.
+  [staffix admin console](https://staffix-admin.lolaf.org/) drives to monitor and operate every engine.
 
 ### Extending it
 

@@ -69,7 +69,7 @@ Copy the string from the first into the second.
 ## HTTP, for the staffix admin console
 
 `staffix-admin-api-http-impl` serves the admin API as JSON over HTTP, with the JDK's own HTTP server, and announces
-the engine to a [staffix admin console](https://github.com/lolaf-org/staffix-admin), which then shows its sessions and
+the engine to a [staffix admin console](https://staffix-admin.lolaf.org/), which then shows its sessions and
 drives them. Nothing has to be configured on the console side: the engine tells it where it is and which token to use.
 
 ```java
