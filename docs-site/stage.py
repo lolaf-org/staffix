@@ -17,9 +17,9 @@
 """Stages the sources of staffix.lolaf.org for Zensical, which runs no MkDocs hooks.
 
 The markdown is written for GitHub, where a link resolves against the repository. The site holds only docs/, so the
-staged copy rewrites a link leaving docs/ to its GitHub URL, and the two READMEs become the home and guides pages. It
-also writes llms.txt (llmstxt.org) from docs-site/llms.md and the guides table, and llms-full.txt, every page in nav
-order with absolute links, so an agent gets the whole documentation in one fetch.
+staged copy rewrites a link leaving docs/ to its GitHub URL, and the root README becomes the home page. It also writes
+llms.txt (llmstxt.org) from docs-site/llms.md, whose list must name every page of the nav, and llms-full.txt, every
+page in nav order with absolute links, so an agent gets the whole documentation in one fetch.
 
 Usage: python3 docs-site/stage.py [staging directory, default target/docs-site], then zensical build there.
 """
@@ -37,9 +37,8 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 SITE_URL = re.compile(r"^site_url: *(\S+)$", re.MULTILINE)
 NAV_PAGE = re.compile(r"^ *- +(?:[^:\n]+: +)?(\S+\.md)$", re.MULTILINE)
-SITE_PAGE_BY_REPO_PATH = {"README.md": "index.md", "docs/README.md": "guides.md"}
+SITE_PAGE_BY_REPO_PATH = {"README.md": "index.md"}
 REPO_PATH_BY_SITE_PAGE = {page: path for path, page in SITE_PAGE_BY_REPO_PATH.items()}
-GUIDE_ROW = re.compile(r"^\| *\[([^\]]+)\]\(([^)]+)\) *\| *(.+?) *\|$", re.MULTILINE)
 
 
 def stage(staging):
@@ -47,7 +46,7 @@ def stage(staging):
     site_url = SITE_URL.search(config).group(1)
     if staging.exists():
         shutil.rmtree(staging)
-    shutil.copytree(ROOT / "docs", staging / "docs", ignore=shutil.ignore_patterns("README.md"))
+    shutil.copytree(ROOT / "docs", staging / "docs")
     shutil.copy2(ROOT / "mkdocs.yml", staging)
 
     absolute_markdown_by_page = {}
@@ -62,24 +61,24 @@ def stage(staging):
     full = [f"Source: {absolute_url(page, '', site_url)}\n\n{absolute_markdown_by_page[page]}"
             for page in nav_pages(config)]
     (staging / "docs" / "llms-full.txt").write_text("\n\n---\n\n".join(full), encoding="utf-8")
-    (staging / "docs" / "llms.txt").write_text(llms_txt(site_url, absolute_markdown_by_page["guides.md"]),
-                                               encoding="utf-8")
+    (staging / "docs" / "llms.txt").write_text(llms_txt(site_url, nav_pages(config)), encoding="utf-8")
 
 
 def site_pages():
-    return [*REPO_PATH_BY_SITE_PAGE, *(page.name for page in (ROOT / "docs").glob("*.md") if page.name != "README.md")]
+    return [*REPO_PATH_BY_SITE_PAGE, *(page.name for page in (ROOT / "docs").glob("*.md"))]
 
 
 def nav_pages(config):
     return NAV_PAGE.findall(config.split("\nnav:\n", 1)[1])
 
 
-def llms_txt(site_url, guides_markdown):
-    intro = (ROOT / "docs-site" / "llms.md").read_text(encoding="utf-8").rstrip()
-    guides = [f"- [Overview]({site_url}): what Staffix is, its figures and a quickstart"]
-    guides += [f"- [{title}]({url}): {answers}" for title, url, answers in GUIDE_ROW.findall(guides_markdown)]
-    return (f"{intro}\n\n## Docs\n\n" + "\n".join(guides)
-            + f"\n\n## Optional\n\n- [llms-full.txt]({site_url}llms-full.txt): every page above in one"
+def llms_txt(site_url, nav):
+    llms = (ROOT / "docs-site" / "llms.md").read_text(encoding="utf-8").rstrip()
+    unlisted = [page for page in nav if page not in LINK_TARGET.findall(llms)]
+    if unlisted:
+        sys.exit(f"docs-site/llms.md lists no description for {', '.join(unlisted)}")
+    llms = rewrite_links(llms, lambda match: "](" + absolute_url(match.group(1), "", site_url))
+    return (f"{llms}\n\n## Optional\n\n- [llms-full.txt]({site_url}llms-full.txt): every page above in one"
             " markdown file\n")
 
 

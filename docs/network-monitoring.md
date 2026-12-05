@@ -12,8 +12,6 @@ Three numbers per session, updated as it runs:
 | `clockOffset` | EMA-smoothed remote-vs-local wall-clock offset. **Positive means the remote clock is ahead of yours** |
 | `sampleTime` | local wall-clock instant of the most recent accepted sample |
 
----
-
 ## How it is measured
 
 The probe is a plain `TestRequest(35=1)`, answered by the `Heartbeat(35=0)` the standard obliges the peer to send
@@ -46,8 +44,6 @@ When continuous probing is on, the whole state is discarded as the session goes 
 line, and its predecessor's numbers say nothing about it. A session measuring only from heartbeat-driven
 TestRequests keeps its last estimate across the reconnect, so treat `sampleTime` as part of the reading: an old
 `sampleTime` means an old line.
-
----
 
 ## Turning it on
 
@@ -89,8 +85,6 @@ staffix.sessions-settings-stores-memory.instances.SHARED.sessions[0].rtt-measure
 and being stored and logged: at one second, 86,400 extra messages a day each way. Pick the interval from how fast you
 need to see the line change; the EMA provides the precision. Off the wire the cost is small: one scheduled task, a map
 insert and removal per probe, and two EMA updates per sample, on the session's I/O thread.
-
----
 
 ## Reading the numbers
 
@@ -137,8 +131,6 @@ which is also the setup to calibrate on.
 The underlying protocol event is also available raw, without any of the estimation, as
 `FixApplication.onTestRequestResponse(session, testReqID, remoteTimestamp)`.
 
----
-
 ## Calibrating `sendingTimeToWireDelay`
 
 Worth understanding before you trust the offset. The NTP formula assumes the remote's timestamp is taken at the
@@ -163,8 +155,6 @@ Against a real counterparty you cannot calibrate this directly, since you cannot
 genuine skew. Calibrate against your own engine on loopback and treat the result as the floor of what any peer's
 send path costs.
 
----
-
 ## What the numbers are and are not
 
 - **RTT is application-level, not ICMP.** It measures the line *plus* the peer's engine picking the TestRequest up
@@ -178,8 +168,6 @@ send path costs.
 - **Both are EMAs, not the last sample.** They deliberately lag a step change in the line by roughly
   `emaTimeWindow`. If you want to alert on a sudden move, alert on the metric's own rate of change rather than
   expecting the estimate to jump.
-
----
 
 ## The liveness layer underneath
 
@@ -195,8 +183,6 @@ session protocol, not an option:
 If nothing is received for a heartbeat interval the session sends a TestRequest, and if that goes unanswered within
 another interval it disconnects, which is the point of it: a TCP connection can be dead for minutes without the
 socket noticing.
-
----
 
 ## When the clocks disagree enough to matter
 

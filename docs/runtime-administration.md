@@ -1,10 +1,8 @@
 # Runtime administration
 
-Sessions need operating: log one on, reset a sequence number after a counterparty's overnight, reload settings
-without a restart. Staffix separates **what those operations are** from **how they reach the engine**, so you are not
+Sessions need operating: log one on, reset a sequence number at a counterparty's request, reload settings without
+a restart. Staffix separates **what those operations are** from **how they reach the engine**, so you are not
 forced onto a management protocol you do not use.
-
----
 
 ## The two layers
 
@@ -28,15 +26,13 @@ forced onto a management protocol you do not use.
 **`AdminApiExporter`** is the SPI that publishes that contract over a transport. `JmxAdminApi` and `HttpAdminApi`
 are two implementations of it, and nothing more privileged than that.
 
----
-
 ## JMX, the shipped exporter
 
 ```java
 FixEngineBuilder.builder()
         .adminApiExporter(JmxAdminApiSettings.builder()
                 .instanceId("my-fix-jmx-admin")
-                .jmxDomain("com.example.trading")
+                .jmxDomain("com.example.gateway")
                 .build())
         // …
 ```
@@ -60,16 +56,15 @@ as its high availability, are listed by the engine-level MBean's `ProbedComponen
 
 An engine with [high availability](high-availability.md) also registers `type=FixHa`: `Status` and `SessionStatuses`
 (the role, the epoch, the leader, what the election supports, each follower and replicated session), and the
-operations `switchover()` and `switchoverTo(nodeId)` (answering its outcome), `updateElectable(boolean)` (maintenance mode), `resync()` and
-`resyncSession(String fixSessionId, String fixSessionType)`. An engine that does not lead refuses the session actions above, since
-running one there would put the session up on both nodes. Changes to a replicated settings store are refused there too:
-make them on the leader, which [passes them to the follower](high-availability.md#session-settings-on-every-node).
+operations `switchover()` and `switchoverTo(nodeId)` (answering its outcome), `updateElectable(boolean)` (maintenance
+mode), `resync()` and `resyncSession(String fixSessionId, String fixSessionType)`. An engine that does not lead
+refuses the session actions above, since running one there would put the session up on both nodes. Changes to a
+replicated settings store are refused there too: make them on the leader, which
+[passes them to the follower](high-availability.md#session-settings-on-every-node).
 
-The engine-level MBean names a session by its full `toString()` form, `alpha.trading:VERSION_44:SENDER->TARGET`, in
+The engine-level MBean names a session by its full `toString()` form, `alpha.main:VERSION_44:SENDER->TARGET`, in
 both `getInitiatorsTargets()` and `switchInitiatorSession(String)`: a session name is unique only within its group.
 Copy the string from the first into the second.
-
----
 
 ## HTTP, for the staffix admin console
 
@@ -116,60 +111,85 @@ A session is always addressed by its name: an acceptor session's, or an initiato
 the initiator is running. An operation answers once the engine has taken it, not once the session reached the new
 state: read `status` again to see it.
 
-| request, under `v1/` | |
-|---------|---|
-| `GET sessions` | every running session: its configs (for an initiator the main one, then its backups, with the addresses each dials), each config's identity and dictionaries, its messages logger and monitoring plugin instance ids, the session settings store holding it; with a `version`, also its `ETag`, that changes only when the sessions or their settings do |
-| `GET status` | every session's `status` (`LOGGED_IN`, `LOGGED_OUT_BY_OPERATOR`, `LOGGED_OUT_OUTSIDE_SESSION_TIME`, `LOGGED_OUT_INSIDE_SESSION_TIME`), running config, sequence numbers, whether an update of its settings waits for its next connection (`pendingSettingsUpdate`), `probesVersion` and the worst level of its ongoing alerts (`alertLevel`, absent when none), the same for each of the engine's own components with probes (`components`), with `sessionsVersion` and `alertsVersion`: fetch `sessions` or `alerts` again when one differs |
-| `GET alerts` | every probe in alert across the engine: session (or `component`), probe, level, message, since and runbook URL, with the `alertsVersion` it is at least as recent as |
-| `GET sessions/{group}/{name}/probes` | the session's [probes](alerting.md): name, description, intervals, labels and runbook URL; the `ETag` is its `probesVersion` in `status`, which changes only when a probe is added or removed |
-| `GET sessions/{group}/{name}/probes/states` | where each probe stood at its last evaluation: level, message and since while in alert |
-| `POST sessions/{group}/{name}/probes/{probe}/clear` | [clears the probe's alert by hand](alerting.md#clearing-an-alert-by-hand); 409 when it is not in alert or its evaluator refuses |
-| `GET engine/{component}/probes`, `GET engine/{component}/probes/states`, `POST engine/{component}/probes/{probe}/clear` | the same for one of the engine's own components with probes, such as `ha`; 404 for a component without probes |
-| `GET schemas/session-settings` | the JSON Schema of a session's settings document, every field described, with its default |
-| `GET sessions/{group}/{name}/settings` | the session's settings as a document of that schema; an application setting declared secret, or whose name looks secret, is masked |
-| `PUT sessions/{group}/{name}/settings?restart=true\|false` | replaces them in the store holding them. `restart` is required: `true` restarts a live session on them now, `false` leaves it on its old settings until it next connects; a disconnected session is rebuilt on them at once either way. A masked value keeps the session's. An acceptor session's CompIDs may change, with `restart=true`; an initiator's id is set by its targets |
-| `DELETE sessions/{group}/{name}/settings` | removes the session from its store, which stops it: a live session is logged out and disconnected |
-| `GET sessions/{group}/{name}/application-settings` | the application settings the session's application declares, `{"id", "description", "secret"}` |
-| `POST sessions/{group}/{name}/logon`, `logout` | |
-| `POST sessions/{group}/{name}/reset` | `{"mode": "RESET_SEQUENCE"}` |
-| `PUT sessions/{group}/{name}/seqnums` | `{"incoming": 1, "outgoing": 1}`, either may be left out |
-| `POST sessions/{group}/{name}/messages` | `{"messages": ["35=B|148=hello|"], "separator": "|", "possDup": false}`, sent in order; stops at the first refused one |
-| `POST sessions/{group}/{name}/activate` | `{"config": "trading-drp"}` switches an initiator session to one of its configs |
-| `GET sessions/meters`, `GET sessions/{group}/{name}/meters` | the meters each running session (or this one) publishes, with their descriptions: the monitoring's own and the application's custom timers once it asked for them |
-| `GET engine/meters` | the meters of the engine's own components, such as its high availability, tagged with the engine alone |
-| `GET ha`, `GET ha/sessions` | the engine's [high availability](high-availability.md): role, epoch, leader, what its election supports, each follower (connected, in sync, unsent bytes, lag) or the connection to the leader; and per replicated session, its mode, whether a follower holds it, and on a follower whether it would be taken over cleanly now. 404 on an engine without |
-| `POST ha/switchover` | hands leadership to the sync follower with the least left to store, or `?to=<node id>`'s, a disaster-recovery copy included (400 for a node that is not a peer): logs the sessions out, hands every write over, transfers; answers `{"outcome": "TRANSFERRED"}`, or `NO_FOLLOWER_IN_SYNC`, `FOLLOWER_STORE_BEHIND` (nothing changed), `NOT_HANDED_OVER`, `NOT_TRANSFERRED` (this node leads again) |
-| `POST ha/electable` | `{"electable": false}` takes the node out of elections for maintenance, `true` puts it back; a leader switches over first; 409 when the election cannot, or that switchover does not succeed |
-| `POST ha/resync`, `POST ha/sessions/{group}/{name}/resync` | sends the follower a fresh copy of every replicated session, or of one, named as `ha/sessions` lists it; leader only (409 otherwise) |
-| `GET session-components` | what a session's settings can name: application factories with their application ids, message stores, messages loggers, session plugins with the plugin types (full class names) they serve |
-| `GET session-settings-stores`, `POST session-settings-stores/{id}/reload?restart=true\|false` | each store says whether a change made through the API survives a restart (`persistent`); a reload takes the required `restart` as `PUT sessions/{group}/{name}/settings` does |
-| `POST session-settings-stores/{id}/sessions` | adds a session, a settings document, to the store, which starts it; answers `201` with its `Location` |
-| `GET components` | the messages loggers and session plugins the engine was built with, each with its type and plain settings (nested ones included; functions, executors and credentials left out or masked); a plugin also lists the plugin types it serves, a wrapper's delegates included. Introspection: the fields follow the settings classes and may change with them |
-| `GET dictionaries/{id}` | a dictionary a session config lists in `sessions`, with its SHA-256 as `ETag` |
+Every request is under `v1/`; `{session}` stands for `{group}/{name}`. The OpenAPI document at `GET /openapi.yaml`
+has every request and response body.
 
-A session switching config while an operation on it runs answers 409: retry. The read-only token is answered 403 for
+**Sessions**
+
+| request | does |
+|---|---|
+| `GET sessions` | the running sessions: their configs (an initiator's main one, then its backups, with their addresses), identities, dictionaries, logger, monitoring plugin and settings store. Its `ETag` changes only when the sessions or their settings do |
+| `GET status` | each session's `status` (`LOGGED_IN`, `LOGGED_OUT_BY_OPERATOR`, `LOGGED_OUT_OUTSIDE_SESSION_TIME`, `LOGGED_OUT_INSIDE_SESSION_TIME`), running config, sequence numbers, `pendingSettingsUpdate` and worst ongoing alert; the same for the engine's components with probes; `sessionsVersion` and `alertsVersion` say when to fetch `sessions` or `alerts` again |
+| `POST sessions/{session}/logon`, `logout` | logs the session on or out |
+| `POST sessions/{session}/reset` | `{"mode": "RESET_SEQUENCE"}` |
+| `PUT sessions/{session}/seqnums` | `{"incoming": 1, "outgoing": 1}`, either left out to keep it |
+| `POST sessions/{session}/messages` | `{"messages": ["35=B|148=hello|"], "separator": "|", "possDup": false}`: sent in order, stopping at the first refused |
+| `POST sessions/{session}/activate` | `{"config": "main-dr"}`: switches an initiator session to one of its configs |
+
+**Settings**
+
+| request | does |
+|---|---|
+| `GET schemas/session-settings` | the JSON Schema of a session's settings document, every field described with its default |
+| `GET sessions/{session}/settings` | the settings as such a document; secret application settings, and names that look secret, are masked |
+| `PUT sessions/{session}/settings?restart=` | replaces them in their store; a masked value keeps the session's. `restart` is required: `true` restarts a live session now, `false` at its next connection; a disconnected one is rebuilt at once. An acceptor session's CompIDs may change, with `restart=true`; an initiator's are set by its targets |
+| `DELETE sessions/{session}/settings` | removes the session from its store, which logs it out and stops it |
+| `GET sessions/{session}/application-settings` | the [settings the application declares](fix-application.md#settings-the-application-needs) |
+| `GET session-settings-stores` | the stores, each saying whether a change survives a restart (`persistent`) |
+| `POST session-settings-stores/{id}/reload?restart=` | rereads a store; `restart` as for `PUT settings` |
+| `POST session-settings-stores/{id}/sessions` | adds a session, a settings document, which starts it; `201` with its `Location` |
+| `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, plugins and the plugin types they serve |
+
+**Alerts and meters**
+
+| request | does |
+|---|---|
+| `GET alerts` | every probe in alert across the engine, with the `alertsVersion` it is at least as recent as |
+| `GET sessions/{session}/probes`, `…/probes/states` | the session's [probes](alerting.md), and where each stood at its last evaluation. The `ETag` is the `probesVersion` in `status` |
+| `POST sessions/{session}/probes/{probe}/clear` | [clears an alert by hand](alerting.md#clearing-an-alert-by-hand); 409 when not in alert or refused |
+| `GET engine/{component}/probes`, `…/probes/states`, `POST …/probes/{probe}/clear` | the same for an engine component with probes, such as `ha`; 404 for one without |
+| `GET sessions/meters`, `GET sessions/{session}/meters` | the meters the sessions publish, with descriptions, the application's own included |
+| `GET engine/meters` | the meters of the engine's own components |
+
+**[High availability](high-availability.md)** (404 on an engine without it)
+
+| request | does |
+|---|---|
+| `GET ha`, `GET ha/sessions` | the node's role, leader and followers, and each replicated session's state; see [Watching it](high-availability-operations.md#watching-it) |
+| `POST ha/switchover`, `?to=<node id>` | a [planned switchover](high-availability-operations.md#planned-switchover-and-maintenance); answers its `outcome` |
+| `POST ha/electable` | `{"electable": false}` for maintenance, `true` to put the node back; 409 when it cannot |
+| `POST ha/resync`, `POST ha/sessions/{session}/resync` | sends the followers a fresh copy of every replicated session, or one; leader only |
+
+**Engine**
+
+| request | does |
+|---|---|
+| `GET components` | the loggers and plugins the engine was built with, their types and plain settings (credentials masked); follows the settings classes, so may change with them |
+| `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
+
+A session switching config while an operation on it runs answers 409: retry. The read-only token gets 403 for
 anything but a `GET`.
 
-With [high availability](high-availability.md#session-settings-on-every-node), a change to a replicated settings store is
-made on the leader (409 on a follower) and reaches the follower without the call waiting for it; on a follower,
-`GET ha` lists what still differs in `sessionSettingsDifferences`.
+With [high availability](high-availability.md#session-settings-on-every-node), a change to a replicated settings
+store is made on the leader (409 on a follower) and reaches the follower without the call waiting for it; on a
+follower, `GET ha` lists what still differs in `sessionSettingsDifferences`.
 
-An error answers with its status and an `application/problem+json` body, `{"status": 409, "detail": "..."}`.
-The API is described by an OpenAPI 3.1 document at `GET /openapi.yaml`, served without a token.
+An error answers with its status and an `application/problem+json` body, `{"status": 409, "detail": "..."}`. The
+OpenAPI 3.1 document is served without a token.
+
 A failed announcement is logged and retried; it never stops the engine or the API. The announcement is the console's
-protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to `<url>/api/engines/announce`
-with HTTP Basic credentials; another tool can receive it on that path.
+protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to `<url>/api/engines/announce` with HTTP
+Basic credentials; another tool can receive it on that path.
 
 Serve it over HTTPS outside a test setup (`sslContext`), and announce to an `https` console: the token travels in
 every request and in the announcement, and the API can send messages on your sessions. An engine announcing to a
 plain `http` console logs a warning at start.
 
----
-
 ## Writing your own exporter
 
-If JMX is not your operational protocol, implement `AdminApiExporter` and register it with a settings object like
-any other part: the whole administrative surface is then available over REST, gRPC or your own management bus.
+If JMX is not your operational protocol, implement `AdminApiExporter` and plug it in with its settings and a factory
+like any other part (see [Writing your own components](writing-components.md)): the whole administrative surface is
+then available over REST, gRPC or your own management bus.
 
 ```java
 public class RestAdminApi implements AdminApiExporter {
@@ -177,27 +197,22 @@ public class RestAdminApi implements AdminApiExporter {
 }
 ```
 
-The exporter is chosen by settings like every other pluggable part, so swapping transports is a configuration change
-rather than a fork. Look at
+Swapping transports is then a configuration change rather than a fork. Look at
 [`JmxAdminApi`](../admin-apis/jmx/jmx-impl/src/main/java/org/lolaf/staffix/admin/jmx/JmxAdminApi.java) as the
 worked example: it is a thin adapter, and yours should be too.
 
----
-
 ## Spring Boot
 
-The starter wires the JMX and HTTP exporters from properties, and the actuator module adds a `fix-sessions` endpoint; the
-properties are in [Spring Boot](spring-boot.md#monitoring-and-admin).
+The starter wires the JMX and HTTP exporters from properties, and the actuator module adds a `fix-sessions`
+endpoint; the properties are in [Spring Boot](spring-boot.md#monitoring-and-admin).
 
 `staffix.actuator.fix-session-state-contributes-to-health-status=true` turns the health endpoint DOWN when a session
 that should be logged in is not: it is inside its schedule, nobody logged it out on purpose, and it is not logged in.
 A session outside its session time, or logged out through the admin API, stays UP: DOWN is exactly a
 `logonStatus` of `LOGGED_OUT_INSIDE_SESSION_TIME`. The health details show each session's `logonStatus`,
-`desiredState` and `withinSessionTime`, so a DOWN can be traced to its session. It is off by
-default: a load balancer should usually see a counterparty outage, but a liveness probe should not restart the
-application over it, so feed it to a readiness check, not a liveness one.
-
----
+`desiredState` and `withinSessionTime`, so a DOWN can be traced to its session. It is off by default: a load
+balancer should usually see a counterparty outage, but a liveness probe should not restart the application over it,
+so feed it to a readiness check, not a liveness one.
 
 ## Switching an initiator to a backup
 
@@ -209,11 +224,11 @@ target it starts on, and backup targets it can be switched to:
 FixInitiatorBuilder.builder()
         .mainTarget(FixInitiatorTarget.builder()
                 .fixSessionId(mainSessionId)
-                .connectAddress(new InetSocketAddress("fix.broker.com", 9876))
+                .connectAddress(new InetSocketAddress("fix.peer.example", 9876))
                 .build())
         .backupTarget(FixInitiatorTarget.builder()
                 .fixSessionId(backupSessionId)
-                .connectAddress(new InetSocketAddress("dr.broker.com", 9876))
+                .connectAddress(new InetSocketAddress("dr.peer.example", 9876))
                 .build())
         .build();
 ```
@@ -241,8 +256,6 @@ The other admin operations address the session an initiator runs now. A change o
 to the session running now, whichever target it is, and while they are removed from their store no switch is
 possible.
 
----
-
 ## Reloading settings
 
 `reloadFixSessionsSettingsStore(instanceId, restartLiveSessions)` re-reads one settings store. With the file-backed
@@ -264,4 +277,7 @@ through the store's `add`, `remove` and `update`, which is what initiators and a
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.
 
-Calling `add`, `remove` or `update` on a store directly behaves as a reload with `restartLiveSessions` false.
+Calling `add`, `remove` or `update` on a store directly, or `updateFixSessionSettings(sessionId, settings, restart)` on
+the admin API, applies the same rules. A live session waiting for its next connection reports it:
+`FixSession.hasPendingSettingsUpdate()`, and `pendingSettingsUpdate` in `GET status`. An operator's logon or logout
+outlives the rebuild, unless the change sets `desiredSessionState` itself.

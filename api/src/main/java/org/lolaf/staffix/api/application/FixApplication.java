@@ -101,9 +101,9 @@ public interface FixApplication {
     List<FixMessageDecoder> setup(FixSessionSettings fixSessionSettings, FixSession fixSession, Set<MessageType> encodedMessagesTypes);
 
     /**
-     * Called when a session is created, typically when the initiator or acceptor start or when an administrative call adds a session on the fly
-     * Called only once during the application lifecycle
-     * At this stage session plugins are fully initialized and ready to get retrieved trough {@link FixSession#getPluginContext(Class)}
+     * Called once per session object: when an initiator or acceptor starts, when a session is added at runtime, and again
+     * for the new object each time a settings change rebuilds the session, so attach probes and per-session state here.
+     * Session plugins are up, so {@link FixSession#getPluginContext(Class)} finds them.
      *
      * @param fixSession          the FIX session that has been created
      * @param fieldsRegistry      the registry of FIX fields available for this session

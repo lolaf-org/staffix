@@ -12,8 +12,6 @@ Three stores ship with Staffix:
 | file | `staffix-sessions-settings-store-file-impl` | YAML files, in a directory or at URIs | to the directory, never to URIs |
 | JDBC | `staffix-sessions-settings-store-jdbc-impl` | a database table, one row per session | to the table |
 
----
-
 ## How the engine uses a store
 
 A store is registered on the engine like every other component, under an instance id:
@@ -49,8 +47,6 @@ disconnected by it.
 A store is looked up by `FixSessionId` **and** `FixSessionType`, so one store may hold the acceptor and the initiator
 side of the same id.
 
----
-
 ## The memory store
 
 The sessions are declared in Java and held in memory:
@@ -73,8 +69,6 @@ The store has no backing source: `add`, `update` and `remove` change what it hol
 for tests, for sessions built from your own configuration system, and for Spring Boot, where
 `staffix.sessions-settings-stores-memory.instances.<name>.sessions[n]` declares its sessions (see [Spring
 Boot](spring-boot.md#sessions)).
-
----
 
 ## The file store
 
@@ -224,8 +218,6 @@ The file store is declared under `staffix.sessions-settings-stores-file.instance
 `.uris`, never both. `.config-value-resolver-beans` names extra `ConfigValueResolver` beans; they are asked after the
 system-property and environment resolvers and before Spring's own `Environment`.
 
----
-
 ## The JDBC store
 
 The sessions are rows of a `fix_sessions_settings` table, reached through a `DataSource` you supply:
@@ -234,7 +226,7 @@ The sessions are rows of a `fix_sessions_settings` table, reached through a `Dat
 JdbcSessionsSettingsStoreSettings.builder()
         .instanceId("ACCEPTOR")
         .dataSource(dataSource)
-        .tablePrefix("desk") // optional: the table is then desk_fix_sessions_settings
+        .tablePrefix("gateway") // optional: the table is then gateway_fix_sessions_settings
         .build();
 ```
 
@@ -252,8 +244,7 @@ nodes on one table each have their own rows.
 A value in a row may be a `${...}` placeholder, as in a session file: resolved when the row is read, by the store's
 `configValueResolvers` (system properties then environment variables by default; in Spring Boot, as for the file store,
 with `config-value-resolver-beans`). The row keeps the expression and never the value it resolved to, and changing a
-value backed by a placeholder through the store is refused. Nothing escapes an opening brace, so a value that merely
-looks like a placeholder is treated as one.
+value backed by a placeholder through the store is refused.
 
 **Create the table with the DDL plugin**, which writes the script for your database:
 
@@ -265,12 +256,13 @@ looks like a placeholder is treated as one.
     <configuration>
         <schema>SESSIONS_SETTINGS</schema>
         <dialect>org.hibernate.dialect.PostgreSQLDialect</dialect>
-        <tablePrefix>desk</tablePrefix>
+        <tablePrefix>gateway</tablePrefix>
     </configuration>
 </plugin>
 ```
 
-`mvn staffix-jdbc-ddl:generate-ddl` then writes `target/generated-ddl/schema.sql`.
+`mvn staffix-jdbc-ddl:generate-ddl` then writes `target/generated-ddl/schema.sql`. The
+[plugin's README](../jdbc-ddl-generator-maven-plugin/README.md) lists every parameter.
 
 **Two writers cannot overwrite each other.** Every row carries a version that each write checks and increments. When
 another engine or a person changed the row since this store read it, an `update` fails with an error saying so and the
@@ -286,25 +278,17 @@ fails the start or the reload with an error naming that row.
 The JDBC store is declared under `staffix.sessions-settings-stores-jdbc.instances.<name>`, with `.data-source-bean`
 naming the `DataSource` bean (required) and an optional `.table-prefix`.
 
----
-
 ## Changing settings on a running engine
 
 Every store accepts `add`, `update` and `remove` while the engine runs, and the engine's acceptors and initiators react
-to them. `reloadFixSessionsSettingsStore(instanceId)` re-reads a store and applies the difference the same way, which
-is how an edited YAML file or table row reaches a running engine. A live session whose settings changed keeps the old
-ones until it next connects, unless the reload asks for a restart, and a session whose settings went is stopped:
-[Runtime administration](runtime-administration.md#reloading-settings) covers the reload, and
-[Configuring a session](configuring-sessions.md#when-settings-change-under-a-running-session) how a session takes a
-change.
-
----
+to them. A [reload](runtime-administration.md#reloading-settings) re-reads a store and applies the difference the
+same way, which is how an edited YAML file or table row reaches a running engine.
 
 ## Writing your own store
 
 When sessions live somewhere no store reads, such as a configuration service, write a store. A
-store is plugged in like every other Staffix component: a settings class, a factory found through `ServiceLoader`,
-and an instance id.
+store is plugged in like every other Staffix component (see [Writing your own components](writing-components.md)): a
+settings class, a factory found through `ServiceLoader`, and an instance id.
 
 **1. A settings class** implementing `FixSessionsSettingsStoreSettings`, carrying what your store needs and the
 `instanceId` acceptors target it by:
@@ -362,32 +346,10 @@ A store persisting the session document (JSON or YAML) can use `FixSessionSettin
 placeholders, and writes settings back with the expressions, so what a placeholder resolved to never reaches the
 storage.
 
-**3. A factory**, usually nested in the store, and a `ServiceLoader` declaration for it in
-`src/main/resources/META-INF/services/org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory`:
-
-```java
-public static class DbStoreFactory
-        implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<DbSessionsSettingsStoreSettings> {
-
-    @Override
-    public Class<DbSessionsSettingsStoreSettings> getSettingsClass() {
-        return DbSessionsSettingsStoreSettings.class;
-    }
-
-    @Override
-    public FixSessionsSettingsStore newInstance(DbSessionsSettingsStoreSettings settings) {
-        return new DbSessionsSettingsStore(settings);
-    }
-}
-```
-
-The engine picks the factory whose `getSettingsClass()` is **exactly** the class of the settings it was given, so a
-subclass of your settings needs a factory of its own. Miss the services file and the engine fails at startup with
-`Unable to find any SPI instance for target settings class`.
-
-**4. Register it** with `FixEngineBuilder.fixSessionsSettingsStore(...)` and target it from an acceptor, exactly as
-the two stores above. Under Spring Boot, a `FixSessionsSettingsStoreSettingsContributor` bean adds your settings to
-the stores the starter builds, keyed by instance id; the two shipped stores use one each.
+**3. A factory and a `ServiceLoader` file**, then register the settings with
+`FixEngineBuilder.fixSessionsSettingsStore(...)` and target the store from an acceptor, as for the two stores above.
+[Writing your own components](writing-components.md) shows the factory, the services file and the Spring Boot
+contributor, `FixSessionsSettingsStoreSettingsContributor`.
 
 [`MemoryFixSessionsSettingsStore`](../sessions-settings-stores/memory/memory-impl/src/main/java/org/lolaf/staffix/stores/sessions/memory/MemoryFixSessionsSettingsStore.java)
 is the smallest complete store to start from.

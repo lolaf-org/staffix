@@ -1,19 +1,35 @@
 # Spring Boot
 
 The starter declares the whole engine in `application.properties`. Your Java is reduced to the one thing Spring
-cannot write for you: the `FixApplication` beans that handle your business messages.
+cannot write for you: the `FixApplication` beans that handle your messages.
 
 ```xml
 <dependency>
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-spring-boot-starter</artifactId>
-    <version>${staffix.version}</version>
 </dependency>
 ```
 
+Its version comes from `staffix-bom`, imported as in [Getting started](getting-started.md#add-staffix-to-a-project).
 Working example: [`spring-boot-starter-example`](../examples/spring-boot-starter-example).
 
----
+**The starter brings the engine and no component.** Each property namespace below is read by its own module, so add
+the module of every namespace you use; a namespace whose module is missing is silently ignored.
+
+| namespace | module |
+|---|---|
+| `staffix.sessions-settings-stores-memory`, `-file`, `-jdbc` | `staffix-sessions-settings-store-memory-spring-boot`, `-file-`, `-jdbc-` |
+| `staffix.messages-stores-memory`, `-file`, `-jdbc`, `-async` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-`, `-async-` |
+| `staffix.messages-loggers-slf4j`, `-file`, `-otlp`, `-async` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-`, `-async-` |
+| `staffix.monitoring`, `staffix.monitoring.otlp` | `staffix-monitoring-micrometer-spring-boot`, `staffix-monitoring-micrometer-otlp-spring-boot` |
+| `staffix.tracing.otel` | `staffix-monitoring-tracing-otlp-spring-boot` |
+| `staffix.async-plugin`, `staffix.throttling-plugin` | `staffix-monitoring-async-plugin-spring-boot`, `staffix-monitoring-throttling-plugin-spring-boot` |
+| `staffix.alerts-publishers-slf4j`, `-alertmanager` | `staffix-alerts-publisher-slf4j-spring-boot`, `-alertmanager-` |
+| `staffix.admin-api-http`, `staffix.admin-api-jmx` | `staffix-admin-api-http-spring-boot`, `staffix-admin-api-jmx-spring-boot` |
+| `staffix.actuator` | `staffix-spring-boot-actuator` |
+| `staffix.ha-replication` | `staffix-ha-spring-boot` |
+
+The configuration below needs the memory settings store, the memory message store and the SLF4J logger.
 
 ## The shape of the configuration
 
@@ -35,8 +51,6 @@ staffix.messages-loggers-slf4j.instances.ACCEPTOR.message-fields-delimiter=|
 staffix.messages-loggers-slf4j.instances.INITIATOR.message-fields-delimiter=|
 ```
 
----
-
 ## Sessions
 
 Sessions live in a settings store instance and are declared as an indexed list:
@@ -53,8 +67,8 @@ staffix.sessions-settings-stores-memory.instances.SHARED.sessions[0].fix-applica
 staffix.sessions-settings-stores-memory.instances.SHARED.sessions[0].reset-seq-num-on-logon=true
 ```
 
-Every setting from [Configuring a session](configuring-sessions.md) is available here in kebab-case, including
-nested groups:
+Every setting from [Configuring a session](configuring-sessions.md) is available here in kebab-case, nested groups
+included; `heartBeatInterval` is `heartbeat`:
 
 ```properties
 …sessions[1].heartbeat.initiator-interval=2s
@@ -70,8 +84,6 @@ public FixApplication acceptorApp() {
 ```
 
 The session speaks that bean's dictionary, `getDictionaryId()`, so its `fix-version` must be the dictionary's.
-
----
 
 ## Acceptors and initiators
 
@@ -101,7 +113,7 @@ staffix.initiators.primary.backup-targets[0].connect-addresses[0]=dr-host:17001
 
 `main-target` is the session the initiator runs when it starts. `backup-targets` are sessions it can be
 [switched to through the Admin API](runtime-administration.md#switching-an-initiator-to-a-backup); it never switches
-on its own. The main target needs session settings in a sessions settings store; a backup runs on them under its own
+on its own. The main target needs session settings in a session settings store; a backup runs on them under its own
 session id and must have none of its own. The same session on another host is one more entry in its
 `connect-addresses`.
 
@@ -114,12 +126,10 @@ configuration.
 `scheduler-bean` names a bean to use as the scheduler, so the engine's timers share your application's executor
 rather than creating their own.
 
----
-
 ## Monitoring and admin
 
 ```properties
-staffix.admin-api-jmx.domain=com.example.trading
+staffix.admin-api-jmx.domain=com.example.gateway
 
 staffix.admin-api-http.port=8686
 staffix.admin-api-http.ssl-bundle=admin
@@ -165,8 +175,6 @@ Note the difference from the Java API here: in properties both plugins are decla
 one it wraps by key, whereas in Java the wrapper *contains* the delegate's settings as `delegateSettings` and is
 registered in its place. Same result, and the wrapper is transparent either way: sessions go on naming the delegate.
 
----
-
 ## High availability
 
 `staffix-ha-spring-boot` replicates the sessions' stores to a follower engine, and `staffix-ha-primos-spring-boot`
@@ -197,19 +205,19 @@ staffix.ha-replication.fencing-margin=50ms
 …sessions[0].ha.sync-ack-latency-enabled=true
 ```
 
-**`node-id` and the `peers` keys are the primos node ids**: primos names the leader by its id, and the replication
-looks that name up in `peers`. The other `ReplicationHaSettings` settings bind the same way (`pair-name`, `log-capacity`,
-`replication-lanes`, `heartbeat-interval`, `reconnect-interval`, `send-buffers`, `snapshot-chunk-bytes`,
-`promotion-outgoing-seq-num-jump`, `hand-over-timeout`, `switchover-timeout`, `switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`,
-`follower-stall-timeout`, `log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`, `sync-followers`); their defaults are in the guide.
+**`node-id` and the `peers` keys are the primos node ids**, as in
+[Setting it up](high-availability.md#setting-it-up). The other `ReplicationHaSettings` settings bind the same way
+(`pair-name`, `log-capacity`, `replication-lanes`, `heartbeat-interval`, `reconnect-interval`, `send-buffers`,
+`snapshot-chunk-bytes`, `promotion-outgoing-seq-num-jump`, `hand-over-timeout`, `switchover-timeout`,
+`switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`, `follower-stall-timeout`,
+`log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`,
+`sync-followers`); their defaults are in [High availability settings](high-availability-settings.md).
 `sender-idle-strategy`, `sync-ack-idle-strategy` and `select-strategy` take `default` or `busy-spin`; see
-[Latency](high-availability.md#latency). `encryption.mode` takes `disabled`, `preferred` or `required`, beside
-`encryption.cipher`, `encryption.key-bits`, `encryption.mac` and `encryption.provider`.
+[Latency](high-availability-operations.md#latency). `encryption.mode` takes `disabled`, `preferred` or `required`,
+beside `encryption.cipher`, `encryption.key-bits`, `encryption.mac` and `encryption.provider`.
 
 The engine stops one lifecycle phase before the primos node, so a leader shutting down hands its sessions over
 before primos hands its leadership over, and its follower takes them over without moving its sequence numbers.
-
----
 
 ## Extending it
 
@@ -228,3 +236,4 @@ wired separately. `staffix-spring-boot-spi` defines the contribution points:
 
 That last one is the escape hatch: if a setting has no property yet, or you need to derive one at startup, a post
 processor lets you reach every session's settings in Java without giving up properties for everything else.
+[Writing your own components](writing-components.md#in-spring-boot) shows a contributor end to end.

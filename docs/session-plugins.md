@@ -9,8 +9,6 @@ terms.
 The runnable version of everything below is [`examples/plugin-api`](../examples/plugin-api), a plugin that adds a
 user-defined field to every outbound `Email`, with the applications on both sides unaware of it.
 
----
-
 ## Two interfaces
 
 Both live in `staffix-api`, in `org.lolaf.staffix.api.session.plugins`.
@@ -41,36 +39,15 @@ the engine gives you nothing back if you break it.
 
 Every callback is a `default` method, so you implement only the ones you want.
 
----
-
 ## Registering one
 
-Same shape as every other pluggable part of Staffix: a settings object, an SPI factory, an id.
+Same shape as every other pluggable part of Staffix (see [Writing your own components](writing-components.md)):
 
 **1. A settings class** implementing `FixSessionsPluginSettings<YourPlugin>`, carrying whatever your plugin needs
 plus the `instanceId` sessions will name it by.
 
-**2. An SPI factory**, usually a nested class of the settings, and a `ServiceLoader` declaration for it in
-`src/main/resources/META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory`:
-
-```java
-public static class StampingFixSessionsPluginFactory
-        implements FixSessionsPluginFactory<StampingFixSessionsPluginSettings> {
-
-    @Override
-    public Class<StampingFixSessionsPluginSettings> getSettingsClass() {
-        return StampingFixSessionsPluginSettings.class;
-    }
-
-    @Override
-    public FixSessionsPlugin<?> newInstance(StampingFixSessionsPluginSettings settings) {
-        return new StampingFixSessionsPlugin(settings);
-    }
-}
-```
-
-Miss the services file and the engine fails at startup with `Unable to find any SPI instance for target settings
-class`; the settings object alone tells it nothing about what to build.
+**2. A factory**, `FixSessionsPluginFactory`, declared in
+`META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory`.
 
 **3. Register it on the engine**, and **name it from the sessions that want it**:
 
@@ -94,9 +71,7 @@ worth knowing: when the engine has no plugins registered at all, the selection i
 references go unchecked.
 
 In Spring Boot the same plugin joins the properties model through `FixSessionsPluginSettingsContributor`; see
-[Spring Boot](spring-boot.md#extending-it).
-
----
+[Writing your own components](writing-components.md#in-spring-boot).
 
 ## The callbacks
 
@@ -115,13 +90,11 @@ In Spring Boot the same plugin joins the properties model through `FixSessionsPl
 | `onRttMeasurement(measurement)` | an accepted round-trip sample, if RTT probing is on |
 | `onSessionDestroyed(instanceId, sessionId)` | the acceptor or initiator is stopping, so release what you hold |
 
-Admin messages go through the encoding callbacks too. A plugin that only cares about business flow filters on
-`messageType.isAdmin()`, as the tracing plugin does.
+Admin messages go through the encoding callbacks too. A plugin that only cares about application messages filters
+on `messageType.isAdmin()`, as the tracing plugin does.
 
 Several plugins can serve one session. They are invoked in registration order, each with its own encoding token, and
 each unaware of the others.
-
----
 
 ## Which thread you are on
 
@@ -130,7 +103,7 @@ application thread called `begin()`, and **may run concurrently for the same ses
 encode on one session at once. Their implementations must be thread-safe and cheap: this is the latency-critical
 producing path.
 
-**Every other callback runs on the session's single I/O thread**, and never concurrently with another. Including
+**Every other callback runs on the session's single I/O thread**, and never concurrently with another. That includes
 `onMessageEncodedBody` and `onMessageEncodingFinished`, which fire later, from `FixMessageEncoder.encode()`, just
 before the message goes to the socket.
 
@@ -147,8 +120,6 @@ abandoned after `begin()` without being encoded never has its token handed back,
 
 The general threading rules are in [Threading model](threading-model.md); the two wrappers that move plugin callbacks
 off the session thread entirely are in [Monitoring](monitoring.md#keeping-monitoring-off-the-message-path).
-
----
 
 ## Adding a field to an outbound message
 
@@ -186,18 +157,16 @@ Two constraints:
 
 - **The tag must be in the user-defined range 5000..39999** (`FixField.isUserDefined(int)`). A tag the standard owns
   is refused rather than registered, whether or not this dictionary happens to define it.
-- **`fixFieldsEncoder` is `null` when the plugin runs behind the [async wrapper](monitoring.md#async-move-the-work-to-other-threads)**:
-  a pooled encoder cannot cross threads, so only the encoded bytes are replayed to the delegate. A plugin that
+- **`fixFieldsEncoder` is `null` when the plugin runs behind the
+  [async wrapper](monitoring.md#async-move-the-work-to-other-threads)**: a pooled encoder cannot cross threads, so only the encoded bytes are replayed to the delegate. A plugin that
   writes fields cannot be made asynchronous; throw, as the shipped tracing plugin does, rather than silently
   dropping the field.
 
 The counterparty needs the tag too. On the receiving side it is registered the same way and mapped in the decoder:
 `fieldsRegistry.addUserDefinedField(…)` inside `mapFieldsForDecoding`, then `mapper.mapStringField(field, …)`. A
 field nobody maps is never parsed, which is where the latency goes. If it should be mapped without the application
-knowing either, `onDecoderSetup` hands you the decoder and its mapper as it is built, which is how cross-firm trace
-propagation works.
-
----
+knowing either, `onDecoderSetup` hands you the decoder and its mapper as it is built, which is how trace propagation
+across organisations works.
 
 ## Not making the session pay
 
@@ -212,12 +181,11 @@ message.
 
 **Decide on the producing thread, act on the I/O thread.** A `null` token costs the I/O thread one null check.
 
-**Do not block, allocate or do I/O in a callback.** They run on the session's I/O thread, and whatever they take is
-taken from the message path. If the work is real, wrap the plugin in the
+**Do not block, allocate or do I/O in a callback.** They run on the session's
+[I/O thread](threading-model.md#what-runs-on-the-sessions-io-thread), and whatever they take is taken from the message
+path. If the work is real, wrap the plugin in the
 [async or throttling wrapper](monitoring.md#keeping-monitoring-off-the-message-path): both take any
 `FixSessionsPlugin`, including yours, and neither needs a line of code from you.
-
----
 
 ## Exposing state back to the application
 
@@ -234,8 +202,6 @@ The engine walks the session's plugins, asks each `isForPluginContext(pluginClas
 `FixApplication.setup(…)`, which runs first so that the plugin can see what the session encodes and decodes;
 `getPluginContext` resolves from `FixApplication.onSessionCreated(…)` onwards.
 
----
-
 ## What the engine does for you
 
 Every plugin is wrapped in a `FailSafeFixSessionPlugin` before it sees a single callback, so an exception out of your
@@ -243,12 +209,10 @@ code is logged and swallowed rather than disturbing the session. That is a safet
 still goes out, your work on it simply did not happen, and the only trace is a line in the log. Test the plugin as
 you would test the application.
 
----
-
 ## The whole thing, running
 
 ```bash
-mvn package -pl examples/plugin-api -am
+./mvnw package -DskipTests -pl examples/plugin-api -am
 cd examples/plugin-api
 ./PluginApiExample.sh -d 10 -c 2
 ```

@@ -5,7 +5,8 @@ sessions select it and its guide. This file holds only what is not in the code.
 
 ## Dependencies
 
-- **Plain Java**: declare the component's `java.artifact`, at the project's staffix version.
+- **Plain Java**: declare the component's `java.artifact`, without a version when the project imports `staffix-bom`,
+  at the project's staffix version otherwise.
 - **Spring Boot**: declare the `spring.artifact` only. It brings the impl, and an impl declared again, above all in
   test scope, hides it from the autoconfiguration, which then skips the component without a word.
 
@@ -30,7 +31,7 @@ built while writing this plugin; for the others, the generated environment test 
 | `session-plugin` | `docs/monitoring.md`, `docs/session-plugins.md` |
 | `alerts-publisher` | `docs/alerting.md` |
 | `admin-api-exporter` | `docs/runtime-administration.md` |
-| `high-availability` | `docs/high-availability.md`, and its section in `docs/spring-boot.md` |
+| `high-availability` | `docs/high-availability.md`, `docs/high-availability-operations.md`, `docs/high-availability-settings.md`, and its section in `docs/spring-boot.md` |
 
 ## Naming a session plugin
 
@@ -44,8 +45,9 @@ The catalogue holds `ReplicationHaSettings`, not its leader election: `docs/high
 gives the primos settings.
 
 - **Election artifacts**: plain Java, `staffix-ha-primos` beside the component's `java.artifact`; Spring Boot,
-  `staffix-ha-primos-spring-boot` and the primos starter beside its `spring.artifact`, at the project's staffix
-  version. Take the primos version from the staffix version's root pom (`primos.version`).
+  `staffix-ha-primos-spring-boot` and the primos starter beside its `spring.artifact`; the staffix ones as any other
+  staffix artifact. The BOM does not manage primos: take its version from the staffix version's root pom
+  (`primos.version`).
 - **Three voters**: the two nodes and a witness, on a third machine, run from the `ghcr.io/lolaf-org/primos-witness`
   Docker image. It never leads; it gives the node left after a loss its majority. Losing any two of the three stops the sessions.
 - **Per node, from environment variables**: `nodeId`, the primos node id, its durable `stateDirectory`, its own

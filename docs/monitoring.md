@@ -6,8 +6,6 @@ registered on the engine and attached to sessions by instance id, exactly like s
 The design constraint is the same one that governs everything else: **observability must not land on the message
 path.** The plugin wrappers in this guide are how that is arranged.
 
----
-
 ## The pieces
 
 | module | what it does |
@@ -22,8 +20,6 @@ path.** The plugin wrappers in this guide are how that is arranged.
 
 None of them is privileged. Micrometer and OpenTelemetry are *implementations of an API in `staffix-api`*, and if
 neither suits you, the same API is open to you; see [Writing your own](#writing-your-own).
-
----
 
 ## Metrics
 
@@ -55,6 +51,31 @@ FixSessionSettings.builder()
 `baseTimeUnit(MICROSECONDS)` is worth setting deliberately: the default unit will quantise away most of what is
 interesting about a FIX engine measured in microseconds.
 
+To publish to a registry of your own, a Prometheus one scraped over HTTP for instance, use
+`MicrometerMonitoringManagerSettings` from `staffix-monitoring-micrometer-impl` instead, with
+`.meterRegistrySupplier(() -> registry)`. Staffix never closes that registry; pass
+`.stoppingMeterRegistryConsumer(MeterRegistry::close)` if it should close at stop. Under Spring Boot,
+`staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
+`staffix.monitoring.meter-registry-bean` names.
+
+### The engine's meters
+
+Per session and per message type, tagged `fix.eid` (engine), `fix.iid` (acceptor or initiator), `fix.sn` (session
+name), `fix.sg` (session group), `fix.mt` (MsgType(35)) and `fix.md` (`i` received, `o` sent):
+
+| timer | on by default | measures |
+|---|---|---|
+| `messages.read.latency` | yes | a received message, from its bytes off the socket until the engine is done with it: decoding, your handling, the logger and the store |
+| `messages.write.latency` | yes | a sent message, from its handover to the network layer until it is written to the socket |
+| `messages.decoding.latency` | no | a received message until your decoder returns, without the logger and the store |
+| `messages.encoding.latency` | no | a sent message, from the moment you start building it until it is encoded on the I/O thread, its wait in the outgoing queue included |
+
+`readLatencyEnabled`, `writeLatencyEnabled`, `decodingLatencyEnabled` and `encodingLatencyEnabled` switch them, on
+both managers.
+Histograms are shaped by `defaultTimersSettings` (`TimerSettings`: percentiles, published histogram, service level
+objectives, expected range), `builtInTimerSettings` per message type, and `timerSettings` by name for your
+application's timers. Each timer is registered for every message type the session sends or decodes.
+
 Every session also publishes the `session.logon.status` gauge, its `FixSession.getStatus()` as a code: 1 logged in,
 0 logged out inside session time (the one to alert on), 2 logged out outside session time, 3 logged out by an operator.
 A stopped session reads 3 until the engine stops, so a push registry's final publish reports it logged out. A pull
@@ -73,9 +94,9 @@ tags plus the ones passed:
 FixSessionsMonitoringContext monitoring = session.getPluginContext(FixSessionsMonitoringContext.class)
         .orElse(VoidFixSessionsMonitoringContext.getInstance());
 
-Counter orders = monitoring.getCounter("orders.received", "NewOrderSingle received", Map.of("venue", "xpar"));
-Timer pricing = monitoring.getTimer("orders.pricing", "Pricing an order", Map.of());
-Gauge inFlight = monitoring.getGauge("orders.in.flight", "Orders sent, not yet acknowledged", Map.of());
+Counter received = monitoring.getCounter("requests.received", "Requests received", Map.of("source", "desk-1"));
+Timer handling = monitoring.getTimer("requests.handling", "Handling a request", Map.of());
+Gauge pending = monitoring.getGauge("requests.pending", "Requests sent, not yet answered", Map.of());
 ```
 
 The same id and tags return the same meter, so asking again is cheap. A counter only goes up, and the backend turns
@@ -136,8 +157,6 @@ A session behind an [async store or logger](async-queue-tuning.md) gets a counte
 |---|---|
 | `async.store.pretouch.missed.pages`, `async.logger.pretouch.missed.pages` | pages of the queue the session thread reached before the pretouch thread, each a page fault it paid for; rising steadily means `pretouchAheadTime` is too short |
 
----
-
 ## Tracing
 
 ```java
@@ -153,13 +172,13 @@ and on the session, `fixSessionPluginsInstanceId(OtelTracing.class, "tracing-acc
 
 **Add a sender beside the tracing module**: `staffix-monitoring-tracing-otlp-sender` for OTLP/HTTP, the default, or
 `staffix-monitoring-tracing-otlp-sender-grpc`. Without one, the engine fails at start with "No HttpSenderProvider
-found".
+found". Metrics and traces publish through the JDK HTTP client unless told otherwise: see
+[Choosing an HTTP client](http-clients.md).
 
-**W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow an order
-across firms. That has a configuration consequence: the session must be willing to accept fields outside the
-dictionary. Set `allowUserDefinedFields(true)` in the validation settings, or the incoming context field is rejected.
-
----
+**W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow a message
+across organisations. That has a configuration consequence: the session must be willing to accept fields outside the
+dictionary. Set `allowUserDefinedFields(true)` in the [validation settings](configuring-sessions.md#validation), or
+the incoming context field is rejected.
 
 ## Keeping monitoring off the message path
 
@@ -195,10 +214,9 @@ Fire-and-forget callbacks go onto a per-session ring buffer and are replayed on 
 | `backpressurePolicy` | `DROP` |
 | `consumerIdleStrategySupplier` / `producerIdleStrategySupplier` | `TimerSlackAwareBackoffIdleStrategy` |
 
-`backpressurePolicy(DROP)` is what keeps this honest: when a queue is full, monitoring data is discarded rather than
-the session being slowed down. That is the right trade (**metrics are not worth latency**), but it means dashboards
-can lose samples under load, and you want to know that before you spend an afternoon debugging a gap in a chart.
-`BLOCK` makes the opposite choice, and applies the producer idle strategy while waiting for a slot.
+With `DROP`, a full queue discards monitoring data rather than slow the session down (**metrics are not worth
+latency**), so dashboards can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite
+choice, applying the producer idle strategy while it waits for a slot.
 
 If the delegate is `Startable`, the wrapper drives its lifecycle: started before the pool and stopped after it, so
 buffered callbacks are fully drained into the delegate before it shuts down.
@@ -210,15 +228,21 @@ buffered callbacks are fully drained into the delegate before it shuts down.
         .delegateSettings(OtlpMicrometerMonitoringManagerSettings.builder()
                 .instanceId("monitoring-acceptor")
                 .build())
+        .maxReceivedMessages(1_000)
+        .maxSentMessages(1_000)
         .build())
 ```
 
-Rate-limits the wrapped plugin's per-message callbacks so the delegate is not overwhelmed at peak throughput. Use it
-when you want *representative* numbers rather than *complete* ones.
+Forwards at most that many messages' callbacks to the delegate per `window`, so it is not overwhelmed at peak
+throughput. Use it when you want *representative* numbers rather than *complete* ones.
+
+| setting | default |
+|---------|---------|
+| `maxReceivedMessages` | `0`, unthrottled |
+| `maxSentMessages` | `0`, unthrottled; counted apart for the encoding callbacks and for `onMessageSent` |
+| `window` | 1 second, rolling |
 
 The two compose: throttle to reduce the volume, then wrap that in async to get what remains off the message path.
-
----
 
 ## Writing your own
 
@@ -254,8 +278,6 @@ trace-context field gets mapped without the application knowing.
 Either way, your plugin composes with the [async and throttling wrappers](#keeping-monitoring-off-the-message-path)
 for free.
 
----
-
 ## Somewhere to send it
 
 The repository ships a working stack (Grafana, Prometheus, Loki, Tempo and an OpenTelemetry collector) with
@@ -266,7 +288,7 @@ cd monitoring/grafana
 docker compose up -d
 ```
 
-Grafana is on `http://localhost:3000` (admin / password), and the collector accepts OTLP on
+Grafana is on `http://localhost:3000`, open without a login, and the collector accepts OTLP on
 `http://localhost:4318`. Point the settings above at it and run the
 [`advanced-monitoring`](../examples/advanced-monitoring) example, which wires up metrics, logs and traces together.
 

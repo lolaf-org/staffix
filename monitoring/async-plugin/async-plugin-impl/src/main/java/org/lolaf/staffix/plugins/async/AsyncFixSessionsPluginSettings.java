@@ -83,7 +83,7 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     /**
      * Idle strategy used by a producing thread to wait for a free slot. Used for every publish under the
      * {@link BackpressurePolicy#BLOCK} policy, and always for the terminal {@code onSessionDestroyed}
-     * event (which must never be dropped). Defaults to a busy-spin strategy.
+     * event (which must never be dropped). Defaults to a backoff strategy.
      */
     @Builder.Default
     private final Supplier<IdleStrategy> producerIdleStrategySupplier = TimerSlackAwareBackoffIdleStrategy::new;

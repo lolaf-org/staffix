@@ -3,12 +3,10 @@
 The rest of [Decoding a message](decoding-messages.md): why decoding works the way it does, and the tools for when
 typed field bindings are not enough.
 
----
-
 ## Why it is built this way
 
-A FIX message carries what the *standard* allows, not what *you* trade. An `ExecutionReport` has well over a
-hundred defined fields; a counterparty sends you thirty; your matching logic reads six. An engine that materializes
+A FIX message carries what the *standard* allows, not what *you* use. An `ExecutionReport` has well over a
+hundred defined fields; a counterparty sends you thirty; your code reads six. An engine that materializes
 a message before you look at it pays for all thirty: a substring per field, a `HashMap` entry per field, a boxed
 number per field, and the garbage that follows.
 
@@ -25,8 +23,6 @@ computed over the whole message whatever you read from it. Everything above that
 
 The engine holds itself to the same rule: `SendingTime(52)` is only parsed if a validation needs it, and a message
 type nobody decodes goes to a `VoidDecoder` whose `onField` does nothing.
-
----
 
 ## The lifecycle of one inbound message
 
@@ -47,11 +43,11 @@ For each message, on the session's I/O thread:
 By the time `onDecoded` runs, your variables already hold this message's values. That is why a decoder overrides
 almost nothing: the work happened as the bytes went past.
 
-### Business action belongs in `onDecoded` and `onDecodingFailed`, nowhere else
+### Act in `onDecoded` and `onDecodingFailed`, nowhere else
 
-**Steps 2 to 4 populate state. They decide nothing.** Send an order, book a fill, release a latch, publish to
-another system only from `onDecoded`, or from `onDecodingFailed` when the failure is what your business has to
-react to. Everything before that is the message still being read.
+**Steps 2 to 4 populate state. They decide nothing.** Send a message, update what other code reads, release a
+latch or publish to another system only from `onDecoded`, or from `onDecodingFailed` when the failure is what your
+application has to react to. Everything before that is the message still being read.
 
 A setter fires the moment its tag goes past, but the message is only known to be valid once the last field is in:
 
@@ -72,8 +68,6 @@ only callback that says so is `onDecodingFailed`.
 The corollary for `onBegin`, `onField`, `onUnknownField` and the `onGroup*` callbacks: use them to accumulate,
 clear and shape state, never to act on it.
 
----
-
 ## Lambda or VarHandle
 
 Every mapping comes in two styles. The lambda style takes a setter and is what you normally want:
@@ -91,8 +85,6 @@ mapper.mapDoubleField(BidPx.get(), "bidPx", () -> this, 0d);
 
 Both cost the same per message. Choose the second only when the state holder is known up front and you are counting
 startup allocations.
-
----
 
 ## Header fields are fields too
 
@@ -113,8 +105,6 @@ What mapping one costs depends on whether the session layer already wanted the v
 So `MsgSeqNum(34)` is worth mapping when your application genuinely needs the sequence number, since nothing else
 hands it over. `PossDupFlag(43)` and `PossResend(97)` are not: `onDecoded` already receives both.
 
----
-
 ## When the typed mappings are not enough
 
 **`mapSerdeCtxField(field, consumer)`** hands you the raw `SerDe.DeserializationContext`: the byte array, the
@@ -130,8 +120,6 @@ not act.
 one per distinct value. It is what feeds `FixSession.getMessageExecutor` for per-key ordered processing on another
 thread, and it keys array-shaped state without a hash lookup. One indexer per decoder. See
 [Threading model](threading-model.md).
-
----
 
 ## When you do want the whole message
 

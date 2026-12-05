@@ -45,29 +45,50 @@ markdown_extensions:
         kwds:
           case: lower
 
+plugins:
+  - search
+  - redirects:
+      redirect_maps:
+        guides.md: index.md
+
 validation:
   anchors: warn
 
 nav:
-  - Home: index.md
-  - Guides:
-      - guides.md
+  - Getting started:
+      - Overview: index.md
+      - getting-started.md
+      - Examples: examples.md
+  - Writing an application:
       - threading-model.md
-      - configuring-sessions.md
-      - session-settings-stores.md
+      - fix-application.md
       - decoding-messages.md
       - decoding-messages-advanced.md
+      - sending-messages.md
+      - efficient-identifiers-usage.md
+  - Configuring:
+      - configuring-sessions.md
+      - acceptors-and-initiators.md
+      - session-settings-stores.md
       - fix-versions-and-dictionaries.md
       - stores-and-loggers.md
-      - async-queue-tuning.md
-      - tuning-for-latency.md
-      - efficient-identifiers-usage.md
-      - monitoring.md
-      - session-plugins.md
-      - network-monitoring.md
-      - alerting.md
-      - high-availability.md
-      - runtime-administration.md
       - spring-boot.md
-  - Performance: performance.md
+  - Operating:
+      - monitoring.md
+      - alerting.md
+      - http-clients.md
+      - network-monitoring.md
+      - runtime-administration.md
+      - high-availability.md
+      - high-availability-operations.md
+      - high-availability-settings.md
+  - Performance:
+      - performance.md
+      - tuning-for-latency.md
+      - async-queue-tuning.md
+      - JVM warmup: jvm-warmup.md
+  - Extending:
+      - session-plugins.md
+      - writing-components.md
   - Compared to other FIX engines: comparisons.md
+  - API reference: https://javadoc.io/doc/org.lolaf.staffix/staffix-api

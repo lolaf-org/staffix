@@ -7,8 +7,6 @@ worth tuning. Both wrappers take the same `AsyncStoreSettings`, and everything o
 Each session gets its own queue, a subdirectory of `asyncQueueDirectory`, written as one file per roll cycle. A file
 is deleted once the background thread has read past it and Chronicle has moved on to the next one.
 
----
-
 ## Where to put the queue
 
 The directory decides what survives and what an append costs.
@@ -31,13 +29,11 @@ cycle, and the previous one stays until it is read past, so plan for up to two c
 the default hourly cycle, 300-byte messages at 20,000 per second fill about 21 GB an hour. Size the mount for it, and
 shorten the cycle with `rollCycleProvider` (for example `RollCycles.FIVE_MINUTELY`) when the rate is high.
 
----
-
 ## Huge pages on tmpfs
 
-A tmpfs hands out memory in 4 KB pages unless it is mounted with huge pages, 2 MB each. Huge pages mean fewer TLB misses for
-the thread appending and the thread reading, which appears to be what is left of the slowest appends once pretouching
-takes the page faults off the session thread. Mounting needs root:
+A tmpfs hands out memory in 4 KB pages unless it is mounted with huge pages, 2 MB each. Huge pages mean fewer TLB
+misses for the thread appending and the thread reading, which appears to be what is left of the slowest appends once
+pretouching takes the page faults off the session thread. Mounting needs root:
 
 ```bash
 sudo mkdir -p /var/lib/my-app/queues
@@ -64,14 +60,12 @@ the engine's mappings are.
 
 Huge pages do not reach a queue on disk: ext4 maps its files in 4 KB pages.
 
----
-
 ## Pretouching
 
 An append-only file keeps writing to memory nobody has touched yet, so without help every new page faults on the
 session thread: on tmpfs about once every 4 KB, on disk less often but at the price of a block allocation. Staffix
-runs one thread per async store or logger, `Staffix-async-queue-pretoucher-<instanceId>`, that touches the pages ahead of
-each queue's writer so they are ready when it gets there. It is on by default.
+runs one thread per async store or logger, `Staffix-async-queue-pretoucher-<instanceId>`, that touches the pages ahead
+of each queue's writer so they are ready when it gets there. It is on by default.
 
 | setting                 | default | what it is for                                                                                         |
 |-------------------------|---------|--------------------------------------------------------------------------------------------------------|
@@ -105,8 +99,8 @@ than its interval, and `pretouchAheadTime` has to outlast those pauses: raise it
 queue can be kept ahead up to about 256 MB per second, 250,000 messages of 1 KB. Past that, shorten `pretouchInterval`.
 One thread serves every queue of the store, so several busy queues share that budget.
 
-**Turning it off** (`pretouchInterval(Duration.ZERO)`) puts the page faults back on the session thread. Do it to save the
-thread when the store's latency does not matter, and then keep the queue off huge pages.
+**Turning it off** (`pretouchInterval(Duration.ZERO)`) puts the page faults back on the session thread. Do it to save
+the thread when the store's latency does not matter, and then keep the queue off huge pages.
 
 ### The startup warning
 
@@ -119,8 +113,6 @@ pretouching:
   back on, or use a tmpfs without huge pages.
 
 It only warns, since the queue works either way, and it checks nothing on disk or off Linux.
-
----
 
 ## Reading the queue
 
@@ -136,11 +128,12 @@ It only warns, since the queue works either way, and it checks nothing on disk o
 far fewer messages per second than a busy session sends, and the queue grows without end. With batching it keeps
 up, and the session thread's typical append costs less.
 
+Batching needs a wrapped store or logger that takes writes in batches: the file and JDBC stores, and the file, OTLP and
+demux loggers. Any other fails to start with `eventsBatching` above zero.
+
 **One reader thread is enough while the wrapped store keeps up.** Add threads when several sessions write to a slow
 store and the queue depth keeps rising: the async store's probe raises an alert at the depths set in
 `queueSizeThresholdsSettings`; see [Alerting](alerting.md#built-in-probes).
-
----
 
 ## Every setting
 
@@ -173,7 +166,15 @@ staffix:
 `builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholdsSettings` are set in Java
 only, through `AsyncStoreSettings.builder()`.
 
----
+```java
+AsyncStoreSettings.builder()
+        .asyncQueueDirectory("/var/lib/my-app/queues")
+        .queueSizeThresholdsSettings(AsyncStoreSettings.QueueSizeThresholdsSettings.builder()
+                .thresholds(Map.of(AlertLevel.WARNING, 100, AlertLevel.CRITICAL, 1000))
+                .evaluationInterval(Duration.ofSeconds(5))
+                .build())
+        .build()
+```
 
 ## Measured
 

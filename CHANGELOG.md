@@ -14,6 +14,13 @@ between releases. A section is written when the version it belongs to is being c
 carries the right number and date the first time and the workflow's check has exactly one heading it
 could mean.
 
+## [0.9.3] - 2026-12-04
+
+### Added
+
+- **A BOM, `staffix-bom`.** Import it in `<dependencyManagement>` and declare staffix modules without a version, so
+  they all stay on one release. See [Getting started](docs/getting-started.md#add-staffix-to-a-project).
+
 ## [0.9.2] - 2026-12-01
 
 ### Added
@@ -21,7 +28,8 @@ could mean.
 - **High availability.** Two or more engines run the same sessions: the leader runs them and replicates every store
   write to its followers, one of which takes over if the leader fails. A follower can be a local standby or a
   disaster-recovery copy far away. Each session chooses how far a send waits for the followers, from not at all to
-  until its sync followers have stored the message. A planned switchover hands the sessions to the follower of your choice, and the
+  until its sync followers have stored the message. A planned switchover hands the sessions to the follower of your
+  choice, and the
   leader is elected by primos or by an election of your own. Modules `staffix-ha-impl`, `staffix-ha-primos` and their
   Spring Boot modules; see [High availability](docs/high-availability.md), including what it does not do.
     - **Session settings reach the followers**: a session added, changed or removed on the leader is applied on the
@@ -286,6 +294,7 @@ faster than QuickFIX/J's median, and under one byte allocated per message agains
 - All artifacts are signed, carry sources and javadoc, and are built reproducibly — the jars from a given tag are
   byte-identical to the published ones.
 
+[0.9.3]: https://github.com/lolaf-org/staffix/releases/tag/v0.9.3
 [0.9.2]: https://github.com/lolaf-org/staffix/releases/tag/v0.9.2
 [0.9.1]: https://github.com/lolaf-org/staffix/releases/tag/v0.9.1
 [0.9.0]: https://github.com/lolaf-org/staffix/releases/tag/v0.9.0

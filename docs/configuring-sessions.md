@@ -7,8 +7,6 @@ Every default quoted here is read from
 [`FixSessionSettings`](../api/src/main/java/org/lolaf/staffix/api/session/FixSessionSettings.java); the javadoc there
 is the authority.
 
----
-
 ## The minimum
 
 ```java
@@ -29,18 +27,13 @@ be safe and cheap.
 
 A `FixSessionId` is the FIX version plus the CompID pair. It is the identity of the session on the wire *and* the key
 the engine uses to find the right application, store and logger. Its `name` is unique only within its `group`, so two
-counterparties can each have a `trading` session; `getQualifiedName()` (`group.name`) is what is unique in the engine.
-
----
+counterparties can each have a `main` session; `getQualifiedName()` (`group.name`) is what is unique in the engine.
 
 ## Wiring the session to the engine
 
-Every pluggable component (store, logger, application factory, settings store, admin exporter, monitoring plugin)
-follows the same pattern: a `…Settings` builder handed to `FixEngineBuilder`, and an implementation chosen by which
-jar is on the classpath.
-
-A session does not hold a store or an application; it holds the **instance id** of one. You register components on
-the engine under an id, and the session names the id it wants:
+A session does not hold a store or an application; it holds the **instance id** of one. You register each component
+on the engine with its settings, under an id, and the session names the id it wants (see
+[Writing your own components](writing-components.md) for how a settings class finds its implementation):
 
 ```java
 FixEngineBuilder.builder()
@@ -77,8 +70,6 @@ The FIX dictionary is not a setting: a session speaks its application's, `FixApp
 session whose FIX version, or for FIXT its DefaultApplVerID, is not the application's is refused when its settings
 are saved and when it starts.
 
----
-
 ## Sequence numbers and recovery
 
 | setting | default | notes |
@@ -101,28 +92,98 @@ the recovery, so a slow but progressing resend never trips it. On expiry the mis
 second expiry logs the session out. The application then sees `onResendRequestInitiated` twice for one gap, and
 `onResendRequestTerminated` once.
 
----
-
-## Heartbeats, timeouts and schedules
+## Heartbeats and timeouts
 
 | setting | default |
 |---------|---------|
-| `heartBeatInterval` | `HeartbeatInterval.builder().build()` |
+| `heartBeatInterval` | an initiator asks for 10 seconds; an acceptor accepts 1 to 20 |
 | `logInOrOutResponseTimeout` | 10 seconds |
 | `disconnectMessagesFlushDeadline` | 2 seconds |
 | `desiredSessionState` | `LOGGED_IN` |
-| `sessionScheduleSettings` | see below |
+| `sessionScheduleSettings` | none: always up; see [Session schedules](#session-schedules) |
 
 `desiredSessionState` is the state the engine works to maintain: leave it `LOGGED_IN` and an initiator reconnects and
 logs on by itself. `LOGGED_OUT` keeps the session down: an initiator does not dial, and an acceptor answers a Logon with
 a Logout saying why. `FixSession.logoutPermanently()` and `logon()` change it at run time.
 
-Session schedules live in `sessionScheduleSettings` and decide when the session is allowed to be up:
-`sessionSchedules`, `nonStopSchedules`, a `timeZone` (default: the JVM's), a `withinSessionTimeCheckInterval`
-(1 second) and `outsideSessionTimePreTriggerDelay` (2 seconds), which is how much warning
-`FixApplication#onPreOutsideSessionTime` gets before the window closes.
+## Session schedules
 
----
+Without a schedule a session is always up. A schedule, given to the session's `sessionScheduleSettings`, says when it
+may be, in the counterparty's time zone:
+
+```java
+SessionScheduleSettings schedule = SessionScheduleSettings.builder()
+        .timeZone(TimeZone.getTimeZone("America/New_York"))
+        .sessionSchedule(ScheduleEntry.builder()
+                .startDay(DayOfWeek.SUNDAY).startTime(LocalTime.of(17, 0))
+                .endDay(DayOfWeek.FRIDAY).endTime(LocalTime.of(17, 0))
+                .build())
+        .build();
+```
+
+`SessionScheduleSettings` and its entries are nested in `FixSessionSettings`.
+
+**One entry is one continuous window**, from its start day and time to its end day and time: the entry above is up
+from Sunday evening to Friday evening without a break. A session up from 08:00 to 18:00 every weekday needs five
+entries, one per day. At each close the session logs out, and it stays down until the next open; the application sees
+`onPreOutsideSessionTime` `outsideSessionTimePreTriggerDelay` before the close (2 seconds), then
+`onOutsideSessionTime` (see [Writing a FixApplication](fix-application.md#a-session-from-start-to-end)).
+
+| `SessionScheduleSettings` | default | |
+|---|---|---|
+| `timeZone` | the JVM's | the zone the times are read in. Set it: the JVM's is wrong for a counterparty abroad, and twice a year for one whose daylight saving changes on other dates |
+| `sessionSchedules` | none | windows, as above |
+| `nonStopSchedules` | none | days the session stays up around the clock. A day in neither list is down |
+| `withinSessionTimeCheckInterval` | 1 second | how often the schedule is checked, so how late an open or a close can be acted on |
+| `outsideSessionTimePreTriggerDelay` | 2 seconds | the warning before a close |
+
+**A new window does not reset sequence numbers.** QuickFIX/J starts each session period at 1; staffix carries the
+numbers on. They restart only with `resetSeqNumOnLogon`, a peer's Logon carrying ResetSeqNumFlag(141), an operator's
+reset through the [runtime administration](runtime-administration.md) APIs, or a non-stop day's reset time.
+
+To start each window at 1, set the staffix session setting `resetSeqNumOnLogon(true)` on `FixSessionSettings`
+(`resetSeqNumOnLogon: true` in a session file). It resets on every logon, though, not only the first of a window: a
+reconnection after a drop also starts at 1, and the messages lost in the drop are not resent.
+
+### Non-stop days and a daily reset
+
+A session that never logs out restarts its numbering in session, with the Logon exchange of section 4.4.2 of the FIX
+session specification. Each non-stop day can carry the time of that reset, and which end sends it, which the two
+counterparties agree between them:
+
+```java
+SessionScheduleSettings schedule = SessionScheduleSettings.builder()
+        .timeZone(TimeZone.getTimeZone("UTC"))
+        .nonStopSchedule(NonStopScheduleEntry.builder()
+                .dayOfWeek(DayOfWeek.MONDAY)
+                .sequenceResetTime(LocalTime.of(0, 0))
+                .initiatesReset(true)
+                .build())
+        // one entry for each other day
+        .build();
+```
+
+- **`sequenceResetTime` and `initiatesReset` go together**, or neither: a day without them stays up and does not
+  reset, which is how a weekly reset is written (six such days and one with a time).
+- **The end that waits (`initiatesReset(false)`) acts on the peer's Logon**, not on its clock.
+- **A session down at the reset time skips that day's reset**, rather than reset later than agreed.
+- **A day is either non-stop or windowed, never both.** Consecutive non-stop days, and a window that starts or ends at
+  the midnight of one, join into one stretch with no close.
+
+In a session file:
+
+```yaml
+sessionScheduleSettings:
+  timeZone: "America/New_York"
+  sessionSchedules:
+    - startDay: "SUNDAY"
+      startTime: "17:00:00"
+      endDay: "FRIDAY"
+      endTime: "17:00:00"
+```
+
+and with Spring Boot, under the session, `schedule.time-zone`, `schedule.session-schedules[0].start-day` and so on,
+`schedule.non-stop-schedules[0].day-of-week`, `.sequence-reset-time` and `.initiates-reset`.
 
 ## Validation
 
@@ -170,9 +231,9 @@ Third-party routing has two more: `expectedOnBehalfOfCompIds` and `expectedDeliv
 restrict who the peer may send on behalf of, or address through you. A value outside the set is rejected with
 SessionRejectReason 9, *CompID problem*, without dropping the session.
 
----
-
 ## Message size limits
+
+Both are in `ValidationSettings`, on the session's `validationSettings`:
 
 | setting | default | effect |
 |---------|---------|--------|
@@ -189,15 +250,11 @@ Two more limits come from the connector rather than the session:
 - **A single field value is at most 2048 bytes**, set with the `staffix.FixMessageParser.maxFieldValueSize` system
   property. A longer one stops the session.
 
----
-
 ## Measuring round-trip time and clock offset
 
 Set `rttMeasurementSettings.probeInterval` and the session continuously measures round-trip time and the peer's
 clock offset with TestRequest probes. Off by default. The settings, how to calibrate the offset and where the numbers
 surface are in [Network monitoring](network-monitoring.md#turning-it-on).
-
----
 
 ## Cancel on disconnect
 
@@ -216,8 +273,7 @@ public void onCancelOnDisconnectTriggered(FixSession session, CancelOnDisconnect
 }
 ```
 
-Cancelling is your side's job because only your application knows what an order is. The engine's job is to tell you,
-reliably and on time.
+Cancelling is your application's job, since only it knows what an order is; the engine's is to tell it on time.
 
 ### Turning it on
 
@@ -284,28 +340,13 @@ The window is a grace period, not a delay to be minimised. Too short and a brief
 would have recovered on reconnect; too long and orders rest unmanaged after a real failure. It is a risk decision
 rather than a technical one, and it usually belongs to the same people who set your kill-switch thresholds.
 
----
-
 ## When settings change under a running session
 
 Settings can change while the session is up: through the admin API, a reload of the settings store, or a direct
-`add`/`remove`/`update` on the store.
-
-**An update does not interrupt a live session.** The new settings are managed at once, and the running session keeps
-the ones it was created with until it next connects: a reconnection, its session time window reopening, or an
-operator's logout and logon. Nothing is applied in place, which is one rule rather than a list of which settings can
-be changed live and which cannot. Until then the session reports a pending update:
-`FixSession.hasPendingSettingsUpdate()`, and `pendingSettingsUpdate` in the HTTP admin API's `status`.
-
-To apply an update now, ask for a restart: `updateFixSessionSettings(sessionId, settings, true)` on the admin API, or
-`restart=true` over HTTP. The live session is logged out and reconnects on the new settings.
-
-A session that is not connected is rebuilt on the new settings at once. Either way an operator's logon or logout
-outlives the rebuild, unless the update changes `desiredSessionState` itself.
-
-**A removal stops the session**: a live one is logged out and disconnected, whoever removed its settings.
-
----
+`add`/`remove`/`update` on the store. **Nothing is applied in place**: a live session keeps the settings it was created
+with until it next connects (a reconnection, its window reopening, an operator's logout and logon), unless the change
+asks for a restart. A disconnected session is rebuilt at once, and a removal stops the session.
+[Reloading settings](runtime-administration.md#reloading-settings) has the rule for each change.
 
 ## Where settings come from
 

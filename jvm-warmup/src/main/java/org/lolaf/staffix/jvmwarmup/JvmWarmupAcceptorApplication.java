@@ -34,8 +34,7 @@ import java.util.Set;
 
 /**
  * Acceptor-side application: on every received {@code JVMWarmup} message, immediately encode and
- * send one back. Holds no per-message state and uses lambda-style decoder mappings so it warms the
- * lambda-Consumer dispatch in {@link org.lolaf.staffix.api.codec.FixFieldsDecoderMapper}.
+ * send one back. Holds no per-message state.
  */
 @Slf4j
 class JvmWarmupAcceptorApplication implements FixApplication {

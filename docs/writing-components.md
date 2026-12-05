@@ -1,0 +1,215 @@
+# Writing your own components
+
+Every pluggable part of Staffix is built the same way. You write a settings class, which carries the component's
+`instanceId`, and a factory that turns those settings into the component. A `ServiceLoader` file names the factory.
+The engine is handed the settings, finds the factory whose `getSettingsClass()` is exactly the settings' class, and
+builds the component. Sessions then select it by its instance id.
+
+| component | settings interface | `META-INF/services/` file | Spring Boot contributor | start from |
+|---|---|---|---|---|
+| message store | `FixMessagesStoreSettings` | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
+| message logger | `FixMessagesLoggerSettings` | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
+| session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
+| session plugin | `FixSessionsPluginSettings` | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
+| alerts publisher | `FixAlertsPublisherSettings` | `org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
+| admin API exporter | `AdminApiExporterSettings` | `org.lolaf.staffix.api.admin.AdminApiExporter$AdminApiExporterFactory` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
+
+**Forget the services file and the engine fails at start** with `Unable to find any SPI instance for target settings
+class`. The match is exact, so a subclass of your settings needs a factory of its own.
+
+The rest of this page writes a message store, the component with the most to get right, and the only one with a test
+kit.
+
+## A message store
+
+### The settings
+
+```java
+@Getter
+@Builder
+public class RedisMessageStoreSettings implements FixMessagesStoreSettings {
+
+    @Builder.Default
+    private final String instanceId = DEFAULT_INSTANCE_ID;
+    @Builder.Default
+    private final BiPredicate<MessageType, ByteBuffer> messageFilter = (type, message) -> false;
+    private final String redisUrl;
+}
+```
+
+`messageFilter` returns `true` for a message not worth storing, one that will never be resent. `resourceCheckInterval`
+and `alertClearDelay` have defaults on the interface; see
+[When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails).
+
+### The store and its factory
+
+A `FixMessagesStore` serves every session that names it, and hands each its own `FixSessionMessagesStore`:
+
+```java
+public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
+
+    private final RedisMessageStoreSettings settings;
+    private final Map<FixSessionId, FixSessionMessagesStore> sessions;
+
+    RedisMessagesStore(RedisMessageStoreSettings settings) {
+        this.settings = settings;
+        this.sessions = new ConcurrentHashMap<>();
+    }
+
+    @Override
+    public FixSessionMessagesStore getStore(FixSessionId sessionId, Probes probes) {
+        return sessions.computeIfAbsent(sessionId, id -> new RedisFixSessionMessagesStore(settings, id));
+    }
+
+    @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
+    }
+
+    // startMe, stopMe: open and close the connection
+
+    public static class Factory implements FixMessagesStoreSettings.FixMessagesStoreFactory<RedisMessageStoreSettings> {
+
+        @Override
+        public Class<RedisMessageStoreSettings> getSettingsClass() {
+            return RedisMessageStoreSettings.class;
+        }
+
+        @Override
+        public FixMessagesStore newInstance(RedisMessageStoreSettings settings) {
+            return new RedisMessagesStore(settings);
+        }
+    }
+}
+```
+
+and `src/main/resources/META-INF/services/org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory`
+holds the line `com.example.RedisMessagesStore$Factory`.
+
+`probes` is where a store adds what is worth watching, such as a queue depth (see [Alerting](alerting.md)).
+
+### The session's store
+
+`FixSessionMessagesStore` is where the contract is. The session calls it on its I/O thread, for every message:
+
+- **The sequence number getters read memory and never fail**: `getIncomingSeqNum`, `getOutgoingSeqNum`, and
+  `getNextOutgoingSeqNum`, which returns the outgoing number and increments it. The session relies on them while the
+  storage is down too.
+- **Every write updates memory before persisting**: `storeNextIncomingSeqNum`, `storeNextOutgoingSeqNum`,
+  `resetSequenceNumbers` (back to 1, deleting the messages). A failed write then still leaves the getters right.
+- **`storeMessageSent(seqNum, message)` also moves the outgoing number** to `seqNum + 1`. Copy the buffer: it is
+  reused once the call returns.
+- **`find(from, to, consumer)` streams** the stored messages in ascending order, stopping when the consumer returns
+  `false`. The range comes from the peer's ResendRequest and can be wide, so never read it all into memory. A failure
+  throws `StoreException`, and the session logs out rather than answer with a gap.
+- **`filter`** applies the settings' `messageFilter`. Session-level messages other than Reject never reach the
+  store, whatever it answers.
+- **`isUnderlyingStorageResourceAvailable`** never throws: the engine calls it to learn when a failed storage is back.
+
+Optional methods, all with defaults:
+
+| method | override it when |
+|---|---|
+| `getUnderlyingStorageResourceDescription` | to name the resource in alerts and logs |
+| `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage |
+| `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
+| `onSessionMeters` | the store records meters of its own |
+
+To be batched behind the [async wrapper](async-queue-tuning.md#reading-the-queue), implement
+`BatchingFixSessionMessagesStore` as well: `storeSentFixMessages` takes many messages at once and, unlike
+`storeMessageSent`, does not move the outgoing number; `storeSentFixMessagesAndSeqNums` can make messages and numbers
+one transaction.
+
+### Testing it
+
+`staffix-messages-store-test-kit` runs the shipped stores' contract tests against yours:
+
+```xml
+<dependency>
+    <groupId>org.lolaf.staffix</groupId>
+    <artifactId>staffix-messages-store-test-kit</artifactId>
+    <classifier>tests</classifier>
+    <scope>test</scope>
+</dependency>
+```
+
+| extend | implement | checks |
+|---|---|---|
+| `AbstractMessagesStoreTest` | `createStore()` | starting, stopping, a store per session |
+| `AbstractFixSessionMessagesStoreTest<T>` | `createSessionStore(sessionId, messagesFilter)` | sequence numbers, storing, ranges, resets, restarts, filtering, batching, reads while the session writes |
+| `AbstractAllocationFreeFixSessionMessagesStoreTest<T>` | the same | that storing a message and moving either sequence number allocate nothing once warm; for a store written on the session thread |
+
+```java
+class TestRedisFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTest<RedisFixSessionMessagesStore> {
+
+    @Override
+    protected RedisFixSessionMessagesStore createSessionStore(FixSessionId sessionId,
+                                                              BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+        return new RedisFixSessionMessagesStore(RedisMessageStoreSettings.builder()
+                .redisUrl(REDIS_URL)
+                .messageFilter(messagesFilter)
+                .build(), sessionId);
+    }
+}
+```
+
+Each test is a `protected` method: override one to adapt it, keeping `@Test`, or without `@Test` to skip it for a
+store that cannot meet it.
+
+## Registering it
+
+On the engine, then by instance id on the sessions:
+
+```java
+FixEngineBuilder.builder()
+        .fixMessagesStore(RedisMessageStoreSettings.builder()
+                .instanceId("redis")
+                .redisUrl("redis://localhost:6379")
+                .build())
+        // …
+
+FixSessionSettings.builder()
+        .fixMessageStoreInstanceId("redis")
+        // …
+```
+
+### In Spring Boot
+
+A contributor bean adds your settings to those the starter builds from properties, keyed by instance id. Bind your own
+properties with `@ConfigurationProperties`, and turn each entry into settings:
+
+```java
+@ConfiguresComponent(RedisMessageStoreSettings.class)
+@Data
+@ConfigurationProperties(prefix = "myapp.messages-stores-redis")
+public class RedisMessagesStoreProps {
+    private Map<String, RedisStoreEntryProps> instances = new LinkedHashMap<>();
+}
+
+public class RedisMessagesStoreContributor implements FixMessagesStoreSettingsContributor {
+
+    private final RedisMessagesStoreProps props;
+
+    public RedisMessagesStoreContributor(RedisMessagesStoreProps props) {
+        this.props = props;
+    }
+
+    @Override
+    public void contribute(Map<String, FixMessagesStoreSettings> registry) {
+        props.getInstances().forEach((id, entry) -> registry.put(id, RedisMessageStoreSettings.builder()
+                .instanceId(id)
+                .redisUrl(entry.getRedisUrl())
+                .build()));
+    }
+}
+```
+
+Declare the contributor as a `@Bean` of an `@AutoConfiguration` listed in
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. A session then names
+`fix-message-store-instance-id=<id>` as for a shipped store. `@ConfiguresComponent`, from `staffix-api`, links the
+properties to the settings class for Staffix's tooling. A wrapper such as the async store returns a higher `order()`,
+so the stores it wraps are already registered. The
+[`memory-spring-boot`](../messages-stores/memory/memory-spring-boot/src/main/java/org/lolaf/staffix/stores/messages/memory/spring)
+module is the whole pattern in four classes.
+
+The other contributors work the same way; [Spring Boot](spring-boot.md#extending-it) lists them.

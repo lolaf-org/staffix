@@ -10,8 +10,6 @@ whose acceptor reads two fields out of a `QuoteRequest` and answers it. [Decodin
 covers what this guide leaves out: why it is built this way, the message lifecycle in detail, header fields, raw
 access and the whole-message decoder.
 
----
-
 ## Writing one
 
 Three methods carry a decoder: which message type it is for, which fields it wants, and what to do once they are
@@ -77,8 +75,6 @@ One decoder per message type. A type you do not return a decoder for reaches
 `FixApplication.onNoDecoderSetupForMessage`, which logs a warning by default and can return `true` to answer the
 peer with a `BusinessMessageReject`.
 
----
-
 ## Binding a field
 
 Every `mapXxxField` returns the mapper, so declarations chain. There is one method per FIX data type, and the type
@@ -117,11 +113,8 @@ FixField userField = fieldsRegistry.addUserDefinedField(5001, FieldType.INT, Fie
 mapper.mapLongField(userField, this::setUserDefinedField, -1);
 ```
 
-The session's `ValidationSettings` decides whether such a tag is allowed through at all:
-`allowUserDefinedFields` for tags in the user-defined range, `allowUnknownFields` for standard tags this dictionary
-does not define, which is how a peer on a later FIX version reaches you. Both are off by default.
-
----
+Such a tag is let through only with `allowUserDefinedFields`, or `allowUnknownFields` for a standard tag this
+dictionary lacks, both off by default; see [Validation](configuring-sessions.md#validation).
 
 ## Repeating groups
 
@@ -169,8 +162,6 @@ reach for it:
 
 With it off, clearing state between messages is yours to do, typically in `onBegin`.
 
----
-
 ## What a decoded object costs
 
 For fields that must become objects, the mapper takes an `ObjectInstanceStrategy`:
@@ -187,16 +178,12 @@ mapper.mapStringField(Symbol.get(), this::setSymbol, null, CACHED)
 ```
 
 `CACHED` suits symbols, currencies, exchanges and enumerations: values that repeat forever. On an order id it is a
-memory leak.
+memory leak, since the cache belongs to the session and never evicts. A `THREAD_LOCAL` value is valid inside its
+setter, and across the message only if it is the decoder's only `THREAD_LOCAL` field: copy what you need.
 
 `UTCTime` follows the same rule without asking for a strategy: the instance handed to a `mapUtcDateTimeField`
 setter is reused across fields and messages. Read it there, and call `asImmutable()` or `asInstant()` if it must
 outlive the call.
-
-[Tuning for latency](tuning-for-latency.md#6-choose-an-object-strategy-per-field) is where these trade-offs are
-argued in full.
-
----
 
 ## When your code runs
 
@@ -204,34 +191,29 @@ For each message, on the session's I/O thread: `onBegin`, then your setters as t
 `onGroup*` callbacks around group entries), then `validate()`, then **`onDecoded`** on success or
 **`onDecodingFailed`** on failure.
 
-**Act only in `onDecoded` and `onDecodingFailed`.** Send an order, book a fill, publish to another system from there,
-never from a setter: until the last field is in, the message may still turn out garbled, out of sequence or invalid,
-and a garbled message is retransmitted, so its setters run twice. The other callbacks accumulate, clear and shape
-state. [Decoding in depth](decoding-messages-advanced.md#the-lifecycle-of-one-inbound-message) has the reasons one by
-one.
+**Act only in `onDecoded` and `onDecodingFailed`.** Send a message, update what other code reads or publish to another
+system from there, never from a setter: until the last field is in, the message may still turn out garbled, out of
+sequence or invalid, and a garbled message is retransmitted, so its setters run twice. The other callbacks accumulate,
+clear and shape state. [Decoding in depth](decoding-messages-advanced.md#the-lifecycle-of-one-inbound-message) has the
+reasons one by one.
 
-**All of it runs on the I/O thread**, with no queue between the wire and your decoder. What you do in `onDecoded` is
-inside your round trip, your peer's, and in front of every other session on that thread. Read your fields, and answer
-the peer if that is the whole job, as the quickstart does; no database write, no lock another thread holds, no HTTP
-call. Bigger work goes to
-[`FixSession.getMessageExecutor`](threading-model.md#getting-work-off-the-io-thread-messageexecutor), which keeps
-per-key ordering and allocates nothing to enqueue.
-
----
+**All of it runs on the I/O thread**, in front of every other session on that thread: read your fields and answer
+the peer if that is the whole job, and hand anything slower to a
+[`MessageExecutor`](threading-model.md#getting-work-off-the-io-thread-messageexecutor). See
+[Threading model](threading-model.md#what-runs-on-the-sessions-io-thread).
 
 ## Failing a message
 
 `validate()` runs after the last field and before `onDecoded`. Throw `ValidationException` from it and the message
 is not delivered: `onDecodingFailed` is called instead and a `BusinessMessageReject` goes back to the peer.
 
-An exception escaping a setter or `onDecoded` is caught too, and answered with a reject rather than taking the
-session down.
+An exception escaping a setter is caught and answered with a `BusinessMessageReject`, the message not delivered. One
+escaping `onDecoded` is only logged: the message was delivered, its sequence number is consumed, and the peer is told
+nothing. Neither takes the session down.
 
 The session layer can also reject for you (required fields, duplicate tags, field order, empty values), each check
 costing something on every message and most of them off by default: see
 [Configuring a session](configuring-sessions.md#validation).
-
----
 
 ## The rules that come with the speed
 

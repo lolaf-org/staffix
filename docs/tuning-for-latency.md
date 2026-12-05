@@ -1,16 +1,15 @@
 # Tuning for latency
 
-[Performance](performance.md) quotes a round trip of 19.5 µs at stock settings and 11.2 µs busy-spinning. This guide is what turns the
-first number into the second, and what each step costs you.
+[Performance](performance.md) quotes a round trip of 19.5 µs at stock settings and 11.2 µs busy-spinning. This guide
+is what turns the first number into the second, and what each step costs you.
 
 Work down it in order. The first two items are worth more than everything below them combined.
 
----
-
 ## 1. JVM flags
 
-Without these, the concurrent structures do not get their cache-line padding and the zero-allocation serdes fall back
-to allocating. Staffix logs a warning at startup for the ones it can detect.
+Without these, the concurrent structures do not get their cache-line padding, the zero-allocation serdes fall back
+to allocating, and short idle parks are rounded up. Each one missing costs a warning at startup and a slower path,
+not a failure:
 
 ```
 --enable-native-access=ALL-UNNAMED
@@ -20,15 +19,31 @@ to allocating. Staffix logs a warning at startup for the ones it can detect.
 -XX:AutoBoxCacheMax=65536
 ```
 
-The first three make `@Contended` actually pad. The `--add-opens` enables the thread-local serdes described below;
-without it they still work, but allocate a fresh object per field and say so once at startup.
+| flag | what it is for |
+|------|----------------|
+| `-XX:-RestrictContended`, `-XX:ContendedPaddingWidth=64` | `@Contended` pads the ring buffers and the other concurrent structures to a cache line each; without them it is silently ignored |
+| `--enable-native-access=ALL-UNNAMED` | the threads of the [async store and logger](stores-and-loggers.md#taking-io-off-the-session-thread) and of the [async monitoring wrapper](monitoring.md#async-move-the-work-to-other-threads) idle by default on a strategy that narrows their Linux timer slack through the C library, so a park of a few microseconds is not rounded up to 50. From JDK 24 that call warns at startup without the flag, and where native access is denied it does nothing |
+| `--add-opens java.base/jdk.internal.misc` | the thread-local serdes reuse one object per field; without it they allocate a fresh one and say so once. The [thread-local UUIDs](efficient-identifiers-usage.md#the-rules-for-thread-local-values) throw instead |
+| `-XX:AutoBoxCacheMax=65536` | the JDK's epoll selector looks each ready socket up by its file descriptor boxed as an `Integer`, which allocates once descriptors pass 127. Set it to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536 |
 
-`-XX:AutoBoxCacheMax` is for the JDK's own epoll selector: it looks each ready socket up by its file descriptor boxed
-as an `Integer`, which allocates once the descriptor is above 127, so on every message read in any process holding
-more than about 128 files and sockets. The flag widens the `Integer` cache so those boxes come from it instead. Set it
-to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536.
+**JDK 16 and older refuse `--enable-native-access`** and do not start: leave it out there.
 
----
+The [async store and logger](stores-and-loggers.md#taking-io-off-the-session-thread) run on Chronicle Queue, which
+**fails to start** without these:
+
+```
+--add-opens java.base/jdk.internal.ref=ALL-UNNAMED
+--add-exports java.base/jdk.internal.ref=ALL-UNNAMED
+--add-opens java.base/java.lang=ALL-UNNAMED
+--add-opens java.base/java.lang.reflect=ALL-UNNAMED
+--add-opens java.base/sun.nio.ch=ALL-UNNAMED
+--add-opens java.base/java.nio=ALL-UNNAMED
+--add-opens java.base/java.nio.channels.spi=ALL-UNNAMED
+```
+
+To profile, add `-XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints`, so a sampling profiler attributes samples
+to the frames that really ran rather than to the nearest safepoint. The examples' `*.sh` launchers pass these, the
+engine flags and most of Chronicle's.
 
 ## 2. Choose where the CPU goes
 
@@ -43,6 +58,8 @@ IOWorkersGroupSettings.builder()
                 .build())
         .build().newInstance()
 ```
+
+and give the group to the acceptor or initiator (see [I/O threads](acceptors-and-initiators.md#io-threads)).
 
 | strategy | behaviour | when |
 |----------|-----------|------|
@@ -64,15 +81,11 @@ a small affinity-setting subclass of their own in
 [`FixExamplesBase`](../examples/examples-core/src/main/java/org/lolaf/staffix/examples/FixExamplesBase.java);
 there is no affinity thread factory in the library itself.
 
----
-
 ## 3. Do not turn on validation you do not need
 
 Staffix ships almost every validation **off**, the opposite of most engines: each check you enable is paid on every
 message. `detectGarbledMessages` is the most expensive, checking the position of every header field. Turn on what your
 counterparty requires and no more; the list is in [Configuring a session](configuring-sessions.md#validation).
-
----
 
 ## 4. Ship a dictionary that holds only what you use
 
@@ -91,15 +104,13 @@ over 6,000 fields; a real counterparty relationship uses a small fraction of the
 
 ### Cutting it down
 
-Two cuts, in this order, both covered in
-[FIX versions and dictionaries](fix-versions-and-dictionaries.md):
+Two cuts, in this order, both covered in [FIX versions and dictionaries](fix-versions-and-dictionaries.md):
 
-1. **Generate only the messages you trade.** With an Orchestra cut, a message list does this; `fix-latest` ships 93
-   messages out of the whole standard for exactly this reason. See [FIX Latest](fix-versions-and-dictionaries.md#fix-latest).
+1. **Generate only the messages you use.** With an Orchestra cut, a message list does this; `fix-latest` ships 93
+   messages out of the whole standard for exactly this reason. See
+   [FIX Latest](fix-versions-and-dictionaries.md#fix-latest).
 2. **Sanitize what is left.** The [sanitizer](fix-versions-and-dictionaries.md#sanitizing-a-dictionary) plugin removes
    components and fields nothing references, and reports what it removed.
-
----
 
 ## 5. Map only the fields you use
 
@@ -107,30 +118,16 @@ A decoder parses what you map and skips the rest. A field nobody maps is never c
 stored. This is not an optimisation to apply later; it is the default behaviour, and the way to lose it is to map
 fields "just in case".
 
----
-
 ## 6. Choose an object strategy per field
 
-For fields that must become objects, `ObjectInstanceStrategy` decides the allocation (table in
-[Decoding a message](decoding-messages.md#what-a-decoded-object-costs)):
-
-- **`CACHED`** for values that repeat forever: symbols, currencies, exchanges, enumerations. **On a high-cardinality
-  field it leaks memory**: the cache belongs to the session and never evicts, so an order id grows it without limit.
-- **`THREAD_LOCAL`** for zero allocation, with the tightest constraint: valid inside the setter, and across the
-  message only if it is the decoder's only `THREAD_LOCAL` field. Copy what you need, never store the reference.
-- **`NEW_INSTANCE`**, the default, for anything kept or handed to another thread.
-
----
+A field that must become an object allocates one per message by default. `CACHED` allocates once per distinct value,
+for symbols and other values that repeat, and `THREAD_LOCAL` never, for a value read and dropped within the message.
+Both have constraints: see [What a decoded object costs](decoding-messages.md#what-a-decoded-object-costs).
 
 ## 7. Reuse encoders
 
-`session.newEncoder(X.class).asReusable()` gives an encoder you fill in and send repeatedly instead of building a new
-one per message. Inside a decoder's `onDecoded` you are on the session's I/O thread, where the encoder is yours again
-as soon as `send` returns, which is what makes reuse safe there, and the quickstart's acceptor does exactly this.
-
-Sessions also expose a pool via `newEncodersPool()` for the paths where a single reusable instance will not do.
-
----
+A new encoder per message allocates. On the session's I/O thread, keep one `asReusable()` encoder per message type;
+from other threads, borrow from a pool. See [Which encoder to use](sending-messages.md#which-encoder-to-use).
 
 ## 8. Keep persistence and logging off the message path
 
@@ -138,17 +135,14 @@ A store or logger that does I/O inline puts that I/O inside your round trip. Wra
 hands the work to a Chronicle Queue and returns. See [Stores and loggers](stores-and-loggers.md), and [Tuning the
 async queue](async-queue-tuning.md) for where to put that queue and how to keep its appends fast.
 
-The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so they measure the
-protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the round trip.
-
----
+The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so
+they measure the protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the
+round trip.
 
 ## 9. Warm up before you measure
 
-`staffix-jvm-warmup` exists because the first thousand messages through a cold JIT are not representative of
-anything. Warm the path before you trust a number, and before the market opens.
-
----
+The first thousand messages through a cold JIT are not representative of anything. Warm the path before you trust a
+number, and before real traffic: see [JVM warmup](jvm-warmup.md).
 
 ## Measuring your own changes
 
@@ -156,11 +150,11 @@ The benchmarks are in [`benchmarks`](../benchmarks), including the round-trip ha
 [Performance](performance.md) figures:
 
 ```bash
-mvn clean install -pl benchmarks -am
+./mvnw package -DskipTests -pl benchmarks -am
 java -jar benchmarks/target/benchmarks.jar
 ```
 
-Two habits worth keeping. Measure allocation as well as time: JMH's GC profiler is what shows a change that trades
-0.4 bytes per message for a microsecond. And measure the tail, not the mean: the difference between Staffix's stock
-and busy-spin modes is visible in the mean, but it is *dramatic* at the maximum, and the maximum is what a latency-sensitive
-system feels.
+Two habits worth keeping. Measure allocation as well as time: JMH's GC profiler is what shows a change that saves a
+microsecond by allocating on every message. And measure the tail, not only the mean: Staffix's busy-spin mode halves
+the mean round trip, and more than halves the p99.9 (15 µs against 33), which is what a latency-sensitive system
+feels.
