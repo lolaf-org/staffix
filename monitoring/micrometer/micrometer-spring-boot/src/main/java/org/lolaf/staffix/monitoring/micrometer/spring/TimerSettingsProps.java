@@ -64,7 +64,17 @@ public class TimerSettingsProps {
     private Duration maxExpectedValue;
 
     public TimerSettings toSettings() {
-        TimerSettings.TimerSettingsBuilder b = TimerSettings.builder();
+        return overriding(TimerSettings.builder());
+    }
+
+    /**
+     * @param defaults what a setting left unset keeps, for a timer whose defaults are not the general ones
+     */
+    public TimerSettings toSettings(TimerSettings defaults) {
+        return overriding(defaults.toBuilder());
+    }
+
+    private TimerSettings overriding(TimerSettings.TimerSettingsBuilder b) {
         if (publishPercentileHistogram != null) b.publishPercentileHistogram(publishPercentileHistogram);
         if (histogramsPercentiles != null && !histogramsPercentiles.isEmpty())
             b.histogramsPercentiles(histogramsPercentiles);

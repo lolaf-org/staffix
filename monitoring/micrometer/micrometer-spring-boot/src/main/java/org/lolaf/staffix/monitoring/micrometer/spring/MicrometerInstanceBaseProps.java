@@ -53,7 +53,21 @@ public abstract class MicrometerInstanceBaseProps {
      * Whether to enable the messages.encoding.latency timer. Defaults to false.
      */
     private boolean encodingLatencyEnabled = false;
-
+    /**
+     * Whether to enable the session.rtt timer. Defaults to false; the session's RTT measurement must be on too.
+     */
+    private boolean rttLatencyEnabled;
+    /**
+     * Whether to enable the session.clock.offset gauge. Defaults to false; the session's RTT measurement must be on
+     * too.
+     */
+    private boolean clockOffsetEnabled;
+    /**
+     * Histogram settings of the session.rtt timer; what is left unset keeps that timer's own defaults, a 2 s maximum
+     * and no published histogram.
+     */
+    @NestedConfigurationProperty
+    private TimerSettingsProps rttTimer;
     /**
      * Spring bean name of Consumer of MeterRegistry invoked when the registry stops.
      */
@@ -133,5 +147,29 @@ public abstract class MicrometerInstanceBaseProps {
 
     public void setStartedMeterRegistryConsumerBean(String startedMeterRegistryConsumerBean) {
         this.startedMeterRegistryConsumerBean = startedMeterRegistryConsumerBean;
+    }
+
+    public boolean isRttLatencyEnabled() {
+        return rttLatencyEnabled;
+    }
+
+    public void setRttLatencyEnabled(boolean rttLatencyEnabled) {
+        this.rttLatencyEnabled = rttLatencyEnabled;
+    }
+
+    public boolean isClockOffsetEnabled() {
+        return clockOffsetEnabled;
+    }
+
+    public void setClockOffsetEnabled(boolean clockOffsetEnabled) {
+        this.clockOffsetEnabled = clockOffsetEnabled;
+    }
+
+    public TimerSettingsProps getRttTimer() {
+        return rttTimer;
+    }
+
+    public void setRttTimer(TimerSettingsProps rttTimer) {
+        this.rttTimer = rttTimer;
     }
 }

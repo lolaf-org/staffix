@@ -42,6 +42,14 @@ import java.util.function.Supplier;
 public class MicrometerMonitoringManagerSettings implements FixSessionMonitoringManagerSettings {
 
     /**
+     * A round trip is far slower than a message's own latencies, so its range ends higher than theirs.
+     */
+    public static final TimerSettings DEFAULT_RTT_TIMER_SETTINGS = TimerSettings.builder()
+            .maxExpectedValue(Duration.ofSeconds(2))
+            .publishPercentileHistogram(false)
+            .build();
+
+    /**
      * Names this instance, so a session can select it by id when more than one is configured.
      */
     @Builder.Default
@@ -112,10 +120,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
      * Histogram/percentile settings for the {@code session.rtt} timer.
      */
     @Builder.Default
-    private final TimerSettings rttTimerSettings = TimerSettings.builder()
-            .maxExpectedValue(Duration.ofSeconds(2))
-            .publishPercentileHistogram(false)
-            .build();
+    private final TimerSettings rttTimerSettings = DEFAULT_RTT_TIMER_SETTINGS;
     /**
      * Supplies the registry to publish to. Required by the Micrometer manager; the OTLP one builds its own. Never
      * closed by staffix: pass {@code MeterRegistry::close} as {@link #stoppingMeterRegistryConsumer} to close it at stop,
@@ -125,7 +130,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     private Supplier<MeterRegistry> meterRegistrySupplier;
 
     @Getter
-    @Builder
+    @Builder(toBuilder = true)
     public static class TimerSettings {
 
         /**

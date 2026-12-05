@@ -68,8 +68,11 @@ public class MicrometerMonitoringContributor implements FixSessionsPluginSetting
                     .readLatencyEnabled(ip.isReadLatencyEnabled())
                     .writeLatencyEnabled(ip.isWriteLatencyEnabled())
                     .decodingLatencyEnabled(ip.isDecodingLatencyEnabled())
-                    .encodingLatencyEnabled(ip.isEncodingLatencyEnabled());
+                    .encodingLatencyEnabled(ip.isEncodingLatencyEnabled())
+                    .rttLatencyEnabled(ip.isRttLatencyEnabled())
+                    .clockOffsetEnabled(ip.isClockOffsetEnabled());
             if (ip.getDefaultTimer() != null) b.defaultTimersSettings(ip.getDefaultTimer().toSettings());
+            if (ip.getRttTimer() != null) b.rttTimerSettings(ip.getRttTimer().toSettings(MicrometerMonitoringManagerSettings.DEFAULT_RTT_TIMER_SETTINGS));
             ip.getBuiltInTimerSettings().forEach((mt, t) -> b.builtInTimerSetting(mt, t.toSettings()));
             ip.getTimerSettings().forEach((name, t) -> b.timerSetting(name, t.toSettings()));
             String path = "staffix.monitoring.instances." + instanceId;

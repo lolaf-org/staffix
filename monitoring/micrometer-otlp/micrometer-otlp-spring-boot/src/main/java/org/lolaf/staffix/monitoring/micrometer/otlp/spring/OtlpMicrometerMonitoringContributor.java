@@ -20,6 +20,7 @@ import io.micrometer.registry.otlp.OtlpConfig;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
@@ -57,8 +58,11 @@ public class OtlpMicrometerMonitoringContributor implements FixSessionsPluginSet
                             .readLatencyEnabled(ip.isReadLatencyEnabled())
                             .writeLatencyEnabled(ip.isWriteLatencyEnabled())
                             .decodingLatencyEnabled(ip.isDecodingLatencyEnabled())
-                            .encodingLatencyEnabled(ip.isEncodingLatencyEnabled());
+                            .encodingLatencyEnabled(ip.isEncodingLatencyEnabled())
+                            .rttLatencyEnabled(ip.isRttLatencyEnabled())
+                            .clockOffsetEnabled(ip.isClockOffsetEnabled());
             if (ip.getDefaultTimer() != null) b.defaultTimersSettings(ip.getDefaultTimer().toSettings());
+            if (ip.getRttTimer() != null) b.rttTimerSettings(ip.getRttTimer().toSettings(MicrometerMonitoringManagerSettings.DEFAULT_RTT_TIMER_SETTINGS));
             ip.getBuiltInTimerSettings().forEach((mt, t) -> b.builtInTimerSetting(mt, t.toSettings()));
             ip.getTimerSettings().forEach((name, t) -> b.timerSetting(name, t.toSettings()));
             if (ip.getOtlpEndpointUrl() != null) b.otlpEndpointUrl(ip.getOtlpEndpointUrl());
