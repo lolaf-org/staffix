@@ -232,6 +232,23 @@ class TestPrimosLeaderElection {
     }
 
     @Test
+    void aLeaderKnowsItCannotTransferLeadershipToAFollowerInMaintenance() {
+        List<LeaderElection> cluster = startCluster();
+        await().atMost(Duration.ofSeconds(15)).until(() -> leader(cluster).isPresent()
+                && cluster.stream().filter(e -> e.getRole() == Role.FOLLOWER).count() == NODES - 1);
+        LeaderElection leader = leader(cluster).get();
+        LeaderElection follower = cluster.get(cluster.get(NODES - 1) == leader ? 0 : NODES - 1);
+        String followerId = String.valueOf(cluster.indexOf(follower) + 1);
+        await().atMost(Duration.ofSeconds(15)).until(() -> leader.canTransferLeadershipTo(followerId));
+
+        follower.setElectable(false);
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> !leader.canTransferLeadershipTo(followerId));
+        assertThat(leader.canTransferLeadershipTo("b")).as("not a primos node id").isFalse();
+        assertThat(leader.getRole()).as("asking hands nothing over").isEqualTo(Role.LEADER);
+    }
+
+    @Test
     void aLeaderWithdrawingFromElectionsHandsOverAndNoLongerStands() {
         List<LeaderElection> cluster = startCluster();
         await().atMost(Duration.ofSeconds(15)).until(() -> leader(cluster).isPresent());

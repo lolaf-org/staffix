@@ -91,6 +91,17 @@ public interface LeaderElection extends Startable<LeaderElection> {
         throw new UnsupportedOperationException(getClass().getName() + " cannot transfer leadership");
     }
 
+    /**
+     * Whether {@link #transferLeadership(String)} would start a handover to the node now, asked without starting it, so
+     * a switchover refused by the election logs no session out. By default, whether transfers are supported at all:
+     * an election that cannot tell before trying.
+     *
+     * @param nodeId the successor's id, as {@link #getLeaderId()} would give it
+     */
+    default boolean canTransferLeadershipTo(String nodeId) {
+        return isTransferLeadershipSupported();
+    }
+
     default boolean isElectableSupported() {
         return false;
     }

@@ -112,6 +112,52 @@ class TestSwitchover extends HaPairFixture {
     }
 
     @Test
+    void aSwitchoverNamingNoFollowerPassesOverASyncFollowerInMaintenance() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b").syncFollower("c"));
+        startThreeInSync();
+        c.engine.store(MAIN).pendingWrites = 500;
+        await().until(() -> pendingWritesOn(a, "c") == 500);
+        a.election.refusesLeadershipTo("b");
+        a.election.transfersWith(() -> {
+            a.election.elect(Role.FOLLOWER, 4, "c");
+            b.election.elect(Role.FOLLOWER, 4, "c");
+            c.election.elect(Role.LEADER, 4, "c");
+        });
+
+        assertThat(a.ha.switchover()).isEqualTo(SwitchoverOutcome.TRANSFERRED);
+
+        assertThat(a.election.getTransferredTo()).as("b has the least left to store, but will not lead").isEqualTo("c");
+    }
+
+    @Test
+    void aSwitchoverWhoseOnlySyncFollowerInSyncIsInMaintenanceLogsNoSessionOut() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b").switchoverTimeout(GIVING_UP_SOON));
+        startThreeInSync();
+        a.election.refusesLeadershipTo("b");
+        a.election.transfersWith(() -> {
+        });
+
+        assertThat(a.ha.switchover()).isEqualTo(SwitchoverOutcome.ELECTION_REFUSES_SUCCESSOR);
+
+        assertThat(a.election.getTransferredTo()).isNull();
+        assertThat(a.engine.activity).doesNotContain("deactivate with logout");
+    }
+
+    @Test
+    void aSwitchoverToAFollowerInMaintenanceIsRefusedAtOnceAndLogsNoSessionOut() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
+        startThreeInSync();
+        a.election.refusesLeadershipTo("b");
+        a.election.transfersWith(() -> {
+        });
+
+        assertThat(a.ha.switchover("b")).isEqualTo(SwitchoverOutcome.ELECTION_REFUSES_SUCCESSOR);
+
+        assertThat(a.election.getTransferredTo()).isNull();
+        assertThat(a.engine.activity).doesNotContain("deactivate with logout");
+    }
+
+    @Test
     void aSwitchoverToANamedFollowerWaitsForThatOneWhateverTheOthers() {
         threeNodes(settings -> settings.switchoverTimeout(GIVING_UP_SOON));
         startThreeInSync();

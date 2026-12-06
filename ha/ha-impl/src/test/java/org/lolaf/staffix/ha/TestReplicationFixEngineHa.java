@@ -160,6 +160,23 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     }
 
     @Test
+    void aLeaderStoppingCleanlyPassesOverASyncFollowerInMaintenance() {
+        threeNodes(settings -> settings.syncFollower("a").syncFollower("b").syncFollower("c"));
+        startThreeInSync();
+        a.election.refusesLeadershipTo("b");
+        a.election.transfersWith(() -> {
+            a.election.elect(Role.FOLLOWER, 4, "c");
+            b.election.elect(Role.FOLLOWER, 4, "c");
+            c.election.elect(Role.LEADER, 4, "c");
+        });
+
+        a.ha.stop(Deadline.of(Duration.ofSeconds(2)));
+        started.remove(a.ha);
+
+        assertThat(a.election.getTransferredTo()).isEqualTo("c");
+    }
+
+    @Test
     void aLeaderStoppingWithNoSyncFollowerInSyncLeavesTheChoiceToTheElection() {
         threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
         a.election.elect(Role.LEADER, 3, "a");

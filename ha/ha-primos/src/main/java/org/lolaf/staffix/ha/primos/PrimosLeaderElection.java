@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.ha.LeaderElection;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -150,14 +151,29 @@ public final class PrimosLeaderElection implements LeaderElection {
     @Override
     public boolean transferLeadership(String nodeId) {
         requireLeadershipControl("transfer leadership");
-        int targetId;
-        try {
-            targetId = Integer.parseInt(nodeId);
-        } catch (NumberFormatException notPrimos) {
+        OptionalInt targetId = primosNodeId(nodeId);
+        if (targetId.isEmpty()) {
             log.warn("primos cannot transfer leadership to {}, which is not a primos node id", nodeId);
             return false;
         }
-        return node.transferLeadership(targetId);
+        return node.transferLeadership(targetId.getAsInt());
+    }
+
+    /**
+     * False for a node in maintenance, which primos learns from its heartbeat replies.
+     */
+    @Override
+    public boolean canTransferLeadershipTo(String nodeId) {
+        OptionalInt targetId = primosNodeId(nodeId);
+        return leadershipControl && targetId.isPresent() && node.canTransferLeadershipTo(targetId.getAsInt());
+    }
+
+    private static OptionalInt primosNodeId(String nodeId) {
+        try {
+            return OptionalInt.of(Integer.parseInt(nodeId));
+        } catch (NumberFormatException notPrimos) {
+            return OptionalInt.empty();
+        }
     }
 
     @Override

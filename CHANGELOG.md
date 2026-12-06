@@ -33,6 +33,12 @@ could mean.
 - **The session settings schema gives `fixSessionId.fixTSession` its default, `false`.** It had none, like the
   settings whose unset value means something of its own (`resetSeqNumOnLogon`, a non-stop day's `initiatesReset`), so
   an editor could not tell it from them.
+- **A switchover no longer picks a follower in maintenance.** With several followers and none named, a switchover
+  could pick a sync follower in maintenance: the leader logged its sessions out, the election refused, and the
+  sessions came back on the same leader after a short outage. It now goes to another sync follower in sync, and a
+  clean stop hands leadership over the same way. When the election would refuse every candidate, or the follower
+  named, the switchover answers the new outcome `ELECTION_REFUSES_SUCCESSOR` and logs no session out. Needs primos
+  0.9.1.
 
 ## [0.9.2] - 2026-12-01
 

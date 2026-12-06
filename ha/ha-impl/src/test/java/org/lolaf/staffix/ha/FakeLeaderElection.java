@@ -26,6 +26,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -45,6 +47,18 @@ public final class FakeLeaderElection implements LeaderElection {
     private volatile boolean electable = true;
     private volatile @Nullable Runnable transfer;
     private volatile @Nullable String transferredTo;
+    private final Set<String> refusedSuccessors;
+
+    public FakeLeaderElection() {
+        this.refusedSuccessors = ConcurrentHashMap.newKeySet();
+    }
+
+    /**
+     * As primos does for a node in maintenance.
+     */
+    public void refusesLeadershipTo(String nodeId) {
+        refusedSuccessors.add(nodeId);
+    }
 
     /**
      * Lets {@link #transferLeadership(String)} start a transfer, which runs {@code transfer}: electing another node, or
@@ -116,8 +130,16 @@ public final class FakeLeaderElection implements LeaderElection {
     @Override
     public boolean transferLeadership(String nodeId) {
         transferredTo = nodeId;
+        if (refusedSuccessors.contains(nodeId)) {
+            return false;
+        }
         transfer.run();
         return true;
+    }
+
+    @Override
+    public boolean canTransferLeadershipTo(String nodeId) {
+        return isTransferLeadershipSupported() && !refusedSuccessors.contains(nodeId);
     }
 
     public @Nullable String getTransferredTo() {

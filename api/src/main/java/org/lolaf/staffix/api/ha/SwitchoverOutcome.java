@@ -35,6 +35,11 @@ public enum SwitchoverOutcome {
      */
     FOLLOWER_STORE_BEHIND,
     /**
+     * The leader election would not hand leadership to the successor, such as a node in maintenance, nor to any sync
+     * follower in sync when none was named: nothing was changed.
+     */
+    ELECTION_REFUSES_SUCCESSOR,
+    /**
      * The successor was not sent every write before the timeout: this node leads its sessions again.
      */
     NOT_HANDED_OVER,

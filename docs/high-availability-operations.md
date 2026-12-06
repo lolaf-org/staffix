@@ -41,8 +41,9 @@ High availability has its own admin entry point, `AdminApi.getHa()`, also over H
   follower holds every replicated session, with at most `switchoverMaxPendingWrites` left to store (it must store all
   of it before it can lead), this node logs its sessions out, gives the follower every write, then has the election
   transfer leadership. The counterparty sees an orderly Logout and logs on to the new leader at the same sequence
-  numbers. With several followers, leadership goes to the sync follower in sync with the least left to store;
-  `?to=<node id>` names one instead, a disaster-recovery copy included, and waits for it. The answer names the outcome
+  numbers. With several followers, leadership goes to the sync follower in sync with the least left to store,
+  leaving out a node in maintenance; `?to=<node id>` names one instead, a disaster-recovery copy included, and waits
+  for it. The answer names the outcome
   (table below).
 - **Maintenance mode** (`POST v1/ha/electable`, `{"electable": false}`) takes a node out of elections: it still votes,
   but will not lead. A leader withdrawing switches over first, so its sessions move as cleanly as in a switchover;
@@ -54,7 +55,7 @@ High availability has its own admin entry point, `AdminApi.getHa()`, also over H
 | switchover outcome | what happened |
 |---|---|
 | `TRANSFERRED` | the follower leads, with every write |
-| `NO_FOLLOWER_IN_SYNC`, `FOLLOWER_STORE_BEHIND` | nothing was changed |
+| `NO_FOLLOWER_IN_SYNC`, `FOLLOWER_STORE_BEHIND`, `ELECTION_REFUSES_SUCCESSOR` | nothing was changed |
 | `NOT_HANDED_OVER`, `NOT_TRANSFERRED` | this node leads its sessions again |
 
 Switchover and maintenance need an election that can do them. A primos node staffix runs always can. With your own

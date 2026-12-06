@@ -95,7 +95,7 @@
 
         <ringos.version>0.9.3</ringos.version>
         <betty.version>0.9.6</betty.version>
-        <primos.version>0.9.0</primos.version>
+        <primos.version>0.9.1-SNAPSHOT</primos.version>
         <replicos.version>0.9.0</replicos.version>
         <maven-plugin-api.version>3.10.2</maven-plugin-api.version>
         <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
