@@ -141,19 +141,20 @@ class TestFixSessionMonitoring extends AbstractFixTests {
         await().untilAsserted(() -> {
             verify(acceptorFixSessionEventsListener).onLogon();
             verify(initiatorFixSessionEventsListener).onLogon();
+            // the acceptor's onLogon fires while the Logon is decoded, before it is reported as received
+            verify(acceptorFixSessionEventsListener).onMessageReceived(eq(mtr.find(CoreMessageType.LOGON.code())), anyInt(), anyLong(), any());
         });
         verify(initiatorFixSessionEventsListener).onMessageSent(eq(mtr.find(CoreMessageType.LOGON.code())), anyInt(), anyLong(), any());
-        verify(acceptorFixSessionEventsListener).onMessageReceived(eq(mtr.find(CoreMessageType.LOGON.code())), anyInt(), anyLong(), any());
 
         fixInitiatorSession.logoutPermanently("test");
 
         await().untilAsserted(() -> {
             verify(acceptorFixSessionEventsListener).onLogout();
             verify(initiatorFixSessionEventsListener).onLogout();
+            verify(acceptorFixSessionEventsListener).onMessageReceived(eq(mtr.find(CoreMessageType.LOGOUT.code())), anyInt(), anyLong(), any());
         });
 
         verify(initiatorFixSessionEventsListener).onMessageSent(eq(mtr.find(CoreMessageType.LOGOUT.code())), anyInt(), anyLong(), any());
-        verify(acceptorFixSessionEventsListener).onMessageReceived(eq(mtr.find(CoreMessageType.LOGOUT.code())), anyInt(), anyLong(), any());
     }
 
     @Test
