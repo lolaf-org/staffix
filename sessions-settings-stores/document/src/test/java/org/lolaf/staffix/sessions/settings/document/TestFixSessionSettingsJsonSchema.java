@@ -92,6 +92,17 @@ class TestFixSessionSettingsJsonSchema {
     }
 
     @Test
+    void onlyASettingWhoseNullMeansSomethingHasNoDefault() throws IOException {
+        JsonNode properties = new ObjectMapper().readTree(FixSessionSettingsJsonSchemaGenerator.generateResolved(SOURCE_ROOTS))
+                .path("properties");
+
+        assertThat(properties.at("/fixSessionId/properties/fixTSession/default").isBoolean()).isTrue();
+        assertThat(properties.at("/resetSeqNumOnLogon").has("default")).isFalse();
+        assertThat(properties.at("/sessionScheduleSettings/properties/nonStopSchedules/items/properties/initiatesReset")
+                .has("default")).isFalse();
+    }
+
+    @Test
     void theFixVersionsListedAreTheOnesReadBack() throws IOException {
         JsonNode versions = new ObjectMapper().readTree(FixSessionSettingsJsonSchemaGenerator.generateResolved(SOURCE_ROOTS))
                 .at("/properties/fixSessionId/properties/fixVersion/enum");

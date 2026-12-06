@@ -37,6 +37,7 @@ import org.lolaf.staffix.buildtools.schema.ValueSchemas;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -70,6 +71,7 @@ import java.util.stream.Collectors;
 @UtilityClass
 public class FixSessionSettingsJsonSchemaGenerator {
 
+    private static final ObjectMapper VALUES = new ObjectMapper();
     private static final Set<String> SCALAR_TYPES = new HashSet<>(Arrays.asList("string", "integer", "number", "boolean"));
 
     private static final String PLACEHOLDER_PATTERN = ".*\\$\\{[^}]+}.*";
@@ -234,6 +236,9 @@ public class FixSessionSettingsJsonSchemaGenerator {
             if (nested == null) {
                 if (isDefault(fieldDefault)) {
                     ((ObjectNode) property).set("default", fieldDefault);
+                } else if (field.getType().isPrimitive()) {
+                    // never unset, yet with no default a reader would take it for a setting whose null means something
+                    ((ObjectNode) property).set("default", VALUES.valueToTree(Array.get(Array.newInstance(field.getType(), 1), 0)));
                 }
             } else if (List.class.isAssignableFrom(field.getType())) {
                 describe(property.path("items"), nested, javadoc, MissingNode.getInstance());

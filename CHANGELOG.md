@@ -30,6 +30,9 @@ could mean.
 - **A misspelled time zone is refused.** A session's `timeZone` the JVM does not know, such as `Europe/Pariss`, was
   read as GMT without a warning, so the session's schedule ran in GMT. The settings now fail to load, naming the value.
   Valid zone ids are read as before.
+- **The session settings schema gives `fixSessionId.fixTSession` its default, `false`.** It had none, like the
+  settings whose unset value means something of its own (`resetSeqNumOnLogon`, a non-stop day's `initiatesReset`), so
+  an editor could not tell it from them.
 
 ## [0.9.2] - 2026-12-01
 

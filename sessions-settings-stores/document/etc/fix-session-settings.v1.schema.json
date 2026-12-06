@@ -273,7 +273,8 @@
             "pattern" : ".*\\$\\{[^}]+}.*",
             "description" : "A ${...} placeholder, resolved when the file is loaded"
           } ],
-          "description" : "Whether the session runs over FIXT.1.1, FIX 5.0 and later's session layer, with fixVersion as its application version."
+          "description" : "Whether the session runs over FIXT.1.1, FIX 5.0 and later's session layer, with fixVersion as its application version.",
+          "default" : false
         },
         "fixVersion" : {
           "type" : "string",
