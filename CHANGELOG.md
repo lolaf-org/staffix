@@ -25,6 +25,12 @@ could mean.
   unchanged. Addresses, such as a session's allowed addresses, must now be a host name or an IPv4 or IPv6 address for
   an editor that checks formats.
 
+### Fixed
+
+- **A misspelled time zone is refused.** A session's `timeZone` the JVM does not know, such as `Europe/Pariss`, was
+  read as GMT without a warning, so the session's schedule ran in GMT. The settings now fail to load, naming the value.
+  Valid zone ids are read as before.
+
 ## [0.9.2] - 2026-12-01
 
 ### Added
