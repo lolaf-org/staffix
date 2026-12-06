@@ -2,16 +2,17 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
 
+    <parent>
+        <groupId>org.lolaf</groupId>
+        <artifactId>lolaf-parent</artifactId>
+        <version>1.0.0</version>
+        <relativePath />
+    </parent>
+
     <groupId>org.lolaf.staffix</groupId>
     <artifactId>staffix-parent</artifactId>
     <version>0.9.3-SNAPSHOT</version>
     <packaging>pom</packaging>
-
-    <inceptionYear>2024-2026</inceptionYear>
-    <organization>
-        <name>Lolaf.org</name>
-        <url>https://www.lolaf.org</url>
-    </organization>
 
     <name>Staffix</name>
     <description>
@@ -20,24 +21,7 @@
         and logging, monitoring and runtime administration.
     </description>
     <url>https://github.com/lolaf-org/staffix</url>
-
-    <licenses>
-        <license>
-            <name>The Apache License, Version 2.0</name>
-            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
-            <distribution>repo</distribution>
-        </license>
-    </licenses>
-
-    <developers>
-        <developer>
-            <id>cmunger</id>
-            <name>Cedric Munger</name>
-            <url>https://github.com/cmunger</url>
-            <organization>Lolaf.org</organization>
-            <organizationUrl>https://www.lolaf.org</organizationUrl>
-        </developer>
-    </developers>
+    <inceptionYear>2024</inceptionYear>
 
     <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/lolaf-org/staffix.git</connection>
@@ -52,6 +36,52 @@
         <system>GitHub Issues</system>
         <url>https://github.com/lolaf-org/staffix/issues</url>
     </issueManagement>
+
+    <properties>
+        <!-- Reproducible builds. -->
+        <project.build.outputTimestamp>2026-12-02T17:43:40Z</project.build.outputTimestamp>
+        <copyright.year>2024-2026</copyright.year>
+        <maven.compiler.release>11</maven.compiler.release>
+
+        <ringos.version>0.9.3</ringos.version>
+        <betty.version>0.9.6</betty.version>
+        <primos.version>0.9.1</primos.version>
+        <replicos.version>0.9.0</replicos.version>
+        <maven-plugin-api.version>3.10.2</maven-plugin-api.version>
+        <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
+        <postgresql.version>42.7.14</postgresql.version>
+        <hikaricp.version>7.1.0</hikaricp.version>
+        <!-- at least the gencode version of opentelemetry-proto; declared in each module that pulls it, so it wins -->
+        <protobuf-java.version>4.36.2</protobuf-java.version>
+        <okhttp.version>5.5.1</okhttp.version>
+        <okio.version>3.18.2</okio.version>
+        <jetty.version>12.1.15</jetty.version>
+        <!-- not 3.x due to java 11 support -->
+        <jackson.version>2.23.0</jackson.version>
+        <jackson-annotations.version>2.23</jackson-annotations.version>
+
+        <surefire.argLine.project>
+            -XX:ContendedPaddingWidth=64
+            -XX:-RestrictContended
+            -XX:AutoBoxCacheMax=65536
+            --enable-native-access=ALL-UNNAMED
+            --add-opens java.base/jdk.internal.misc=ALL-UNNAMED
+            --add-opens java.base/java.lang=ALL-UNNAMED
+            --add-opens java.base/java.lang.reflect=ALL-UNNAMED
+            --add-opens java.base/sun.nio.ch=ALL-UNNAMED
+            --add-opens java.base/java.nio=ALL-UNNAMED
+            --add-opens java.base/java.nio.channels.spi=ALL-UNNAMED
+        </surefire.argLine.project>
+        <staffix.tests.log.messages>false</staffix.tests.log.messages>
+
+        <release.projectArguments>-T1C -P-reference-projects</release.projectArguments>
+
+        <sonar.projectKey>lolaf-org_staffix</sonar.projectKey>
+        <sonar.coverage.jacoco.xmlReportPaths>
+            ${maven.multiModuleProjectDirectory}/coverage-report/target/site/jacoco-aggregate/jacoco.xml
+        </sonar.coverage.jacoco.xmlReportPaths>
+    </properties>
 
     <modules>
         <module>bom</module>
@@ -82,85 +112,8 @@
         <module>agentic-coding</module>
     </modules>
 
-    <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Filled by the JaCoCo agent; empty so that surefire's @{argLine} still resolves with -Djacoco.skip. -->
-        <argLine />
-        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
-        <sonar.organization>lolaf-org</sonar.organization>
-        <sonar.projectKey>lolaf-org_staffix</sonar.projectKey>
-        <sonar.coverage.jacoco.xmlReportPaths>
-            ${maven.multiModuleProjectDirectory}/coverage-report/target/site/jacoco-aggregate/jacoco.xml
-        </sonar.coverage.jacoco.xmlReportPaths>
-        <!-- Reproducible builds. -->
-        <project.build.outputTimestamp>2026-12-02T17:43:40Z</project.build.outputTimestamp>
-        <maven.compiler.release>11</maven.compiler.release>
-
-        <ringos.version>0.9.3</ringos.version>
-        <betty.version>0.9.6</betty.version>
-        <primos.version>0.9.1</primos.version>
-        <replicos.version>0.9.0</replicos.version>
-        <maven-plugin-api.version>3.10.2</maven-plugin-api.version>
-        <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
-        <testcontainers.version>2.0.5</testcontainers.version>
-        <postgresql.version>42.7.14</postgresql.version>
-        <hikaricp.version>7.1.0</hikaricp.version>
-        <micrometer.version>1.18.0</micrometer.version>
-        <!-- at least the gencode version of opentelemetry-proto; declared in each module that pulls it, so it wins -->
-        <protobuf-java.version>4.36.2</protobuf-java.version>
-        <okhttp.version>5.5.1</okhttp.version>
-        <okio.version>3.18.2</okio.version>
-        <jetty.version>12.1.15</jetty.version>
-        <spring-boot.version>4.2.0</spring-boot.version>
-        <!-- not 3.x due to java 11 support -->
-        <jackson.version>2.23.0</jackson.version>
-        <jackson-annotations.version>2.23</jackson-annotations.version>
-
-        <jspecify.version>1.0.1</jspecify.version>
-        <slf4j.version>2.0.17</slf4j.version>
-        <jmh.version>1.37</jmh.version>
-        <mockito.version>5.25.0</mockito.version>
-        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-        <junit.version>6.1.3</junit.version>
-        <lombok.version>1.18.48</lombok.version>
-        <assertj-core.version>3.27.7</assertj-core.version>
-        <awaitility.version>4.4.0</awaitility.version>
-
-        <license-maven-plugin.version>5.1.2</license-maven-plugin.version>
-        <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
-        <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
-        <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
-        <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
-        <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
-        <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
-        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
-        <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
-        <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
-        <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
-        <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
-        <maven-antrun-plugin.version>3.2.0</maven-antrun-plugin.version>
-        <!-- Appended to what maven-release-plugin passes to its forked builds -->
-        <release.extraArguments />
-        <lombok-maven-plugin.version>1.18.20.0</lombok-maven-plugin.version>
-        <automatic.module.name>org.lolaf.staffix.MODULE.NAME.NOT.SET</automatic.module.name>
-        <delombok.skip>false</delombok.skip>
-        <delombok.phase>process-classes</delombok.phase>
-        <javadoc.delomboked.sources>${project.build.directory}/delombok</javadoc.delomboked.sources>
-        <javadoc.sourcepath>${javadoc.delomboked.sources}</javadoc.sourcepath>
-
-        <staffix.tests.log.messages>false</staffix.tests.log.messages>
-    </properties>
-
     <dependencyManagement>
         <dependencies>
-            <!-- Align every transitive org.junit.* artifact to a single JUnit version.-->
-            <dependency>
-                <groupId>org.junit</groupId>
-                <artifactId>junit-bom</artifactId>
-                <version>${junit.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
             <!-- docker-java pulls an older jackson-annotations, nearer than databind's, which then fails at runtime. -->
             <dependency>
                 <groupId>com.fasterxml.jackson</groupId>
@@ -174,44 +127,12 @@
 
     <dependencies>
         <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
-            <scope>provided</scope>
-        </dependency>
-        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
-            <version>${slf4j.version}</version>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
-            <version>${slf4j.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <version>${junit.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.assertj</groupId>
-            <artifactId>assertj-core</artifactId>
-            <version>${assertj-core.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.mockito</groupId>
-            <artifactId>mockito-core</artifactId>
-            <version>${mockito.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.awaitility</groupId>
-            <artifactId>awaitility</artifactId>
-            <version>${awaitility.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -233,374 +154,63 @@
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-compiler-plugin</artifactId>
-                    <version>${maven-compiler-plugin.version}</version>
-                    <configuration>
-                        <annotationProcessorPaths>
-                            <path>
-                                <groupId>org.projectlombok</groupId>
-                                <artifactId>lombok</artifactId>
-                                <version>${lombok.version}</version>
-                            </path>
-                            <path>
-                                <groupId>org.openjdk.jmh</groupId>
-                                <artifactId>jmh-generator-annprocess</artifactId>
-                                <version>${jmh.version}</version>
-                            </path>
-                        </annotationProcessorPaths>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-resources-plugin</artifactId>
-                    <version>${maven-resources-plugin.version}</version>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-jar-plugin</artifactId>
-                    <version>${maven-jar-plugin.version}</version>
-                    <executions>
-                        <execution>
-                            <id>default-jar</id>
-                            <phase>package</phase>
-                            <goals>
-                                <goal>jar</goal>
-                            </goals>
-                            <configuration>
-                                <archive>
-                                    <manifestEntries>
-                                        <Built-By>Lolaf</Built-By>
-                                        <Automatic-Module-Name>${automatic.module.name}</Automatic-Module-Name>
-                                    </manifestEntries>
-                                </archive>
-                            </configuration>
-                        </execution>
-                    </executions>
-                </plugin>
-                <plugin>
-                    <groupId>org.projectlombok</groupId>
-                    <artifactId>lombok-maven-plugin</artifactId>
-                    <version>${lombok-maven-plugin.version}</version>
-                    <dependencies>
-                        <dependency>
-                            <groupId>org.projectlombok</groupId>
-                            <artifactId>lombok</artifactId>
-                            <version>${lombok.version}</version>
-                        </dependency>
-                    </dependencies>
-                    <configuration>
-                        <skip>${delombok.skip}</skip>
-                        <addOutputDirectory>false</addOutputDirectory>
-                        <sourceDirectory>${project.basedir}/src/main/java</sourceDirectory>
-                        <outputDirectory>${project.build.directory}/delombok</outputDirectory>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-javadoc-plugin</artifactId>
-                    <version>${maven-javadoc-plugin.version}</version>
-                    <configuration>
-                        <doclint>all,-missing</doclint>
-                        <failOnError>true</failOnError>
-                        <detectJavaApiLink>false</detectJavaApiLink>
-                        <detectOfflineLinks>false</detectOfflineLinks>
-                        <quiet>true</quiet>
-                        <sourcepath>${javadoc.sourcepath}</sourcepath>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-source-plugin</artifactId>
-                    <version>${maven-source-plugin.version}</version>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-release-plugin</artifactId>
-                    <version>${maven-release-plugin.version}</version>
-                    <configuration>
-                        <tagNameFormat>v@{project.version}</tagNameFormat>
-                        <autoVersionSubmodules>true</autoVersionSubmodules>
-                        <releaseProfiles>release</releaseProfiles>
-                        <useReleaseProfile>false</useReleaseProfile>
-                        <arguments>-T1C -P-reference-projects ${release.extraArguments}</arguments>
-                        <scmReleaseCommitComment>release @{releaseLabel}</scmReleaseCommitComment>
-                        <scmDevelopmentCommitComment>resume development after @{releaseLabel}
-                        </scmDevelopmentCommitComment>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>${maven-surefire-plugin.version}</version>
                     <configuration>
-                        <argLine>
-                            @{argLine}
-                            -XX:ContendedPaddingWidth=64
-                            -XX:-RestrictContended
-                            -XX:AutoBoxCacheMax=65536
-                            --enable-native-access=ALL-UNNAMED
-                            --add-opens java.base/jdk.internal.misc=ALL-UNNAMED
-                            --add-opens java.base/java.lang=ALL-UNNAMED
-                            --add-opens java.base/java.lang.reflect=ALL-UNNAMED
-                            --add-opens java.base/sun.nio.ch=ALL-UNNAMED
-                            --add-opens java.base/java.nio=ALL-UNNAMED
-                            --add-opens java.base/java.nio.channels.spi=ALL-UNNAMED
-                            -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar
-                            -Xshare:off
-                        </argLine>
                         <systemPropertyVariables>
                             <staffix.tests.log.messages>${staffix.tests.log.messages}</staffix.tests.log.messages>
                         </systemPropertyVariables>
                     </configuration>
                 </plugin>
+                <plugin>
+                    <groupId>com.mycila</groupId>
+                    <artifactId>license-maven-plugin</artifactId>
+                    <configuration>
+                        <licenseSets>
+                            <licenseSet>
+                                <excludes combine.children="append">
+                                    <exclude>agentic-coding/claude-plugin-reference-projects/**</exclude>
+                                    <exclude>agentic-coding/claude-plugin/**/reference-projects/**</exclude>
+                                    <exclude>agentic-coding/claude-plugin/dictionaries/**</exclude>
+                                </excludes>
+                            </licenseSet>
+                        </licenseSets>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <configuration>
+                        <excludeArtifacts>
+                            <excludeArtifact>staffix-benchmarks</excludeArtifact>
+                            <excludeArtifact>staffix-component-metadata-maven-plugin</excludeArtifact>
+                            <excludeArtifact>staffix-compatibility-tests</excludeArtifact>
+                            <excludeArtifact>staffix-compatibility-tests-quickfixj</excludeArtifact>
+                            <excludeArtifact>staffix-fix-conformance-tests</excludeArtifact>
+                            <excludeArtifact>staffix-ha-integration-tests</excludeArtifact>
+                            <excludeArtifact>staffix-coverage-report</excludeArtifact>
+                            <excludeArtifact>staffix-test-utils</excludeArtifact>
+                            <excludeArtifact>fix-sanitizer-test</excludeArtifact>
+                            <excludeArtifact>staffix-examples-parent</excludeArtifact>
+                            <excludeArtifact>staffix-examples-core</excludeArtifact>
+                            <excludeArtifact>staffix-examples-quickstart</excludeArtifact>
+                            <excludeArtifact>staffix-examples-staffix-api</excludeArtifact>
+                            <excludeArtifact>staffix-examples-plugin-api</excludeArtifact>
+                            <excludeArtifact>staffix-examples-advanced-monitoring</excludeArtifact>
+                            <excludeArtifact>staffix-examples-file-session-settings</excludeArtifact>
+                            <excludeArtifact>staffix-examples-spring-boot-starter</excludeArtifact>
+                            <excludeArtifact>staffix-examples-alerting</excludeArtifact>
+                            <excludeArtifact>staffix-examples-high-availability</excludeArtifact>
+                            <excludeArtifact>staffix-quickfixj-cfg-converter</excludeArtifact>
+                            <excludeArtifact>staffix-agentic-coding-parent</excludeArtifact>
+                            <excludeArtifact>staffix-claude-plugin-archive</excludeArtifact>
+                            <excludeArtifact>staffix-claude-plugin-reference-projects</excludeArtifact>
+                            <excludeArtifact>fix-client</excludeArtifact>
+                            <excludeArtifact>fix-client-spring</excludeArtifact>
+                            <excludeArtifact>order-gateway</excludeArtifact>
+                        </excludeArtifacts>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
-        <plugins>
-            <plugin>
-                <groupId>org.jacoco</groupId>
-                <artifactId>jacoco-maven-plugin</artifactId>
-                <version>${jacoco-maven-plugin.version}</version>
-                <executions>
-                    <execution>
-                        <id>jacoco-agent</id>
-                        <goals>
-                            <goal>prepare-agent</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.projectlombok</groupId>
-                <artifactId>lombok-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>delombok-for-javadoc</id>
-                        <phase>${delombok.phase}</phase>
-                        <goals>
-                            <goal>delombok</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-javadoc-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>javadoc-jar</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>jar</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-source-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>source-jar</id>
-                        <phase>package</phase>
-                        <goals>
-                            <!-- jar-no-fork, not jar: the jar goal forks a second generate-sources
-                                 lifecycle, which here would re-run every code-generating step for no gain -->
-                            <goal>jar-no-fork</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-enforcer-plugin</artifactId>
-                <version>${maven-enforcer-plugin.version}</version>
-                <executions>
-                    <execution>
-                        <id>enforce-build-environment</id>
-                        <phase>validate</phase>
-                        <goals>
-                            <goal>enforce</goal>
-                        </goals>
-                        <configuration>
-                            <rules>
-                                <requireMavenVersion>
-                                    <version>[3.6.3,)</version>
-                                    <message>Maven 3.6.3 or newer is required: older versions ignore the
-                                        child.*.inherit.append.path attributes the published poms rely on.
-                                    </message>
-                                </requireMavenVersion>
-                                <requireJavaVersion>
-                                    <version>[17,)</version>
-                                    <message>Building staffix needs JDK 17 or newer (JUnit 6 requires 17, and
-                                        --enable-native-access is rejected by 16 and older). The library itself still
-                                        runs on JDK 11.
-                                    </message>
-                                </requireJavaVersion>
-                                <requireReleaseDeps>
-                                    <onlyWhenRelease>true</onlyWhenRelease>
-                                    <message>A release may not depend on a SNAPSHOT: Central rejects the bundle, and the
-                                        artifact would be unbuildable once that snapshot moved.
-                                    </message>
-                                </requireReleaseDeps>
-                            </rules>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>com.mycila</groupId>
-                <artifactId>license-maven-plugin</artifactId>
-                <version>${license-maven-plugin.version}</version>
-                <inherited>false</inherited>
-                <configuration>
-                    <!-- without it, a check run from the parent alone skips every module directory -->
-                    <aggregate>true</aggregate>
-                    <licenseSets>
-                        <licenseSet>
-                            <header>${project.basedir}/HEADER.txt</header>
-                            <excludes>
-                                <exclude>**/LICENSE.txt</exclude>
-                                <exclude>**/*.txt</exclude>
-                                <exclude>**/*.yaml</exclude>
-                                <exclude>**/*.yml</exclude>
-                                <exclude>**/*.sh</exclude>
-                                <exclude>**/mvnw</exclude>
-                                <exclude>**/.mvn/**</exclude>
-                                <exclude>**/pom.xml</exclude>
-                                <exclude>**/src/main/resources/**</exclude>
-                                <exclude>**/src/test/resources/**</exclude>
-                                <exclude>**/lombok.config</exclude>
-                                <exclude>**/.env</exclude>
-                                <exclude>**/.env.example</exclude>
-                                <exclude>agentic-coding/claude-plugin-reference-projects/**</exclude>
-                                <exclude>agentic-coding/claude-plugin/**/reference-projects/**</exclude>
-                                <exclude>agentic-coding/claude-plugin/dictionaries/**</exclude>
-                                <exclude>**/*.ini</exclude>
-                            </excludes>
-                        </licenseSet>
-                    </licenseSets>
-                </configuration>
-                <executions>
-                    <execution>
-                        <id>check-license-headers</id>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>check</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-        </plugins>
     </build>
-
-    <profiles>
-        <!-- unbound rather than skipped: the plugin warns on every skip, and on an empty source directory -->
-        <profile>
-            <id>no-main-sources</id>
-            <activation>
-                <file>
-                    <missing>${basedir}/src/main/java</missing>
-                </file>
-            </activation>
-            <properties>
-                <delombok.phase>none</delombok.phase>
-            </properties>
-            <build>
-                <plugins>
-                    <!-- compiler 3.16.0 warns when the test classpath holds a missing main output directory -->
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-antrun-plugin</artifactId>
-                        <version>${maven-antrun-plugin.version}</version>
-                        <executions>
-                            <execution>
-                                <id>create-empty-main-output</id>
-                                <phase>process-classes</phase>
-                                <goals>
-                                    <goal>run</goal>
-                                </goals>
-                                <configuration>
-                                    <target xmlns:if="ant:if">
-                                        <available file="${project.basedir}/src/test/java" property="has.tests" />
-                                        <mkdir if:set="has.tests" dir="${project.build.outputDirectory}" />
-                                    </target>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-        <profile>
-            <id>release</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-gpg-plugin</artifactId>
-                        <version>${maven-gpg-plugin.version}</version>
-                        <executions>
-                            <execution>
-                                <id>sign-artifacts</id>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>sign</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                        <configuration>
-                            <!-- keyname comes from the CI secret -->
-                            <bestPractices>true</bestPractices>
-                            <gpgArguments>
-                                <arg>--pinentry-mode</arg>
-                                <arg>loopback</arg>
-                            </gpgArguments>
-                        </configuration>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.sonatype.central</groupId>
-                        <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>${central-publishing-maven-plugin.version}</version>
-                        <extensions>true</extensions>
-                        <configuration>
-                            <publishingServerId>central</publishingServerId>
-                            <checksums>required</checksums>
-                            <!-- Upload and validate, then wait for a human: a published version can never
-                                 be replaced or reused. -->
-                            <autoPublish>false</autoPublish>
-                            <waitUntil>validated</waitUntil>
-                            <excludeArtifacts>
-                                <excludeArtifact>staffix-benchmarks</excludeArtifact>
-                                <excludeArtifact>staffix-component-metadata-maven-plugin</excludeArtifact>
-                                <excludeArtifact>staffix-compatibility-tests</excludeArtifact>
-                                <excludeArtifact>staffix-compatibility-tests-quickfixj</excludeArtifact>
-                                <excludeArtifact>staffix-fix-conformance-tests</excludeArtifact>
-                                <excludeArtifact>staffix-ha-integration-tests</excludeArtifact>
-                                <excludeArtifact>staffix-coverage-report</excludeArtifact>
-                                <excludeArtifact>staffix-test-utils</excludeArtifact>
-                                <excludeArtifact>fix-sanitizer-test</excludeArtifact>
-                                <excludeArtifact>staffix-examples-parent</excludeArtifact>
-                                <excludeArtifact>staffix-examples-core</excludeArtifact>
-                                <excludeArtifact>staffix-examples-quickstart</excludeArtifact>
-                                <excludeArtifact>staffix-examples-staffix-api</excludeArtifact>
-                                <excludeArtifact>staffix-examples-plugin-api</excludeArtifact>
-                                <excludeArtifact>staffix-examples-advanced-monitoring</excludeArtifact>
-                                <excludeArtifact>staffix-examples-file-session-settings</excludeArtifact>
-                                <excludeArtifact>staffix-examples-spring-boot-starter</excludeArtifact>
-                                <excludeArtifact>staffix-examples-alerting</excludeArtifact>
-                                <excludeArtifact>staffix-examples-high-availability</excludeArtifact>
-                                <excludeArtifact>staffix-quickfixj-cfg-converter</excludeArtifact>
-                                <excludeArtifact>staffix-agentic-coding-parent</excludeArtifact>
-                                <excludeArtifact>staffix-claude-plugin-archive</excludeArtifact>
-                                <excludeArtifact>staffix-claude-plugin-reference-projects</excludeArtifact>
-                                <excludeArtifact>fix-client</excludeArtifact>
-                                <excludeArtifact>fix-client-spring</excludeArtifact>
-                                <excludeArtifact>order-gateway</excludeArtifact>
-                            </excludeArtifacts>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
 </project>
