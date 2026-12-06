@@ -20,6 +20,10 @@ could mean.
 
 - **A BOM, `staffix-bom`.** Import it in `<dependencyManagement>` and declare staffix modules without a version, so
   they all stay on one release. See [Getting started](docs/getting-started.md#add-staffix-to-a-project).
+- **Formats in the settings schemas.** Times of day, such as a session's start, end and sequence reset times, carry
+  `"format": "local-time"` and time zones `"format": "time-zone"`, so an editor can offer a picker; what they accept is
+  unchanged. Addresses, such as a session's allowed addresses, must now be a host name or an IPv4 or IPv6 address for
+  an editor that checks formats.
 
 ## [0.9.2] - 2026-12-01
 

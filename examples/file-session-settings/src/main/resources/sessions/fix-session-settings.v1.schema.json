@@ -53,7 +53,14 @@
       "items" : {
         "anyOf" : [ {
           "type" : "string",
-          "description" : "Host name or IP address, e.g. 10.0.0.12"
+          "description" : "Host name or IP address, e.g. 10.0.0.12",
+          "anyOf" : [ {
+            "format" : "hostname"
+          }, {
+            "format" : "ipv4"
+          }, {
+            "format" : "ipv6"
+          } ]
         }, {
           "type" : "string",
           "pattern" : ".*\\$\\{[^}]+}.*",
@@ -698,6 +705,7 @@
               "sequenceResetTime" : {
                 "anyOf" : [ {
                   "type" : "string",
+                  "format" : "local-time",
                   "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,9})?)?$",
                   "description" : "Local time of day (ISO-8601, no zone), e.g. 09:30, 10:10:11, 10:10:10.099999999"
                 }, {
@@ -738,6 +746,7 @@
               "endTime" : {
                 "anyOf" : [ {
                   "type" : "string",
+                  "format" : "local-time",
                   "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,9})?)?$",
                   "description" : "Local time of day (ISO-8601, no zone), e.g. 09:30, 10:10:11, 10:10:10.099999999"
                 }, {
@@ -754,6 +763,7 @@
               "startTime" : {
                 "anyOf" : [ {
                   "type" : "string",
+                  "format" : "local-time",
                   "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d{1,9})?)?$",
                   "description" : "Local time of day (ISO-8601, no zone), e.g. 09:30, 10:10:11, 10:10:10.099999999"
                 }, {
@@ -771,6 +781,7 @@
         "timeZone" : {
           "anyOf" : [ {
             "type" : "string",
+            "format" : "time-zone",
             "description" : "Time zone id, e.g. Europe/Paris"
           }, {
             "type" : "string",
