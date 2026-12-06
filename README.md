@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://www.lolaf.org/staffix.png" alt="Staffix" width="320">
+  <img src="docs/img/staffix.png" alt="Staffix" width="320">
 </p>
 
 # Staffix
