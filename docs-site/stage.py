@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GITHUB = "https://github.com/lolaf-org/staffix"
 BRANCH = "main"
 LINK_TARGET = re.compile(r"\]\(([^)\s]+)")
+LINK_OR_IMAGE_TARGET = re.compile(r'(\]\(|\bsrc=")([^)\s"]+)')
 FENCE = re.compile(r"^\s*(```|~~~)")
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 SITE_URL = re.compile(r"^site_url: *(\S+)$", re.MULTILINE)
@@ -53,10 +54,10 @@ def stage(staging):
     for site_path in site_pages():
         repo_path = REPO_PATH_BY_SITE_PAGE.get(site_path, "docs/" + site_path)
         markdown = rewrite_links((ROOT / repo_path).read_text(encoding="utf-8"),
-                                 lambda match: "](" + site_target(match.group(1), site_path, repo_path))
+                                 lambda target: site_target(target, site_path, repo_path))
         (staging / "docs" / site_path).write_text(markdown, encoding="utf-8")
         absolute_markdown_by_page[site_path] = rewrite_links(
-            markdown, lambda match: "](" + absolute_url(match.group(1), site_path, site_url))
+            markdown, lambda target: absolute_url(target, site_path, site_url))
 
     full = [f"Source: {absolute_url(page, '', site_url)}\n\n{absolute_markdown_by_page[page]}"
             for page in nav_pages(config)]
@@ -77,7 +78,7 @@ def llms_txt(site_url, nav):
     unlisted = [page for page in nav if page not in LINK_TARGET.findall(llms)]
     if unlisted:
         sys.exit(f"docs-site/llms.md lists no description for {', '.join(unlisted)}")
-    llms = rewrite_links(llms, lambda match: "](" + absolute_url(match.group(1), "", site_url))
+    llms = rewrite_links(llms, lambda target: absolute_url(target, "", site_url))
     return (f"{llms}\n\n## Optional\n\n- [llms-full.txt]({site_url}llms-full.txt): every page above in one"
             " markdown file\n")
 
@@ -89,7 +90,7 @@ def rewrite_links(markdown, rewrite):
         if FENCE.match(line):
             in_fence = not in_fence
         elif not in_fence:
-            lines[i] = LINK_TARGET.sub(rewrite, line)
+            lines[i] = LINK_OR_IMAGE_TARGET.sub(lambda match: match.group(1) + rewrite(match.group(2)), line)
     return "\n".join(lines)
 
 
@@ -98,8 +99,11 @@ def absolute_url(target, page_site_path, site_url):
         return target
     path, hash_mark, fragment = target.partition("#")
     site_path = posixpath.normpath(posixpath.join(posixpath.dirname(page_site_path), path)) if path else page_site_path
-    page_url = "" if site_path == "index.md" else site_path.removesuffix(".md") + "/"
-    return site_url + page_url + hash_mark + fragment
+    if site_path == "index.md":
+        return site_url + hash_mark + fragment
+    if not site_path.endswith(".md"):
+        return site_url + site_path + hash_mark + fragment
+    return site_url + site_path.removesuffix(".md") + "/" + hash_mark + fragment
 
 
 def site_target(target, page_site_path, page_repo_path):
