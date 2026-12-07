@@ -137,7 +137,7 @@ public class FromFixSessionSettingsDocumentTransformer {
             mergeIfNeeded(yrtt::getEmaTimeWindow, rb::emaTimeWindow);
             mergeIfNeeded(yrtt::getMaxAcceptedRtt, rb::maxAcceptedRtt);
             mergeIfNeeded(yrtt::getProbeTestReqIdPrefix, rb::probeTestReqIdPrefix);
-            mergeIfNeeded(yrtt::getSendingTimeToWireDelay, rb::sendingTimeToWireDelay);
+            mergeIfNeeded(yrtt::getClockOffsetCorrection, rb::clockOffsetCorrection);
             builder.rttMeasurementSettings(rb.build());
         }
     }

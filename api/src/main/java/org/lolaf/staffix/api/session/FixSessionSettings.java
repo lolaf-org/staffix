@@ -635,8 +635,8 @@ public class FixSessionSettings {
         private Duration probeInterval = null;
 
         /**
-         * EMA time window for smoothing RTT and clock-offset samples.
-         * A longer window absorbs more jitter at the cost of slower convergence.
+         * EMA time window for smoothing RTT and clock-offset samples, and the oldest a sample may be to give the
+         * offset. A longer window absorbs more jitter at the cost of slower convergence.
          */
         @Builder.Default
         private Duration emaTimeWindow = Duration.ofSeconds(30);
@@ -656,23 +656,14 @@ public class FixSessionSettings {
         private String probeTestReqIdPrefix = "RTT-measurement-";
 
         /**
-         * Empirical bias subtracted from each raw clock-offset sample before it is fed to the EMA.
-         * Models the delay between the moment the remote stamps SendingTime (tag 52) into the
-         * outgoing byte buffer and the moment those bytes actually leave the wire: encode tail,
-         * write syscall, kernel queueing, NIC handoff. Because the NTP-style offset formula
-         * {@code R − (T1 + T2) / 2} assumes the remote's SendingTime coincides with the actual
-         * send instant, this delay shows up as a persistent positive offset even when the two
-         * peers share the same clock (e.g. on localhost). Subtracting it removes that systemic
-         * bias and leaves only the genuine wall-clock skew between the peers.
-         *
-         * <p>The right value is implementation- and deployment-specific: measure it on a loopback
-         * run (where the true offset is zero) and use the steady-state EMA you observe. A few
-         * microseconds is typical for a Java FIX engine on a tuned host; high-latency or busy
-         * systems may see more. Set to {@link Duration#ZERO} or {@code null} to disable the
-         * correction.
+         * Added to each clock-offset sample, to cancel what the measurement gets wrong against this peer. The peer's
+         * clock looks ahead by half the time it takes to stamp SendingTime(52) on its answer after receiving the
+         * probe, and behind by half the time its bytes take to leave after that stamp. Set it to minus the offset
+         * measured with this setting at zero against the peer on a clock known to be the same: negative for a peer
+         * that looks ahead, positive for one that looks behind. Zero by default.
          */
         @Builder.Default
-        private Duration sendingTimeToWireDelay = Duration.ofNanos(1500L);
+        private Duration clockOffsetCorrection = Duration.ZERO;
     }
 
     /**

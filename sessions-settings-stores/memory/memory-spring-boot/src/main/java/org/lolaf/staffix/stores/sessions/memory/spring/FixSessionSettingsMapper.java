@@ -198,7 +198,7 @@ public class FixSessionSettingsMapper {
             if (r.getEmaTimeWindow() != null) rb.emaTimeWindow(r.getEmaTimeWindow());
             if (r.getMaxAcceptedRtt() != null) rb.maxAcceptedRtt(r.getMaxAcceptedRtt());
             if (r.getProbeTestReqIdPrefix() != null) rb.probeTestReqIdPrefix(r.getProbeTestReqIdPrefix());
-            if (r.getSendingTimeToWireDelay() != null) rb.sendingTimeToWireDelay(r.getSendingTimeToWireDelay());
+            if (r.getClockOffsetCorrection() != null) rb.clockOffsetCorrection(r.getClockOffsetCorrection());
             b.rttMeasurementSettings(rb.build());
         }
         if (p.getHa() != null) {

@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.impl.session;
 
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.betty.api.io.IOSession;
@@ -79,6 +80,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     private final List<FixSessionFixMessageContext> bufferedMessageSendingContexts;
     private final RingBuffer<DetachedFixMessageEncoder> detachedEncoders;
     private final IOWriter.MessageSentCallback<FixSessionFixMessageContext> messageSentCallback;
+    private final IOWriter.MessageSentCallback<FixSessionFixMessageContext> storedAndLoggedMessageSentCallback;
     private final IOWriter.MessageSentCallback<FixSessionBufferedFixMessageContext> bufferedMessageSentCallback;
     private IntFunction<ByteBuffer> byteBufferBorrower;
 
@@ -88,6 +90,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
                               FixSessionId fixSessionId, Clock clock, TimeUnit sendingTimeAccuracy, IOSettings ioSettings) {
         this.pollBlockingIdleStrategy = new BackoffIdleStrategy();
         this.messageSentCallback = this::messageSentCallback;
+        this.storedAndLoggedMessageSentCallback = this::storedAndLoggedMessageSentCallback;
         this.bufferedMessageSentCallback = this::bufferedMessagesSentCallback;
         this.byteBufferBorrower = ByteBuffer::allocate;
         this.fixSession = fixSession;
@@ -210,6 +213,25 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     }
 
     /**
+     * As {@link #send}, for a message whose answer must be read as soon as it arrives: the message is stored and
+     * logged before it is written instead of after, so that a slow store or logger does not hold the IO thread
+     * while the answer comes in. A write that then fails is logged as an event, after the message.
+     * {@code rightBeforeWrite} runs on the IO thread as the last thing before the write. Without a connection there
+     * is no write, and {@code rightBeforeWrite} is not called.
+     */
+    <P1, P2> void sendStoredAndLoggedBeforeWrite(FixMessageEncoder<?> encoder, UTCTime sendingTime, Runnable rightBeforeWrite,
+                                                 FixSession.MessageSendOperationCallback<P1, P2> messageSendOperationCallback, P1 param1, P2 param2) {
+        IOSession ioSession = fixSession.currentIOSession();
+        if (ioSession == null) {
+            send(encoder, sendingTime, messageSendOperationCallback, param1, param2);
+            return;
+        }
+        FixSessionFixMessageContext ctx = takeMessageSendingContext(ioSession);
+        ctx.setup(byteBufferBorrower, encoder, sendingTime, messageSendOperationCallback, param1, param2);
+        ioSession.send(new StoredAndLoggedBeforeWrite(ctx, rightBeforeWrite), ctx, storedAndLoggedMessageSentCallback);
+    }
+
+    /**
      * Moves a message whose send has to wait out of the caller's encoder, which is then ended as a sent one is, so the
      * caller can begin the next message at once. An encoder the session cannot read the pending message from, or one
      * it already owns, is kept until sent instead.
@@ -300,6 +322,15 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     }
 
     private void messageSentCallback(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext context) {
+        messageSentCallbackInternal(message, sendingError, context, true);
+    }
+
+    private void storedAndLoggedMessageSentCallback(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext context) {
+        messageSentCallbackInternal(message, sendingError, context, false);
+    }
+
+    private void messageSentCallbackInternal(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext context,
+                                             boolean storeAndLogMessage) {
         MessageType sentMessageType = context.getEncoder().getMessageType();
         long outgoingSeqNum = context.getOutgoingSeqNum();
         FixSession.MessageSendOperationCallback<?, ?> callback = context.getMessageSendOperationCallback();
@@ -312,16 +343,23 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         if (sendingError != null) {
             fixApplication.onMessageSendingFailure(fixSession, sentMessageType, message.position(0), sendingError);
         }
+        if (storeAndLogMessage) {
+            storeSent(sentMessageType, outgoingSeqNum, message);
+            logOutgoingFixMessage(message.position(0), context, sendingError);
+        } else if (sendingError != null) {
+            logSendingFailure(message.position(0), sendingError);
+        }
+
+        callOnMessageCallbackIfNeeded(sendingError, callback, messageSendOperationCallbackParam1, messageSendOperationCallbackParam2);
+        fixSessionLayerComponents.onMessageSent(context.getSendingTime());
+    }
+
+    private void storeSent(MessageType sentMessageType, long outgoingSeqNum, ByteBuffer message) {
         if (sentMessageType.isStorable() && !fixSessionMessagesStore.filter(sentMessageType, message)) {
             sentMessageStore.store(sentMessageType, outgoingSeqNum, message.position(0));
         } else {
             fixSessionMessagesStore.storeNextOutgoingSeqNum(outgoingSeqNum + 1);
         }
-
-        logOutgoingFixMessage(message.position(0), context, sendingError);
-
-        callOnMessageCallbackIfNeeded(sendingError, callback, messageSendOperationCallbackParam1, messageSendOperationCallbackParam2);
-        fixSessionLayerComponents.onMessageSent(context.getSendingTime());
     }
 
     private void replicateAndAwait(FixSessionFixMessageContext ctx) {
@@ -358,19 +396,23 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     }
 
     private void logOutgoingFixMessage(ByteBuffer message, FixSessionFixMessageSendingContext ctx, Exception sendingError) {
-        if (fixMessagesLogger.isLoggingOutgoing()) {
-            if (sendingError == null) {
-                try {
-                    fixMessagesLogger.logOutgoing(clock.now(), ctx.getMessageType(), message);
-                } catch (Exception ex) {
-                    log.warn("Failed to log message", ex);
-                }
-            } else {
-                byte[] dst = new byte[message.limit()];
-                message.get(dst);
-                fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection: %s",
-                        sendingError.getMessage(), new String(dst, SerDe.CHARSET));
+        if (sendingError != null) {
+            logSendingFailure(message, sendingError);
+        } else if (fixMessagesLogger.isLoggingOutgoing()) {
+            try {
+                fixMessagesLogger.logOutgoing(clock.now(), ctx.getMessageType(), message);
+            } catch (Exception ex) {
+                log.warn("Failed to log message", ex);
             }
+        }
+    }
+
+    private void logSendingFailure(ByteBuffer message, Exception sendingError) {
+        if (fixMessagesLogger.isLoggingOutgoing()) {
+            byte[] dst = new byte[message.limit()];
+            message.get(dst);
+            fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection: %s",
+                    sendingError.getMessage(), new String(dst, SerDe.CHARSET));
         }
     }
 
@@ -378,6 +420,39 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     private static class FixSessionFixMessageResendingContext implements FixSessionFixMessageSendingContext {
         MessageType messageType;
         UTCTime sendingTime;
+    }
+
+    @RequiredArgsConstructor
+    private final class StoredAndLoggedBeforeWrite implements IOWriter.ByteBufferBuilder {
+        private final FixSessionFixMessageContext ctx;
+        private final Runnable rightBeforeWrite;
+
+        @Override
+        public ByteBuffer build() throws IOException {
+            ByteBuffer message = ctx.build();
+            int end = message.position();
+            int limit = message.limit();
+            storeSent(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
+            logOutgoingFixMessage(message.position(0), ctx, null);
+            message.limit(limit).position(end);
+            rightBeforeWrite.run();
+            return message;
+        }
+
+        @Override
+        public boolean isPooledByteBuffer() {
+            return ctx.isPooledByteBuffer();
+        }
+
+        @Override
+        public int getEstimatedByteBufferSize() {
+            return ctx.getEstimatedByteBufferSize();
+        }
+
+        @Override
+        public void onQueued() {
+            ctx.onQueued();
+        }
     }
 
     @FunctionalInterface
