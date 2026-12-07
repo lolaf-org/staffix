@@ -67,7 +67,7 @@ rttMeasurementSettings:
   emaTimeWindow: "PT30S"
   maxAcceptedRtt: "PT2S"
   probeTestReqIdPrefix: "RTT-measurement-"
-  sendingTimeToWireDelay: "PT0.0000015S"
+  clockOffsetCorrection: "PT0S"
 highAvailability:
   replicationMode: "SYNC_APPLIED"
   replicationAckTimeout: "PT0.5S"

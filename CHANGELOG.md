@@ -25,8 +25,28 @@ could mean.
   unchanged. Addresses, such as a session's allowed addresses, must now be a host name or an IPv4 or IPv6 address for
   an editor that checks formats.
 
+### Changed
+
+- **`sendingTimeToWireDelay` is replaced by `clockOffsetCorrection`.** The old setting was applied in the wrong
+  direction, and only to some samples. The new one is added to every clock offset sample, can be negative, and
+  defaults to zero: set it to minus the offset measured against a peer whose clock is known to agree with yours.
+  **Breaking**: a settings file that carries the old key no longer loads, and the Spring property is now
+  `clock-offset-correction`. A value set under the old name does not carry over; measure it again. See
+  [Calibrating `clockOffsetCorrection`](docs/network-monitoring.md#calibrating-clockoffsetcorrection).
+
 ### Fixed
 
+- **Round trip time and clock offset on a session whose store or logger writes synchronously.** A probe's send time
+  was taken after the probe had been stored and logged. A session on the JDBC store therefore reported a round trip
+  of a few microseconds, and a clock offset wrong by the length of the store write: about a millisecond behind with
+  a local database. A TestRequest, probe or not, is now stored and logged before it is written, and its send time
+  taken right before the write, so neither number contains those writes. Two things follow: its SendingTime(52) is
+  older than its departure by the length of those writes, and one whose write fails is in the message log, followed
+  by the event that reports the failure. See
+  [What the numbers are and are not](docs/network-monitoring.md#what-the-numbers-are-and-are-not).
+- **A delayed answer no longer moves the clock offset.** The offset now comes from the least delayed of the recent
+  probes, so one whose answer waited, behind a busy session thread or a pause, is left out. The round trip time
+  still counts every probe.
 - **A misspelled time zone is refused.** A session's `timeZone` the JVM does not know, such as `Europe/Pariss`, was
   read as GMT without a warning, so the session's schedule ran in GMT. The settings now fail to load, naming the value.
   Valid zone ids are read as before.

@@ -186,7 +186,7 @@ public class ToFixSessionSettingsDocumentTransformer {
             mergeIfNeeded(rtt::getEmaTimeWindow, rb::emaTimeWindow);
             mergeIfNeeded(rtt::getMaxAcceptedRtt, rb::maxAcceptedRtt);
             mergeIfNeeded(rtt::getProbeTestReqIdPrefix, rb::probeTestReqIdPrefix);
-            mergeIfNeeded(rtt::getSendingTimeToWireDelay, rb::sendingTimeToWireDelay);
+            mergeIfNeeded(rtt::getClockOffsetCorrection, rb::clockOffsetCorrection);
             builder.rttMeasurementSettings(rb.build());
         }
     }

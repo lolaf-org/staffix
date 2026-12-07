@@ -41,6 +41,9 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessageListener {
 
+    private static final Runnable NOTHING_MORE = () -> {
+    };
+
     private final FixSessionImpl fixSession;
     private final FixSessionStateComponent fixSessionStateComponent;
     private final FixSessionSettings fixSessionSettings;
@@ -49,6 +52,7 @@ class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessage
     private final ScheduledExecutorService scheduler;
     private final Clock clock;
     private PluginsComponent plugins;
+    private OutgoingMessagesComponent outgoingMessages;
     private ScheduledFuture<?> heartBeatTask;
     private ScheduledFuture<?> rttMeasurementsTask;
     private int heartbeatInterval;
@@ -113,6 +117,7 @@ class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessage
     @Override
     public void onSessionStarted(FixSessionLayerComponents components) {
         plugins = components.get(PluginsComponent.class);
+        outgoingMessages = components.get(OutgoingMessagesComponent.class);
     }
 
     @Override
@@ -144,14 +149,10 @@ class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessage
             return;
         }
         if (isTestRequestRequired(now)) {
-            String testRequestId = "Heartbeat-" + now.getEpochSeconds();
+            long quietAtEpochSeconds = now.getEpochSeconds();
+            String testRequestId = "Heartbeat-" + quietAtEpochSeconds;
             fixSession.logEvent("No message received for heartbeat interval, sending TestRequest %s", testRequestId);
-            fixSession.send(fixAdminMessagesCodec.generateTestRequest(testRequestId), null, (sendingError, callbackParam1, callbackParam2) -> {
-                if (sendingError == null) {
-                    rttEstimator.recordTestRequestSent(testRequestId, clock.nanoTime(), clock.nowEpochNanos());
-                    pendingTestRequestSentInEpochSeconds = now.getEpochSeconds();
-                }
-            }, null, null);
+            sendTimedTestRequest(testRequestId, () -> pendingTestRequestSentInEpochSeconds = quietAtEpochSeconds);
         }
         if (isHeartBeatSendingRequired(now)) {
             fixSession.send(fixAdminMessagesCodec.generateHeartbeat(null), null);
@@ -171,11 +172,17 @@ class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessage
             return;
         }
         String testReqId = fixSessionSettings.getRttMeasurementSettings().getProbeTestReqIdPrefix() + System.currentTimeMillis();
-        fixSession.send(fixAdminMessagesCodec.generateTestRequest(testReqId), null, (sendingError, p1, p2) -> {
+        sendTimedTestRequest(testReqId, NOTHING_MORE);
+    }
+
+    private void sendTimedTestRequest(String testRequestId, Runnable onSent) {
+        WriteTime writeTime = new WriteTime(clock);
+        outgoingMessages.sendStoredAndLoggedBeforeWrite(fixAdminMessagesCodec.generateTestRequest(testRequestId), null, writeTime, (sendingError, sentAt, unused) -> {
             if (sendingError == null) {
-                rttEstimator.recordTestRequestSent(testReqId, clock.nanoTime(), clock.nowEpochNanos());
+                rttEstimator.recordTestRequestSent(testRequestId, sentAt.nanos, sentAt.epochNanos);
+                onSent.run();
             }
-        }, null, null);
+        }, writeTime, null);
     }
 
     private boolean isTestRequestRequired(UTCTime now) {
@@ -190,5 +197,18 @@ class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessage
         return pendingTestRequestSentInEpochSeconds > 0
                 && lastMessageReceivedInEpochSeconds < pendingTestRequestSentInEpochSeconds
                 && pendingTestRequestSentInEpochSeconds + heartbeatInterval < now.getEpochSeconds();
+    }
+
+    @RequiredArgsConstructor
+    private static final class WriteTime implements Runnable {
+        private final Clock clock;
+        private long nanos;
+        private long epochNanos;
+
+        @Override
+        public void run() {
+            nanos = clock.nanoTime();
+            epochNanos = clock.nowEpochNanos();
+        }
     }
 }

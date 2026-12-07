@@ -34,16 +34,68 @@ class TestRttEstimator {
         return new RttEstimator(FixSessionSettings.RttMeasurementSettings.builder()
                 .maxAcceptedRtt(maxRtt)
                 .emaTimeWindow(Duration.ofSeconds(2))
-                .sendingTimeToWireDelay(Duration.ZERO)
+                .clockOffsetCorrection(Duration.ZERO)
                 .build());
     }
 
-    private static RttEstimator newEstimatorWithBias(Duration bias) {
+    private static RttEstimator newEstimatorWithClockOffsetCorrection(Duration clockOffsetCorrection) {
         return new RttEstimator(FixSessionSettings.RttMeasurementSettings.builder()
                 .maxAcceptedRtt(Duration.ofSeconds(2))
                 .emaTimeWindow(Duration.ofSeconds(2))
-                .sendingTimeToWireDelay(bias)
+                .clockOffsetCorrection(clockOffsetCorrection)
                 .build());
+    }
+
+    private static final long FAST_ONE_WAY_NANOS = TimeUnit.MICROSECONDS.toNanos(50);
+    private static final long BUSY_SESSION_THREAD_NANOS = 20 * ONE_MS_NANOS;
+
+    /**
+     * A probe on a clock shared with the peer, so that any offset measured is an error.
+     */
+    private static void exchange(RttEstimator estimator, long sentAfterNanos, long outboundNanos, long inboundNanos) {
+        String testReqId = "R-" + sentAfterNanos;
+        long sentAtWallNanos = T1_WALL_NANOS + sentAfterNanos;
+        long peerSendingTimeNanos = sentAtWallNanos + outboundNanos;
+        long roundTripNanos = outboundNanos + inboundNanos;
+        estimator.recordTestRequestSent(testReqId, sentAfterNanos, sentAtWallNanos);
+        estimator.recordHeartbeatReceived(testReqId, sentAfterNanos + roundTripNanos, sentAtWallNanos + roundTripNanos,
+                peerSendingTimeNanos);
+    }
+
+    @Test
+    void offsetIgnoresTheSamplesWhoseAnswerWaited() {
+        RttEstimator estimator = newEstimator(Duration.ofSeconds(2));
+
+        for (int i = 0; i < 20; i++) {
+            long inboundNanos = i % 2 == 0 ? FAST_ONE_WAY_NANOS : BUSY_SESSION_THREAD_NANOS;
+            exchange(estimator, i * 100 * ONE_MS_NANOS, FAST_ONE_WAY_NANOS, inboundNanos);
+        }
+
+        RttMeasurement measurement = estimator.getMeasurement().orElseThrow();
+        assertThat(measurement.getClockOffset()).isEqualTo(Duration.ZERO);
+        assertThat(measurement.getRoundTripTime()).isGreaterThan(Duration.ofMillis(1));
+    }
+
+    @Test
+    void offsetFollowsTheDelayedSamplesOnceTheyAreAllThereIs() {
+        RttEstimator estimator = newEstimator(Duration.ofSeconds(2));
+        exchange(estimator, 0, FAST_ONE_WAY_NANOS, FAST_ONE_WAY_NANOS);
+
+        for (int i = 1; i <= 30; i++) {
+            exchange(estimator, i * 100 * ONE_MS_NANOS, FAST_ONE_WAY_NANOS, BUSY_SESSION_THREAD_NANOS);
+        }
+
+        assertThat(estimator.getMeasurement().orElseThrow().getClockOffset()).isLessThan(Duration.ofMillis(-5));
+    }
+
+    @Test
+    void offsetDoesNotComeFromASampleOlderThanTheWindow() {
+        RttEstimator estimator = newEstimator(Duration.ofSeconds(2));
+        exchange(estimator, 0, FAST_ONE_WAY_NANOS, FAST_ONE_WAY_NANOS);
+
+        exchange(estimator, TimeUnit.SECONDS.toNanos(10), FAST_ONE_WAY_NANOS, BUSY_SESSION_THREAD_NANOS);
+
+        assertThat(estimator.getMeasurement().orElseThrow().getClockOffset()).isLessThan(Duration.ofMillis(-5));
     }
 
     @Test
@@ -230,7 +282,7 @@ class TestRttEstimator {
                 .maxAcceptedRtt(Duration.ofSeconds(1))
                 // 2 * (1 + 1) = 4 outstanding probes allowed, below the 16 floor, so the floor applies
                 .emaTimeWindow(Duration.ofSeconds(2))
-                .sendingTimeToWireDelay(Duration.ZERO)
+                .clockOffsetCorrection(Duration.ZERO)
                 .build());
         for (int i = 0; i < 17; i++) {
             estimator.recordTestRequestSent("R-" + i, i * ONE_MS_NANOS, T1_WALL_NANOS + i * ONE_MS_NANOS);
@@ -248,41 +300,46 @@ class TestRttEstimator {
     }
 
     @Test
-    void sendingTimeToWireDelayIsSubtractedWhenRawOffsetExceedsBias() {
-        Duration bias = Duration.ofNanos(2_000L);
-        RttEstimator estimator = newEstimatorWithBias(bias);
-        long monoT1 = 0L;
-        long monoT2 = 4 * ONE_MS_NANOS;
-        long wallT1 = T1_WALL_NANOS;
-        long wallT2 = wallT1 + 4 * ONE_MS_NANOS;
-        long midpoint = (wallT1 + wallT2) / 2;
-        long rawOffset = 10_000L; // 10µs, comfortably above the 2µs bias
-        long remoteSendingTimeNanos = midpoint + rawOffset;
+    void aCorrectionCancelsAPeerWhoseBytesLeaveAfterItStampsThem() {
+        Duration peerStampToSend = Duration.ofNanos(2_000L);
+        RttEstimator estimator = newEstimatorWithClockOffsetCorrection(peerStampToSend.dividedBy(2));
+        long oneWayNanos = 2 * ONE_MS_NANOS;
+        long peerSendingTimeNanos = T1_WALL_NANOS + oneWayNanos;
+        long roundTripNanos = oneWayNanos + peerStampToSend.toNanos() + oneWayNanos;
 
-        estimator.recordTestRequestSent("R-1", monoT1, wallT1);
-        estimator.recordHeartbeatReceived("R-1", monoT2, wallT2, remoteSendingTimeNanos);
+        estimator.recordTestRequestSent("R-1", 0L, T1_WALL_NANOS);
+        estimator.recordHeartbeatReceived("R-1", roundTripNanos, T1_WALL_NANOS + roundTripNanos, peerSendingTimeNanos);
 
-        assertThat(estimator.getMeasurement().orElseThrow().getClockOffset())
-                .isEqualTo(Duration.ofNanos(rawOffset - bias.toNanos()));
+        assertThat(estimator.getMeasurement().orElseThrow().getClockOffset()).isEqualTo(Duration.ZERO);
     }
 
     @Test
-    void sendingTimeToWireDelayIsIgnoredWhenRawOffsetIsBelowBias() {
-        Duration bias = Duration.ofNanos(2_000L);
-        RttEstimator estimator = newEstimatorWithBias(bias);
-        long monoT1 = 0L;
-        long monoT2 = 4 * ONE_MS_NANOS;
-        long wallT1 = T1_WALL_NANOS;
-        long wallT2 = wallT1 + 4 * ONE_MS_NANOS;
-        long midpoint = (wallT1 + wallT2) / 2;
-        // Raw offset of 1µs is below the 2µs bias — leave it alone to avoid sign-flipping.
-        long rawOffset = 1_000L;
-        long remoteSendingTimeNanos = midpoint + rawOffset;
+    void aNegativeCorrectionCancelsAPeerStampingAfterItReceivedTheProbe() {
+        Duration peerTurnaround = Duration.ofNanos(20_000L);
+        RttEstimator estimator = newEstimatorWithClockOffsetCorrection(peerTurnaround.dividedBy(2).negated());
+        long oneWayNanos = 2 * ONE_MS_NANOS;
+        long peerSendingTimeNanos = T1_WALL_NANOS + oneWayNanos + peerTurnaround.toNanos();
+        long roundTripNanos = oneWayNanos + peerTurnaround.toNanos() + oneWayNanos;
 
-        estimator.recordTestRequestSent("R-1", monoT1, wallT1);
-        estimator.recordHeartbeatReceived("R-1", monoT2, wallT2, remoteSendingTimeNanos);
+        estimator.recordTestRequestSent("R-1", 0L, T1_WALL_NANOS);
+        estimator.recordHeartbeatReceived("R-1", roundTripNanos, T1_WALL_NANOS + roundTripNanos, peerSendingTimeNanos);
+
+        assertThat(estimator.getMeasurement().orElseThrow().getClockOffset()).isEqualTo(Duration.ZERO);
+    }
+
+    @Test
+    void theCorrectionIsAddedWhateverTheOffset() {
+        Duration clockOffsetCorrection = Duration.ofNanos(2_000L);
+        RttEstimator estimator = newEstimatorWithClockOffsetCorrection(clockOffsetCorrection);
+        long wallT2 = T1_WALL_NANOS + 4 * ONE_MS_NANOS;
+        long midpoint = (T1_WALL_NANOS + wallT2) / 2;
+        long rawOffsetNanos = 10_000L;
+
+        estimator.recordTestRequestSent("R-1", 0L, T1_WALL_NANOS);
+        estimator.recordHeartbeatReceived("R-1", 4 * ONE_MS_NANOS, wallT2, midpoint + rawOffsetNanos);
 
         assertThat(estimator.getMeasurement().orElseThrow().getClockOffset())
-                .isEqualTo(Duration.ofNanos(rawOffset));
+                .isEqualTo(Duration.ofNanos(rawOffsetNanos).plus(clockOffsetCorrection));
     }
+
 }

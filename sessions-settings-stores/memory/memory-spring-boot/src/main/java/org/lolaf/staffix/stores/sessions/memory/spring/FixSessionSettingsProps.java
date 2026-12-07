@@ -425,10 +425,10 @@ public class FixSessionSettingsProps {
          */
         private String probeTestReqIdPrefix;
         /**
-         * Subtracted from each measurement to account for the time between stamping SendingTime and reaching
-         * the wire.
+         * Added to each clock offset sample: minus the offset measured against this peer on a clock known to be the
+         * same, so negative for a peer that looks ahead and positive for one that looks behind.
          */
-        private Duration sendingTimeToWireDelay;
+        private Duration clockOffsetCorrection;
     }
 
     @Data

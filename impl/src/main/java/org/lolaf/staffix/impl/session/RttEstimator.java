@@ -37,11 +37,12 @@ import java.util.concurrent.TimeUnit;
  * <p><b>Clock offset.</b> Computed NTP-style: given the remote SendingTime {@code R} (tag 52 of the
  * response), the local wall-clock at probe send {@code T1} and at response receipt {@code T2},
  * {@code offset = R - (T1 + T2) / 2}. Positive values mean the remote clock is ahead of the local
- * clock. The estimator assumes symmetric one-way latency, which is the standard NTP assumption.
+ * clock. The estimator assumes symmetric one-way latency, which is the standard NTP assumption, so the offset is
+ * taken from the least delayed of the recent samples, as NTP's clock filter does: a sample held up on one side only,
+ * its answer waiting for a busy session thread, breaks that assumption by the length of the wait.
  *
- * <p>All mutating methods are expected to be called from the FIX session's IO thread (the
- * heartbeat scheduler and the response decoder both run there); the EMA fields are
- * {@code volatile} so concurrent reads from other threads observe a consistent recent value.
+ * <p>All mutating methods are expected to be called from the FIX session's IO thread: the scheduler hands the
+ * probes to it, and the response decoder runs there.
  *
  * <p>Outliers — samples whose measured RTT exceeds
  * {@link FixSessionSettings.RttMeasurementSettings#getMaxAcceptedRtt()} — are dropped without
@@ -60,10 +61,13 @@ public class RttEstimator {
      */
     private static final int MIN_INFLIGHT_PROBES = 16;
     private static final int MAX_INFLIGHT_PROBES = 1024;
+    private static final int RECENT_SAMPLES = 8;
 
     private final Map<String, ProbeSample> inflight;
+    private final Sample[] recentSamples;
+    private final long windowNanos;
     private final long maxAcceptedRttNanos;
-    private final long sendingTimeToWireDelayNanos;
+    private final long clockOffsetCorrectionNanos;
     private final double tauNanos;
     private final int maxInflightProbes;
 
@@ -92,10 +96,15 @@ public class RttEstimator {
         };
         Duration maxRtt = settings.getMaxAcceptedRtt();
         this.maxAcceptedRttNanos = (maxRtt == null || maxRtt.isZero() || maxRtt.isNegative()) ? Long.MAX_VALUE : maxRtt.toNanos();
-        Duration sendingTimeToWireDelay = settings.getSendingTimeToWireDelay();
-        this.sendingTimeToWireDelayNanos = (sendingTimeToWireDelay == null || sendingTimeToWireDelay.isZero() || sendingTimeToWireDelay.isNegative()) ? 0L : sendingTimeToWireDelay.toNanos();
+        Duration clockOffsetCorrection = settings.getClockOffsetCorrection();
+        this.clockOffsetCorrectionNanos = clockOffsetCorrection == null ? 0L : clockOffsetCorrection.toNanos();
         double windowSeconds = getWindowSeconds(settings);
         this.tauNanos = windowSeconds * 1e9 / 3.0;
+        this.windowNanos = (long) (windowSeconds * 1e9);
+        this.recentSamples = new Sample[RECENT_SAMPLES];
+        for (int i = 0; i < RECENT_SAMPLES; i++) {
+            recentSamples[i] = new Sample();
+        }
         reset();
     }
 
@@ -145,7 +154,7 @@ public class RttEstimator {
      *
      * @param testReqId          the TestReqID (tag 112) of the outgoing TestRequest
      * @param sendMonotonicNanos local monotonic time at send (e.g. {@code Clock.nanoTime()})
-     * @param sendWallNanos      local wall-clock epoch nanos at send (the tag 52 we put in the message)
+     * @param sendWallNanos      local wall-clock epoch nanos at send
      */
     public void recordTestRequestSent(String testReqId, long sendMonotonicNanos, long sendWallNanos) {
         inflight.put(testReqId, new ProbeSample(sendMonotonicNanos, sendWallNanos));
@@ -176,22 +185,16 @@ public class RttEstimator {
             return Optional.empty();
         }
         long midpointWallNanos = sent.sendWallNanos + (recvWallNanos - sent.sendWallNanos) / 2;
-        long offsetNanos = remoteSendingTimeNanos - midpointWallNanos;
-        // Compensate for the remote-side delay between stamping tag 52 into the outgoing buffer
-        // and the bytes actually leaving the wire; see FixSessionSettings.RttMeasurementSettings.
-        // Only subtract the bias when the raw offset exceeds it — otherwise the correction would
-        // sign-flip the reported offset, which is worse than leaving the small sample alone.
-        if (offsetNanos > sendingTimeToWireDelayNanos) {
-            offsetNanos -= sendingTimeToWireDelayNanos;
-        }
+        long offsetNanos = remoteSendingTimeNanos - midpointWallNanos + clockOffsetCorrectionNanos;
 
+        long leastDelayedOffsetNanos = leastDelayedOffset(rttNanos, offsetNanos, recvWallNanos);
         if (rttEmaNanos == Long.MIN_VALUE) {
             rttEmaNanos = rttNanos;
-            clockOffsetEmaNanos = offsetNanos;
+            clockOffsetEmaNanos = leastDelayedOffsetNanos;
         } else {
             double alpha = alphaForElapsed(recvWallNanos - lastSampleAtEpochNanos);
             rttEmaNanos = ema(rttEmaNanos, rttNanos, alpha);
-            clockOffsetEmaNanos = ema(clockOffsetEmaNanos, offsetNanos, alpha);
+            clockOffsetEmaNanos = ema(clockOffsetEmaNanos, leastDelayedOffsetNanos, alpha);
         }
         if (log.isDebugEnabled()) {
             log.debug("RTT = {} micros, ema = {} micros, clock offset = {} micros",
@@ -221,6 +224,23 @@ public class RttEstimator {
         return inflight.size();
     }
 
+    private long leastDelayedOffset(long rttNanos, long offsetNanos, long receivedAtEpochNanos) {
+        Sample newest = recentSamples[(int) (sampleCount % RECENT_SAMPLES)];
+        newest.rttNanos = rttNanos;
+        newest.offsetNanos = offsetNanos;
+        newest.receivedAtEpochNanos = receivedAtEpochNanos;
+        long oldestUsedEpochNanos = receivedAtEpochNanos - windowNanos;
+        long recorded = Math.min(sampleCount + 1, RECENT_SAMPLES);
+        Sample leastDelayed = newest;
+        for (int i = 0; i < recorded; i++) {
+            Sample sample = recentSamples[i];
+            if (sample.receivedAtEpochNanos >= oldestUsedEpochNanos && sample.rttNanos < leastDelayed.rttNanos) {
+                leastDelayed = sample;
+            }
+        }
+        return leastDelayed.offsetNanos;
+    }
+
     private double alphaForElapsed(long elapsedNanos) {
         // Δt ≤ 0 means same-instant or out-of-order timestamps; leave the EMA untouched.
         // Δt ≫ tau drives alpha → 1, which correctly reseeds the EMA when the session has been
@@ -229,6 +249,12 @@ public class RttEstimator {
             return 0.0;
         }
         return 1.0 - Math.exp(-elapsedNanos / tauNanos);
+    }
+
+    private static final class Sample {
+        long rttNanos;
+        long offsetNanos;
+        long receivedAtEpochNanos;
     }
 
     private static final class ProbeSample {

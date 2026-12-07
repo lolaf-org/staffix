@@ -17,8 +17,9 @@ Three numbers per session, updated as it runs:
 The probe is a plain `TestRequest(35=1)`, answered by the `Heartbeat(35=0)` the standard obliges the peer to send
 with the same `TestReqID(112)`, so it works against any conforming counterparty.
 
-1. The session sends a TestRequest whose `TestReqID` carries `probeTestReqIdPrefix`. In the **send callback**, so
-   only if the message actually went out, it records the local monotonic time and the local wall-clock time.
+1. The session sends a TestRequest whose `TestReqID` carries `probeTestReqIdPrefix`. It stores and logs the probe
+   first, then takes the local monotonic time and the local wall-clock time as the last thing before writing it to
+   the socket. A probe whose write fails is not counted.
 2. The peer answers with a Heartbeat echoing the `TestReqID` and carrying its own `SendingTime(52)`, call it `R`.
 3. On receipt the session computes, with `T1` and `T2` the local wall-clock at send and at receipt:
 
@@ -30,6 +31,11 @@ clockOffset   = R − (T1 + T2) / 2          ← the NTP formula, assuming symme
 Both samples feed a **time-based EMA** weighted by the time since the previous accepted sample
 (`tau = emaTimeWindow / 3`), so regular probes, occasional ones and dropped outliers behave the same, and a long idle
 gap reseeds the estimate instead of averaging with something stale.
+
+The offset that reaches the EMA is not always the latest one: it is the offset of the **least delayed** of the last
+8 samples no older than `emaTimeWindow`, as NTP's clock filter does. A sample held up on one side only, such as an
+answer that waited for a busy session thread, breaks the symmetry the formula assumes, and its long round trip is
+what gives it away.
 
 **Heartbeat-driven TestRequests feed the same estimator**, whether or not probing is on. Those are the ones the
 session sends by itself when the peer has gone quiet for a heartbeat interval, so even a session with
@@ -64,7 +70,7 @@ FixSessionSettings.builder()
 | `emaTimeWindow` | 30 seconds | smoothing window; longer absorbs more jitter and converges slower |
 | `maxAcceptedRtt` | 2 seconds | samples above this are discarded as outliers (GC pause, scheduling spike, network blip). `null` accepts anything |
 | `probeTestReqIdPrefix` | `"RTT-measurement-"` | so probes are distinguishable from heartbeat-driven TestRequests in the logs |
-| `sendingTimeToWireDelay` | 1500 ns | bias subtracted from each raw offset sample; see [below](#calibrating-sendingtimetowiredelay) |
+| `clockOffsetCorrection` | zero | added to each raw offset sample, positive or negative, to cancel the time the peer takes around stamping tag 52; see [below](#calibrating-clockoffsetcorrection) |
 
 The same settings are available where sessions are declared in YAML:
 
@@ -131,29 +137,33 @@ which is also the setup to calibrate on.
 The underlying protocol event is also available raw, without any of the estimation, as
 `FixApplication.onTestRequestResponse(session, testReqID, remoteTimestamp)`.
 
-## Calibrating `sendingTimeToWireDelay`
+## Calibrating `clockOffsetCorrection`
 
-Worth understanding before you trust the offset. The NTP formula assumes the remote's timestamp is taken at the
-instant of transmission. It is not: `SendingTime(52)` is stamped while the message is being *encoded*, and then the
-encode tail, the write syscall, kernel queueing and the NIC handoff all happen before the bytes leave. That delay
-lands in the offset as a **persistent positive bias**: the remote looks like its clock is ahead by the length of its
-own send path, even when the two clocks are identical.
+Worth understanding before you trust the offset. The NTP formula assumes the peer answers the instant the probe
+arrives and that its timestamp marks the instant the answer leaves. NTP gets there with two timestamps from the peer,
+one at receipt and one at transmission. FIX has one, `SendingTime(52)`, and the peer spends time on both sides of it:
 
-`sendingTimeToWireDelay` is the empirical correction, subtracted from each raw sample before it reaches the EMA.
-It defaults to 1500 ns, and the right value is specific to the peer's engine and host, so measure it:
+- **Before stamping.** The peer reads the TestRequest, logs it and builds the Heartbeat, and only then stamps it.
+  That turnaround is counted as travel on the way out, so the peer's clock looks **ahead** by half of it.
+- **After stamping.** The rest of the encoding, the write to the socket, and for a peer that replicates
+  synchronously the wait for its followers, all come before the bytes leave. That is counted as travel on the way
+  back, so the peer's clock looks **behind** by half of it.
 
-1. Run both sides on **loopback**, where the true offset is zero by construction.
-2. Set `sendingTimeToWireDelay` to `Duration.ZERO` to see the raw bias.
-3. Let the EMA settle and take the steady-state offset it reports. That is your value.
+`clockOffsetCorrection` is added to every raw sample to cancel the two. A negative value corrects a peer that looks
+ahead, a positive one a peer that looks behind. It defaults to zero, which leaves both effects in the offset: between
+two staffix engines on one host, expect it to read some microseconds ahead, or behind when the peer replicates
+synchronously. What they add up to is specific to the peer's engine and host, so measure it:
 
-A few microseconds is typical for a Java FIX engine on a tuned host; a busy or untuned one shows more. The
-correction is only applied when the raw offset exceeds it, so a small sample is left alone rather than being pushed
-through zero into a negative reading, since a bias correction that flips the sign of the answer is worse than no
-correction.
+1. Run both sides where the clocks are known to agree, **loopback** for one.
+2. Leave `clockOffsetCorrection` at zero to see the raw bias.
+3. Let the EMA settle and take the steady-state offset it reports. Your value is **minus that offset**: a peer
+   reading 10 µs ahead takes `PT-0.00001S`, one reading 20 µs behind takes `PT0.00002S`.
 
-Against a real counterparty you cannot calibrate this directly, since you cannot separate their send path from the
-genuine skew. Calibrate against your own engine on loopback and treat the result as the floor of what any peer's
-send path costs.
+The correction is a constant and what it cancels is not. A peer that replicates synchronously waits for its
+follower as long as the follower takes, and not at all while none is in sync, so calibrate on the usual case.
+
+Against a real counterparty you cannot calibrate this directly, since you cannot separate these effects from the
+genuine skew. Leave the default unless you know how the peer's engine behaves.
 
 ## What the numbers are and are not
 
@@ -162,6 +172,15 @@ send path costs.
   but do not compare it with `ping` and expect agreement.
 - **The offset assumes symmetric one-way latency.** That is NTP's assumption too, and it is what makes the midpoint
   meaningful. On an asymmetric route the offset is wrong by half the asymmetry; RTT is unaffected.
+- **What keeps the session's thread busy while an answer is on its way is inside the RTT.** The probe's own store
+  and log writes are not: they come before the probe is written. Those of whatever else the session sends and
+  receives meanwhile are. With a store or a logger that writes synchronously (JDBC, for one), an answer that
+  arrives during such a write waits for it, and the RTT counts the wait. The offset leaves that probe out, as long
+  as one of the recent probes was not held up.
+- **A probe's `SendingTime(52)` is older than its departure by its store and log writes.** Tag 52 is stamped when
+  the probe is encoded, before it is stored and logged. The measurement does not use it, but the peer sees it.
+- **A probe is in the message log before it is on the wire.** If its write then fails, the log holds the probe,
+  followed by the event that reports the failure.
 - **The offset cannot be finer than the peer's `SendingTime` precision.** A counterparty stamping tag 52 in
   milliseconds bounds your offset resolution at milliseconds however long you smooth. Staffix's own
   `sendingTimeAccuracy` defaults to microseconds and can be set to nanoseconds.

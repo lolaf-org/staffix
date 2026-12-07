@@ -219,7 +219,7 @@ public class FixSessionSettingsDocument {
         private Duration emaTimeWindow;
         private Duration maxAcceptedRtt;
         private String probeTestReqIdPrefix;
-        private Duration sendingTimeToWireDelay;
+        private Duration clockOffsetCorrection;
     }
 
     @Data
