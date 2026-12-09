@@ -1,62 +1,118 @@
 # Monitoring
 
-Staffix exports metrics through Micrometer and traces through OpenTelemetry, both as **session plugins**: components
-registered on the engine and attached to sessions by instance id, exactly like stores and loggers.
+Staffix exports metrics through Micrometer, as a **session plugin**: a component registered on the engine and
+attached to sessions by instance id, exactly like stores and loggers. Tracing is a session plugin too, and has its own
+guide: [Tracing](tracing.md).
 
 The design constraint is the same one that governs everything else: **observability must not land on the message
-path.** The plugin wrappers in this guide are how that is arranged.
+path.** The [plugin wrappers](#keeping-monitoring-off-the-message-path) in this guide are how that is arranged.
 
 ## The pieces
 
-| module | what it does |
-|--------|--------------|
-| `staffix-monitoring-micrometer-impl` | Micrometer metrics for sessions |
-| `staffix-monitoring-micrometer-otlp-impl` | the above, exported over OTLP |
-| `staffix-monitoring-tracing-otlp-impl` | OpenTelemetry tracing, with W3C trace propagation |
-| `staffix-monitoring-tracing-otlp-sender` | sends the spans over OTLP/HTTP; tracing needs it, or the gRPC one |
-| `staffix-monitoring-tracing-otlp-sender-grpc` | sends the spans over OTLP/gRPC |
-| `staffix-monitoring-async-plugin-impl` | wraps a plugin so its callbacks run on their own threads |
-| `staffix-monitoring-throttling-plugin-impl` | wraps a plugin so its per-message callbacks are sampled |
+| module | what it does | Spring Boot properties |
+|--------|--------------|---|
+| `staffix-monitoring-micrometer-impl` | Micrometer metrics for sessions, published to a registry you supply | `staffix.monitoring` |
+| `staffix-monitoring-micrometer-otlp-impl` | the above, pushed to an OpenTelemetry collector over OTLP/HTTP | `staffix.monitoring.otlp` |
+| `staffix-monitoring-tracing-otlp-impl` | OpenTelemetry tracing; see [Tracing](tracing.md) | `staffix.tracing.otel` |
+| `staffix-monitoring-async-plugin-impl` | wraps a plugin so its callbacks run on their own threads | `staffix.async-plugin` |
+| `staffix-monitoring-throttling-plugin-impl` | wraps a plugin so its per-message callbacks are sampled | `staffix.throttling-plugin` |
 
-None of them is privileged. Micrometer and OpenTelemetry are *implementations of an API in `staffix-api`*, and if
-neither suits you, the same API is open to you; see [Writing your own](#writing-your-own).
+Each Spring Boot namespace is read by the module of the same name with `-impl` replaced by `-spring-boot`; see
+[Spring Boot](spring-boot.md).
+
+None of them is privileged. The metrics managers are *implementations of an API in `staffix-api`*, and if neither
+suits you, the same API is open to you; see [Your own metrics backend](#your-own-metrics-backend).
 
 ## Metrics
 
-Register the manager on the engine, then name it from the session:
+### Choosing a manager
 
-```java
-FixEngineBuilder.builder()
-        .fixSessionsPlugin(OtlpMicrometerMonitoringManagerSettings.builder()
-                .instanceId("monitoring-acceptor")
-                .otlpEndpointUrl("http://localhost:4318/v1/metrics")
-                .step(Duration.ofSeconds(1))
-                .baseTimeUnit(TimeUnit.MICROSECONDS)
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
-                .clockOffsetEnabled(true)
-                .rttLatencyEnabled(true)
-                .build())
-        // …
-```
+Both managers publish the same meters; they differ in where the registry comes from.
+
+| | `OtlpMicrometerMonitoringManagerSettings` | `MicrometerMonitoringManagerSettings` |
+|---|---|---|
+| registry | its own, an `OtlpMeterRegistry` | the one you supply |
+| transport | pushed to a collector every `step` | whatever your registry does: scraped, pushed, in memory |
+| closed at stop | yes, after a last push | no, unless you ask |
+| use it when | you run an OpenTelemetry collector | the application already has a registry, or you scrape with Prometheus |
+
+Either way, register it on the engine, then name it from each session to measure:
 
 ```java
 FixSessionSettings.builder()
         .fixSessionId(sessionId)
-        .fixSessionType(FixSession.FixSessionType.ACCEPTOR)
-        .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "monitoring-acceptor")
+        .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "metrics")
         .build();
 ```
 
-`baseTimeUnit(MICROSECONDS)` is worth setting deliberately: the default unit will quantise away most of what is
-interesting about a FIX engine measured in microseconds.
+A session that does not name it publishes nothing and pays nothing. The selector is the interface, not the class, so
+switching managers is an engine-side change only. Under Spring Boot, the session property is
+`fix-session-plugins-instance-ids.[org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager]=metrics`.
 
-To publish to a registry of your own, a Prometheus one scraped over HTTP for instance, use
-`MicrometerMonitoringManagerSettings` from `staffix-monitoring-micrometer-impl` instead, with
-`.meterRegistrySupplier(() -> registry)`. Staffix never closes that registry; pass
-`.stoppingMeterRegistryConsumer(MeterRegistry::close)` if it should close at stop. Under Spring Boot,
-`staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
-`staffix.monitoring.meter-registry-bean` names.
+### Pushing over OTLP
+
+```java
+FixEngineBuilder.builder()
+        .fixSessionsPlugin(OtlpMicrometerMonitoringManagerSettings.builder()
+                .instanceId("metrics")
+                .otlpEndpointUrl("http://localhost:4318")
+                .step(Duration.ofSeconds(1))
+                .baseTimeUnit(TimeUnit.MICROSECONDS)
+                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
+                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+                .build())
+        // …
+```
+
+| setting | default | what it decides |
+|---|---|---|
+| `otlpEndpointUrl` | *required* | the collector; `/v1/metrics` is appended when missing |
+| `step` | 10 s | how often metrics are pushed, and the window a rate or a delta covers |
+| `baseTimeUnit` | milliseconds | the unit durations are reported in |
+| `aggregationTemporality` | `CUMULATIVE` | cumulative or delta sums; Prometheus needs cumulative, some SaaS backends want delta |
+| `histogramFlavor` | `EXPLICIT_BUCKET_HISTOGRAM` | explicit buckets, or base-2 exponential histograms for a backend that supports them |
+| `headers` | none | sent with every push, an API key for instance |
+| `resourceAttributes` | none | attached to every metric, such as `service.name` and `service.instance.id` |
+| `httpSenderFactory`, `httpSenderSettings` | the JDK client | which HTTP client pushes, and its timeouts, TLS, proxy; see [Choosing an HTTP client](http-clients.md) |
+| `otlpConfig` | built from the above | a Micrometer `OtlpConfig` of your own, replacing the settings above |
+
+**Set `baseTimeUnit(MICROSECONDS)` deliberately.** The default unit quantises away most of what is interesting about
+a FIX engine measured in microseconds.
+
+**A short `step` is not free.** Each push serialises every meter of every session. One second suits a demo or a
+latency investigation; the default suits a production collector.
+
+At stop, the registry pushes once more before it closes, so the final values of the sessions just destroyed are
+published.
+
+### Publishing to your own registry
+
+```java
+PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+
+FixEngineBuilder.builder()
+        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                .instanceId("metrics")
+                .meterRegistrySupplier(() -> registry)
+                .build())
+        // …
+```
+
+`meterRegistrySupplier` is required. Staffix never closes that registry, since it may be shared with the rest of the
+application; pass `.stoppingMeterRegistryConsumer(MeterRegistry::close)` if it should close at stop. Under Spring
+Boot, `staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
+`staffix.monitoring.meter-registry-bean` names, so the FIX meters appear wherever Actuator already exposes the rest.
+
+`startedMeterRegistryConsumer` hands you the registry once it is up, with either manager. It is the place to bind JVM
+metrics, so they land beside the FIX ones:
+
+```java
+.startedMeterRegistryConsumer(registry -> {
+    new JvmMemoryMetrics().bindTo(registry);
+    new JvmThreadMetrics().bindTo(registry);
+    new ProcessorMetrics().bindTo(registry);
+})
+```
 
 ### The engine's meters
 
@@ -71,19 +127,60 @@ name), `fix.sg` (session group), `fix.mt` (MsgType(35)) and `fix.md` (`i` receiv
 | `messages.encoding.latency` | no | a sent message, from the moment you start building it until it is encoded on the I/O thread, its wait in the outgoing queue included |
 
 `readLatencyEnabled`, `writeLatencyEnabled`, `decodingLatencyEnabled` and `encodingLatencyEnabled` switch them, on
-both managers.
-Histograms are shaped by `defaultTimersSettings` (`TimerSettings`: percentiles, published histogram, service level
-objectives, expected range), `builtInTimerSettings` per message type, and `timerSettings` by name for your
-application's timers. Each timer is registered for every message type the session sends or decodes.
+both managers. Each enabled timer costs a clock read and a histogram update per message, so turn on the two extra ones
+when you need to split a latency, not by default.
 
-Every session also publishes the `session.logon.status` gauge, its `FixSession.getStatus()` as a code: 1 logged in,
-0 logged out inside session time (the one to alert on), 2 logged out outside session time, 3 logged out by an operator.
+Each timer is registered when the session is created, for every message type the session decodes or encodes, so a
+message type shows up with a zero count before its first message. A timer's count is the number of messages of its
+type: its rate is the session's throughput for that type.
+
+`read` minus `decoding` is the time the logger and the store took on the session thread. A gap that grows there,
+and not in `decoding`, points at persistence, not at your code.
+
+### Shaping the timers
+
+Every timer's histogram is shaped by a `TimerSettings`:
+
+| setting | default | what it decides |
+|---|---|---|
+| `publishPercentileHistogram` | `true` | publishes the buckets, so the backend computes percentiles across instances |
+| `histogramsPercentiles` | 0.5, 0.9, 0.95, 0.99 | percentiles computed locally, per instance |
+| `minExpectedValue` | 5 µs | the bottom of the histogram range |
+| `maxExpectedValue` | 3 ms | the top of the histogram range: everything slower lands in one bucket |
+| `serviceLevelObjectives` | none | boundaries to count against, for alerting on "how many exceeded 100 µs" |
+| `distributionStatisticExpiry` | 10 s | how long a measurement counts towards the local percentiles and max |
+| `distributionStatisticBufferLength` | 3 | how many expiry windows are kept, so the statistics do not reset at each boundary |
+| `percentilePrecision` | 1 | digits of precision of the local percentiles, against the memory they take |
+
+Where each one applies:
+
+- `defaultTimersSettings`: every timer of the engine and of your application;
+- `builtInTimerSettings`, by `MessageType`: the engine's timers of that message type, to measure one more finely;
+- `timerSettings`, by timer name: your application's timers;
+- `rttTimerSettings`: `session.rtt`, which defaults to a range up to 2 s without published buckets, since a round
+  trip is far slower than a message.
+
+**Check `maxExpectedValue` against your slowest path.** A session with a synchronous database store, or a decoder
+that blocks, can spend more than 3 ms on a message. Those all land in the top bucket and every percentile above them
+reads 3 ms.
+
+Under Spring Boot the same settings are `default-timer.*`, `timer-settings.[<name>].*` and `rtt-timer.*`.
+
+### The session status
+
+Every session publishes the `session.logon.status` gauge, its `FixSession.getStatus()` as a code: 1 logged in,
+0 logged out inside session time (the one to alert on), 2 logged out outside session time, 3 logged out by an
+operator. It is read at export, so a schedule change is seen without a message to carry it.
+
 A stopped session reads 3 until the engine stops, so a push registry's final publish reports it logged out. A pull
 registry such as Prometheus gets no final value: alert on the target being down instead.
 
+### The line's meters
+
 `clockOffsetEnabled` and `rttLatencyEnabled` publish the `session.rtt` timer and the `session.clock.offset` gauge
 from the session's own continuous line measurement; see [Network monitoring](network-monitoring.md). They need
-`rttMeasurementSettings.probeInterval` set on the session to have anything to report.
+`rttMeasurementSettings.probeInterval` set on the session to have anything to report. The offset is a gauge, not a
+timer, because it is signed: positive when the counterparty's clock is ahead.
 
 ### Your application's meters
 
@@ -99,21 +196,12 @@ Timer handling = monitoring.getTimer("requests.handling", "Handling a request", 
 Gauge pending = monitoring.getGauge("requests.pending", "Requests sent, not yet answered", Map.of());
 ```
 
-The same id and tags return the same meter, so asking again is cheap. A counter only goes up, and the backend turns
-it into a rate; a gauge is set or added to, or registered with a supplier read at each export. Without monitoring,
-the void context returns meters that do nothing. To alert on one of them, see
-[Alerting on a metric](alerting.md#alerting-on-a-metric).
+The same id and tags return the same meter, so asking again is cheap; ask once, keep the meter, and use it on the
+message path. A counter only goes up, and the backend turns it into a rate; a gauge is set or added to, or registered
+with a supplier read at each export. Without monitoring, the void context returns meters that do nothing, so the code
+is the same either way. To alert on one of them, see [Alerting on a metric](alerting.md#alerting-on-a-metric).
 
-`startedMeterRegistryConsumer` hands you the registry once it is up, which is where to bind JVM metrics so they land
-in the same place as the FIX ones:
-
-```java
-.startedMeterRegistryConsumer(registry -> {
-    new JvmMemoryMetrics().bindTo(registry);
-    new JvmThreadMetrics().bindTo(registry);
-    new ProcessorMetrics().bindTo(registry);
-})
-```
+Ask for the context from `FixApplication.onSessionCreated(…)` onwards: plugins do not exist yet during `setup(…)`.
 
 ### The high availability's meters
 
@@ -157,45 +245,30 @@ A session behind an [async store or logger](async-queue-tuning.md) gets a counte
 |---|---|
 | `async.store.pretouch.missed.pages`, `async.logger.pretouch.missed.pages` | pages of the queue the session thread reached before the pretouch thread, each a page fault it paid for; rising steadily means `pretouchAheadTime` is too short |
 
-## Tracing
+### When a session goes away
 
-```java
-.fixSessionsPlugin(OtelTracingSettings.builder()
-        .instanceId("tracing-acceptor")
-        .w3cTracePropagationEnabled(true)
-        .otlpEndpointUrl("http://localhost:4318/v1/traces")
-        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
-        .build())
-```
-
-and on the session, `fixSessionPluginsInstanceId(OtelTracing.class, "tracing-acceptor")`.
-
-**Add a sender beside the tracing module**: `staffix-monitoring-tracing-otlp-sender` for OTLP/HTTP, the default, or
-`staffix-monitoring-tracing-otlp-sender-grpc`. Without one, the engine fails at start with "No HttpSenderProvider
-found". Metrics and traces publish through the JDK HTTP client unless told otherwise: see
-[Choosing an HTTP client](http-clients.md).
-
-**W3C trace propagation carries the trace context in a user-defined FIX field**, so a trace can follow a message
-across organisations. That has a configuration consequence: the session must be willing to accept fields outside the
-dictionary. Set `allowUserDefinedFields(true)` in the [validation settings](configuring-sessions.md#validation), or
-the incoming context field is rejected.
+A session's meters are removed from the registry when the session is destroyed, as its acceptor or initiator stops,
+except `session.logon.status`, which stays until the engine stops so its last value is published. A session created
+again under the same name registers fresh meters.
 
 ## Keeping monitoring off the message path
 
-A plugin's per-message callbacks run where the message runs. Two wrappers change that, and both work by wrapping
-another plugin's instance id.
+A plugin's per-message callbacks run where the message runs: on the session's I/O thread, and for the encoding
+callbacks on the thread building the message. Two wrappers change that, and both work by wrapping another plugin.
 
-Both wrappers are registered **instead of** the plugin they wrap, taking its settings as `delegateSettings`. They are
+Both are registered **instead of** the plugin they wrap, taking its settings as `delegateSettings`. They are
 transparent: the wrapper reports the delegate's `instanceId` and matches the delegate's plugin class, so
-`fixSessionPluginsInstanceId(…)` references in your sessions keep working unchanged. Wrapping is an engine-side
-decision that session configuration never sees.
+`fixSessionPluginsInstanceId(…)` references in your sessions keep working unchanged, and so does
+`getPluginContext(…)`. Wrapping is an engine-side decision that session configuration never sees.
+
+Neither suits [tracing](tracing.md#with-the-plugin-wrappers).
 
 ### Async: move the work to other threads
 
 ```java
 .fixSessionsPlugin(AsyncFixSessionsPluginSettings.builder()
         .delegateSettings(OtlpMicrometerMonitoringManagerSettings.builder()
-                .instanceId("monitoring-acceptor")
+                .instanceId("metrics")
                 // …
                 .build())
         .queueSize(2048)
@@ -204,53 +277,86 @@ decision that session configuration never sees.
         .build())
 ```
 
-Fire-and-forget callbacks go onto a per-session ring buffer and are replayed on a shared consumer pool.
+Each session gets its own ring buffer. A callback writes its arguments into the next slot, without allocating, and a
+consumer thread replays it against the delegate. Sessions are spread over the consumer threads round-robin, so one
+session's callbacks always replay on one thread, in the order they were made.
 
 | setting | default |
 |---------|---------|
 | `delegateSettings` | *required* |
-| `consumerThreadPoolSize` | `1`, threads draining the queues, assigned round-robin |
-| `queueSize` | `1024` per session; **must be a power of two** |
+| `consumerThreadPoolSize` | `1`, threads draining the queues |
+| `queueSize` | `1024` slots per session; **must be a power of two** |
 | `backpressurePolicy` | `DROP` |
 | `consumerIdleStrategySupplier` / `producerIdleStrategySupplier` | `TimerSlackAwareBackoffIdleStrategy` |
 
-With `DROP`, a full queue discards monitoring data rather than slow the session down (**metrics are not worth
-latency**), so dashboards can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite
-choice, applying the producer idle strategy while it waits for a slot.
+**What is deferred, and what is not.** The message and lifecycle callbacks (logon, logout, decoding, received,
+encoding, sent, round trip) are queued. Three things run inline, because they return a value or must happen before
+any message: the plugin context lookup, `onDecoderSetup`, and the encoding token. A callback the delegate does not
+override is never queued at all, so wrapping a plugin that only listens to `onLogon` costs a message nothing.
+
+**What the delegate sees.** The same arguments, timestamps included, on a consumer thread. The encoded body is copied
+into the slot; the encoder itself cannot cross threads, so `onMessageEncodedBody` receives `null` for it. A plugin
+that writes fields into outgoing messages cannot be wrapped.
+
+**When the queue is full.** With `DROP`, the callback is discarded rather than slow the session down (**metrics are
+not worth latency**), and a warning names the delegate and the count dropped, at most every five seconds. Dashboards
+can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite choice, applying the
+producer idle strategy while it waits for a slot. A session's destruction is never dropped, whatever the policy.
+
+**One consumer thread is usually enough.** Raise `consumerThreadPoolSize` when the drop warning appears with many busy
+sessions; raise `queueSize` when it appears in bursts on one session.
 
 If the delegate is `Startable`, the wrapper drives its lifecycle: started before the pool and stopped after it, so
 buffered callbacks are fully drained into the delegate before it shuts down.
+
+Under Spring Boot, both plugins are declared and the wrapper references the one it wraps by key:
+
+```properties
+staffix.monitoring.otlp.instances.metrics.otlp-endpoint-url=http://localhost:4318
+staffix.async-plugin.instances.metrics.wraps=metrics
+staffix.async-plugin.instances.metrics.queue-size=2048
+staffix.async-plugin.instances.metrics.backpressure-policy=DROP
+```
 
 ### Throttling: do the work less often
 
 ```java
 .fixSessionsPlugin(ThrottlingFixSessionsPluginSettings.builder()
         .delegateSettings(OtlpMicrometerMonitoringManagerSettings.builder()
-                .instanceId("monitoring-acceptor")
+                .instanceId("metrics")
                 .build())
         .maxReceivedMessages(1_000)
         .maxSentMessages(1_000)
         .build())
 ```
 
-Forwards at most that many messages' callbacks to the delegate per `window`, so it is not overwhelmed at peak
-throughput. Use it when you want *representative* numbers rather than *complete* ones.
+Forwards at most that many messages' callbacks to the delegate per `window`, per session, so it is not overwhelmed at
+peak throughput. Use it when you want *representative* numbers rather than *complete* ones.
 
 | setting | default |
 |---------|---------|
 | `maxReceivedMessages` | `0`, unthrottled |
 | `maxSentMessages` | `0`, unthrottled; counted apart for the encoding callbacks and for `onMessageSent` |
-| `window` | 1 second, rolling |
+| `window` | 1 second |
+
+**A message is kept or dropped whole.** A received message's decoding, decoded and received callbacks go to the
+delegate together or not at all, and so do a sent message's encoding callbacks, so a timer never sees a start without
+its end. `onMessageSent` is counted on its own, so a message's encoding and its sending may be kept in different
+windows.
+
+**Lifecycle callbacks are never throttled**: logon, logout, round trip measurements and the session's destruction
+always reach the delegate.
+
+**Counts become samples.** A timer behind the wrapper counts the messages it was shown, so its rate is no longer the
+session's throughput. Gauges read at export, `session.logon.status` among them, are unaffected.
 
 The two compose: throttle to reduce the volume, then wrap that in async to get what remains off the message path.
+Under Spring Boot, `staffix.throttling-plugin.instances.<key>.wraps` names the plugin it wraps, as for async.
 
-## Writing your own
+## Your own metrics backend
 
-Both shipped backends are ordinary session plugins, so replacing one is writing a plugin: the mechanics (settings
-class, SPI factory, threading, callbacks) are in [Session plugins](session-plugins.md). What follows is specific to
-these two.
-
-### Your own metrics backend
+Both managers are ordinary session plugins, so replacing them is writing a plugin: the mechanics (settings class, SPI
+factory, threading, callbacks) are in [Session plugins](session-plugins.md).
 
 `FixSessionsMonitoringManager`, in `staffix-api` rather than in a monitoring module, is the metrics contract:
 
@@ -260,23 +366,17 @@ public interface FixSessionsMonitoringManager
 }
 ```
 
-A session plugin that can be started and stopped. Implement it, register it with `fixSessionsPlugin(…)`, and sessions
-select it exactly as they select the shipped one, because `matchesPluginClass` answers for the interface:
+A session plugin that can be started and stopped, whose per-session context is the `FixSessionsMonitoringContext`
+applications ask for. Implement it, register it with `fixSessionsPlugin(…)`, and sessions select it exactly as they
+select the shipped one, because `matchesPluginClass` answers for the interface:
 
 ```java
 .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "my-metrics")
 ```
 
-Swapping backends is then a configuration change, not a change to the sessions.
-
-### Your own tracing
-
-**There is no tracing interface in `staffix-api`**: `OtelTracing` lives in the OTLP module. Write a `FixSessionsPlugin`
-and use its own class as the selector key, the way `OtelTracing.class` is used. `onDecoderSetup` is where a
-trace-context field gets mapped without the application knowing.
-
-Either way, your plugin composes with the [async and throttling wrappers](#keeping-monitoring-off-the-message-path)
-for free.
+Swapping backends is then a configuration change, not a change to the sessions or to the application's own meters. A
+plugin of your own composes with the [async and throttling wrappers](#keeping-monitoring-off-the-message-path) for
+free.
 
 ## Somewhere to send it
 
@@ -293,4 +393,4 @@ Grafana is on `http://localhost:3000`, open without a login, and the collector a
 [`advanced-monitoring`](../examples/advanced-monitoring) example, which wires up metrics, logs and traces together.
 
 Message logging can go to the same place with the OTLP message logger, so messages, metrics and traces land in one
-collector and correlate. See [Stores and loggers](stores-and-loggers.md#message-loggers).
+collector, tagged with the same session attributes. See [Stores and loggers](stores-and-loggers.md#message-loggers).

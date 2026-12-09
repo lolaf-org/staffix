@@ -75,6 +75,7 @@ nav:
       - spring-boot.md
   - Operating:
       - monitoring.md
+      - tracing.md
       - alerting.md
       - http-clients.md
       - network-monitoring.md

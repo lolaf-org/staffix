@@ -29,7 +29,8 @@ and on its threads, and its message path does not allocate.
 - [FIX versions and dictionaries](fix-versions-and-dictionaries.md): Which package do I depend on, how do I run several FIX versions at once, and how do I generate one from a counterparty's dictionary?
 - [Stores and loggers](stores-and-loggers.md): Where do my messages get persisted and logged, and how do I keep that off the latency path?
 - [Spring Boot](spring-boot.md): How do I declare the whole engine in `application.properties`?
-- [Monitoring](monitoring.md): How do I get metrics, traces and dashboards without putting them on the message path?
+- [Monitoring](monitoring.md): How do I get metrics and dashboards without putting them on the message path?
+- [Tracing](tracing.md): How do I trace each message through my application and across to my counterparty, and what does it cost?
 - [Alerting](alerting.md): How do I get told when a session is down, a store falls behind, or my own condition goes wrong?
 - [Choosing an HTTP client](http-clients.md): Which HTTP client should OTLP logs, metrics, traces and Alertmanager publish through, and how do I plug it in?
 - [Network monitoring](network-monitoring.md): How long is the line to my counterparty, and do our clocks agree?

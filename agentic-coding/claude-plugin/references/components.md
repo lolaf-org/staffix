@@ -28,7 +28,7 @@ built while writing this plugin; for the others, the generated environment test 
 | :- | :- |
 | `messages-store`, `messages-logger` | `docs/stores-and-loggers.md` |
 | `sessions-settings-store` | `docs/session-settings-stores.md`, and `docs/configuring-sessions.md` for what a session holds |
-| `session-plugin` | `docs/monitoring.md`, `docs/session-plugins.md` |
+| `session-plugin` | `docs/monitoring.md`, `docs/tracing.md`, `docs/session-plugins.md` |
 | `alerts-publisher` | `docs/alerting.md` |
 | `admin-api-exporter` | `docs/runtime-administration.md` |
 | `high-availability` | `docs/high-availability.md`, `docs/high-availability-operations.md`, `docs/high-availability-settings.md`, and its section in `docs/spring-boot.md` |

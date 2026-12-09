@@ -1,7 +1,7 @@
 # Choosing an HTTP client
 
 Four components push data over HTTP: the [OTLP message logger](stores-and-loggers.md#message-loggers), OTLP
-[metrics](monitoring.md) and [traces](monitoring.md#tracing), and the
+[metrics](monitoring.md) and [traces](tracing.md), and the
 [Alertmanager publisher](alerting.md#the-alertmanager-publisher). All of them publish through a staffix `HttpSender`,
 which comes in one module per HTTP client library, so an application carries only the client it picked.
 
