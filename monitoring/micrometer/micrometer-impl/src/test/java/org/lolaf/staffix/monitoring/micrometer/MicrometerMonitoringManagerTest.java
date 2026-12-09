@@ -35,6 +35,7 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.api.session.RttMeasurement;
+import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
@@ -164,6 +165,28 @@ class MicrometerMonitoringManagerTest {
                 .tag(FixMonitoringAttributes.FIX_MESSAGE_TYPE.getKey(), "D")
                 .timer();
         assertThat(writeTimer).isNotNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recordsDurationsUpToTheEndTimeAWrapperHandsIt() {
+        MicrometerMonitoringManager manager = createManager(settings.toBuilder()
+                .decodingLatencyEnabled(true)
+                .encodingLatencyEnabled(true)
+                .build());
+        manager.start();
+        MessageType newOrder = getMessageType("D");
+        DurationMeasuringPlugin<Void> endTimes = (DurationMeasuringPlugin<Void>)
+                manager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(newOrder), List.of()).orElseThrow();
+
+        endTimes.onMessageDecodingFinished(newOrder, 1_000L, UTCTime.of(0), 1_100L);
+        endTimes.onMessageReceived(newOrder, 10, 1_000L, UTCTime.of(0), 1_200L);
+        endTimes.onMessageEncodingFinished(newOrder, 1_000L, null, 1_300L);
+        endTimes.onMessageSent(newOrder, 10, 1_000L, UTCTime.of(0), 1_400L);
+
+        assertThat(List.of(MESSAGES_DECODING_LATENCY, MESSAGES_READ_LATENCY, MESSAGES_ENCODING_LATENCY, MESSAGES_WRITE_LATENCY))
+                .extracting(name -> meterRegistry.find(name).timer().totalTime(TimeUnit.NANOSECONDS))
+                .containsExactly(100.0, 200.0, 300.0, 400.0);
     }
 
     @Test

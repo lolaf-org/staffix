@@ -298,6 +298,11 @@ override is never queued at all, so wrapping a plugin that only listens to `onLo
 into the slot; the encoder itself cannot cross threads, so `onMessageEncodedBody` receives `null` for it. A plugin
 that writes fields into outgoing messages cannot be wrapped.
 
+**Durations still end on the session's thread.** A latency measured at replay would include the wait in the queue.
+For a delegate implementing `DurationMeasuringPlugin`, as both metrics managers do, the wrapper reads the clock when
+the session calls it and hands that time over with the replayed callback, so the timers read the same wrapped or
+not. The throttling wrapper passes that time through, so the two still compose.
+
 **When the queue is full.** With `DROP`, the callback is discarded rather than slow the session down (**metrics are
 not worth latency**), and a warning names the delegate and the count dropped, at most every five seconds. Dashboards
 can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite choice, applying the
@@ -376,7 +381,8 @@ select the shipped one, because `matchesPluginClass` answers for the interface:
 
 Swapping backends is then a configuration change, not a change to the sessions or to the application's own meters. A
 plugin of your own composes with the [async and throttling wrappers](#keeping-monitoring-off-the-message-path) for
-free.
+free. If it measures durations, implement `DurationMeasuringPlugin` too, so that behind the async wrapper they end
+when the session called back rather than when the callback was replayed.
 
 ## Somewhere to send it
 

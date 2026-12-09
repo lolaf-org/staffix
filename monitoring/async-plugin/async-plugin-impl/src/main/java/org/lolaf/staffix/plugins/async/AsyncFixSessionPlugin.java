@@ -27,6 +27,7 @@ import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
+import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
@@ -63,20 +64,16 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
             AsyncPluginEvent::writeType;
     private static final EventTranslatorThreeLongArg<AsyncPluginEvent, MessageType, UTCTime> WRITE_DECODING_STARTED =
             AsyncPluginEvent::writeDecodingStarted;
-    private static final EventTranslatorThreeLongArg<AsyncPluginEvent, MessageType, UTCTime> WRITE_DECODING_FINISHED =
-            AsyncPluginEvent::writeDecodingFinished;
     private static final EventTranslatorThreeLongArg<AsyncPluginEvent, MessageType, Object> WRITE_ENCODING_STARTED =
             AsyncPluginEvent::writeEncodingStarted;
-    private static final EventTranslatorThreeLongArg<AsyncPluginEvent, MessageType, Object> WRITE_ENCODING_FINISHED =
-            AsyncPluginEvent::writeEncodingFinished;
     private static final EventTranslatorOneArg<AsyncPluginEvent, EncodedBodyScratch> COPY_ENCODED_BODY =
             AsyncPluginEvent::copyEncodedBody;
     private static final EventTranslatorOneArg<AsyncPluginEvent, RttMeasurement> WRITE_RTT =
             AsyncPluginEvent::writeRtt;
     private static final EventTranslatorTwoArg<AsyncPluginEvent, String, FixSessionId> WRITE_SESSION_DESTROYED =
             AsyncPluginEvent::writeSessionDestroyed;
-    private static final EventTranslatorOneArg<AsyncPluginEvent, MessageSizeScratch> COPY_MESSAGE_SIZE_WITH_TIME =
-            AsyncPluginEvent::copyMessageSizeWithTime;
+    private static final EventTranslatorOneArg<AsyncPluginEvent, TimedMessageScratch> COPY_TIMED_MESSAGE =
+            AsyncPluginEvent::copyTimedMessage;
     // Per-delegate-class cache of which default callbacks the delegate actually overrides.
     private static final ClassValue<Forwarded> FORWARDED_CV = new ClassValue<>() {
         @Override
@@ -92,10 +89,12 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     private final BackpressurePolicy backpressurePolicy;
     private final IdleStrategy producerIdleStrategy;
     private final Forwarded forwarded;
-    // Reusable staging slot for the RECEIVED / SENT paths. Both callbacks run on the session's single
-    // I/O thread (one plugin instance per session) and each writes then publishes it within one call, so
-    // a plain reusable field is sufficient — no thread-local needed.
-    private final MessageSizeScratch scratch;
+    // A delegate measuring durations needs their end read here, on the session's thread, not at replay.
+    private final boolean capturesEndTime;
+    // Reusable staging slot for the DECODING_FINISHED / RECEIVED / ENCODING_FINISHED / SENT paths. They all run
+    // on the session's single I/O thread (one plugin instance per session) and each writes then publishes it
+    // within one call, so a plain reusable field is sufficient: no thread-local needed.
+    private final TimedMessageScratch scratch;
     // Reusable staging slot for the ENCODED_BODY path. onMessageEncodedBody runs on the session's single I/O
     // thread and stages-then-publishes within one call, so a plain reusable field is sufficient. It carries the
     // encoding token (by reference) alongside the live body buffer that the translator snapshots during offer.
@@ -113,7 +112,8 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
         this.backpressurePolicy = backpressurePolicy;
         this.producerIdleStrategy = producerIdleStrategy;
         this.forwarded = FORWARDED_CV.get(delegate.getClass());
-        this.scratch = new MessageSizeScratch();
+        this.capturesEndTime = delegate instanceof DurationMeasuringPlugin;
+        this.scratch = new TimedMessageScratch();
         this.encodedBodyScratch = new EncodedBodyScratch();
     }
 
@@ -160,15 +160,16 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     @Override
     public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
         if (forwarded.decodingFinished) {
-            emit(WRITE_DECODING_FINISHED, localReceiveTimeInNanos, messageType, localReceiveTime, AsyncPluginEvent.Type.DECODING_FINISHED);
+            scratch.set(AsyncPluginEvent.Type.DECODING_FINISHED, messageType, 0, localReceiveTimeInNanos, localReceiveTime, null, endTime());
+            emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.DECODING_FINISHED);
         }
     }
 
     @Override
     public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
         if (forwarded.received) {
-            scratch.set(AsyncPluginEvent.Type.RECEIVED, messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime);
-            emit(COPY_MESSAGE_SIZE_WITH_TIME, scratch, AsyncPluginEvent.Type.RECEIVED);
+            scratch.set(AsyncPluginEvent.Type.RECEIVED, messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, null, endTime());
+            emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.RECEIVED);
         }
     }
 
@@ -192,10 +193,10 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     }
 
     @Override
-    public void onMessageEncodingFinished(MessageType messageType, long encodingEndTimeInNanos, Object encodingToken) {
+    public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
         if (forwarded.encodingFinished) {
-            emit(WRITE_ENCODING_FINISHED, encodingEndTimeInNanos, messageType, encodingToken,
-                    AsyncPluginEvent.Type.ENCODING_FINISHED);
+            scratch.set(AsyncPluginEvent.Type.ENCODING_FINISHED, messageType, 0, encodingStartTimeInNanos, null, encodingToken, endTime());
+            emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.ENCODING_FINISHED);
         }
     }
 
@@ -213,8 +214,8 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     @Override
     public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
         if (forwarded.sent) {
-            scratch.set(AsyncPluginEvent.Type.SENT, messageType, payloadSize, localSendingTimeInNanos, localSendingTime);
-            emit(COPY_MESSAGE_SIZE_WITH_TIME, scratch, AsyncPluginEvent.Type.SENT);
+            scratch.set(AsyncPluginEvent.Type.SENT, messageType, payloadSize, localSendingTimeInNanos, localSendingTime, null, endTime());
+            emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.SENT);
         }
     }
 
@@ -230,6 +231,10 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
         // Terminal event: it must not be dropped (it also triggers the queue's unregistration), so it is
         // always published with a blocking offer regardless of the configured backpressure policy.
         queue.offerBlocking(WRITE_SESSION_DESTROYED, fixInstanceId, fixSessionId, producerIdleStrategy);
+    }
+
+    private long endTime() {
+        return capturesEndTime ? System.nanoTime() : 0L;
     }
 
     private void emitType(AsyncPluginEvent.Type type) {
@@ -274,28 +279,31 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     }
 
     /**
-     * Reusable staging slot for the only two callbacks — {@code onMessageReceived} and
-     * {@code onMessageSent} — that carry both a payload size and a wall-clock timestamp. No ring-buffer
-     * event translator takes all four arguments at once, so the values are first staged here and then
-     * copied by value into the ring-buffer slot by {@link AsyncPluginEvent#copyMessageSizeWithTime}. Both
-     * callbacks run on the session's single I/O thread and fully consume the staged values within one
-     * call, so a single re-populated instance suffices and this staging never allocates.
+     * Reusable staging slot for the I/O-thread callbacks that end a measurement: decoding finished, received,
+     * encoding finished and sent. No ring-buffer event translator takes all their arguments at once, so they are
+     * staged here, then copied by value into the slot by {@link AsyncPluginEvent#copyTimedMessage}. All run on
+     * the session's single I/O thread and are consumed within one call, so one re-populated instance suffices.
      */
-    static final class MessageSizeScratch {
+    static final class TimedMessageScratch {
         AsyncPluginEvent.Type type;
         MessageType messageType;
         int payloadSize;
         long timeNanos;
         long epochSeconds;
         int nanosOfSecond;
+        Object token;
+        long endTimeNanos;
 
-        void set(AsyncPluginEvent.Type type, MessageType messageType, int payloadSize, long timeNanos, UTCTime time) {
+        void set(AsyncPluginEvent.Type type, MessageType messageType, int payloadSize, long timeNanos, UTCTime time,
+                 Object token, long endTimeNanos) {
             this.type = type;
             this.messageType = messageType;
             this.payloadSize = payloadSize;
             this.timeNanos = timeNanos;
-            this.epochSeconds = time.getEpochSeconds();
-            this.nanosOfSecond = time.getNanosOfSecond();
+            this.epochSeconds = time != null ? time.getEpochSeconds() : 0L;
+            this.nanosOfSecond = time != null ? time.getNanosOfSecond() : 0;
+            this.token = token;
+            this.endTimeNanos = endTimeNanos;
         }
     }
 

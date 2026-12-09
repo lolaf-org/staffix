@@ -215,12 +215,12 @@ public interface FixSessionPlugin<C, T> {
      * Called when encoding of an outbound message has finished, immediately after {@link #onMessageEncodedBody},
      * on the session's I/O thread.
      *
-     * @param messageType            the type of the FIX message that was encoded
-     * @param encodingEndTimeInNanos the local timestamp in nanoseconds when encoding finished
-     * @param encodingToken          the token this plugin returned from {@link #getMessageEncodingToken} for
-     *                               this message, or {@code null}
+     * @param messageType              the type of the FIX message that was encoded
+     * @param encodingStartTimeInNanos the local timestamp in nanoseconds when encoding started
+     * @param encodingToken            the token this plugin returned from {@link #getMessageEncodingToken} for
+     *                                 this message, or {@code null}
      */
-    default void onMessageEncodingFinished(MessageType messageType, long encodingEndTimeInNanos, T encodingToken) {
+    default void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, T encodingToken) {
 
     }
 

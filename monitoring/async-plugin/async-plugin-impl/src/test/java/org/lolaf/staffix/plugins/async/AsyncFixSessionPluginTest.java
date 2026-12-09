@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
+import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
@@ -241,6 +242,30 @@ class AsyncFixSessionPluginTest {
         assertThat(delegate.decodingStarted.get()).isZero();
     }
 
+    @Test
+    void handsAnEndTimesDelegateTheTimeOfTheCallNotOfTheReplay() {
+        EndTimesPlugin delegate = new EndTimesPlugin();
+        pool = new AsyncPluginConsumerPool(1, 1024, "test", BusySpinIdleStrategy::getInstance);
+        RingBuffer<AsyncPluginEvent> queue = pool.register(delegate);
+        AsyncFixSessionPlugin<PluginContext> async =
+                new AsyncFixSessionPlugin<>(delegate, queue, BackpressurePolicy.DROP, BusySpinIdleStrategy.getInstance());
+        UTCTime time = UTCTime.of(Duration.ofSeconds(1700).toNanos());
+
+        long beforeCalls = System.nanoTime();
+        async.onMessageDecodingFinished(NEW_ORDER, 1L, time);
+        async.onMessageReceived(NEW_ORDER, 7, 2L, time);
+        async.onMessageEncodingFinished(NEW_ORDER, 3L, null);
+        async.onMessageSent(NEW_ORDER, 9, 4L, time);
+        long afterCalls = System.nanoTime();
+        pool.start();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> delegate.endTimes.size() == 4);
+        assertThat(delegate.plainCalls).hasValue(0);
+        assertThat(delegate.startTimes).containsExactly(1L, 2L, 3L, 4L);
+        assertThat(delegate.endTimes).allSatisfy(end -> assertThat(end).isBetween(beforeCalls, afterCalls));
+        assertThat(delegate.replayTimes).allSatisfy(replay -> assertThat(replay).isGreaterThan(afterCalls));
+    }
+
     // --- Test fixtures -------------------------------------------------------------------------------
 
     private static class DefaultsPlugin implements FixSessionPlugin<PluginContext, Object> {
@@ -267,6 +292,70 @@ class AsyncFixSessionPluginTest {
         @Override
         public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
             received.incrementAndGet();
+        }
+    }
+
+    private static final class EndTimesPlugin extends DefaultsPlugin implements DurationMeasuringPlugin<Object> {
+        final AtomicInteger plainCalls;
+        final ConcurrentLinkedQueue<Long> startTimes;
+        final ConcurrentLinkedQueue<Long> endTimes;
+        final ConcurrentLinkedQueue<Long> replayTimes;
+
+        EndTimesPlugin() {
+            this.plainCalls = new AtomicInteger();
+            this.startTimes = new ConcurrentLinkedQueue<>();
+            this.endTimes = new ConcurrentLinkedQueue<>();
+            this.replayTimes = new ConcurrentLinkedQueue<>();
+        }
+
+        private void record(long start, long end) {
+            replayTimes.add(System.nanoTime());
+            startTimes.add(start);
+            endTimes.add(end);
+        }
+
+        @Override
+        public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+            plainCalls.incrementAndGet();
+        }
+
+        @Override
+        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+            plainCalls.incrementAndGet();
+        }
+
+        @Override
+        public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
+            plainCalls.incrementAndGet();
+        }
+
+        @Override
+        public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+            plainCalls.incrementAndGet();
+        }
+
+        @Override
+        public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                              long endTimeInNanos) {
+            record(localReceiveTimeInNanos, endTimeInNanos);
+        }
+
+        @Override
+        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                      long endTimeInNanos) {
+            record(localReceiveTimeInNanos, endTimeInNanos);
+        }
+
+        @Override
+        public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken,
+                                              long endTimeInNanos) {
+            record(encodingStartTimeInNanos, endTimeInNanos);
+        }
+
+        @Override
+        public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                                  long endTimeInNanos) {
+            record(localSendingTimeInNanos, endTimeInNanos);
         }
     }
 
@@ -384,11 +473,11 @@ class AsyncFixSessionPluginTest {
         }
 
         @Override
-        public void onMessageEncodingFinished(MessageType messageType, long encodingEndTimeInNanos, Object encodingToken) {
+        public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
             Call c = new Call();
             c.kind = "onMessageEncodingFinished";
             c.messageCode = messageType.code();
-            c.timeNanos = encodingEndTimeInNanos;
+            c.timeNanos = encodingStartTimeInNanos;
             c.encodingToken = encodingToken;
             recordCall(c);
         }

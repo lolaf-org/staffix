@@ -31,6 +31,7 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.api.session.RttMeasurement;
+import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
@@ -66,7 +67,8 @@ import static org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManage
  * A session's meters: its built-in latency timers, RTT, clock offset and status, and the application's own.
  */
 @Slf4j
-final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringContext, Void>, FixSessionsMonitoringContext {
+final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringContext, Void>, DurationMeasuringPlugin<Void>,
+        FixSessionsMonitoringContext {
 
     private final Map<MessageType, Timer> readsTimersPerMsgType;
     private final Map<MessageType, Timer> writesTimersPerMsgType;
@@ -252,10 +254,16 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
 
     @Override
     public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+        onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime, System.nanoTime());
+    }
+
+    @Override
+    public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                          long endTimeInNanos) {
         if (decodingTimersPerMsgType != null) {
             Timer t = decodingTimersPerMsgType.get(messageType);
             if (t != null) {
-                t.record(System.nanoTime() - localReceiveTimeInNanos, TimeUnit.NANOSECONDS);
+                t.record(endTimeInNanos - localReceiveTimeInNanos, TimeUnit.NANOSECONDS);
             } else if (messageType.getAsInt() >= 0) {
                 logNoTimerForReceived(messageType);
             }
@@ -264,10 +272,16 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
 
     @Override
     public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+        onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, System.nanoTime());
+    }
+
+    @Override
+    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                  long endTimeInNanos) {
         if (readsTimersPerMsgType != null) {
             Timer t = readsTimersPerMsgType.get(messageType);
             if (t != null) {
-                t.record(System.nanoTime() - localReceiveTimeInNanos, TimeUnit.NANOSECONDS);
+                t.record(endTimeInNanos - localReceiveTimeInNanos, TimeUnit.NANOSECONDS);
             } else if (messageType.getAsInt() >= 0) {
                 // we may have for some reason a message type that has been created on the fly
                 logNoTimerForReceived(messageType);
@@ -276,11 +290,17 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
     }
 
     @Override
-    public void onMessageEncodingFinished(MessageType messageType, long encodingEndTimeInNanos, Void encodingToken) {
+    public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Void encodingToken) {
+        onMessageEncodingFinished(messageType, encodingStartTimeInNanos, encodingToken, System.nanoTime());
+    }
+
+    @Override
+    public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Void encodingToken,
+                                          long endTimeInNanos) {
         if (encodingTimersPerMsgType != null) {
             Timer t = encodingTimersPerMsgType.get(messageType);
             if (t != null) {
-                t.record(System.nanoTime() - encodingEndTimeInNanos, TimeUnit.NANOSECONDS);
+                t.record(endTimeInNanos - encodingStartTimeInNanos, TimeUnit.NANOSECONDS);
             } else if (messageType.getAsInt() >= 0) {
                 logNoTimerForSent(messageType);
             }
@@ -289,10 +309,16 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
 
     @Override
     public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+        onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime, System.nanoTime());
+    }
+
+    @Override
+    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                              long endTimeInNanos) {
         if (writesTimersPerMsgType != null) {
             Timer t = writesTimersPerMsgType.get(messageType);
             if (t != null) {
-                t.record(System.nanoTime() - localSendingTimeInNanos, TimeUnit.NANOSECONDS);
+                t.record(endTimeInNanos - localSendingTimeInNanos, TimeUnit.NANOSECONDS);
             } else if (messageType.getAsInt() >= 0) {
                 logNoTimerForSent(messageType);
             }

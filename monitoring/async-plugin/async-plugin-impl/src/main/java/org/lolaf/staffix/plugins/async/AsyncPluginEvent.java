@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
+import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -46,6 +47,7 @@ final class AsyncPluginEvent {
     private MessageType messageType;
     private int payloadSize;
     private long timeNanos;
+    private long endTimeNanos;
     private RttMeasurement rttMeasurement;
     private String fixInstanceId;
     private FixSessionId fixSessionId;
@@ -66,15 +68,7 @@ final class AsyncPluginEvent {
     }
 
     void writeDecodingStarted(long timeNanos, MessageType messageType, UTCTime time) {
-        writeDecoding(Type.DECODING_STARTED, timeNanos, messageType, time);
-    }
-
-    void writeDecodingFinished(long timeNanos, MessageType messageType, UTCTime time) {
-        writeDecoding(Type.DECODING_FINISHED, timeNanos, messageType, time);
-    }
-
-    private void writeDecoding(Type type, long timeNanos, MessageType messageType, UTCTime time) {
-        this.type = type;
+        this.type = Type.DECODING_STARTED;
         this.messageType = messageType;
         this.timeNanos = timeNanos;
         this.utcTime.from(time.getEpochSeconds(), time.getNanosOfSecond());
@@ -82,13 +76,6 @@ final class AsyncPluginEvent {
 
     void writeEncodingStarted(long timeNanos, MessageType messageType, Object token) {
         this.type = Type.ENCODING_STARTED;
-        this.messageType = messageType;
-        this.timeNanos = timeNanos;
-        this.encodingToken = token;
-    }
-
-    void writeEncodingFinished(long timeNanos, MessageType messageType, Object token) {
-        this.type = Type.ENCODING_FINISHED;
         this.messageType = messageType;
         this.timeNanos = timeNanos;
         this.encodingToken = token;
@@ -113,12 +100,14 @@ final class AsyncPluginEvent {
         this.fixSessionId = fixSessionId;
     }
 
-    void copyMessageSizeWithTime(AsyncFixSessionPlugin.MessageSizeScratch src) {
+    void copyTimedMessage(AsyncFixSessionPlugin.TimedMessageScratch src) {
         this.type = src.type;
         this.messageType = src.messageType;
         this.payloadSize = src.payloadSize;
         this.timeNanos = src.timeNanos;
         this.utcTime.from(src.epochSeconds, src.nanosOfSecond);
+        this.encodingToken = src.token;
+        this.endTimeNanos = src.endTimeNanos;
     }
 
     private void copyBody(ByteBuffer source) {
@@ -137,36 +126,52 @@ final class AsyncPluginEvent {
         payloadSize = len;
     }
 
-    void safelyDispatch(FixSessionPlugin<?, Object> delegate) {
+    void safelyDispatch(FixSessionPlugin<?, Object> delegate, DurationMeasuringPlugin<Object> endTimes) {
         try {
-            dispatch(delegate);
+            dispatch(delegate, endTimes);
         } catch (RuntimeException ex) {
             log.error("Failed to replay async plugin callback {} on delegate {}",
                     type, delegate.getClass().getSimpleName(), ex);
         }
     }
 
-    private void dispatch(FixSessionPlugin<?, Object> delegate) {
+    private void dispatch(FixSessionPlugin<?, Object> delegate, DurationMeasuringPlugin<Object> endTimes) {
         // Highest-traffic message callbacks first.
         switch (type) {
             case RECEIVED:
-                delegate.onMessageReceived(messageType, payloadSize, timeNanos, utcTime);
+                if (endTimes != null) {
+                    endTimes.onMessageReceived(messageType, payloadSize, timeNanos, utcTime, endTimeNanos);
+                } else {
+                    delegate.onMessageReceived(messageType, payloadSize, timeNanos, utcTime);
+                }
                 break;
             case SENT:
-                delegate.onMessageSent(messageType, payloadSize, timeNanos, utcTime);
+                if (endTimes != null) {
+                    endTimes.onMessageSent(messageType, payloadSize, timeNanos, utcTime, endTimeNanos);
+                } else {
+                    delegate.onMessageSent(messageType, payloadSize, timeNanos, utcTime);
+                }
                 break;
             case DECODING_STARTED:
                 delegate.onMessageDecodingStarted(messageType, timeNanos, utcTime);
                 break;
             case DECODING_FINISHED:
-                delegate.onMessageDecodingFinished(messageType, timeNanos, utcTime);
+                if (endTimes != null) {
+                    endTimes.onMessageDecodingFinished(messageType, timeNanos, utcTime, endTimeNanos);
+                } else {
+                    delegate.onMessageDecodingFinished(messageType, timeNanos, utcTime);
+                }
                 break;
             case ENCODING_STARTED:
                 delegate.onMessageEncodingStarted(messageType, timeNanos, encodingToken);
                 encodingToken = null;
                 break;
             case ENCODING_FINISHED:
-                delegate.onMessageEncodingFinished(messageType, timeNanos, encodingToken);
+                if (endTimes != null) {
+                    endTimes.onMessageEncodingFinished(messageType, timeNanos, encodingToken, endTimeNanos);
+                } else {
+                    delegate.onMessageEncodingFinished(messageType, timeNanos, encodingToken);
+                }
                 encodingToken = null;
                 break;
             case ENCODED_BODY:
