@@ -76,6 +76,19 @@ class TestMicrometerMonitoringAutoConfiguration {
                 });
     }
 
+    @Test
+    void bindsATimerSettingKeyedByMsgType() {
+        runner.withPropertyValues("staffix.monitoring.instances.METRICS.built-in-timer-settings.[D].max-expected-value=1s")
+                .run(context -> {
+                    MicrometerMonitoringManagerSettings settings = contribute(context.getBean(MicrometerMonitoringContributor.class));
+
+                    assertThat(settings.getBuiltInTimerSettings().entrySet()).singleElement().satisfies(entry -> {
+                        assertThat(entry.getKey().code()).isEqualTo("D");
+                        assertThat(entry.getValue().getMaxExpectedValue()).isEqualTo(Duration.ofSeconds(1));
+                    });
+                });
+    }
+
     private static MicrometerMonitoringManagerSettings contribute(MicrometerMonitoringContributor contributor) {
         Map<String, FixSessionsPluginSettings<?>> registry = new HashMap<>();
         contributor.contribute(registry);

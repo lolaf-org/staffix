@@ -70,7 +70,8 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     @Builder.Default
     private final TimerSettings defaultTimersSettings = TimerSettings.builder().build();
     /**
-     * Per-message-type overrides of the timer settings, for measuring one message type more finely than the rest.
+     * Per-message-type overrides of the timer settings, for measuring one message type more finely than the rest. A key
+     * that is not the session dictionary's own message type matches by its MsgType(35) code.
      */
     @Singular
     private final Map<MessageType, TimerSettings> builtInTimerSettings;

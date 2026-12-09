@@ -16,14 +16,17 @@
 package org.lolaf.staffix.monitoring.micrometer.spring;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.ConfigurationPropertiesBinding;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.convert.converter.Converter;
 
 /**
  * Spring Boot auto-configuration for the Micrometer monitoring plugin, active when this module is on the classpath.
@@ -34,10 +37,30 @@ import org.springframework.context.annotation.Bean;
 @EnableConfigurationProperties(MicrometerMonitoringProps.class)
 public class MicrometerMonitoringAutoConfiguration {
 
+    /**
+     * Binds the MsgType(35) keys of {@code built-in-timer-settings}, for the OTLP monitoring's properties too.
+     */
+    @Bean
+    @ConfigurationPropertiesBinding
+    public static Converter<String, MessageType> staffixMessageTypeConverter() {
+        return new MessageTypeConverter();
+    }
+
     @Bean
     public MicrometerMonitoringContributor staffixMicrometerMonitoringContributor(MicrometerMonitoringProps props,
                                                                                   ApplicationContext ctx,
                                                                                   ObjectProvider<MeterRegistry> meterRegistries) {
         return new MicrometerMonitoringContributor(props, ctx, meterRegistries);
+    }
+
+    /**
+     * A message type matched by its code only, as the monitoring settings look it up: never the dictionary's own.
+     */
+    static final class MessageTypeConverter implements Converter<String, MessageType> {
+
+        @Override
+        public MessageType convert(String code) {
+            return MessageType.of(code, false);
+        }
     }
 }

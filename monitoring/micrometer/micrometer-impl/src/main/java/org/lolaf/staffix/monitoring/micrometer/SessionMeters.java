@@ -138,7 +138,7 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
         messageTypes.forEach(mt -> {
             log.debug("Registering timers for message type {} and fix session {}", mt, fixSessionId);
             MicrometerMonitoringManagerSettings.TimerSettings timerSettings =
-                    micrometerMonitoringManagerSettings.getBuiltInTimerSettings().get(mt);
+                    builtInTimerSettings(micrometerMonitoringManagerSettings.getBuiltInTimerSettings(), mt);
             if (timerSettings == null) {
                 timerSettings = micrometerMonitoringManagerSettings.getDefaultTimersSettings();
             }
@@ -165,6 +165,20 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
                         ENCODING_LATENCY_DESCRIPTION, meterRegistry, tagsForTimer, timerSettings));
             }
         });
+    }
+
+    private static MicrometerMonitoringManagerSettings.TimerSettings builtInTimerSettings(
+            Map<MessageType, MicrometerMonitoringManagerSettings.TimerSettings> settingsByType, MessageType messageType) {
+        MicrometerMonitoringManagerSettings.TimerSettings settings = settingsByType.get(messageType);
+        if (settings != null) {
+            return settings;
+        }
+        // a key built from its code, by Spring Boot or MessageType.of, is not the dictionary's singleton
+        return settingsByType.entrySet().stream()
+                .filter(entry -> entry.getKey().code().equals(messageType.code()))
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .orElse(null);
     }
 
     @Override

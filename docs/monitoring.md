@@ -155,7 +155,8 @@ Every timer's histogram is shaped by a `TimerSettings`:
 Where each one applies:
 
 - `defaultTimersSettings`: every timer of the engine and of your application;
-- `builtInTimerSettings`, by `MessageType`: the engine's timers of that message type, to measure one more finely;
+- `builtInTimerSettings`, by `MessageType`: the engine's timers of that message type, to measure one more finely,
+  matched by its MsgType(35) code when the key is not the session dictionary's own instance;
 - `timerSettings`, by timer name: your application's timers;
 - `rttTimerSettings`: `session.rtt`, which defaults to a range up to 2 s without published buckets, since a round
   trip is far slower than a message.
@@ -164,7 +165,9 @@ Where each one applies:
 that blocks, can spend more than 3 ms on a message. Those all land in the top bucket and every percentile above them
 reads 3 ms.
 
-Under Spring Boot the same settings are `default-timer.*`, `timer-settings.[<name>].*` and `rtt-timer.*`.
+Under Spring Boot the same settings are `default-timer.*`, `built-in-timer-settings.[<MsgType>].*`,
+`timer-settings.[<name>].*` and `rtt-timer.*`. **Keep the brackets around a MsgType:** without them Spring Boot
+lower-cases the key, and `d` is another message type than `D`.
 
 ### The session status
 

@@ -19,6 +19,7 @@ import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.ValueAtPercentile;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.core.instrument.step.StepMeterRegistry;
 import io.micrometer.core.instrument.step.StepRegistryConfig;
@@ -187,6 +188,26 @@ class MicrometerMonitoringManagerTest {
         assertThat(List.of(MESSAGES_DECODING_LATENCY, MESSAGES_READ_LATENCY, MESSAGES_ENCODING_LATENCY, MESSAGES_WRITE_LATENCY))
                 .extracting(name -> meterRegistry.find(name).timer().totalTime(TimeUnit.NANOSECONDS))
                 .containsExactly(100.0, 200.0, 300.0, 400.0);
+    }
+
+    @Test
+    void appliesATimerSettingKeyedByAnotherInstanceOfTheSameMsgType() {
+        MicrometerMonitoringManager manager = createManager(settings.toBuilder()
+                .builtInTimerSetting(MessageType.of("D", false), MicrometerMonitoringManagerSettings.TimerSettings.builder()
+                        .publishPercentileHistogram(false)
+                        .histogramsPercentiles(List.of(0.75))
+                        .build())
+                .build());
+        manager.start();
+        MessageType sessionNewOrder = getMessageType("D");
+        FixSessionPlugin<?, ?> plugin =
+                manager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(sessionNewOrder), List.of()).orElseThrow();
+
+        plugin.onMessageReceived(sessionNewOrder, 10, System.nanoTime(), UTCTime.of(0));
+
+        assertThat(meterRegistry.find(MESSAGES_READ_LATENCY).timer().takeSnapshot().percentileValues())
+                .extracting(ValueAtPercentile::percentile)
+                .containsExactly(0.75);
     }
 
     @Test

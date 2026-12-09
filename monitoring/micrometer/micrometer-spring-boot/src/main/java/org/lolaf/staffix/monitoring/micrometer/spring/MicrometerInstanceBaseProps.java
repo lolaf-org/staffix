@@ -30,7 +30,8 @@ public abstract class MicrometerInstanceBaseProps {
     @NestedConfigurationProperty
     private TimerSettingsProps defaultTimer;
     /**
-     * Per-message-type overrides, for measuring one message type more finely than the rest.
+     * Per-message-type overrides, for measuring one message type more finely than the rest. Keyed by MsgType(35)
+     * in brackets, such as [D]: without them the key is lower-cased, and d is another message type.
      */
     private Map<MessageType, TimerSettingsProps> builtInTimerSettings = new LinkedHashMap<>();
     /**
