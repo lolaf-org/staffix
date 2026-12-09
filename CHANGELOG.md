@@ -24,6 +24,10 @@ could mean.
   `"format": "local-time"` and time zones `"format": "time-zone"`, so an editor can offer a picker; what they accept is
   unchanged. Addresses, such as a session's allowed addresses, must now be a host name or an IPv4 or IPv6 address for
   an editor that checks formats.
+- **`DurationMeasuringPlugin`, for session plugins that measure durations.** A plugin implementing it, as both
+  metrics managers do, measures a duration up to the moment the session called back, even behind the async wrapper,
+  which otherwise ends it when the callback is replayed. See
+  [Your own metrics backend](docs/monitoring.md#your-own-metrics-backend).
 
 ### Changed
 
@@ -35,6 +39,23 @@ could mean.
   [Calibrating `clockOffsetCorrection`](docs/network-monitoring.md#calibrating-clockoffsetcorrection).
 
 ### Fixed
+
+- **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
+  `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
+  consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the
+  consumer's load as if the engine had slowed down. They now end when the session made the callback, wrapped or not,
+  and through the throttling wrapper too: expect lower values on dashboards after upgrading.
+- **A received trace context can no longer break the decoding of a message.** With W3C trace propagation on, a
+  message whose span was not started, because the throttling wrapper held it back, threw while its trace field was
+  decoded, or linked the previous message's span instead; a value that is not a valid `traceparent` threw as well.
+  The field of a message without a span is now ignored, and a malformed one adds no link and logs a warning. See
+  [Tracing](docs/tracing.md#across-organisations-w3c-trace-context).
+- **Per message type timer settings work under Spring Boot.** Any `built-in-timer-settings` property, under
+  `staffix.monitoring` or `staffix.monitoring.otlp`, stopped the application at startup with a binding error. Write
+  the MsgType(35) in brackets, as in `built-in-timer-settings.[D].max-expected-value=1ms`: without them Spring Boot
+  lower-cases it, and `d` is another message type. In Java, a setting keyed by the message type of another FIX
+  version, or one made with `MessageType.of`, was silently ignored; it now applies to the message type with the same
+  MsgType(35). See [Shaping the timers](docs/monitoring.md#shaping-the-timers).
 
 - **Round trip time and clock offset on a session whose store or logger writes synchronously.** A probe's send time
   was taken after the probe had been stored and logged. A session on the JDBC store therefore reported a round trip
