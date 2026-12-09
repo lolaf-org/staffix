@@ -38,6 +38,11 @@ class TestTraceContextPropagator {
     }
 
     @Test
+    void aValueThatIsNotATraceparentGivesAnInvalidContext() {
+        assertThat(new TraceContextPropagator().toSpanContext("not-a-traceparent").isValid()).isFalse();
+    }
+
+    @Test
     void testToW3CTrace() {
         Span toExport = mock(Span.class);
         SpanContext spanContext = mock(SpanContext.class);

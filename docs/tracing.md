@@ -159,7 +159,8 @@ message built on one thread and written on another still carries the right conte
 
 **Receiving.** The incoming context becomes a **link** on the engine's span, not its parent. The span is already
 started when the field is decoded, and OpenTelemetry cannot change a started span's parent. In a trace viewer, follow
-the link from the receiving span to the sending one.
+the link from the receiving span to the sending one. A value that is not a valid `traceparent` adds no link and logs a
+warning; the message itself is processed as usual.
 
 **Both sides must agree on it.** The field is outside every dictionary, so:
 

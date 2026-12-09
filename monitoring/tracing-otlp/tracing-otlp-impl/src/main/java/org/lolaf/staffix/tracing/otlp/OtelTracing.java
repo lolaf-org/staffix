@@ -18,6 +18,7 @@ package org.lolaf.staffix.tracing.otlp;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Scope;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
@@ -223,10 +224,20 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
         }
 
         private void setW3cTraceFromSerdeCtx(SerDe.DeserializationContext ctx) {
-            String w3cTrace = StringThreadLocalSerde.instance().deserialize(ctx);
-            // unfortunately we cannot change the current span context, it is immutable, fur such case OTEL api says to use a trace link
-            // see https://opentelemetry.io/docs/specs/otel/trace/api/
-            messageDecodedSpan.addLink(traceContextPropagator.toSpanContext(w3cTrace));
+            // no span when a wrapper held back this message's decoding callbacks
+            if (messageDecodedSpan == null) {
+                return;
+            }
+            // runs inside the session's decoding, outside the plugin's fail-safe wrapper
+            try {
+                SpanContext sender = traceContextPropagator.toSpanContext(StringThreadLocalSerde.instance().deserialize(ctx));
+                if (sender.isValid()) {
+                    // a started span's parent cannot change: the OpenTelemetry trace API says to link instead
+                    messageDecodedSpan.addLink(sender);
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Ignored the W3C trace context of a message received by session {}", fixSessionId, ex);
+            }
         }
 
         @Override
@@ -282,6 +293,8 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
         public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
             messageDecodedSpan.end();
             spanScope.close();
+            messageDecodedSpan = null;
+            spanScope = null;
         }
 
         @Override

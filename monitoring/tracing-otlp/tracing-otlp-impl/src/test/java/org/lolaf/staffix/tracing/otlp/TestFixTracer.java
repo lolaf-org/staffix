@@ -17,35 +17,52 @@ package org.lolaf.staffix.tracing.otlp;
 
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.SpanId;
+import io.opentelemetry.api.trace.TraceId;
+import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
+import io.opentelemetry.sdk.trace.ReadWriteSpan;
+import io.opentelemetry.sdk.trace.ReadableSpan;
+import io.opentelemetry.sdk.trace.SpanProcessor;
+import io.opentelemetry.sdk.trace.data.SpanData;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.*;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixFieldsEncoder;
+import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.fields.FieldLocation;
 import org.lolaf.staffix.api.fields.FieldType;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.codec.decoders.DeserializationContextImpl;
+import org.mockito.ArgumentCaptor;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.LogMessageWaitStrategy;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @Slf4j
@@ -53,8 +70,10 @@ class TestFixTracer {
 
     private static final List<String> collectorOutput = new CopyOnWriteArrayList<>();
     private static GenericContainer<?> otelCollector;
+    private static final MessageType NEW_ORDER = MessageType.of("D", false);
     private OtelTracing tracing;
     private FixSession fixSession;
+    private EndedSpans endedSpans;
 
     @BeforeAll
     static void setupCollector() {
@@ -81,6 +100,7 @@ class TestFixTracer {
     @BeforeEach
     void setup() {
         collectorOutput.clear();
+        endedSpans = new EndedSpans();
         tracing = new OtelTracing(OtelTracingSettings.builder()
                 .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
                 .otlpEndpointUrl("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318))
@@ -211,6 +231,109 @@ class TestFixTracer {
             verifyNoInteractions(encoder);
         } finally {
             w3cTracing.stop(Deadline.unlimited());
+        }
+    }
+
+    @Test
+    void linksTheMessageSpanToTheContextTheSenderPropagated() {
+        withW3cTracing((plugin, traceField) -> {
+            String senderTraceId = TraceId.fromLongs(1L, 2L);
+            String senderSpanId = SpanId.fromLong(3L);
+
+            plugin.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0));
+            traceField.accept(deserializationContext("00-" + senderTraceId + "-" + senderSpanId + "-01"));
+            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0));
+
+            assertThat(endedSpans.spans).singleElement().satisfies(span ->
+                    assertThat(span.getLinks()).singleElement().satisfies(link -> {
+                        assertThat(link.getSpanContext().getTraceId()).isEqualTo(senderTraceId);
+                        assertThat(link.getSpanContext().getSpanId()).isEqualTo(senderSpanId);
+                    }));
+        });
+    }
+
+    @Test
+    void ignoresTheTraceContextOfAMessageWithNoSpanInProgress() {
+        withW3cTracing((plugin, traceField) -> {
+            String traceparent = "00-" + TraceId.fromLongs(1L, 2L) + "-" + SpanId.fromLong(3L) + "-01";
+            traceField.accept(deserializationContext(traceparent));
+
+            plugin.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0));
+            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0));
+            traceField.accept(deserializationContext(traceparent));
+
+            assertThat(endedSpans.spans).singleElement().satisfies(span -> assertThat(span.getLinks()).isEmpty());
+        });
+    }
+
+    @Test
+    void ignoresATraceContextThatIsNotATraceparent() {
+        withW3cTracing((plugin, traceField) -> {
+            plugin.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0));
+            traceField.accept(deserializationContext("not-a-traceparent"));
+            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0));
+
+            assertThat(endedSpans.spans).singleElement().satisfies(span -> assertThat(span.getLinks()).isEmpty());
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private void withW3cTracing(BiConsumer<FixSessionPlugin<FixTracer, Span>, Consumer<SerDe.DeserializationContext>> test) {
+        OtelTracing w3cTracing = new OtelTracing(OtelTracingSettings.builder()
+                .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
+                .otlpEndpointUrl("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318))
+                .w3cTracePropagationEnabled(true)
+                .sdkTracerProviderCustomizer(builder -> builder.addSpanProcessor(endedSpans))
+                .build());
+        w3cTracing.start();
+        try {
+            FixField w3cField = FixField.of(7777, FieldType.STRING, FieldLocation.BODY);
+            FieldsRegistry registry = mock(FieldsRegistry.class);
+            when(registry.addUserDefinedField(anyInt(), any(), any())).thenReturn(w3cField);
+            when(fixSession.getFieldsRegistry()).thenReturn(registry);
+            FixSessionPlugin<FixTracer, Span> plugin =
+                    w3cTracing.onSessionCreated("engine-1", "engine", fixSession, List.of(), List.of()).orElseThrow();
+
+            FixFieldsDecoderMapper mapper = mock(FixFieldsDecoderMapper.class);
+            plugin.onDecoderSetup(mock(FixMessageDecoder.class), mapper);
+            ArgumentCaptor<Consumer<SerDe.DeserializationContext>> traceField = ArgumentCaptor.forClass(Consumer.class);
+            verify(mapper).mapSerdeCtxField(eq(w3cField), traceField.capture());
+
+            test.accept(plugin, traceField.getValue());
+        } finally {
+            w3cTracing.stop(Deadline.unlimited());
+        }
+    }
+
+    private static SerDe.DeserializationContext deserializationContext(String value) {
+        return new DeserializationContextImpl().setup(value.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static final class EndedSpans implements SpanProcessor {
+        final List<SpanData> spans;
+
+        EndedSpans() {
+            this.spans = new CopyOnWriteArrayList<>();
+        }
+
+        @Override
+        public void onStart(Context parentContext, ReadWriteSpan span) {
+            // only ended spans are inspected
+        }
+
+        @Override
+        public boolean isStartRequired() {
+            return false;
+        }
+
+        @Override
+        public void onEnd(ReadableSpan span) {
+            spans.add(span.toSpanData());
+        }
+
+        @Override
+        public boolean isEndRequired() {
+            return true;
         }
     }
 

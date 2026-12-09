@@ -42,7 +42,8 @@ class TraceContextPropagator {
     SpanContext toSpanContext(String w3cParentTrace) {
         w3cTraceContextPropagator.extract(trappingSpanContext, w3cParentTrace, textMapGetterImpl);
         io.opentelemetry.api.trace.Span propagatedSpan = trappingSpanContext.getTrappedSpan();
-        return propagatedSpan.getSpanContext();
+        // the propagator extracts nothing from a value that is not a valid traceparent
+        return propagatedSpan != null ? propagatedSpan.getSpanContext() : SpanContext.getInvalid();
     }
 
     String toW3CTrace(Span span) {
