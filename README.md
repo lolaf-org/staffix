@@ -17,11 +17,10 @@ Staffix is a full FIX protocol implementation for Java 11 and up: session layer,
 FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, persistence, logging, monitoring and administration. It is
 an ordinary library: it runs in your process and on your threads, with nothing else to deploy or operate.
 
-- **19.5 µs round trip**, against QuickFIX/J's 37.1 on identical settings, and 11.2 µs busy-spinning
-- **Under one byte allocated per message**, against QuickFIX/J's sixteen kilobytes
+- **19 µs round trip time**, on stock kernel TCP stack, 11 µs with busy-spinning IO threads
+- **Under one byte allocated per message**, with file based logger and message store
 
-See [Performance](docs/performance.md) for the full measurements and how they are reached, and
-[Compared to other FIX engines](docs/comparisons.md) for QuickFIX/J and Artio.
+See [Performance](docs/performance.md) for the full measurements and how they are reached.
 
 ## What you get
 
@@ -30,21 +29,23 @@ See [Performance](docs/performance.md) for the full measurements and how they ar
 - **Session layer**: initiator and acceptor, resend handling, gap fill, heartbeats, cancel-on-disconnect.
 - **Persistence and logging**: in memory, file, JDBC, SLF4J and OTLP, each optionally behind an off-heap async
   handoff that keeps the I/O off the session thread.
+- **High availability**: Election leader based on Raft and sessions replication
 - **Configuration**: in memory, YAML files or a database table, with a JSON schema your editor validates against.
-- **Administration**: logon, logout, sequence resets, sending messages, adding, editing and removing sessions,
+- **Admin API**: logon, logout, sequence resets, sending messages, adding, editing and removing sessions,
   settings reload and switching to a backup, through an SPI with JMX and HTTP implementations;
   see [Runtime administration](docs/runtime-administration.md).
+- **Admin console**: [staffix-admin](https://staffix-admin.lolaf.org/) UI, manage and monitor your engines FIX sessions.
 - **Alerting**: probes on session health and your own conditions, published through an SPI, with SLF4J and Prometheus
   Alertmanager implementations; see [Alerting](docs/alerting.md).
 - **Monitoring**: Micrometer metrics, OpenTelemetry tracing and Grafana dashboards.
 - **Extension points**: SPIs for stores, loggers, settings stores, admin exporters, alerts publishers and session
   plugins.
 - **Integration**: a plain application factory or a Spring Boot starter.
-- **Runtime**: Java 11 source and target, running on JDK 11 through 27 (checked by hand; CI builds on JDK 21).
+- **Runtime**: Java 11 source and target, running on JDK 11 through 27.
 
 ### High availability
 
-Two engines run the same sessions: one leads, the other follows and takes over when the leader fails, so the
+Two or more engines run the same sessions: one leads, the other follows and takes over when the leader fails, so the
 counterparty only sees a disconnection. See [High availability](docs/high-availability.md).
 
 - **Leader election**: built on [primos](https://github.com/lolaf-org/primos), the election half of Raft, with a
@@ -117,12 +118,7 @@ Install it from the Lolaf marketplace,
 
 Everything else is in the [documentation](https://staffix.lolaf.org/).
 
-## Is it production ready?
-
-Not yet proven in production: no one runs it on a live production session today. Every build runs the engine's own
-suite, 22 of the official FIX session conformance scenarios, and a real QuickFIX/J engine driven against Staffix in
-both roles; a soak test runs Staffix against QuickFIX/J continuously over a real network. The API
-is settled, and any breaking change is listed in the [changelog](CHANGELOG.md).
+## Support
 
 Support is community only, on a best-effort basis: [issues](https://github.com/lolaf-org/staffix/issues) are read and
 answered, with no guaranteed response time.
