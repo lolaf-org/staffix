@@ -112,6 +112,11 @@
             <artifactId>staffix-monitoring-micrometer-otlp-impl</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-monitoring-async-plugin-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- The clients under test. Each is a module of its own, so the benchmark asks for all three. -->
         <dependency>
             <groupId>org.lolaf.staffix</groupId>

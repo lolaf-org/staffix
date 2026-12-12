@@ -99,6 +99,7 @@ public final class StubOtlpServer {
      * @throws Exception if the server or its TLS context cannot be built
      */
     public static void main(String[] args) throws Exception {
+        StubServerProcess.exitWithParent();
         String mode = args.length > 0 ? args[0] : "http";
         boolean tls = mode.startsWith("https");
         boolean http2 = mode.endsWith("2");

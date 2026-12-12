@@ -29,10 +29,7 @@ import org.lolaf.staffix.http.jetty.JettyHttpSender;
 import org.lolaf.staffix.tracing.otlp.sender.StaffixHttpSenderProvider;
 import org.openjdk.jmh.annotations.*;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -149,7 +146,7 @@ public class OtlpTracingExportBenchmark {
         @Param({"512"})
         int batchSize;
 
-        private Process server;
+        private StubServerProcess server;
         private OtlpHttpSpanExporter exporter;
         private List<SpanData> spans;
 
@@ -205,32 +202,10 @@ public class OtlpTracingExportBenchmark {
             return recorded;
         }
 
-        private static Process startServer() throws IOException {
-            return new ProcessBuilder(
-                    System.getProperty("java.home") + "/bin/java",
-                    "-cp", System.getProperty("java.class.path"),
-                    StubOtlpServer.class.getName(),
-                    "http")
-                    .redirectErrorStream(true)
-                    .start();
-        }
-
-        private static int portOf(Process server) throws IOException {
-            BufferedReader out = new BufferedReader(
-                    new InputStreamReader(server.getInputStream(), StandardCharsets.UTF_8));
-            String line;
-            while ((line = out.readLine()) != null) {
-                if (line.startsWith("PORT ")) {
-                    return Integer.parseInt(line.substring("PORT ".length()).trim());
-                }
-            }
-            throw new IllegalStateException("The stub receiver never announced its port");
-        }
-
         @Setup(Level.Trial)
         public void setUp() throws IOException {
-            server = startServer();
-            String address = "http://127.0.0.1:" + portOf(server) + "/v1/traces";
+            server = StubServerProcess.start(StubOtlpServer.class, "http");
+            String address = "http://127.0.0.1:" + server.getPort() + "/v1/traces";
 
             spans = recordSpans(batchSize);
             selectProvider();
@@ -253,7 +228,7 @@ public class OtlpTracingExportBenchmark {
             }
             System.clearProperty(PROVIDER_PROPERTY);
             System.clearProperty(StaffixHttpSenderProvider.FACTORY_PROPERTY);
-            server.destroy();
+            server.close();
         }
 
         void export() {

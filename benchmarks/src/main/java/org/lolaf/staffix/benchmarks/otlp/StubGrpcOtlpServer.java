@@ -87,6 +87,7 @@ public final class StubGrpcOtlpServer {
      * @throws Exception if the server or its TLS context cannot be built
      */
     public static void main(String[] args) throws Exception {
+        StubServerProcess.exitWithParent();
         boolean grpc = args.length > 0 && args[0].equals("grpc");
         // Both gRPC and the OTLP/HTTP-over-h2 arm need HTTP/2; only gRPC needs the framed response.
         boolean http2 = grpc || (args.length > 0 && args[0].equals("http2"));
