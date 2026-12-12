@@ -23,8 +23,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * A stub OTLP receiver running in a JVM of its own, so that what it allocates stays out of the benchmark's.
@@ -41,26 +39,14 @@ public final class StubServerProcess implements AutoCloseable {
     /**
      * Returns once the server listens.
      *
-     * @param serverClass a class whose {@code main} calls {@link #exitWithParent()} and prints {@code PORT <n>} once
+     * @param serverClass a class whose {@code main} calls {@link HelperJvm#exitWithParent()} and prints {@code PORT <n>} once
      *                    listening
      * @param arguments   the arguments of that {@code main}
      * @throws IOException if the process cannot be started
      */
     public static StubServerProcess start(Class<?> serverClass, String... arguments) throws IOException {
-        List<String> command = new ArrayList<>(List.of(
-                System.getProperty("java.home") + "/bin/java",
-                "-cp", System.getProperty("java.class.path"),
-                serverClass.getName()));
-        command.addAll(List.of(arguments));
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        Process process = HelperJvm.of(serverClass, arguments).redirectErrorStream(true).start();
         return new StubServerProcess(process, announcedPort(process, serverClass));
-    }
-
-    /**
-     * Ends this JVM with the one that started it, as JMH closes nothing after a trial that failed.
-     */
-    public static void exitWithParent() {
-        ProcessHandle.current().parent().ifPresent(parent -> parent.onExit().thenRun(() -> System.exit(0)));
     }
 
     private static int announcedPort(Process process, Class<?> serverClass) throws IOException {

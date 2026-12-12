@@ -19,6 +19,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.benchmarks.impl.MicrometrosConsumerMain.Request;
+import org.lolaf.staffix.benchmarks.otlp.HelperJvm;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -53,10 +54,7 @@ final class MicrometrosConsumerProcess implements AutoCloseable {
         Path rootDirectory = Files.isDirectory(SHARED_MEMORY)
                 ? Files.createTempDirectory(SHARED_MEMORY, "staffix-benchmark-")
                 : Files.createTempDirectory("staffix-benchmark-");
-        Process process = new ProcessBuilder(
-                System.getProperty("java.home") + "/bin/java",
-                "-cp", System.getProperty("java.class.path"),
-                MicrometrosConsumerMain.class.getName(), rootDirectory.toString(), collectorUrl)
+        Process process = HelperJvm.of(MicrometrosConsumerMain.class, rootDirectory.toString(), collectorUrl)
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();
         return new MicrometrosConsumerProcess(process,

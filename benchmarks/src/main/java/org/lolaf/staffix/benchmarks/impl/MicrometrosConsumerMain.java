@@ -23,7 +23,7 @@ import io.micrometer.registry.otlp.OtlpMeterRegistry;
 import org.lolaf.micrometros.consumer.ConsumerSettings;
 import org.lolaf.micrometros.consumer.MicrometrosConsumer;
 import org.lolaf.micrometros.core.session.ProducerIdentity;
-import org.lolaf.staffix.benchmarks.otlp.StubServerProcess;
+import org.lolaf.staffix.benchmarks.otlp.HelperJvm;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -60,7 +60,7 @@ public final class MicrometrosConsumerMain {
      * @throws IOException if the requests cannot be read
      */
     public static void main(String[] args) throws IOException {
-        StubServerProcess.exitWithParent();
+        HelperJvm.exitWithParent();
         Path rootDirectory = Paths.get(args[0]);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> delete(rootDirectory)));
         MicrometrosConsumerMain main = new MicrometrosConsumerMain(args[1]);
