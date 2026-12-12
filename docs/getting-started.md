@@ -29,15 +29,11 @@ under 300 lines with nothing hidden in a base class. The rest of this page walks
 
 ## Add Staffix to a project
 
-The engine, and one implementation of each part it needs: an application factory, a message store, a message logger
-and a session settings store. The in-memory ones below need nothing on disk; [Stores and
+The engine in its latest version, and one implementation of each part it needs: an application factory, a message
+store, a message logger and a session settings store. The in-memory ones below need nothing on disk; [Stores and
 loggers](stores-and-loggers.md) and [Session settings stores](session-settings-stores.md) list the others.
 
 ```xml
-<properties>
-    <staffix.version><!-- the latest release on Maven Central --></staffix.version>
-</properties>
-
 <dependencyManagement>
     <dependencies>
         <dependency>

@@ -1,58 +1,11 @@
 site_name: Staffix
-site_url: https://staffix.lolaf.org/
 site_description: Open-source FIX protocol engine for Java, an alternative to QuickFIX/J and Artio.
-repo_url: https://github.com/lolaf-org/staffix
 repo_name: lolaf-org/staffix
-edit_uri: ""
-copyright: Apache License 2.0 · <a href="https://www.lolaf.org/">lolaf.org</a> · <a href="https://github.com/lolaf-org/staffix/tags">Older versions</a>
-
-docs_dir: docs
-
-theme:
-  name: material
-  features:
-    - content.code.copy
-    - navigation.sections
-    - navigation.top
-    - search.suggest
-    - toc.follow
-  palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: black
-      accent: green
-      toggle:
-        icon: material/brightness-4
-        name: Dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: black
-      accent: green
-      toggle:
-        icon: material/brightness-7
-        name: Light mode
-
-markdown_extensions:
-  - admonition
-  - attr_list
-  - md_in_html
-  - tables
-  - pymdownx.highlight
-  - pymdownx.superfences
-  - toc:
-      permalink: true
-      slugify: !!python/object/apply:pymdownx.slugs.slugify
-        kwds:
-          case: lower
 
 plugins:
-  - search
-  - redirects:
-      redirect_maps:
-        guides.md: index.md
-
-validation:
-  anchors: warn
+  redirects:
+    redirect_maps:
+      guides.md: index.md
 
 nav:
   - Getting started:
