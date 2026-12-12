@@ -111,7 +111,7 @@ class TestScenario16 extends AbstractScenario {
         assertThat(acceptorMessageStore.getOutgoingSeqNum()).isEqualTo(4);
 
         // the application is told neither of them reached the wire
-        verify(fixAcceptorApplication, times(2)).onMessageSendingFailure(any(FixSession.class), any(MessageType.class),
+        verify(fixAcceptorApplication, timeout(DEFAULT_TIMEOUT.toMillis()).times(2)).onMessageSendingFailure(any(FixSession.class), any(MessageType.class),
                 any(ByteBuffer.class), any());
         // and they are kept for the reconnection rather than dropped
         assertThat(acceptorLogger.getEvents())
