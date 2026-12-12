@@ -32,6 +32,7 @@
         </javadoc.sourcepath>
         <quickfix.version>3.0.2</quickfix.version>
         <artio.version>0.188.1</artio.version>
+        <micrometros.version>0.9.0-SNAPSHOT</micrometros.version>
         <otel.version>1.68.0</otel.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <bouncycastle-lts.version>2.73.13</bouncycastle-lts.version>
@@ -116,6 +117,16 @@
             <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-monitoring-async-plugin-impl</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.micrometros</groupId>
+            <artifactId>micrometros-registry</artifactId>
+            <version>${micrometros.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.micrometros</groupId>
+            <artifactId>micrometros-consumer</artifactId>
+            <version>${micrometros.version}</version>
         </dependency>
         <!-- The clients under test. Each is a module of its own, so the benchmark asks for all three. -->
         <dependency>

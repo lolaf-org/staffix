@@ -34,6 +34,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
+import org.lolaf.staffix.benchmarks.impl.MicrometrosConsumerMain.Request;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.openjdk.jmh.annotations.*;
@@ -54,7 +55,8 @@ import static org.lolaf.staffix.benchmarks.impl.HaPair.*;
  * A monitored engine answering {@link #sessions} counterparty sessions at a fixed rate, and what its JVM uses meanwhile.
  * The counterparty and the generator run in the same JVM, unmonitored: they weigh on every kind alike, so only the
  * difference with {@code NO_MONITORING} says what monitoring costs. {@code cpu.background} is the Java threads' other
- * than the sessions' and the generator's: the async consumer's and the exports'. Each iteration spans three exports.
+ * than the sessions' and the generator's: the async consumer's and the exports'. {@code consumer.*} is all that the
+ * other JVM uses when a kind moves its work to one. Each iteration spans three exports.
  */
 @Slf4j
 @State(Scope.Benchmark)
@@ -66,7 +68,8 @@ public class MonitoringLoad {
     private static final double MEBIBYTE = 1 << 20;
     private static final double KIBIBYTE = 1 << 10;
 
-    @Param({"NO_MONITORING", "MICROMETER_NOOP", "MICROMETER_OTLP", "MICROMETER_OTLP_ASYNC"})
+    @Param({"NO_MONITORING", "MICROMETER_NOOP", "MICROMETER_OTLP", "MICROMETER_OTLP_ASYNC", "MICROMETROS",
+            "MICROMETROS_CACHED_CLOCK"})
     MonitoringKind monitoring;
     @Param({"BUCKETS"})
     TimerKind timers;
@@ -84,6 +87,8 @@ public class MonitoringLoad {
     private JvmUsage usage;
     private long generatorCpuNanos;
     private long backgroundCpuNanos;
+    private long consumerCpuNanos;
+    private long consumerAllocatedBytes;
     private long answeredSinceStart;
 
     public MonitoringLoad() {
@@ -170,9 +175,13 @@ public class MonitoringLoad {
      * @return the requests sent
      */
     public long run() {
+        long consumerCpuAtStart = askConsumer(Request.CPU_NANOS);
+        long consumerAllocatedAtStart = askConsumer(Request.ALLOCATED_BYTES);
         JvmUsage start = JvmUsage.now();
         long sent = load.sendFor(SENDING_SECONDS);
         usage = JvmUsage.now().since(start);
+        consumerCpuNanos = askConsumer(Request.CPU_NANOS) - consumerCpuAtStart;
+        consumerAllocatedBytes = askConsumer(Request.ALLOCATED_BYTES) - consumerAllocatedAtStart;
         String generator = Thread.currentThread().getName();
         generatorCpuNanos = usage.getCpuNanosByThread().get(generator);
         backgroundCpuNanos = usage.getCpuNanosByThread().entrySet().stream()
@@ -198,6 +207,11 @@ public class MonitoringLoad {
         report("allocated", perSecond(usage.getAllocatedBytes()) / KIBIBYTE, "KiB/s");
         report("collections", usage.getCollections(), "count");
         report("heap.live", JvmUsage.liveHeapBytes() / MEBIBYTE, "MiB");
+        if (runningMonitoring.getConsumer().isPresent()) {
+            report("consumer.cpu", millisPerSecond(consumerCpuNanos), "ms/s");
+            report("consumer.allocated", perSecond(consumerAllocatedBytes) / KIBIBYTE, "KiB/s");
+            report("consumer.heap.live", askConsumer(Request.LIVE_HEAP_BYTES) / MEBIBYTE, "MiB");
+        }
         report("latency.p50", latency.getValueAtPercentile(50) / 1e3, "us");
         report("latency.p99", latency.getValueAtPercentile(99) / 1e3, "us");
         report("latency.p99.9", latency.getValueAtPercentile(99.9) / 1e3, "us");
@@ -205,6 +219,10 @@ public class MonitoringLoad {
                 .filter(thread -> millisPerSecond(thread.getValue()) >= 0.01)
                 .map(thread -> String.format("%s %.2f", thread.getKey(), millisPerSecond(thread.getValue())))
                 .collect(Collectors.joining(", ")));
+    }
+
+    private long askConsumer(Request request) {
+        return runningMonitoring.getConsumer().map(consumer -> consumer.ask(request)).orElse(0L);
     }
 
     private static void report(String name, double value, String unit) {

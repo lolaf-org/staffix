@@ -59,7 +59,7 @@ public final class StubServerProcess implements AutoCloseable {
     /**
      * Ends this JVM with the one that started it, as JMH closes nothing after a trial that failed.
      */
-    static void exitWithParent() {
+    public static void exitWithParent() {
         ProcessHandle.current().parent().ifPresent(parent -> parent.onExit().thenRun(() -> System.exit(0)));
     }
 

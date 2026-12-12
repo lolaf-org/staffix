@@ -18,6 +18,8 @@ package org.lolaf.staffix.benchmarks.impl;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.lolaf.micrometros.registry.MicrometrosMeterRegistry;
+import org.lolaf.micrometros.registry.MicrometrosSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.benchmarks.otlp.StubOtlpServer;
 import org.lolaf.staffix.benchmarks.otlp.StubServerProcess;
@@ -30,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 /**
- * How a benchmarked engine is monitored, every setting left at its default.
+ * How a benchmarked engine is monitored, every setting left at its default but the one a kind is named after.
  */
 public enum MonitoringKind {
 
@@ -75,11 +77,34 @@ public enum MonitoringKind {
         public RunningMonitoring start(TimerKind timerKind) throws IOException {
             return startOtlp(timerKind, MonitoringKind::async);
         }
+    },
+    /**
+     * Records into shared memory, and a consumer in a JVM of its own pushes to the same collector.
+     */
+    MICROMETROS {
+        @Override
+        public RunningMonitoring start(TimerKind timerKind) throws IOException {
+            return startMicrometros(timerKind, false);
+        }
+    },
+    /**
+     * {@link #MICROMETROS} with its cached clock: a recording no longer reads the clock, and a thread of the engine's JVM
+     * wakes up to read it instead.
+     */
+    MICROMETROS_CACHED_CLOCK {
+        @Override
+        public RunningMonitoring start(TimerKind timerKind) throws IOException {
+            return startMicrometros(timerKind, true);
+        }
     };
 
     private static FixSessionsPluginSettings<?> noop(TimerKind timerKind) {
         MeterRegistry registry = new SimpleMeterRegistry();
         registry.config().meterFilter(MeterFilter.deny());
+        return plugin(registry, timerKind);
+    }
+
+    private static FixSessionsPluginSettings<?> plugin(MeterRegistry registry, TimerKind timerKind) {
         return MicrometerMonitoringManagerSettings.builder()
                 .instanceId(RunningMonitoring.INSTANCE_ID)
                 .meterRegistrySupplier(() -> registry)
@@ -102,6 +127,19 @@ public enum MonitoringKind {
                 .defaultTimersSettings(timerKind.getSettings())
                 .build();
         return RunningMonitoring.counted(wrapper.apply(otlp), registry::get, collector);
+    }
+
+    private static RunningMonitoring startMicrometros(TimerKind timerKind, boolean cachedClock) throws IOException {
+        StubServerProcess collector = StubServerProcess.start(StubOtlpServer.class, "http");
+        MicrometrosConsumerProcess consumer =
+                MicrometrosConsumerProcess.start("http://127.0.0.1:" + collector.getPort() + StubOtlpServer.PATH);
+        MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builder()
+                .applicationName("staffix-benchmark")
+                .rootDirectory(consumer.getRootDirectory())
+                .cachedClock(cachedClock)
+                .build());
+        consumer.awaitApplication();
+        return RunningMonitoring.consumed(plugin(registry, timerKind), registry, consumer, collector);
     }
 
     /**

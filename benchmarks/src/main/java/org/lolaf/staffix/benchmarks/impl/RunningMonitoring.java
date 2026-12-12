@@ -31,6 +31,7 @@ import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 
 /**
  * The monitoring of one benchmark trial: the plugin to register on the engine, and what runs beside it. Close it after
@@ -49,20 +50,34 @@ public final class RunningMonitoring implements AutoCloseable {
     private static final long DRAIN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     private final Optional<FixSessionsPluginSettings<?>> pluginSettings;
-    private final Optional<Supplier<MeterRegistry>> countingRegistry;
+    /**
+     * Counts the recordings of a message type, given by its code.
+     */
+    private final Optional<ToLongFunction<String>> recordingsCounter;
+    private final Optional<MicrometrosConsumerProcess> consumer;
     private final Runnable stop;
 
     static RunningMonitoring none() {
-        return new RunningMonitoring(Optional.empty(), Optional.empty(), () -> { });
+        return new RunningMonitoring(Optional.empty(), Optional.empty(), Optional.empty(), () -> { });
     }
 
     static RunningMonitoring uncounted(FixSessionsPluginSettings<?> pluginSettings) {
-        return new RunningMonitoring(Optional.of(pluginSettings), Optional.empty(), () -> { });
+        return new RunningMonitoring(Optional.of(pluginSettings), Optional.empty(), Optional.empty(), () -> { });
     }
 
     static RunningMonitoring counted(FixSessionsPluginSettings<?> pluginSettings, Supplier<MeterRegistry> registry,
                                      StubServerProcess collector) {
-        return new RunningMonitoring(Optional.of(pluginSettings), Optional.of(registry), collector::close);
+        return new RunningMonitoring(Optional.of(pluginSettings),
+                Optional.of(messageType -> recordings(registry.get(), messageType)), Optional.empty(), collector::close);
+    }
+
+    static RunningMonitoring consumed(FixSessionsPluginSettings<?> pluginSettings, MeterRegistry registry,
+                                      MicrometrosConsumerProcess consumer, StubServerProcess collector) {
+        return new RunningMonitoring(Optional.of(pluginSettings), Optional.of(consumer::recordings), Optional.of(consumer), () -> {
+            registry.close();
+            consumer.close();
+            collector.close();
+        });
     }
 
     /**
@@ -70,6 +85,13 @@ public final class RunningMonitoring implements AutoCloseable {
      */
     public Optional<FixSessionsPluginSettings<?>> getPluginSettings() {
         return pluginSettings;
+    }
+
+    /**
+     * The process the monitoring moves its work to, whose own cost counts too. Empty when there is none.
+     */
+    Optional<MicrometrosConsumerProcess> getConsumer() {
+        return consumer;
     }
 
     /**
@@ -97,13 +119,13 @@ public final class RunningMonitoring implements AutoCloseable {
     }
 
     private OptionalLong recordings(MessageType messageType) {
-        return countingRegistry.map(registry -> OptionalLong.of(recordings(registry.get(), messageType)))
+        return recordingsCounter.map(counter -> OptionalLong.of(counter.applyAsLong(messageType.code())))
                 .orElseGet(OptionalLong::empty);
     }
 
-    private static long recordings(MeterRegistry registry, MessageType messageType) {
+    static long recordings(MeterRegistry registry, String messageType) {
         return Search.in(registry)
-                .tag(FixMonitoringAttributes.FIX_MESSAGE_TYPE.getKey(), messageType.code())
+                .tag(FixMonitoringAttributes.FIX_MESSAGE_TYPE.getKey(), messageType)
                 .timers().stream()
                 .mapToLong(Timer::count)
                 .sum();
