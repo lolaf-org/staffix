@@ -285,12 +285,14 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
         }
 
         @Override
-        public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+        public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                              long endTimeInNanos) {
             messageDecodedSpan.addEvent("fix-msg-decoding-terminated");
         }
 
         @Override
-        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                      long endTimeInNanos) {
             messageDecodedSpan.end();
             spanScope.close();
             messageDecodedSpan = null;

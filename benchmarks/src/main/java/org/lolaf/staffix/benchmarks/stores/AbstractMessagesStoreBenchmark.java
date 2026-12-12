@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.benchmarks.impl.CallPacer;
 import org.openjdk.jmh.annotations.*;
 
 import java.io.IOException;
@@ -113,8 +114,7 @@ public abstract class AbstractMessagesStoreBenchmark {
     private FixSessionMessagesStore sessionStore;
     private ByteBuffer message;
     private long seqNum = 1;
-    private long callInterval;
-    private long nextCallDue;
+    private CallPacer pacer;
 
     protected abstract FixMessagesStore newStore();
 
@@ -151,21 +151,12 @@ public abstract class AbstractMessagesStoreBenchmark {
 
     @Setup(Level.Iteration)
     public void startPacing() {
-        callInterval = messagesPerSecond == 0 ? 0 : TimeUnit.SECONDS.toNanos(1) / messagesPerSecond;
-        nextCallDue = System.nanoTime();
+        pacer = new CallPacer(messagesPerSecond);
     }
 
-    /**
-     * A call that took longer than the interval makes the next ones due at once, as a session's backlog would.
-     */
     @Setup(Level.Invocation)
     public void awaitCallDue() {
-        if (callInterval > 0) {
-            nextCallDue += callInterval;
-            while (System.nanoTime() < nextCallDue) {
-                Thread.onSpinWait();
-            }
-        }
+        pacer.awaitCallDue();
     }
 
     @Benchmark

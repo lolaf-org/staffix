@@ -27,8 +27,8 @@ import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
-import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -74,13 +74,6 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
             AsyncPluginEvent::writeSessionDestroyed;
     private static final EventTranslatorOneArg<AsyncPluginEvent, TimedMessageScratch> COPY_TIMED_MESSAGE =
             AsyncPluginEvent::copyTimedMessage;
-    // Per-delegate-class cache of which default callbacks the delegate actually overrides.
-    private static final ClassValue<Forwarded> FORWARDED_CV = new ClassValue<>() {
-        @Override
-        protected Forwarded computeValue(Class<?> delegateClass) {
-            return new Forwarded(delegateClass);
-        }
-    };
 
     // The delegate's own token type is carried opaquely as Object: this wrapper stashes it in the ring-buffer
     // slot by reference and replays it, never inspecting it.
@@ -89,8 +82,6 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     private final BackpressurePolicy backpressurePolicy;
     private final IdleStrategy producerIdleStrategy;
     private final Forwarded forwarded;
-    // A delegate measuring durations needs their end read here, on the session's thread, not at replay.
-    private final boolean capturesEndTime;
     // Reusable staging slot for the DECODING_FINISHED / RECEIVED / ENCODING_FINISHED / SENT paths. They all run
     // on the session's single I/O thread (one plugin instance per session) and each writes then publishes it
     // within one call, so a plain reusable field is sufficient: no thread-local needed.
@@ -111,8 +102,7 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
         this.queue = queue;
         this.backpressurePolicy = backpressurePolicy;
         this.producerIdleStrategy = producerIdleStrategy;
-        this.forwarded = FORWARDED_CV.get(delegate.getClass());
-        this.capturesEndTime = delegate instanceof DurationMeasuringPlugin;
+        this.forwarded = new Forwarded(delegate);
         this.scratch = new TimedMessageScratch();
         this.encodedBodyScratch = new EncodedBodyScratch();
     }
@@ -129,6 +119,11 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     @Override
     public Optional<C> getPluginContext() {
         return delegate.getPluginContext();
+    }
+
+    @Override
+    public boolean isUsing(PluginCallback callback) {
+        return delegate.isUsing(callback);
     }
 
     @Override
@@ -158,17 +153,19 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     }
 
     @Override
-    public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                          long endTimeInNanos) {
         if (forwarded.decodingFinished) {
-            scratch.set(AsyncPluginEvent.Type.DECODING_FINISHED, messageType, 0, localReceiveTimeInNanos, localReceiveTime, null, endTime());
+            scratch.set(AsyncPluginEvent.Type.DECODING_FINISHED, messageType, 0, localReceiveTimeInNanos, localReceiveTime, null, endTimeInNanos);
             emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.DECODING_FINISHED);
         }
     }
 
     @Override
-    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                  long endTimeInNanos) {
         if (forwarded.received) {
-            scratch.set(AsyncPluginEvent.Type.RECEIVED, messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, null, endTime());
+            scratch.set(AsyncPluginEvent.Type.RECEIVED, messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, null, endTimeInNanos);
             emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.RECEIVED);
         }
     }
@@ -193,9 +190,10 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     }
 
     @Override
-    public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
+    public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken,
+                                          long endTimeInNanos) {
         if (forwarded.encodingFinished) {
-            scratch.set(AsyncPluginEvent.Type.ENCODING_FINISHED, messageType, 0, encodingStartTimeInNanos, null, encodingToken, endTime());
+            scratch.set(AsyncPluginEvent.Type.ENCODING_FINISHED, messageType, 0, encodingStartTimeInNanos, null, encodingToken, endTimeInNanos);
             emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.ENCODING_FINISHED);
         }
     }
@@ -212,9 +210,10 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     }
 
     @Override
-    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                              long endTimeInNanos) {
         if (forwarded.sent) {
-            scratch.set(AsyncPluginEvent.Type.SENT, messageType, payloadSize, localSendingTimeInNanos, localSendingTime, null, endTime());
+            scratch.set(AsyncPluginEvent.Type.SENT, messageType, payloadSize, localSendingTimeInNanos, localSendingTime, null, endTimeInNanos);
             emit(COPY_TIMED_MESSAGE, scratch, AsyncPluginEvent.Type.SENT);
         }
     }
@@ -231,10 +230,6 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
         // Terminal event: it must not be dropped (it also triggers the queue's unregistration), so it is
         // always published with a blocking offer regardless of the configured backpressure policy.
         queue.offerBlocking(WRITE_SESSION_DESTROYED, fixInstanceId, fixSessionId, producerIdleStrategy);
-    }
-
-    private long endTime() {
-        return capturesEndTime ? System.nanoTime() : 0L;
     }
 
     private void emitType(AsyncPluginEvent.Type type) {
@@ -328,14 +323,8 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
     }
 
     /**
-     * Which of the delegate's default (empty) callbacks it actually overrides. A callback the delegate
-     * leaves as the {@link FixSessionPlugin} default is a no-op, so this wrapper never enqueues an event
-     * for it. Resolved once per delegate class via reflection and cached in {@link #FORWARDED_CV}.
-     *
-     * <p>{@code onDecoderSetup} and the value-returning context callbacks are excluded: they run synchronously.
-     * {@code getMessageEncodingToken} is the exception among value-returning callbacks — its {@code encodingToken}
-     * flag gates whether the delegate's token is captured synchronously (not an enqueue), so it is included.
-     * {@code onSessionDestroyed} is always forwarded because it also drives queue unregistration.
+     * The callbacks the delegate uses, the only ones worth an event. {@code onSessionDestroyed} is not among them: it is
+     * always forwarded, as it also unregisters the queue.
      */
     private static final class Forwarded {
         final boolean logon;
@@ -350,28 +339,18 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
         final boolean sent;
         final boolean rtt;
 
-        Forwarded(Class<?> delegateClass) {
-            logon = overrides(delegateClass, "onLogon");
-            logout = overrides(delegateClass, "onLogout");
-            decodingStarted = overrides(delegateClass, "onMessageDecodingStarted", MessageType.class, long.class, UTCTime.class);
-            decodingFinished = overrides(delegateClass, "onMessageDecodingFinished", MessageType.class, long.class, UTCTime.class);
-            received = overrides(delegateClass, "onMessageReceived", MessageType.class, int.class, long.class, UTCTime.class);
-            encodingToken = overrides(delegateClass, "getMessageEncodingToken", MessageType.class, long.class);
-            encodingStarted = overrides(delegateClass, "onMessageEncodingStarted", MessageType.class, long.class, Object.class);
-            encodingFinished = overrides(delegateClass, "onMessageEncodingFinished", MessageType.class, long.class, Object.class);
-            encodedBody = overrides(delegateClass, "onMessageEncodedBody", MessageType.class, ByteBuffer.class, FixFieldsEncoder.class, long.class, Object.class);
-            sent = overrides(delegateClass, "onMessageSent", MessageType.class, int.class, long.class, UTCTime.class);
-            rtt = overrides(delegateClass, "onRttMeasurement", RttMeasurement.class);
-        }
-
-        private static boolean overrides(Class<?> delegateClass, String method, Class<?>... paramTypes) {
-            try {
-                // getMethod resolves to the interface's default method when the class does not override it.
-                return delegateClass.getMethod(method, paramTypes).getDeclaringClass() != FixSessionPlugin.class;
-            } catch (NoSuchMethodException e) {
-                // Interface methods are always resolvable; forward on the impossible case to stay safe.
-                return true;
-            }
+        Forwarded(FixSessionPlugin<?, ?> delegate) {
+            logon = delegate.isUsing(PluginCallback.LOGON);
+            logout = delegate.isUsing(PluginCallback.LOGOUT);
+            decodingStarted = delegate.isUsing(PluginCallback.MESSAGE_DECODING_STARTED);
+            decodingFinished = delegate.isUsing(PluginCallback.MESSAGE_DECODING_FINISHED);
+            received = delegate.isUsing(PluginCallback.MESSAGE_RECEIVED);
+            encodingToken = delegate.isUsing(PluginCallback.MESSAGE_ENCODING_TOKEN);
+            encodingStarted = delegate.isUsing(PluginCallback.MESSAGE_ENCODING_STARTED);
+            encodingFinished = delegate.isUsing(PluginCallback.MESSAGE_ENCODING_FINISHED);
+            encodedBody = delegate.isUsing(PluginCallback.MESSAGE_ENCODED_BODY);
+            sent = delegate.isUsing(PluginCallback.MESSAGE_SENT);
+            rtt = delegate.isUsing(PluginCallback.RTT_MEASUREMENT);
         }
     }
 }

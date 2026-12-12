@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.impl.FixSessionRuntimeDependencies;
@@ -46,6 +47,10 @@ class PluginsComponent implements FixSessionLayerComponent, FixMessageEncodingLi
     private final FixSessionImpl fixSession;
     private final boolean requiresTimeMeasurement;
     private FixSessionPlugin<?, ?>[] plugins = NONE;
+    private boolean decodingFinishedUsed;
+    private boolean receivedUsed;
+    private boolean encodingFinishedUsed;
+    private boolean sentUsed;
 
     /**
      * Built with the session rather than with its plugins, which cannot exist until the application has declared its
@@ -81,9 +86,9 @@ class PluginsComponent implements FixSessionLayerComponent, FixMessageEncodingLi
 
     @SuppressWarnings("unchecked")
     private static <T> void encodingFinished(FixSessionPlugin<?, T> plugin, MessageType messageType,
-                                             long encodingStartTimeInNanos, Object token) {
+                                             long encodingStartTimeInNanos, Object token, long endTimeInNanos) {
         // The token came from this same plugin's getMessageEncodingToken, so the cast back to its T is safe.
-        plugin.onMessageEncodingFinished(messageType, encodingStartTimeInNanos, (T) token);
+        plugin.onMessageEncodingFinished(messageType, encodingStartTimeInNanos, (T) token, endTimeInNanos);
     }
 
     /**
@@ -98,6 +103,18 @@ class PluginsComponent implements FixSessionLayerComponent, FixMessageEncodingLi
                 p.onSessionCreated(runtimeDependencies.getEngineId(), fixInstanceId, fixSession, incomingMessageTypes, outgoingMessageTypes)
                         .ifPresent(l -> created.add(new FailSafeFixSessionPlugin<>(l))));
         this.plugins = created.isEmpty() ? NONE : created.toArray(new FixSessionPlugin[0]);
+        this.decodingFinishedUsed = isUsed(PluginCallback.MESSAGE_DECODING_FINISHED);
+        this.receivedUsed = isUsed(PluginCallback.MESSAGE_RECEIVED);
+        this.encodingFinishedUsed = isUsed(PluginCallback.MESSAGE_ENCODING_FINISHED);
+        this.sentUsed = isUsed(PluginCallback.MESSAGE_SENT);
+    }
+
+    private boolean isUsed(PluginCallback callback) {
+        return Arrays.stream(plugins).anyMatch(plugin -> plugin.isUsing(callback));
+    }
+
+    private long endTime() {
+        return requiresTimeMeasurement ? System.nanoTime() : 0;
     }
 
     boolean isEmpty() {
@@ -170,12 +187,13 @@ class PluginsComponent implements FixSessionLayerComponent, FixMessageEncodingLi
 
     @Override
     public void onEncodingEnd(MessageType messageType, ByteBuffer encodedMessage, FixMessageEncoder<?> encoder, long encodingStartTimeInNanos) {
-        if (isEmpty()) {
+        if (!encodingFinishedUsed) {
             return;
         }
+        long endTimeInNanos = endTime();
         Object[] tokens = encoder.pluginEncodingState();
         for (int i = 0; i < plugins.length; i++) {
-            encodingFinished(plugins[i], messageType, encodingStartTimeInNanos, tokens != null ? tokens[i] : null);
+            encodingFinished(plugins[i], messageType, encodingStartTimeInNanos, tokens != null ? tokens[i] : null, endTimeInNanos);
         }
     }
 
@@ -189,26 +207,32 @@ class PluginsComponent implements FixSessionLayerComponent, FixMessageEncodingLi
     }
 
     void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
-        if (isEmpty()) {
+        if (!decodingFinishedUsed) {
             return;
         }
+        long endTimeInNanos = endTime();
         for (FixSessionPlugin<?, ?> plugin : plugins) {
-            plugin.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime);
+            plugin.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
         }
     }
 
     void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
-        if (isEmpty()) {
+        if (!receivedUsed) {
             return;
         }
+        long endTimeInNanos = endTime();
         for (FixSessionPlugin<?, ?> plugin : plugins) {
-            plugin.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime);
+            plugin.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
         }
     }
 
     void onMessageSent(MessageType messageType, int size, long localSendingStartTimeInNanos, UTCTime sendingTime) {
+        if (!sentUsed) {
+            return;
+        }
+        long endTimeInNanos = endTime();
         for (FixSessionPlugin<?, ?> plugin : plugins) {
-            plugin.onMessageSent(messageType, size, localSendingStartTimeInNanos, sendingTime);
+            plugin.onMessageSent(messageType, size, localSendingStartTimeInNanos, sendingTime, endTimeInNanos);
         }
     }
 

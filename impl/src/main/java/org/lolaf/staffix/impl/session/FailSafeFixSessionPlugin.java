@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -48,6 +49,16 @@ public class FailSafeFixSessionPlugin<C, T> implements FixSessionPlugin<C, T> {
     @Override
     public Optional<C> getPluginContext() {
         return fixSessionPlugin.getPluginContext();
+    }
+
+    @Override
+    public boolean isUsing(PluginCallback callback) {
+        try {
+            return fixSessionPlugin.isUsing(callback);
+        } catch (Exception ex) {
+            log.error("Failed to call isUsing() on FixSessionPlugin {}", fixSessionPlugin.getClass().getSimpleName(), ex);
+            return true;
+        }
     }
 
     @Override
@@ -87,18 +98,20 @@ public class FailSafeFixSessionPlugin<C, T> implements FixSessionPlugin<C, T> {
     }
 
     @Override
-    public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                          long endTimeInNanos) {
         try {
-            fixSessionPlugin.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime);
+            fixSessionPlugin.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
         } catch (Exception ex) {
             log.error("Failed to call onDecodingFinished() on FixSessionPlugin {}", fixSessionPlugin.getClass().getSimpleName(), ex);
         }
     }
 
     @Override
-    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                  long endTimeInNanos) {
         try {
-            fixSessionPlugin.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime);
+            fixSessionPlugin.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
         } catch (Exception ex) {
             log.error("Failed to call onMessageReceived() on FixSessionPlugin {}", fixSessionPlugin.getClass().getSimpleName(), ex);
         }
@@ -133,9 +146,10 @@ public class FailSafeFixSessionPlugin<C, T> implements FixSessionPlugin<C, T> {
     }
 
     @Override
-    public void onMessageEncodingFinished(MessageType messageType, long localSendingTimeInNanos, T encodingToken) {
+    public void onMessageEncodingFinished(MessageType messageType, long localSendingTimeInNanos, T encodingToken,
+                                          long endTimeInNanos) {
         try {
-            fixSessionPlugin.onMessageEncodingFinished(messageType, localSendingTimeInNanos, encodingToken);
+            fixSessionPlugin.onMessageEncodingFinished(messageType, localSendingTimeInNanos, encodingToken, endTimeInNanos);
         } catch (Exception ex) {
             log.error("Failed to call onMessageEncodingFinished() on FixSessionPlugin {}", fixSessionPlugin.getClass().getSimpleName(), ex);
         }
@@ -143,9 +157,10 @@ public class FailSafeFixSessionPlugin<C, T> implements FixSessionPlugin<C, T> {
 
 
     @Override
-    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                              long endTimeInNanos) {
         try {
-            fixSessionPlugin.onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime);
+            fixSessionPlugin.onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime, endTimeInNanos);
         } catch (Exception ex) {
             log.error("Failed to call onMessageSent() on FixSessionPlugin {}", fixSessionPlugin.getClass().getSimpleName(), ex);
         }

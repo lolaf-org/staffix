@@ -32,9 +32,6 @@ import org.openjdk.jmh.annotations.*;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -156,35 +153,11 @@ public class OtlpHttpSenderBenchmark {
         @Param({"16384"})
         int payloadSize;
 
-        private Process server;
+        private StubServerProcess server;
         private HttpSender httpSender;
         private OtlpMetricsSender sender;
         private byte[] payload;
         private String address;
-
-        private static Process startServer(Transport transport, SenderType senderType) throws Exception {
-            String mode = (transport == Transport.HTTPS ? "https" : "http")
-                    + (needsHttp2Receiver(senderType) ? "2" : "");
-            return new ProcessBuilder(
-                    System.getProperty("java.home") + "/bin/java",
-                    "-cp", System.getProperty("java.class.path"),
-                    StubOtlpServer.class.getName(),
-                    mode)
-                    .redirectErrorStream(true)
-                    .start();
-        }
-
-        private static int portOf(Process server) throws Exception {
-            BufferedReader out = new BufferedReader(
-                    new InputStreamReader(server.getInputStream(), StandardCharsets.UTF_8));
-            String line;
-            while ((line = out.readLine()) != null) {
-                if (line.startsWith("PORT ")) {
-                    return Integer.parseInt(line.substring("PORT ".length()).trim());
-                }
-            }
-            throw new IllegalStateException("The stub OTLP server did not report a port");
-        }
 
         private static void closeQuietly(AutoCloseable closeable) {
             try {
@@ -199,8 +172,9 @@ public class OtlpHttpSenderBenchmark {
             payload = new byte[payloadSize];
             new Random(42).nextBytes(payload);
 
-            server = startServer(transport, senderType);
-            address = (transport == Transport.HTTPS ? "https" : "http") + "://127.0.0.1:" + portOf(server)
+            server = StubServerProcess.start(StubOtlpServer.class,
+                    (transport == Transport.HTTPS ? "https" : "http") + (needsHttp2Receiver(senderType) ? "2" : ""));
+            address = (transport == Transport.HTTPS ? "https" : "http") + "://127.0.0.1:" + server.getPort()
                     + StubOtlpServer.PATH;
 
             httpSender = httpSender(StubOtlpServer.sslContext());
@@ -216,7 +190,7 @@ public class OtlpHttpSenderBenchmark {
             if (httpSender instanceof AutoCloseable) {
                 closeQuietly((AutoCloseable) httpSender);
             }
-            server.destroy();
+            server.close();
         }
 
         void publish() throws Exception {

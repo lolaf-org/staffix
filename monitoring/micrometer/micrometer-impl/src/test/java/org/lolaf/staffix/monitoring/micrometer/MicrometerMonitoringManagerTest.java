@@ -36,8 +36,8 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.api.session.RttMeasurement;
-import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
@@ -51,6 +51,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -170,20 +172,20 @@ class MicrometerMonitoringManagerTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void recordsDurationsUpToTheEndTimeAWrapperHandsIt() {
+    void recordsDurationsUpToTheEndTimeItIsGiven() {
         MicrometerMonitoringManager manager = createManager(settings.toBuilder()
                 .decodingLatencyEnabled(true)
                 .encodingLatencyEnabled(true)
                 .build());
         manager.start();
         MessageType newOrder = getMessageType("D");
-        DurationMeasuringPlugin<Void> endTimes = (DurationMeasuringPlugin<Void>)
+        FixSessionPlugin<?, Void> plugin =
                 manager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(newOrder), List.of()).orElseThrow();
 
-        endTimes.onMessageDecodingFinished(newOrder, 1_000L, UTCTime.of(0), 1_100L);
-        endTimes.onMessageReceived(newOrder, 10, 1_000L, UTCTime.of(0), 1_200L);
-        endTimes.onMessageEncodingFinished(newOrder, 1_000L, null, 1_300L);
-        endTimes.onMessageSent(newOrder, 10, 1_000L, UTCTime.of(0), 1_400L);
+        plugin.onMessageDecodingFinished(newOrder, 1_000L, UTCTime.of(0), 1_100L);
+        plugin.onMessageReceived(newOrder, 10, 1_000L, UTCTime.of(0), 1_200L);
+        plugin.onMessageEncodingFinished(newOrder, 1_000L, null, 1_300L);
+        plugin.onMessageSent(newOrder, 10, 1_000L, UTCTime.of(0), 1_400L);
 
         assertThat(List.of(MESSAGES_DECODING_LATENCY, MESSAGES_READ_LATENCY, MESSAGES_ENCODING_LATENCY, MESSAGES_WRITE_LATENCY))
                 .extracting(name -> meterRegistry.find(name).timer().totalTime(TimeUnit.NANOSECONDS))
@@ -203,7 +205,7 @@ class MicrometerMonitoringManagerTest {
         FixSessionPlugin<?, ?> plugin =
                 manager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(sessionNewOrder), List.of()).orElseThrow();
 
-        plugin.onMessageReceived(sessionNewOrder, 10, System.nanoTime(), UTCTime.of(0));
+        plugin.onMessageReceived(sessionNewOrder, 10, System.nanoTime(), UTCTime.of(0), System.nanoTime());
 
         assertThat(meterRegistry.find(MESSAGES_READ_LATENCY).timer().takeSnapshot().percentileValues())
                 .extracting(ValueAtPercentile::percentile)
@@ -716,7 +718,7 @@ class MicrometerMonitoringManagerTest {
 
         // When
         long receiveTime = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(50);
-        listener.onMessageReceived(messageType, 100, receiveTime, null);
+        listener.onMessageReceived(messageType, 100, receiveTime, null, System.nanoTime());
 
         // Then
         Timer timer = meterRegistry.find(MESSAGES_READ_LATENCY)
@@ -738,7 +740,7 @@ class MicrometerMonitoringManagerTest {
 
         // When
         long sendTime = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(30);
-        listener.onMessageSent(messageType, 150, sendTime, null);
+        listener.onMessageSent(messageType, 150, sendTime, null, System.nanoTime());
 
         // Then
         Timer timer = meterRegistry.find(MESSAGES_WRITE_LATENCY)
@@ -761,7 +763,7 @@ class MicrometerMonitoringManagerTest {
 
         // When - receive message with unknown type (should not throw exception)
         long receiveTime = System.nanoTime();
-        listener.onMessageReceived(unknownType, 100, receiveTime, null);
+        listener.onMessageReceived(unknownType, 100, receiveTime, null, System.nanoTime());
 
         // Then - no timer should be created for unknown type
         Timer timer = meterRegistry.find(MESSAGES_READ_LATENCY)
@@ -953,7 +955,7 @@ class MicrometerMonitoringManagerTest {
 
         // When
         long receiveTime = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(50);
-        listener.onMessageDecodingFinished(messageType, receiveTime, null);
+        listener.onMessageDecodingFinished(messageType, receiveTime, null, System.nanoTime());
 
         // Then
         Timer timer = meterRegistry.find(MESSAGES_DECODING_LATENCY)
@@ -980,7 +982,7 @@ class MicrometerMonitoringManagerTest {
 
         // When
         long encodingTime = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(30);
-        listener.onMessageEncodingFinished(messageType, encodingTime, null);
+        listener.onMessageEncodingFinished(messageType, encodingTime, null, System.nanoTime());
 
         // Then
         Timer timer = meterRegistry.find(MESSAGES_ENCODING_LATENCY)
@@ -991,6 +993,59 @@ class MicrometerMonitoringManagerTest {
         assertThat(timer.totalTime(TimeUnit.MILLISECONDS)).isGreaterThanOrEqualTo(30);
 
         manager.stop(Deadline.unlimited());
+    }
+
+    @Test
+    void usesOnlyTheCallbacksOfTheTimersThatAreOn() {
+        assertThat(timedCallbacksUsed(settings))
+                .containsExactly(PluginCallback.MESSAGE_RECEIVED, PluginCallback.MESSAGE_SENT);
+        assertThat(timedCallbacksUsed(settings.toBuilder().readLatencyEnabled(false).decodingLatencyEnabled(true).build()))
+                .containsExactly(PluginCallback.MESSAGE_DECODING_FINISHED, PluginCallback.MESSAGE_SENT);
+        assertThat(timedCallbacksUsed(settings.toBuilder().writeLatencyEnabled(false).encodingLatencyEnabled(true).build()))
+                .containsExactly(PluginCallback.MESSAGE_RECEIVED, PluginCallback.MESSAGE_ENCODING_FINISHED);
+    }
+
+    private List<PluginCallback> timedCallbacksUsed(MicrometerMonitoringManagerSettings managerSettings) {
+        MicrometerMonitoringManager manager = createManager(managerSettings);
+        manager.start();
+        FixSessionPlugin<?, Void> plugin = manager.onSessionCreated("engine-1", "fix-instance-1", fixSession,
+                List.of(getMessageType("D")), List.of()).orElseThrow();
+        return Stream.of(PluginCallback.MESSAGE_DECODING_FINISHED, PluginCallback.MESSAGE_RECEIVED,
+                        PluginCallback.MESSAGE_ENCODING_FINISHED, PluginCallback.MESSAGE_SENT)
+                .filter(plugin::isUsing)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void timesTheDecodingAloneWhenOnlyItIsEnabled() {
+        MicrometerMonitoringManager manager = createManager(settings.toBuilder().decodingLatencyEnabled(true).build());
+        manager.start();
+        MessageType newOrder = getMessageType("D");
+        FixSessionPlugin<?, Void> plugin =
+                manager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(newOrder), List.of()).orElseThrow();
+
+        plugin.onMessageDecodingFinished(newOrder, System.nanoTime(), UTCTime.of(0), System.nanoTime());
+        plugin.onMessageEncodingFinished(newOrder, System.nanoTime(), null, System.nanoTime());
+
+        assertThat(meterRegistry.find(MESSAGES_DECODING_LATENCY).timer().count()).isEqualTo(1);
+        assertThat(meterRegistry.find(MESSAGES_ENCODING_LATENCY).timer()).isNull();
+    }
+
+    @Test
+    void recordsNothingWhenReadAndWriteLatenciesAreDisabled() {
+        MicrometerMonitoringManager manager = createManager(settings.toBuilder()
+                .readLatencyEnabled(false)
+                .writeLatencyEnabled(false)
+                .build());
+        manager.start();
+        MessageType newOrder = getMessageType("D");
+        FixSessionPlugin<?, Void> plugin =
+                manager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(newOrder), List.of(newOrder)).orElseThrow();
+
+        plugin.onMessageReceived(newOrder, 10, System.nanoTime(), UTCTime.of(0), System.nanoTime());
+        plugin.onMessageSent(newOrder, 10, System.nanoTime(), UTCTime.of(0), System.nanoTime());
+
+        assertThat(meterRegistry.getMeters()).noneMatch(Timer.class::isInstance);
     }
 
     @Test

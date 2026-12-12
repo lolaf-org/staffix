@@ -19,7 +19,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
-import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -126,52 +125,36 @@ final class AsyncPluginEvent {
         payloadSize = len;
     }
 
-    void safelyDispatch(FixSessionPlugin<?, Object> delegate, DurationMeasuringPlugin<Object> endTimes) {
+    void safelyDispatch(FixSessionPlugin<?, Object> delegate) {
         try {
-            dispatch(delegate, endTimes);
+            dispatch(delegate);
         } catch (RuntimeException ex) {
             log.error("Failed to replay async plugin callback {} on delegate {}",
                     type, delegate.getClass().getSimpleName(), ex);
         }
     }
 
-    private void dispatch(FixSessionPlugin<?, Object> delegate, DurationMeasuringPlugin<Object> endTimes) {
+    private void dispatch(FixSessionPlugin<?, Object> delegate) {
         // Highest-traffic message callbacks first.
         switch (type) {
             case RECEIVED:
-                if (endTimes != null) {
-                    endTimes.onMessageReceived(messageType, payloadSize, timeNanos, utcTime, endTimeNanos);
-                } else {
-                    delegate.onMessageReceived(messageType, payloadSize, timeNanos, utcTime);
-                }
+                delegate.onMessageReceived(messageType, payloadSize, timeNanos, utcTime, endTimeNanos);
                 break;
             case SENT:
-                if (endTimes != null) {
-                    endTimes.onMessageSent(messageType, payloadSize, timeNanos, utcTime, endTimeNanos);
-                } else {
-                    delegate.onMessageSent(messageType, payloadSize, timeNanos, utcTime);
-                }
+                delegate.onMessageSent(messageType, payloadSize, timeNanos, utcTime, endTimeNanos);
                 break;
             case DECODING_STARTED:
                 delegate.onMessageDecodingStarted(messageType, timeNanos, utcTime);
                 break;
             case DECODING_FINISHED:
-                if (endTimes != null) {
-                    endTimes.onMessageDecodingFinished(messageType, timeNanos, utcTime, endTimeNanos);
-                } else {
-                    delegate.onMessageDecodingFinished(messageType, timeNanos, utcTime);
-                }
+                delegate.onMessageDecodingFinished(messageType, timeNanos, utcTime, endTimeNanos);
                 break;
             case ENCODING_STARTED:
                 delegate.onMessageEncodingStarted(messageType, timeNanos, encodingToken);
                 encodingToken = null;
                 break;
             case ENCODING_FINISHED:
-                if (endTimes != null) {
-                    endTimes.onMessageEncodingFinished(messageType, timeNanos, encodingToken, endTimeNanos);
-                } else {
-                    delegate.onMessageEncodingFinished(messageType, timeNanos, encodingToken);
-                }
+                delegate.onMessageEncodingFinished(messageType, timeNanos, encodingToken, endTimeNanos);
                 encodingToken = null;
                 break;
             case ENCODED_BODY:

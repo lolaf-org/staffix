@@ -26,8 +26,8 @@ import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
-import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -71,7 +71,7 @@ class AsyncFixSessionPluginTest {
         Thread producer = Thread.currentThread();
         async.onLogon();
         async.onMessageEncodingStarted(NEW_ORDER, 111L, null);
-        async.onMessageSent(NEW_ORDER, 42, 222L, UTCTime.of(Duration.ofSeconds(1700).toNanos()));
+        async.onMessageSent(NEW_ORDER, 42, 222L, UTCTime.of(Duration.ofSeconds(1700).toNanos()), 333L);
         async.onLogout();
 
         await().atMost(Duration.ofSeconds(5)).until(() -> delegate.calls.size() >= 4);
@@ -90,7 +90,7 @@ class AsyncFixSessionPluginTest {
 
         UTCTime.TimeImpl reused = new UTCTime.TimeImpl();
         reused.from(1700L, 123);
-        async.onMessageReceived(NEW_ORDER, 7, 999L, reused);
+        async.onMessageReceived(NEW_ORDER, 7, 999L, reused, 1_000L);
         // Simulate the engine recycling the mutable UTCTime instance right after the call returns.
         reused.from(9999L, 456);
 
@@ -148,7 +148,7 @@ class AsyncFixSessionPluginTest {
         AsyncFixSessionPlugin<PluginContext> async = wrap(delegate, 1024);
 
         Object token = new Object();
-        async.onMessageEncodingFinished(NEW_ORDER, 555L, token);
+        async.onMessageEncodingFinished(NEW_ORDER, 555L, token, 666L);
 
         await().atMost(Duration.ofSeconds(5)).until(() -> !delegate.calls.isEmpty());
         Call call = delegate.calls.peek();
@@ -219,7 +219,7 @@ class AsyncFixSessionPluginTest {
 
         for (int i = 0; i < 1000; i++) {
             async.onLogon();
-            async.onMessageReceived(NEW_ORDER, 10, i, UTCTime.of(0));
+            async.onMessageReceived(NEW_ORDER, 10, i, UTCTime.of(0), i);
             async.onMessageDecodingStarted(NEW_ORDER, i, UTCTime.of(0));
             async.onRttMeasurement(new RttMeasurement(Duration.ZERO, Duration.ZERO, UTCTime.of(0)));
         }
@@ -235,7 +235,7 @@ class AsyncFixSessionPluginTest {
         AsyncFixSessionPlugin<PluginContext> async = wrap(delegate, 1024);
 
         async.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0)); // default -> skipped
-        async.onMessageReceived(NEW_ORDER, 5, 2L, UTCTime.of(0));     // overridden -> forwarded
+        async.onMessageReceived(NEW_ORDER, 5, 2L, UTCTime.of(0), 3L); // overridden -> forwarded
 
         await().atMost(Duration.ofSeconds(5)).until(() -> delegate.received.get() > 0);
         assertThat(delegate.received.get()).isEqualTo(1);
@@ -243,27 +243,33 @@ class AsyncFixSessionPluginTest {
     }
 
     @Test
-    void handsAnEndTimesDelegateTheTimeOfTheCallNotOfTheReplay() {
-        EndTimesPlugin delegate = new EndTimesPlugin();
-        pool = new AsyncPluginConsumerPool(1, 1024, "test", BusySpinIdleStrategy::getInstance);
-        RingBuffer<AsyncPluginEvent> queue = pool.register(delegate);
+    void neverEnqueuesACallbackItsDelegateOverridesButDoesNotUse() {
+        DecliningPlugin delegate = new DecliningPlugin();
+        AsyncPluginConsumerPool idlePool = new AsyncPluginConsumerPool(1, 8, "declining", BusySpinIdleStrategy::getInstance);
+        RingBuffer<AsyncPluginEvent> queue = idlePool.register(delegate);
         AsyncFixSessionPlugin<PluginContext> async =
                 new AsyncFixSessionPlugin<>(delegate, queue, BackpressurePolicy.DROP, BusySpinIdleStrategy.getInstance());
+
+        async.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0), 2L);
+
+        assertThat(queue.isEmpty()).isTrue();
+        assertThat(async.isUsing(PluginCallback.MESSAGE_RECEIVED)).isFalse();
+    }
+
+    @Test
+    void replaysTheEndTimesItWasGiven() {
+        EndTimesPlugin delegate = new EndTimesPlugin();
+        AsyncFixSessionPlugin<PluginContext> async = wrap(delegate, 1024);
         UTCTime time = UTCTime.of(Duration.ofSeconds(1700).toNanos());
 
-        long beforeCalls = System.nanoTime();
-        async.onMessageDecodingFinished(NEW_ORDER, 1L, time);
-        async.onMessageReceived(NEW_ORDER, 7, 2L, time);
-        async.onMessageEncodingFinished(NEW_ORDER, 3L, null);
-        async.onMessageSent(NEW_ORDER, 9, 4L, time);
-        long afterCalls = System.nanoTime();
-        pool.start();
+        async.onMessageDecodingFinished(NEW_ORDER, 1L, time, 11L);
+        async.onMessageReceived(NEW_ORDER, 7, 2L, time, 12L);
+        async.onMessageEncodingFinished(NEW_ORDER, 3L, null, 13L);
+        async.onMessageSent(NEW_ORDER, 9, 4L, time, 14L);
 
         await().atMost(Duration.ofSeconds(5)).until(() -> delegate.endTimes.size() == 4);
-        assertThat(delegate.plainCalls).hasValue(0);
         assertThat(delegate.startTimes).containsExactly(1L, 2L, 3L, 4L);
-        assertThat(delegate.endTimes).allSatisfy(end -> assertThat(end).isBetween(beforeCalls, afterCalls));
-        assertThat(delegate.replayTimes).allSatisfy(replay -> assertThat(replay).isGreaterThan(afterCalls));
+        assertThat(delegate.endTimes).containsExactly(11L, 12L, 13L, 14L);
     }
 
     // --- Test fixtures -------------------------------------------------------------------------------
@@ -290,48 +296,37 @@ class AsyncFixSessionPluginTest {
         final AtomicInteger decodingStarted = new AtomicInteger();
 
         @Override
-        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                      long endTimeInNanos) {
             received.incrementAndGet();
         }
     }
 
-    private static final class EndTimesPlugin extends DefaultsPlugin implements DurationMeasuringPlugin<Object> {
-        final AtomicInteger plainCalls;
+    private static final class DecliningPlugin extends DefaultsPlugin {
+        @Override
+        public boolean isUsing(PluginCallback callback) {
+            return false;
+        }
+
+        @Override
+        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                      long endTimeInNanos) {
+            throw new AssertionError("declined");
+        }
+    }
+
+    private static final class EndTimesPlugin extends DefaultsPlugin {
         final ConcurrentLinkedQueue<Long> startTimes;
         final ConcurrentLinkedQueue<Long> endTimes;
-        final ConcurrentLinkedQueue<Long> replayTimes;
 
         EndTimesPlugin() {
-            this.plainCalls = new AtomicInteger();
             this.startTimes = new ConcurrentLinkedQueue<>();
             this.endTimes = new ConcurrentLinkedQueue<>();
-            this.replayTimes = new ConcurrentLinkedQueue<>();
         }
 
         private void record(long start, long end) {
-            replayTimes.add(System.nanoTime());
             startTimes.add(start);
             endTimes.add(end);
-        }
-
-        @Override
-        public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
-            plainCalls.incrementAndGet();
-        }
-
-        @Override
-        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
-            plainCalls.incrementAndGet();
-        }
-
-        @Override
-        public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
-            plainCalls.incrementAndGet();
-        }
-
-        @Override
-        public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
-            plainCalls.incrementAndGet();
         }
 
         @Override
@@ -433,7 +428,8 @@ class AsyncFixSessionPluginTest {
         }
 
         @Override
-        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+        public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                      long endTimeInNanos) {
             Call c = new Call();
             c.kind = "onMessageReceived";
             c.messageCode = messageType.code();
@@ -445,7 +441,8 @@ class AsyncFixSessionPluginTest {
         }
 
         @Override
-        public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+        public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                                  long endTimeInNanos) {
             Call c = new Call();
             c.kind = "onMessageSent";
             c.messageCode = messageType.code();
@@ -473,7 +470,8 @@ class AsyncFixSessionPluginTest {
         }
 
         @Override
-        public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
+        public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken,
+                                              long endTimeInNanos) {
             Call c = new Call();
             c.kind = "onMessageEncodingFinished";
             c.messageCode = messageType.code();

@@ -28,9 +28,6 @@ import org.lolaf.staffix.http.okhttp.OkHttpSender;
 import org.openjdk.jmh.annotations.*;
 
 import javax.net.ssl.SSLContext;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
@@ -162,7 +159,7 @@ public class OtlpGrpcSenderBenchmark {
         @Param({"16384"})
         int payloadSize;
 
-        private Process server;
+        private StubServerProcess server;
         private HttpSender httpSender;
         private GrpcSender grpcSender;
         private byte[] payload;
@@ -172,17 +169,6 @@ public class OtlpGrpcSenderBenchmark {
          * states and the shape a real consumer uses.
          */
         private GrpcReply reply;
-
-        private static Process startServer(Wire wire, Transport transport) throws Exception {
-            return new ProcessBuilder(
-                    System.getProperty("java.home") + "/bin/java",
-                    "-cp", System.getProperty("java.class.path"),
-                    StubGrpcOtlpServer.class.getName(),
-                    modeOf(wire),
-                    transport == Transport.TLS ? "tls" : "plaintext")
-                    .redirectErrorStream(true)
-                    .start();
-        }
 
         /**
          * @param wire the arm under test
@@ -199,18 +185,6 @@ public class OtlpGrpcSenderBenchmark {
             }
         }
 
-        private static int portOf(Process server) throws Exception {
-            BufferedReader out = new BufferedReader(
-                    new InputStreamReader(server.getInputStream(), StandardCharsets.UTF_8));
-            String line;
-            while ((line = out.readLine()) != null) {
-                if (line.startsWith("PORT ")) {
-                    return Integer.parseInt(line.substring("PORT ".length()).trim());
-                }
-            }
-            throw new IllegalStateException("The stub OTLP server did not report a port");
-        }
-
         private static void closeQuietly(AutoCloseable closeable) {
             try {
                 closeable.close();
@@ -225,9 +199,10 @@ public class OtlpGrpcSenderBenchmark {
             new Random(42).nextBytes(payload);
             reply = new GrpcReply();
 
-            server = startServer(wire, transport);
+            server = StubServerProcess.start(StubGrpcOtlpServer.class, modeOf(wire),
+                    transport == Transport.TLS ? "tls" : "plaintext");
             String address = (transport == Transport.TLS ? "https" : "http") + "://127.0.0.1:"
-                    + portOf(server);
+                    + server.getPort();
 
             SSLContext sslContext = transport == Transport.TLS ? StubOtlpServer.sslContext() : null;
             if (wire == Wire.GRPC) {
@@ -249,7 +224,7 @@ public class OtlpGrpcSenderBenchmark {
             } else {
                 closeQuietly(httpSender);
             }
-            server.destroy();
+            server.close();
         }
 
         void publish() throws Exception {

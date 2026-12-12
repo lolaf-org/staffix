@@ -596,10 +596,12 @@ abstract class AbstractQuickfixjInterop extends AbstractQuickfixjSmokeInterop {
         awaitSequencesResynchronised();
 
         // the tail really was gap filled rather than retransmitted: a SequenceReset went out carrying
-        // GapFillFlag(123)=Y, and the last message of the range never arrived as a message
-        assertThatFixMessage(messagesOfType(staffixLogger.getOutgoingMessages(), CoreMessageType.SEQUENCE_REQUEST.code()))
+        // GapFillFlag(123)=Y, and the last message of the range never arrived as a message. Awaited, as staffix logs a
+        // retransmission after writing it: the peer may have processed it before it is logged
+        await().untilAsserted(() -> assertThatFixMessage(
+                messagesOfType(staffixLogger.getOutgoingMessages(), CoreMessageType.SEQUENCE_REQUEST.code()))
                 .as("the withheld tail must have been covered by a gap fill")
-                .containsFieldWithValue(CoreFields.GAP_FILL, "Y");
+                .containsFieldWithValue(CoreFields.GAP_FILL, "Y"));
         // and the peer got it marked as part of the retransmission it is. This peer asks open ended - QuickFIX/J's
         // default - so the answer runs past the gap it was recovering, and a gap fill reaching it after it has moved
         // on is one it must log out over unless PossDupFlag(43)=Y says it is a duplicate. That QuickFIX/J accepted

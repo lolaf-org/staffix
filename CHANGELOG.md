@@ -24,10 +24,10 @@ could mean.
   `"format": "local-time"` and time zones `"format": "time-zone"`, so an editor can offer a picker; what they accept is
   unchanged. Addresses, such as a session's allowed addresses, must now be a host name or an IPv4 or IPv6 address for
   an editor that checks formats.
-- **`DurationMeasuringPlugin`, for session plugins that measure durations.** A plugin implementing it, as both
-  metrics managers do, measures a duration up to the moment the session called back, even behind the async wrapper,
-  which otherwise ends it when the callback is replayed. See
-  [Your own metrics backend](docs/monitoring.md#your-own-metrics-backend).
+- **`FixSessionPlugin.isUsing`, for a session plugin whose settings turn some of its work off.** It tells which
+  callbacks the plugin uses, by default those its class overrides. The session does not read the clock for a callback
+  no plugin uses, and the async wrapper does not queue it. See
+  [Not making the session pay](docs/session-plugins.md#not-making-the-session-pay).
 
 ### Changed
 
@@ -37,6 +37,14 @@ could mean.
   **Breaking**: a settings file that carries the old key no longer loads, and the Spring property is now
   `clock-offset-correction`. A value set under the old name does not carry over; measure it again. See
   [Calibrating `clockOffsetCorrection`](docs/network-monitoring.md#calibrating-clockoffsetcorrection).
+
+- **Session plugins are given the end of what they measure.** `onMessageDecodingFinished`, `onMessageReceived`,
+  `onMessageEncodingFinished` and `onMessageSent` take one more argument, `endTimeInNanos`: the time the session
+  called back, right even when the async wrapper replays the callback later. **Breaking**: add it to your plugins that
+  override these callbacks. A method without `@Override` still compiles with the old arguments, but is never called
+  again. See [The callbacks](docs/session-plugins.md#the-callbacks).
+- **Session metrics cost less on the session's thread.** The clock is no longer read for a latency timer that is off,
+  as the decoding and encoding ones are by default, and the async wrapper no longer queues anything for it.
 
 ### Fixed
 

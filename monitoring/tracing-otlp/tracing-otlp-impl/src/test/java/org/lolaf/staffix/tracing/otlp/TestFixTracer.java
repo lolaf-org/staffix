@@ -242,7 +242,7 @@ class TestFixTracer {
 
             plugin.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0));
             traceField.accept(deserializationContext("00-" + senderTraceId + "-" + senderSpanId + "-01"));
-            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0));
+            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0), 2L);
 
             assertThat(endedSpans.spans).singleElement().satisfies(span ->
                     assertThat(span.getLinks()).singleElement().satisfies(link -> {
@@ -259,7 +259,7 @@ class TestFixTracer {
             traceField.accept(deserializationContext(traceparent));
 
             plugin.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0));
-            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0));
+            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0), 2L);
             traceField.accept(deserializationContext(traceparent));
 
             assertThat(endedSpans.spans).singleElement().satisfies(span -> assertThat(span.getLinks()).isEmpty());
@@ -271,7 +271,7 @@ class TestFixTracer {
         withW3cTracing((plugin, traceField) -> {
             plugin.onMessageDecodingStarted(NEW_ORDER, 1L, UTCTime.of(0));
             traceField.accept(deserializationContext("not-a-traceparent"));
-            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0));
+            plugin.onMessageReceived(NEW_ORDER, 10, 1L, UTCTime.of(0), 2L);
 
             assertThat(endedSpans.spans).singleElement().satisfies(span -> assertThat(span.getLinks()).isEmpty());
         });
