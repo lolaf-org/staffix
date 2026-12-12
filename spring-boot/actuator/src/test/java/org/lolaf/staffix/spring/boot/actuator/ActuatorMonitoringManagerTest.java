@@ -63,9 +63,9 @@ class ActuatorMonitoringManagerTest {
 
         FixSessionPlugin<?, ?> p = plugin.get();
         p.onLogon();
-        p.onMessageReceived(anyMsgType, 128, 0L, clock.now());
-        p.onMessageReceived(anyMsgType, 64, 0L, clock.now());
-        p.onMessageSent(anyMsgType, 256, 0L, clock.now());
+        p.onMessageReceived(anyMsgType, 128, 0L, clock.now(), 0L);
+        p.onMessageReceived(anyMsgType, 64, 0L, clock.now(), 0L);
+        p.onMessageSent(anyMsgType, 256, 0L, clock.now(), 0L);
 
         assertThat(stats.getMessagesReceived()).isEqualTo(2);
         assertThat(stats.getMessagesSent()).isEqualTo(1);

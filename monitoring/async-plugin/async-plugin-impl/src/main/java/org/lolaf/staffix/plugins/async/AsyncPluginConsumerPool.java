@@ -20,7 +20,6 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
-import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -113,8 +112,7 @@ final class AsyncPluginConsumerPool {
             // triggers it directly from dispatch(); the consumer loop then needs no per-event type test.
             Runnable unregister = () -> unregister(queue);
             queue.forEachEntry(event -> event.setOnSessionDestroyed(unregister));
-            DurationMeasuringPlugin<Object> endTimes = endTimesOf(delegate);
-            Consumer<AsyncPluginEvent> consumer = event -> event.safelyDispatch(delegate, endTimes);
+            Consumer<AsyncPluginEvent> consumer = event -> event.safelyDispatch(delegate);
             synchronized (this) {
                 Binding[] previous = this.bindings;
                 Binding[] updated = new Binding[previous.length + 1];
@@ -122,11 +120,6 @@ final class AsyncPluginConsumerPool {
                 updated[previous.length] = new Binding(queue, consumer);
                 this.bindings = updated;
             }
-        }
-
-        @SuppressWarnings("unchecked")
-        private static DurationMeasuringPlugin<Object> endTimesOf(FixSessionPlugin<?, Object> delegate) {
-            return delegate instanceof DurationMeasuringPlugin ? (DurationMeasuringPlugin<Object>) delegate : null;
         }
 
         private void unregister(RingBuffer<AsyncPluginEvent> queue) {

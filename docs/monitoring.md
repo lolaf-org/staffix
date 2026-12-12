@@ -302,9 +302,8 @@ into the slot; the encoder itself cannot cross threads, so `onMessageEncodedBody
 that writes fields into outgoing messages cannot be wrapped.
 
 **Durations still end on the session's thread.** A latency measured at replay would include the wait in the queue.
-For a delegate implementing `DurationMeasuringPlugin`, as both metrics managers do, the wrapper reads the clock when
-the session calls it and hands that time over with the replayed callback, so the timers read the same wrapped or
-not. The throttling wrapper passes that time through, so the two still compose.
+The engine reads the clock when it calls back and passes that time as `endTimeInNanos`, which the wrapper hands over
+with the replayed callback, so the timers read the same wrapped or not.
 
 **When the queue is full.** With `DROP`, the callback is discarded rather than slow the session down (**metrics are
 not worth latency**), and a warning names the delegate and the count dropped, at most every five seconds. Dashboards
@@ -384,8 +383,8 @@ select the shipped one, because `matchesPluginClass` answers for the interface:
 
 Swapping backends is then a configuration change, not a change to the sessions or to the application's own meters. A
 plugin of your own composes with the [async and throttling wrappers](#keeping-monitoring-off-the-message-path) for
-free. If it measures durations, implement `DurationMeasuringPlugin` too, so that behind the async wrapper they end
-when the session called back rather than when the callback was replayed.
+free. If it measures durations, end them at the `endTimeInNanos` its callbacks are given rather than reading the clock,
+so that behind the async wrapper they end when the session called back and not when the callback was replayed.
 
 ## Somewhere to send it
 

@@ -57,12 +57,14 @@ final class ActuatorSessionPlugin implements FixSessionPlugin<PluginContext.Void
     }
 
     @Override
-    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                  long endTimeInNanos) {
         stats.onMessageReceived(payloadSize, localReceiveTime);
     }
 
     @Override
-    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                              long endTimeInNanos) {
         stats.onMessageSent(payloadSize, localSendingTime);
     }
 

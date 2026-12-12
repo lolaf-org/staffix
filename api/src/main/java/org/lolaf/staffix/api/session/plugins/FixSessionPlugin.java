@@ -80,6 +80,9 @@ import java.util.Optional;
  * requires time measurement (i.e. all plugins return {@code false} from {@link FixSessionsPlugin#requiresTimeMeasurement}),
  * the engine may skip capturing timestamps to avoid the overhead.
  *
+ * <p>The callbacks that end a measurement are handed the time the engine called back. Measure up to that time rather
+ * than reading the clock: a callback may be replayed later on another thread, as the async wrapper does.
+ *
  * @param <C> the type of {@link PluginContext} this plugin exposes, allowing other components to access
  *            plugin-specific state for the session
  * @param <T> the type of the per-message <b>encoding token</b> this plugin produces from
@@ -115,6 +118,18 @@ public interface FixSessionPlugin<C, T> {
      * @return an {@link Optional} containing the plugin context, or empty if not available
      */
     Optional<C> getPluginContext();
+
+    /**
+     * Whether this plugin does anything in a callback. Asked once, when the session is set up: a callback that no plugin
+     * of the session uses is not timed, and may not be called. A plugin may still be called back for one it does not
+     * use.
+     *
+     * @param callback the callback
+     * @return by default, whether this plugin's class overrides it
+     */
+    default boolean isUsing(PluginCallback callback) {
+        return callback.isOverriddenBy(getClass());
+    }
 
     /**
      * Called when the FIX session has successfully completed logon.
@@ -155,8 +170,11 @@ public interface FixSessionPlugin<C, T> {
      * @param messageType             the type of the FIX message that was decoded
      * @param localReceiveTimeInNanos the local timestamp in nanoseconds when the message was received
      * @param localReceiveTime        the local timestamp when the message was received
+     * @param endTimeInNanos          when the engine called back, or {@code 0} when no plugin of the session requires time
+     *                                measurement
      */
-    default void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    default void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                           long endTimeInNanos) {
 
     }
 
@@ -168,8 +186,11 @@ public interface FixSessionPlugin<C, T> {
      * @param payloadSize             the size of the message payload in bytes
      * @param localReceiveTimeInNanos the local timestamp in nanoseconds when the message was received
      * @param localReceiveTime        the local timestamp when the message was received
+     * @param endTimeInNanos          when the engine called back, or {@code 0} when no plugin of the session requires time
+     *                                measurement
      */
-    default void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    default void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                   long endTimeInNanos) {
     }
 
     /**
@@ -219,8 +240,11 @@ public interface FixSessionPlugin<C, T> {
      * @param encodingStartTimeInNanos the local timestamp in nanoseconds when encoding started
      * @param encodingToken            the token this plugin returned from {@link #getMessageEncodingToken} for
      *                                 this message, or {@code null}
+     * @param endTimeInNanos           when the engine called back, or {@code 0} when no plugin of the session requires time
+     *                                 measurement
      */
-    default void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, T encodingToken) {
+    default void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, T encodingToken,
+                                           long endTimeInNanos) {
 
     }
 
@@ -253,8 +277,11 @@ public interface FixSessionPlugin<C, T> {
      * @param payloadSize             the size of the message payload in bytes
      * @param localSendingTimeInNanos the local timestamp in nanoseconds when the message was sent
      * @param localSendingTime        the local timestamp when the message was sent
+     * @param endTimeInNanos          when the engine called back, or {@code 0} when no plugin of the session requires time
+     *                                measurement
      */
-    default void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
+    default void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
+                               long endTimeInNanos) {
 
     }
 

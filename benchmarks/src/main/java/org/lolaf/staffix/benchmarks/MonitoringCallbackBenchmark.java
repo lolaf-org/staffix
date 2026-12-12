@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
@@ -38,6 +39,7 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -89,6 +91,8 @@ public class MonitoringCallbackBenchmark {
     private RunningMonitoring runningMonitoring;
     private Optional<FixSessionsPlugin<?>> sessionsPlugin;
     private FixSessionPlugin<?, ?>[] plugins;
+    private boolean decodingFinishedUsed;
+    private boolean encodingFinishedUsed;
     private CallPacer pacer;
     private long messages;
     private long startTime;
@@ -108,6 +112,12 @@ public class MonitoringCallbackBenchmark {
                 .flatMap(plugin -> plugin.onSessionCreated(INSTANCE, INSTANCE, loggedInSession(), Set.of(RECEIVED), Set.of(SENT)).stream())
                 .map(FailSafeFixSessionPlugin::new)
                 .toArray(FixSessionPlugin[]::new);
+        decodingFinishedUsed = isUsed(PluginCallback.MESSAGE_DECODING_FINISHED);
+        encodingFinishedUsed = isUsed(PluginCallback.MESSAGE_ENCODING_FINISHED);
+    }
+
+    private boolean isUsed(PluginCallback callback) {
+        return Arrays.stream(plugins).anyMatch(plugin -> plugin.isUsing(callback));
     }
 
     @Setup(Level.Iteration)
@@ -131,16 +141,20 @@ public class MonitoringCallbackBenchmark {
 
     private void receive(FixSessionPlugin<?, ?> plugin) {
         plugin.onMessageDecodingStarted(RECEIVED, startTime, time);
-        plugin.onMessageDecodingFinished(RECEIVED, startTime, time);
-        plugin.onMessageReceived(RECEIVED, MESSAGE_SIZE, startTime, time);
+        if (decodingFinishedUsed) {
+            plugin.onMessageDecodingFinished(RECEIVED, startTime, time, System.nanoTime());
+        }
+        plugin.onMessageReceived(RECEIVED, MESSAGE_SIZE, startTime, time, System.nanoTime());
     }
 
     private <T> void send(FixSessionPlugin<?, T> plugin) {
         T token = plugin.getMessageEncodingToken(SENT, startTime);
         plugin.onMessageEncodingStarted(SENT, startTime, token);
         plugin.onMessageEncodedBody(SENT, body, null, startTime, token);
-        plugin.onMessageEncodingFinished(SENT, startTime, token);
-        plugin.onMessageSent(SENT, MESSAGE_SIZE, startTime, time);
+        if (encodingFinishedUsed) {
+            plugin.onMessageEncodingFinished(SENT, startTime, token, System.nanoTime());
+        }
+        plugin.onMessageSent(SENT, MESSAGE_SIZE, startTime, time, System.nanoTime());
     }
 
     @TearDown(Level.Iteration)

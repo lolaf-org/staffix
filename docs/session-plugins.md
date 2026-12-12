@@ -90,6 +90,12 @@ In Spring Boot the same plugin joins the properties model through `FixSessionsPl
 | `onRttMeasurement(measurement)` | an accepted round-trip sample, if RTT probing is on |
 | `onSessionDestroyed(instanceId, sessionId)` | the acceptor or initiator is stopping, so release what you hold |
 
+The four callbacks that end a measurement (`onMessageDecodingFinished`, `onMessageReceived`,
+`onMessageEncodingFinished` and `onMessageSent`) are given both its start and its end, `endTimeInNanos`. Measure up to
+that one rather than reading the clock: it is right even when the
+[async wrapper](monitoring.md#keeping-monitoring-off-the-message-path) replays the callback later, and it is read once
+for all the plugins of the session.
+
 Admin messages go through the encoding callbacks too. A plugin that only cares about application messages filters
 on `messageType.isAdmin()`, as the tracing plugin does.
 
@@ -175,6 +181,10 @@ The engine's stance applies to plugins as much as to itself: nothing costs anyth
 **`requiresTimeMeasurement()` defaults to `false`.** The nanosecond timestamps passed to the message callbacks are
 only captured when some plugin on the session has asked for them; otherwise the engine swaps in a void clock and the
 session never reads the clock at all. Ask only if you actually measure.
+
+**A callback you do not override costs nothing more.** The engine does not read the clock for a callback that no plugin
+of the session uses, and the async wrapper does not queue it. A plugin whose settings turn a callback off says so in
+`isUsing(callback)`, asked once when the session is set up.
 
 **Decline sessions you do not need**, from `onSessionCreated`. It is the difference between no cost and a call per
 message.

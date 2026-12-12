@@ -21,8 +21,8 @@ import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.RttMeasurement;
-import org.lolaf.staffix.api.session.plugins.DurationMeasuringPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -59,7 +59,7 @@ import java.util.Optional;
  *
  * @param <C> the wrapped plugin's context type
  */
-final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>, DurationMeasuringPlugin<Object> {
+final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
 
     // Sentinel encoding token meaning "this message's encoding group was dropped". Returned from
     // getMessageEncodingToken and recognised by onMessageEncodingStarted and the I/O-thread encoding
@@ -70,7 +70,6 @@ final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>
     // The delegate's own token type is irrelevant here: this wrapper multiplexes the DROPPED sentinel with
     // whatever the delegate returns, so it treats the token opaquely as Object.
     private final FixSessionPlugin<C, Object> delegate;
-    private final DurationMeasuringPlugin<Object> delegateEndTimes;
     private final FixedWindowLimiter receiveLimiter;
     private final AtomicFixedWindowLimiter encodeLimiter;
     private final FixedWindowLimiter sentLimiter;
@@ -88,10 +87,10 @@ final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>
     @SuppressWarnings("unchecked")
     ThrottlingFixSessionPlugin(FixSessionPlugin<C, ?> delegate, int maxReceivedMessages, int maxSentMessages, long windowNanos) {
         this.delegate = (FixSessionPlugin<C, Object>) delegate;
-        this.delegateEndTimes = delegate instanceof DurationMeasuringPlugin ? (DurationMeasuringPlugin<Object>) delegate : null;
         this.receiveLimiter = maxReceivedMessages > 0 ? new FixedWindowLimiter(maxReceivedMessages, windowNanos) : null;
         this.encodeLimiter = maxSentMessages > 0 ? new AtomicFixedWindowLimiter(maxSentMessages, windowNanos) : null;
         this.sentLimiter = maxSentMessages > 0 ? new FixedWindowLimiter(maxSentMessages, windowNanos) : null;
+        this.inboundAdmitted = receiveLimiter == null;
     }
 
     long getDroppedReceivedCount() {
@@ -116,6 +115,18 @@ final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>
     @Override
     public Optional<C> getPluginContext() {
         return delegate.getPluginContext();
+    }
+
+    @Override
+    public boolean isUsing(PluginCallback callback) {
+        switch (callback) {
+            case MESSAGE_DECODING_STARTED:
+                return receiveLimiter != null || delegate.isUsing(callback);
+            case MESSAGE_ENCODING_TOKEN:
+                return encodeLimiter != null || delegate.isUsing(callback);
+            default:
+                return delegate.isUsing(callback);
+        }
     }
 
     @Override
@@ -156,28 +167,10 @@ final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>
     }
 
     @Override
-    public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
-        if (inboundAdmitted) {
-            delegate.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime);
-        }
-    }
-
-    @Override
     public void onMessageDecodingFinished(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime,
                                           long endTimeInNanos) {
         if (inboundAdmitted) {
-            if (delegateEndTimes != null) {
-                delegateEndTimes.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
-            } else {
-                delegate.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime);
-            }
-        }
-    }
-
-    @Override
-    public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
-        if (inboundAdmitted) {
-            delegate.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime);
+            delegate.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
         }
     }
 
@@ -185,11 +178,7 @@ final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>
     public void onMessageReceived(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime,
                                   long endTimeInNanos) {
         if (inboundAdmitted) {
-            if (delegateEndTimes != null) {
-                delegateEndTimes.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
-            } else {
-                delegate.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime);
-            }
+            delegate.onMessageReceived(messageType, payloadSize, localReceiveTimeInNanos, localReceiveTime, endTimeInNanos);
         }
     }
 
@@ -222,44 +211,20 @@ final class ThrottlingFixSessionPlugin<C> implements FixSessionPlugin<C, Object>
     }
 
     @Override
-    public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken) {
-        if (encodingToken != DROPPED) {
-            delegate.onMessageEncodingFinished(messageType, encodingStartTimeInNanos, encodingToken);
-        }
-    }
-
-    @Override
     public void onMessageEncodingFinished(MessageType messageType, long encodingStartTimeInNanos, Object encodingToken,
                                           long endTimeInNanos) {
         if (encodingToken != DROPPED) {
-            if (delegateEndTimes != null) {
-                delegateEndTimes.onMessageEncodingFinished(messageType, encodingStartTimeInNanos, encodingToken, endTimeInNanos);
-            } else {
-                delegate.onMessageEncodingFinished(messageType, encodingStartTimeInNanos, encodingToken);
-            }
+            delegate.onMessageEncodingFinished(messageType, encodingStartTimeInNanos, encodingToken, endTimeInNanos);
         }
     }
 
     // --- Sent: single I/O-thread callback, throttled independently of the encoding group. ---
 
     @Override
-    public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime) {
-        if (sentLimiter == null || sentLimiter.tryAcquire(localSendingTimeInNanos)) {
-            delegate.onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime);
-        } else {
-            droppedSent++;
-        }
-    }
-
-    @Override
     public void onMessageSent(MessageType messageType, int payloadSize, long localSendingTimeInNanos, UTCTime localSendingTime,
                               long endTimeInNanos) {
         if (sentLimiter == null || sentLimiter.tryAcquire(localSendingTimeInNanos)) {
-            if (delegateEndTimes != null) {
-                delegateEndTimes.onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime, endTimeInNanos);
-            } else {
-                delegate.onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime);
-            }
+            delegate.onMessageSent(messageType, payloadSize, localSendingTimeInNanos, localSendingTime, endTimeInNanos);
         } else {
             droppedSent++;
         }
