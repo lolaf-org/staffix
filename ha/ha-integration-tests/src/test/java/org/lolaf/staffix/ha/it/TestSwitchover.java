@@ -180,6 +180,7 @@ class TestSwitchover {
     private void start(Pair pair, ReplicationMode mode) {
         startPair(pair, mode);
         await().until(() -> b.getStatus().getLeader() != null && b.getStatus().getLeader().isInSync());
+        await().until(() -> a.getStatus().getFollowerConnections().stream().anyMatch(HaStatus.FollowerConnection::isInSync));
     }
 
     private void startPair(Pair pair, ReplicationMode mode) {
@@ -881,8 +882,6 @@ class TestSwitchover {
         long expected = counterpartyIncomingSeqNum();
 
         leader.stop(Deadline.of(Duration.ofSeconds(5)));
-        // a primos node staffix runs hands leadership over as it stops, after the engine
-        ballot.elect("b");
 
         await().until(() -> counterparty.logons.get() == 2);
         assertThat(counterparty.logoutsReceived.get()).as("a Logout from the stopping leader").isEqualTo(1);
