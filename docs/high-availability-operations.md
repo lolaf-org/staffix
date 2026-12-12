@@ -13,7 +13,7 @@ a Logout from one node and a Logon from another, and nothing else. That is the c
 - **a leader engine stopping cleanly**: it logs its sessions out, sends its followers every remaining write, then tells
   them so. With the primos election staffix runs, or your own with `leadershipControl`, it then hands leadership to
   the sync follower in sync with the least left to store, never to a disaster-recovery copy; with none in sync,
-  primos picks. With your own primos node, stop the engine before the node.
+  it logs a warning and primos picks. With your own primos node, stop the engine before the node.
 
 **When the old leader failed instead** (crashed, killed, cut off), the new leader cannot know whether it sent messages
 the follower never received. Reusing their numbers would make the counterparty refuse the next message as too low, so

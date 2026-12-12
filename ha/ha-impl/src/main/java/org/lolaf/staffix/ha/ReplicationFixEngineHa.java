@@ -399,6 +399,9 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         } else if (successor != null) {
             log.warn("Node {} stops leading without handing leadership to {}, which was not sent every write: the"
                     + " election picks the next leader", settings.getNodeId(), successor);
+        } else if (election.isTransferLeadershipSupported()) {
+            log.warn("Node {} stops leading without handing leadership over, as no sync follower is in sync and allowed to"
+                    + " lead: the election picks the next leader", settings.getNodeId());
         }
         election.stop(stopDeadline);
     }

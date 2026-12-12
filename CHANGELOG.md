@@ -28,6 +28,8 @@ could mean.
   callbacks the plugin uses, by default those its class overrides. The session does not read the clock for a callback
   no plugin uses, and the async wrapper does not queue it. See
   [Not making the session pay](docs/session-plugins.md#not-making-the-session-pay).
+- **A warning when a leader stops with no follower to take over.** An engine stopping as leader while no sync follower
+  is in sync left the choice of the next leader to the election without a word; it now logs it.
 
 ### Changed
 

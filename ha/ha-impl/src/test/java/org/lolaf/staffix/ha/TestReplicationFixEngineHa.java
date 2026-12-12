@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.ha;
 
+import com.github.valfirst.slf4jtest.TestLogger;
+import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,6 +32,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.replicos.spi.StreamReplicationMode;
+import org.slf4j.event.Level;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -177,7 +180,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     }
 
     @Test
-    void aLeaderStoppingWithNoSyncFollowerInSyncLeavesTheChoiceToTheElection() {
+    void aLeaderStoppingWithNoSyncFollowerInSyncWarnsAndLeavesTheChoiceToTheElection() {
+        TestLogger engineLog = TestLoggerFactory.getTestLogger(ReplicationFixEngineHa.class);
         threeNodes(settings -> settings.syncFollower("a").syncFollower("b"));
         a.election.elect(Role.LEADER, 3, "a");
         c.election.elect(Role.FOLLOWER, 3, "a");
@@ -186,11 +190,15 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         await().until(() -> a.ha.getNode().followers().getLaneStatuses().stream().anyMatch(FollowerLaneStatus::isInSync));
         a.election.transfersWith(() -> {
         });
+        engineLog.clearAll();
 
         a.ha.stop(Deadline.of(Duration.ofSeconds(2)));
         started.remove(a.ha);
 
         assertThat(a.election.getTransferredTo()).as("c is no sync follower").isNull();
+        assertThat(engineLog.getLoggingEvents()).filteredOn(event -> event.getLevel() == Level.WARN).singleElement()
+                .satisfies(event -> assertThat(event.getFormattedMessage())
+                        .startsWith("Node a stops leading without handing leadership over"));
     }
 
     @Test
