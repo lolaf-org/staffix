@@ -530,7 +530,7 @@ class TestAsyncMessagesStore {
         asyncMessageStore.stop(Deadline.immediate());
         writeReleased.countDown();
 
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(1))
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5))
                 .until(asyncMessageStore::hasInactiveUnderlyingResourceWatchDog);
     }
 

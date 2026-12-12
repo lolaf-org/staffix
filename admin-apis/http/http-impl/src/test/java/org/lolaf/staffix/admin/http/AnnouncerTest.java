@@ -17,6 +17,9 @@ package org.lolaf.staffix.admin.http;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.valfirst.slf4jtest.LoggingEvent;
+import com.github.valfirst.slf4jtest.TestLogger;
+import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
@@ -58,6 +61,7 @@ class AnnouncerTest {
 
     @BeforeEach
     void startConsole() throws Exception {
+        TestLoggerFactory.clearAll();
         startConsole(HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0));
     }
 
@@ -191,9 +195,16 @@ class AnnouncerTest {
         HttpsServer httpsConsole = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         httpsConsole.setHttpsConfigurator(new HttpsConfigurator(TestTls.server()));
         startConsole(httpsConsole);
+        String announceUrl = "https://127.0.0.1:" + console.getAddress().getPort();
 
-        export(announcement().url("https://127.0.0.1:" + console.getAddress().getPort()), "alpha-engine");
+        export(announcement().url(announceUrl), "alpha-engine");
 
-        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(1)).until(announcements::isEmpty);
+        TestLogger announcerLog = TestLoggerFactory.getTestLogger(Announcer.class);
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(announcerLog.getAllLoggingEvents())
+                .extracting(LoggingEvent::getFormattedMessage)
+                .anySatisfy(message -> assertThat(message)
+                        .startsWith("Failed to announce instance alpha-engine to " + announceUrl)
+                        .contains("SSLHandshakeException", "unable to find valid certification path")));
+        assertThat(announcements).isEmpty();
     }
 }

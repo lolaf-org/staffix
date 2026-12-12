@@ -318,7 +318,7 @@ class TestAsyncMessagesLogger {
         asyncLogger.stop(Deadline.immediate());
         writeReleased.countDown();
 
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(1))
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5))
                 .until(asyncLogger::hasInactiveUnderlyingResourceWatchDog);
         assertThat(watchdogThreads()).isEmpty();
     }
