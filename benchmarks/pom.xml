@@ -32,7 +32,7 @@
         </javadoc.sourcepath>
         <quickfix.version>3.0.2</quickfix.version>
         <artio.version>0.188.1</artio.version>
-        <micrometros.version>0.9.0-SNAPSHOT</micrometros.version>
+        <micrometros.version>0.9.0</micrometros.version>
         <otel.version>1.68.0</otel.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <bouncycastle-lts.version>2.73.13</bouncycastle-lts.version>
