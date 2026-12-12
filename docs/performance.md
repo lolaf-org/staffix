@@ -138,6 +138,67 @@ two runs on the same machine every figure moved by up to 2×, but the stores kep
 [`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-11-15.json),
 [`Async`](../benchmarks/results/jmh-result-AsyncMessagesStoreBenchmark-2026-11-15.json).</sub>
 
+### Monitoring
+
+The round trips above run without monitoring. [Metrics](monitoring.md#metrics) add their own cost, in two places: on the
+session thread, which records each message, and in the rest of the process, which keeps the histograms and exports them.
+
+What the session thread pays for **one message received and one sent**, on average, with the two timers that are on by
+default:
+
+| metrics                                                                                  | publishing buckets | computing percentiles |
+|------------------------------------------------------------------------------------------|--------------------|-----------------------|
+| none                                                                                     | 0                  | 0                     |
+| Micrometer, every meter denied                                                           | 34 ns              | 33 ns                 |
+| the same, behind the [async wrapper](monitoring.md#async-move-the-work-to-other-threads) | 78 ns              | 79 ns                 |
+| OTLP                                                                                     | 130 ns             | 175 ns                |
+| OTLP, behind the async wrapper                                                           | 82 ns              | 81 ns                 |
+| [Micrometros](monitoring.md#recording-into-shared-memory-with-micrometros)               | 103 ns             | 103 ns                |
+| Micrometros, with its cached clock                                                       | 78 ns              | 71 ns                 |
+
+The second row is Staffix's own part: calling the plugin, reading the clock and finding the timer. The two columns are
+the two settings of `publishPercentileHistogram`, see [Shaping the timers](monitoring.md#shaping-the-timers).
+
+What the process pays at 10,000 requests a second, each answered, with 1 session then with 16. Heap is what monitoring
+adds to it; background processor time is that of the threads other than the sessions', and 10 ms/s is 1% of a core:
+
+| metrics                              | allocated       | live heap           | background processor time |
+|--------------------------------------|-----------------|---------------------|---------------------------|
+| none                                 | 0.5, 1.5 KiB/s  |                     | 0.1, 0.3 ms/s             |
+| OTLP                                 | 22, 303 KiB/s   | +2.6, +3.8 MiB      | 0.3, 0.7 ms/s             |
+| OTLP, behind the async wrapper       | 22, 304 KiB/s   | +2.9, +5.7 MiB      | 70, 77 ms/s               |
+| Micrometros                          | 0.6, 1.5 KiB/s  | +0.4, +0.5 MiB      | 0.1, 0.3 ms/s             |
+| Micrometros, with its cached clock   | 0.6, 1.5 KiB/s  | +0.4, +0.5 MiB      | 1.1, 1.6 ms/s             |
+| *Micrometros' consumer, its own JVM* | *80, 447 KiB/s* | *12, 13 MiB in all* | *12, 12 ms/s in all*      |
+
+What they show:
+
+- **Monitoring does not show in a round trip.** OTLP's 130 ns are 0.7% of the 19.5 µs measured above at stock settings,
+  and 1.2% of the 11.2 µs busy-spinning. Under the load of the second table, the median and the 99th percentile were the
+  same with and without metrics, within the variation between runs.
+- **Behind the async wrapper, the session pays one price, about 80 ns**, whatever the metrics plugin does with the
+  callback. The wrapper does not make the work cheaper: its thread took 7 to 8% of a core, far more than the session
+  thread saved.
+- **Micrometros is the only one that leaves the engine's allocation where it was.** OTLP's garbage comes from its
+  exports, and grows with the number of sessions. None of it caused a collection during these runs: it decides when the
+  next one comes.
+- **Micrometros moves the work, it does not remove it.** Its consumer allocates more than OTLP did in the engine, in a
+  heap whose collections do not stop the engine.
+- **On the session thread, Micrometros costs less than OTLP and more than the async wrapper**, unless its cached clock
+  is on. About half of its messages took some 55 ns longer than the others. The likely reason is that the consumer ran
+  on processors far from the engine's, so that the memory they share had to travel between them; we did not measure it
+  with the two side by side.
+
+<sub>JDK 21, 3 forks, 2 warmup + 3 measurement iterations. First table:
+[`MonitoringCallbackBenchmark`](../benchmarks/src/main/java/org/lolaf/staffix/benchmarks/MonitoringCallbackBenchmark.java),
+the plugin callbacks of one message received and one sent, alone, 20,000 times a second. It gives means, because the
+clock of that machine ticks every 10 ns, less the 16 ns of the measurement itself. Second table:
+[`MonitoringLoadBenchmark`](../benchmarks/src/main/java/org/lolaf/staffix/benchmarks/MonitoringLoadBenchmark.java),
+iterations of 30 s, with a histogram published for every timer. Metrics were pushed every 10 s to a collector in another
+JVM, and no recording was lost. Raw results:
+[`Callback`](../benchmarks/results/jmh-result-MonitoringCallbackBenchmark-2026-12-12.json),
+[`Load`](../benchmarks/results/jmh-result-MonitoringLoadBenchmark-2026-12-12.json). Run them yourself with
+[`benchmarks/run-monitoring.sh`](../benchmarks/run-monitoring.sh).</sub>
 
 ## How the latency is achieved
 

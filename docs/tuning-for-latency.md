@@ -139,6 +139,9 @@ The benchmark numbers in [Performance](performance.md) were produced with an in-
 they measure the protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the
 round trip.
 
+Metrics cost far less, under 1% of a round trip at stock settings. What to weigh there is the garbage and the processor
+time of each way to publish them: see [What it costs](monitoring.md#what-it-costs).
+
 ## 9. Warm up before you measure
 
 The first thousand messages through a cold JIT are not representative of anything. Warm the path before you trust a

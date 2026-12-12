@@ -20,6 +20,8 @@ path.** The [plugin wrappers](#keeping-monitoring-off-the-message-path) in this 
 Each Spring Boot namespace is read by the module of the same name with `-impl` replaced by `-spring-boot`; see
 [Spring Boot](spring-boot.md).
 
+[What it costs](#what-it-costs) compares the ways to publish metrics.
+
 None of them is privileged. The metrics managers are *implementations of an API in `staffix-api`*, and if neither
 suits you, the same API is open to you; see [Your own metrics backend](#your-own-metrics-backend).
 
@@ -114,6 +116,42 @@ metrics, so they land beside the FIX ones:
 })
 ```
 
+### Recording into shared memory with Micrometros
+
+[Micrometros](https://github.com/lolaf-org/micrometros) is a Micrometer registry that only writes each measurement to
+shared memory. A second JVM on the same machine, its consumer, keeps the histograms and exports them, to Prometheus or
+over OTLP. The engine then holds no histogram and runs no export, so its metrics allocate next to nothing.
+
+It is one more registry for `meterRegistrySupplier`:
+
+```java
+MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builder()
+        .applicationName("my-service")
+        .build());
+
+FixEngineBuilder.builder()
+        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                .instanceId("metrics")
+                .meterRegistrySupplier(() -> registry)
+                .stoppingMeterRegistryConsumer(MeterRegistry::close)
+                .build())
+        // …
+```
+
+Add `org.lolaf.micrometros:micrometros-registry` to the application, and run the consumer as its
+[getting started guide](https://github.com/lolaf-org/micrometros/blob/main/docs/getting-started.md) describes. Every
+meter in this guide is exported.
+
+What to know before choosing it:
+
+- **The consumer is one more process to run** and to watch. Without it the engine runs on, and publishes nothing.
+- **Measurements can be lost**: recording never waits, so a consumer that falls too far behind misses the oldest ones,
+  and counts them.
+- **Custom meters are not exported**: those your application creates with Micrometer's `Meter.builder`.
+- **Only cumulative registries can export**: Prometheus's, or OTLP's with its default temporality.
+- **`cachedClock(true)` makes recording faster**, for one more thread in the engine. Durations stay exact; only the time
+  at which each was recorded is rounded, to 10 ms by default.
+
 ### The engine's meters
 
 Per session and per message type, tagged `fix.eid` (engine), `fix.iid` (acceptor or initiator), `fix.sn` (session
@@ -151,6 +189,9 @@ Every timer's histogram is shaped by a `TimerSettings`:
 | `distributionStatisticExpiry` | 10 s | how long a measurement counts towards the local percentiles and max |
 | `distributionStatisticBufferLength` | 3 | how many expiry windows are kept, so the statistics do not reset at each boundary |
 | `percentilePrecision` | 1 | digits of precision of the local percentiles, against the memory they take |
+
+**Over OTLP, a timer publishes its buckets or its percentiles, not both**, and the buckets win: `histogramsPercentiles`
+has no effect until `publishPercentileHistogram` is `false`.
 
 Where each one applies:
 
@@ -254,6 +295,25 @@ A session's meters are removed from the registry when the session is destroyed, 
 except `session.logon.status`, which stays until the engine stops so its last value is published. A session created
 again under the same name registers fresh meters.
 
+## What it costs
+
+**Metrics cost a session around 0.1 µs per message received and answered**, under 1% of a round trip at stock settings.
+The choice is less about that than about what the rest of the process pays:
+
+| metrics | session thread | engine's garbage | engine's other threads | choose it when |
+|---|---|---|---|---|
+| OTLP, or another registry in the engine | the most | grows with the sessions | exports only | it is the simplest, and right for most applications |
+| the same, behind the [async wrapper](#async-move-the-work-to-other-threads) | less | the same | a thread draining the queues, 7 to 8% of a core at 20,000 messages a second | the session thread matters more than processor time |
+| [Micrometros](#recording-into-shared-memory-with-micrometros) | between the two; as low as the wrapper with its cached clock | next to none | next to nothing | the engine must not allocate, and you can run a second JVM |
+
+- **The async wrapper has a price of its own**, the append to its queue. It saves the session time in front of a
+  registry that keeps histograms; in front of a plugin that does little, it costs more than it saves.
+- **Local percentiles cost the session more than published buckets**, unless the recording is behind the wrapper or goes
+  to Micrometros: both cost the session the same whatever the timers keep.
+- **A session that names no metrics plugin pays nothing.**
+
+The figures, and how they were measured: [Performance](performance.md#monitoring).
+
 ## Keeping monitoring off the message path
 
 A plugin's per-message callbacks run where the message runs: on the session's I/O thread, and for the encoding
@@ -309,6 +369,9 @@ with the replayed callback, so the timers read the same wrapped or not.
 not worth latency**), and a warning names the delegate and the count dropped, at most every five seconds. Dashboards
 can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite choice, applying the
 producer idle strategy while it waits for a slot. A session's destruction is never dropped, whatever the policy.
+
+**The work moves, it does not shrink.** The session pays for the append to the queue, whatever the delegate does, and
+the consumer thread for the rest, plus its own waking and waiting: see [What it costs](#what-it-costs).
 
 **One consumer thread is usually enough.** Raise `consumerThreadPoolSize` when the drop warning appears with many busy
 sessions; raise `queueSize` when it appears in bursts on one session.
