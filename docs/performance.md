@@ -149,12 +149,12 @@ default:
 | metrics                                                                                  | publishing buckets | computing percentiles |
 |------------------------------------------------------------------------------------------|--------------------|-----------------------|
 | none                                                                                     | 0                  | 0                     |
-| Micrometer, every meter denied                                                           | 34 ns              | 33 ns                 |
-| the same, behind the [async wrapper](monitoring.md#async-move-the-work-to-other-threads) | 78 ns              | 79 ns                 |
-| OTLP                                                                                     | 130 ns             | 175 ns                |
-| OTLP, behind the async wrapper                                                           | 82 ns              | 81 ns                 |
-| [Micrometros](monitoring.md#recording-into-shared-memory-with-micrometros)               | 103 ns             | 103 ns                |
-| Micrometros, with its cached clock                                                       | 78 ns              | 71 ns                 |
+| Micrometer, every meter denied                                                           | 34 ns              | 34 ns                 |
+| the same, behind the [async wrapper](monitoring.md#async-move-the-work-to-other-threads) | 78 ns              | 77 ns                 |
+| OTLP                                                                                     | 132 ns             | 176 ns                |
+| OTLP, behind the async wrapper                                                           | 77 ns              | 77 ns                 |
+| [Micrometros](monitoring.md#recording-into-shared-memory-with-micrometros)               | 73 ns              | 73 ns                 |
+| Micrometros, with its cached clock                                                       | 49 ns              | 48 ns                 |
 
 The second row is Staffix's own part: calling the plugin, reading the clock and finding the timer. The two columns are
 the two settings of `publishPercentileHistogram`, see [Shaping the timers](monitoring.md#shaping-the-timers).
@@ -173,7 +173,7 @@ adds to it; background processor time is that of the threads other than the sess
 
 What they show:
 
-- **Monitoring does not show in a round trip.** OTLP's 130 ns are 0.7% of the 19.5 µs measured above at stock settings,
+- **Monitoring does not show in a round trip.** OTLP's 132 ns are 0.7% of the 19.5 µs measured above at stock settings,
   and 1.2% of the 11.2 µs busy-spinning. Under the load of the second table, the median and the 99th percentile were the
   same with and without metrics, within the variation between runs.
 - **Behind the async wrapper, the session pays one price, about 80 ns**, whatever the metrics plugin does with the
@@ -184,10 +184,11 @@ What they show:
   next one comes.
 - **Micrometros moves the work, it does not remove it.** Its consumer allocates more than OTLP did in the engine, in a
   heap whose collections do not stop the engine.
-- **On the session thread, Micrometros costs less than OTLP and more than the async wrapper**, unless its cached clock
-  is on. About half of its messages took some 55 ns longer than the others. The likely reason is that the consumer ran
-  on processors far from the engine's, so that the memory they share had to travel between them; we did not measure it
-  with the two side by side.
+- **On the session thread, Micrometros costs about what the async wrapper does, and less with its cached clock**: 34 ns of
+  Staffix, then two recordings.
+- **Micrometros' consumer belongs on the engine's die**, on processors that share its last level cache, as in the first
+  table. On the other die of that machine, it made about half of the messages some 60 ns slower: 25 to 30 ns more on
+  average.
 
 <sub>JDK 21, 3 forks, 2 warmup + 3 measurement iterations. First table:
 [`MonitoringCallbackBenchmark`](../benchmarks/src/main/java/org/lolaf/staffix/benchmarks/MonitoringCallbackBenchmark.java),
@@ -196,9 +197,12 @@ clock of that machine ticks every 10 ns, less the 16 ns of the measurement itsel
 [`MonitoringLoadBenchmark`](../benchmarks/src/main/java/org/lolaf/staffix/benchmarks/MonitoringLoadBenchmark.java),
 iterations of 30 s, with a histogram published for every timer. Metrics were pushed every 10 s to a collector in another
 JVM, and no recording was lost. Raw results:
-[`Callback`](../benchmarks/results/jmh-result-MonitoringCallbackBenchmark-2026-12-12.json),
-[`Load`](../benchmarks/results/jmh-result-MonitoringLoadBenchmark-2026-12-12.json). Run them yourself with
-[`benchmarks/run-monitoring.sh`](../benchmarks/run-monitoring.sh).</sub>
+[`Callback`](../benchmarks/results/jmh-result-MonitoringCallbackBenchmark-2026-12-13.json),
+[`Callback` with the consumer on the other die](../benchmarks/results/jmh-result-MonitoringCallbackBenchmark-2026-12-12.json),
+[`Load`](../benchmarks/results/jmh-result-MonitoringLoadBenchmark-2026-12-12.json), its consumer on the other die too. Run
+them yourself with [`benchmarks/run-monitoring.sh`](../benchmarks/run-monitoring.sh): beside the two variables of
+`run.sh`, set `BENCHMARK_HELPER_CPUS` to other cores of the die of `BENCHMARK_CPUS`, and `BENCHMARK_RTT_HELPER_CPUS` to
+cores outside `BENCHMARK_RTT_CPUS`, for the collector and Micrometros' consumer.</sub>
 
 ## How the latency is achieved
 

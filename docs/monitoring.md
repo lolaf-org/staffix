@@ -145,6 +145,9 @@ meter in this guide is exported.
 What to know before choosing it:
 
 - **The consumer is one more process to run** and to watch. Without it the engine runs on, and publishes nothing.
+- **Run the consumer on processors that share the engine's last level cache**, with `taskset` for instance; the `L3` part
+  of `lscpu --extended` tells which do. From another die of the processor, the consumer makes recording slower, as the
+  memory they share then travels between the two: [by how much](performance.md#monitoring).
 - **Measurements can be lost**: recording never waits, so a consumer that falls too far behind misses the oldest ones,
   and counts them.
 - **Custom meters are not exported**: those your application creates with Micrometer's `Meter.builder`.
@@ -304,7 +307,7 @@ The choice is less about that than about what the rest of the process pays:
 |---|---|---|---|---|
 | OTLP, or another registry in the engine | the most | grows with the sessions | exports only | it is the simplest, and right for most applications |
 | the same, behind the [async wrapper](#async-move-the-work-to-other-threads) | less | the same | a thread draining the queues, 7 to 8% of a core at 20,000 messages a second | the session thread matters more than processor time |
-| [Micrometros](#recording-into-shared-memory-with-micrometros) | between the two; as low as the wrapper with its cached clock | next to none | next to nothing | the engine must not allocate, and you can run a second JVM |
+| [Micrometros](#recording-into-shared-memory-with-micrometros) | about the same as the wrapper; the least with its cached clock | next to none | next to nothing | the engine must not allocate, and you can run a second JVM |
 
 - **The async wrapper has a price of its own**, the append to its queue. It saves the session time in front of a
   registry that keeps histograms; in front of a plugin that does little, it costs more than it saves.
