@@ -1,12 +1,6 @@
 #!/bin/bash
-DATE=$(date +%Y-%m-%d)
-if [ -n "$JAVA_HOME" ]; then
-  JAVA="$JAVA_HOME/bin/java"
-else
-  JAVA="java"
-fi
+. "$(dirname "$0")/common.sh"
 CPUS="${BENCHMARK_CPUS:-6-8}"
-RTT_CPUS="${BENCHMARK_RTT_CPUS:-6-11,18-23}"
 # the OTLP collector and the micrometros consumer. The callback benchmark needs them on the engine's die: from another one,
 # the consumer slows down the recordings
 HELPER_CPUS="${BENCHMARK_HELPER_CPUS:-9-11}"
