@@ -92,7 +92,7 @@ class TestFixSSL extends AbstractFixTests {
     void testInitiatorConnectRejectedWithRequiredCertificateButNoneProvided() {
         fixInitiator = initiatorFixEngine.newInitiator(fixInitiatorBuilder.toBuilder()
                 .instanceId("ssl-initiator")
-                .sslSettings(SSLSettings.builder().sslContext(SSLUtils.getVoidSSLContext()).build())
+                .sslSettings(SSLSettings.builder().sslContext(SSLUtils.getClientSSLContextWithoutCertificate()).build())
                 .build());
 
         fixAcceptor = acceptorFixEngine.newAcceptor(fixAcceptorBuilder.toBuilder()
@@ -100,7 +100,6 @@ class TestFixSSL extends AbstractFixTests {
                 .serverSSLSettings(ServerSSLSettings.builder()
                         .sslContext(SSLUtils.getServerSSLContext())
                         .needClientAuth(true)
-                        .wantClientAuth(true)
                         .build())
                 .build());
 
