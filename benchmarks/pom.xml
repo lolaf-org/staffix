@@ -31,7 +31,7 @@
             ${javadoc.delomboked.sources}${path.separator}${generated.staffix}${path.separator}${generated.quickfixj}${path.separator}${generated.artio}
         </javadoc.sourcepath>
         <quickfix.version>3.0.2</quickfix.version>
-        <artio.version>0.188.1</artio.version>
+        <artio.version>0.188.2</artio.version>
         <micrometros.version>0.9.0</micrometros.version>
         <otel.version>1.69.0</otel.version>
         <bouncycastle.version>1.87</bouncycastle.version>
