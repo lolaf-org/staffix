@@ -139,6 +139,9 @@ For comparison, the same round trip is 11 µs without replication and 15 µs wit
 - **Spin all three, or none.** Spinning the sender or the waiter alone saves a few µs; spinning the network threads
   too is what pays. Each spinning thread needs a core of its own: pin them, or keep their count below the free cores,
   else a thread still blocking wakes late.
+- **Between two hosts, the network threads can busy poll instead**: a `BusyPollSelectStrategy`, `busy-poll` in Spring Boot,
+  takes packets from the network card without waiting for its interrupt. It gains nothing over loopback, so it is not in the
+  table, and it [needs Linux 6.9 and a JVM flag](https://betty.lolaf.org/select-strategies/#busypollselectstrategy).
 - **These are lower bounds.** Both nodes ran in one JVM over loopback: a network between them adds its round trip to
   every `SYNC` send, typically tens of microseconds in one data center.
 - **One message at a time.** The benchmark waits for each answer before sending the next, which measures latency, not

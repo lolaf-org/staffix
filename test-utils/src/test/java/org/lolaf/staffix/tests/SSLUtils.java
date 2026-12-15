@@ -19,8 +19,11 @@ import lombok.experimental.UtilityClass;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import java.io.IOException;
 import java.io.InputStream;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 
@@ -42,10 +45,13 @@ public class SSLUtils {
         return createSSLContext("serverkeystore.p12", "servertruststore.jks");
     }
 
-    public static SSLContext getVoidSSLContext() {
+    /**
+     * Trusts the server, so that only the server can refuse the handshake.
+     */
+    public static SSLContext getClientSSLContextWithoutCertificate() {
         try {
             SSLContext ctx = SSLContext.getInstance("TLSv1.3");
-            ctx.init(null, null, new SecureRandom());
+            ctx.init(null, trustManagers("clienttruststore.jks"), new SecureRandom());
             return ctx;
         } catch (Exception ex) {
             throw new IllegalStateException(ex);
@@ -54,30 +60,30 @@ public class SSLUtils {
 
     private static SSLContext createSSLContext(String keyStoreName, String trustStoreName) {
         try {
-            char[] passphrase = STORE_PASSWORD.toCharArray();
             SSLContext ctx = SSLContext.getInstance("TLSv1.3");
-            KeyStore ks = KeyStore.getInstance("PKCS12");
-            InputStream in = SSLUtils.class.getClassLoader().getResourceAsStream(keyStoreName);
-            if (in == null) {
-                throw new IllegalStateException("Cannot find " + keyStoreName);
-            }
-            ks.load(in, passphrase);
-            in.close();
-
-            KeyStore ts = KeyStore.getInstance("JKS");
-            in = SSLUtils.class.getClassLoader().getResourceAsStream(trustStoreName);
-            if (in == null) {
-                throw new IllegalStateException("Cannot find " + keyStoreName);
-            }
-            ts.load(in, passphrase);
             KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            kmf.init(ks, passphrase);
-            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init(ts);
-            ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), new SecureRandom());
+            kmf.init(loadKeyStore("PKCS12", keyStoreName), STORE_PASSWORD.toCharArray());
+            ctx.init(kmf.getKeyManagers(), trustManagers(trustStoreName), new SecureRandom());
             return ctx;
         } catch (Exception ex) {
             throw new IllegalStateException(ex);
+        }
+    }
+
+    private static TrustManager[] trustManagers(String trustStoreName) throws GeneralSecurityException, IOException {
+        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        tmf.init(loadKeyStore("JKS", trustStoreName));
+        return tmf.getTrustManagers();
+    }
+
+    private static KeyStore loadKeyStore(String type, String name) throws GeneralSecurityException, IOException {
+        try (InputStream in = SSLUtils.class.getClassLoader().getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IllegalStateException("Cannot find " + name);
+            }
+            KeyStore keyStore = KeyStore.getInstance(type);
+            keyStore.load(in, STORE_PASSWORD.toCharArray());
+            return keyStore;
         }
     }
 }

@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.ha.spring;
 
+import org.lolaf.betty.api.ss.BusyPollSelectStrategy;
 import org.lolaf.betty.api.ss.IdleStrategySelectStrategy;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
@@ -70,8 +71,10 @@ public class ReplicationHaContributor implements HaSettingsContributor {
         settings.replicatedSettingsStores(props.getReplicatedSettingsStores());
         settings.syncFollowers(props.getSyncFollowers());
         ifBusySpin(props.getFollowerStoreWriterIdleStrategy(), settings::followerStoreWriterIdleStrategy);
-        if (props.getSelectStrategy() == ReplicationHaProps.Waiting.BUSY_SPIN) {
+        if (props.getSelectStrategy() == ReplicationHaProps.NetworkWaiting.BUSY_SPIN) {
             settings.selectStrategy(() -> new IdleStrategySelectStrategy(BusySpinIdleStrategy::getInstance));
+        } else if (props.getSelectStrategy() == ReplicationHaProps.NetworkWaiting.BUSY_POLL) {
+            settings.selectStrategy(BusyPollSelectStrategy::new);
         }
         ifSet(props.getPromotionOutgoingSeqNumJump(), settings::promotionOutgoingSeqNumJump);
         ifSet(props.getHandOverTimeout(), settings::handOverTimeout);
