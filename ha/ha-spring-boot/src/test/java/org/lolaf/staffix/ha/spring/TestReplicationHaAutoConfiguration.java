@@ -16,6 +16,7 @@
 package org.lolaf.staffix.ha.spring;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.betty.api.ss.BusyPollSelectStrategy;
 import org.lolaf.betty.api.ss.IdleStrategySelectStrategy;
 import org.lolaf.betty.api.ss.WakeupSelectStrategy;
 import org.lolaf.ringos.idling.BackoffIdleStrategy;
@@ -164,6 +165,18 @@ class TestReplicationHaAutoConfiguration {
                     assertThat(settings.getSenderIdleStrategy().get()).isInstanceOf(BusySpinIdleStrategy.class);
                     assertThat(settings.getSyncAckIdleStrategy().get()).isInstanceOf(BusySpinIdleStrategy.class);
                     assertThat(settings.getSelectStrategy().get()).isInstanceOf(IdleStrategySelectStrategy.class);
+                });
+    }
+
+    @Test
+    void bindsTheReplicationNetworkThreadsBusyPolling() {
+        runner.withBean(LeaderElectionSettings.class, () -> election)
+                .withPropertyValues("staffix.ha-replication.node-id=1",
+                        "staffix.ha-replication.select-strategy=busy-poll")
+                .run(context -> {
+                    ReplicationHaSettings settings = contribute(context.getBean(ReplicationHaContributor.class));
+
+                    assertThat(settings.getSelectStrategy().get()).isInstanceOf(BusyPollSelectStrategy.class);
                 });
     }
 

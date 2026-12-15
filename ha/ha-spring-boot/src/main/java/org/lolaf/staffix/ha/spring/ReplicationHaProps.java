@@ -175,8 +175,10 @@ public class ReplicationHaProps {
     /**
      * How the replication's network threads wait, the leader's and the follower's: unset keeps betty's default, which
      * blocks in the selector, woken by a system call; {@code busy-spin} saves it, at the cost of a core on each node.
+     * {@code busy-poll} also saves the network card's interrupt, for a core under traffic: it needs Linux 6.9 and
+     * {@code --add-opens java.base/sun.nio.ch=ALL-UNNAMED}, else it logs a warning and waits as by default.
      */
-    private Waiting selectStrategy;
+    private NetworkWaiting selectStrategy;
 
     /**
      * How far a node that becomes leader moves the outgoing MsgSeqNum(34) of every replicated session: past what the
@@ -310,5 +312,14 @@ public class ReplicationHaProps {
     public enum Waiting {
         DEFAULT,
         BUSY_SPIN
+    }
+
+    /**
+     * How the replication's network threads wait: as by default, busy spinning, or busy polling the network card.
+     */
+    public enum NetworkWaiting {
+        DEFAULT,
+        BUSY_SPIN,
+        BUSY_POLL
     }
 }

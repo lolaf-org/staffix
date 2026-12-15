@@ -212,9 +212,10 @@ staffix.ha-replication.fencing-margin=50ms
 `switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`, `follower-stall-timeout`,
 `log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`,
 `sync-followers`); their defaults are in [High availability settings](high-availability-settings.md).
-`sender-idle-strategy`, `sync-ack-idle-strategy` and `select-strategy` take `default` or `busy-spin`; see
-[Latency](high-availability-operations.md#latency). `encryption.mode` takes `disabled`, `preferred` or `required`,
-beside `encryption.cipher`, `encryption.key-bits`, `encryption.mac` and `encryption.provider`.
+`sender-idle-strategy`, `sync-ack-idle-strategy` and `select-strategy` take `default` or `busy-spin`, and
+`select-strategy` also `busy-poll`; see [Latency](high-availability-operations.md#latency). `encryption.mode` takes
+`disabled`, `preferred` or `required`, beside `encryption.cipher`, `encryption.key-bits`, `encryption.mac` and
+`encryption.provider`.
 
 The engine stops one lifecycle phase before the primos node, so a leader shutting down hands its sessions over
 before primos hands its leadership over, and its follower takes them over without moving its sequence numbers.
