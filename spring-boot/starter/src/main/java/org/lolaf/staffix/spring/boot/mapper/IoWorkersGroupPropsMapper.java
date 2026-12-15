@@ -22,6 +22,7 @@ import org.lolaf.betty.api.lb.MinIOThreadLoadSessionLoadBalancer;
 import org.lolaf.betty.api.lb.MinRegisteredSessionLoadBalancer;
 import org.lolaf.betty.api.lb.NapIdLoadBalancer;
 import org.lolaf.betty.api.settings.IOWorkersGroupSettings;
+import org.lolaf.betty.api.ss.BusyPollSelectStrategy;
 import org.lolaf.betty.api.ss.IdleStrategySelectStrategy;
 import org.lolaf.betty.api.ss.SelectStrategy;
 import org.lolaf.betty.api.ss.WakeupSelectStrategy;
@@ -95,7 +96,7 @@ public class IoWorkersGroupPropsMapper {
         };
     }
 
-    private static SelectStrategy toSelectStrategy(IoWorkersGroupProps.IoThreadGroupProps.SelectStrategy s, int selectTimeoutMillis) {
+    static SelectStrategy toSelectStrategy(IoWorkersGroupProps.IoThreadGroupProps.SelectStrategy s, int selectTimeoutMillis) {
         if (s == null) {
             return new WakeupSelectStrategy(selectTimeoutMillis);
         }
@@ -103,6 +104,7 @@ public class IoWorkersGroupPropsMapper {
             case BUSY_SPIN -> new IdleStrategySelectStrategy(BusySpinIdleStrategy::getInstance);
             case YIELDING -> new IdleStrategySelectStrategy(YieldingIdleStrategy::getInstance);
             case BACKOFF -> new IdleStrategySelectStrategy(BackoffIdleStrategy::new);
+            case BUSY_POLL -> new BusyPollSelectStrategy();
             default -> new WakeupSelectStrategy(selectTimeoutMillis);
         };
     }

@@ -65,6 +65,7 @@ and give the group to the acceptor or initiator (see [I/O threads](acceptors-and
 |----------|-----------|------|
 | `WakeupSelectStrategy` | blocking selector, woken on work | default; costs no CPU while idle |
 | `IdleStrategySelectStrategy` + `BusySpinIdleStrategy` | never sleeps | lowest latency, burns a core per I/O thread |
+| `BusyPollSelectStrategy` | polls the network card instead of waiting for its interrupt | lowest latency between hosts, with `NapIdLoadBalancer`; a core per I/O thread under traffic; [needs Linux 6.9](https://betty.lolaf.org/select-strategies/#busypollselectstrategy) |
 | `IdleStrategySelectStrategy` + `BackoffIdleStrategy` | spins, then yields, then parks | a middle position when you cannot dedicate cores |
 
 An **idle strategy** does the same job for the message executor threads

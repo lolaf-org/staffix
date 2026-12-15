@@ -102,7 +102,8 @@ public class IoWorkersGroupProps {
          */
         private int ioThreadCount = 1;
         /**
-         * What an IO thread does with no work: wake up on a selector, or spin. Spinning trades a core for latency.
+         * What an IO thread does with no work: wake up on a selector, spin, or poll the network card. The last two
+         * trade a core for latency.
          */
         private SelectStrategy selectStrategy = SelectStrategy.WAKEUP;
         /**
@@ -128,7 +129,13 @@ public class IoWorkersGroupProps {
             /**
              * Polls the selector, then spins, yields and parks for longer and longer while nothing happens.
              */
-            BACKOFF
+            BACKOFF,
+            /**
+             * Polls the network card instead of waiting for its interrupt: the lowest latency over a real network, for a
+             * core under traffic. Best with the NAPI_ID load balancer. Needs Linux 6.9 and
+             * {@code --add-opens java.base/sun.nio.ch=ALL-UNNAMED}, else it logs a warning and waits as WAKEUP does.
+             */
+            BUSY_POLL
         }
     }
 }

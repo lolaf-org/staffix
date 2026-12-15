@@ -119,9 +119,9 @@ session id and must have none of its own. The same session on another host is on
 
 `select-strategy` and `idle-strategy` are the latency knobs from
 [Tuning for latency](tuning-for-latency.md#2-choose-where-the-cpu-goes), as enum names rather than constructed
-objects: `WAKEUP` for the blocking selector, and the idle strategies by name. This is the one place where the
-properties surface is narrower than the Java one: a custom `SelectStrategy` or `ThreadFactory` needs a bean or Java
-configuration.
+objects: `WAKEUP` for the blocking selector, `BUSY_POLL` for kernel busy polling, and the idle strategies by name.
+This is the one place where the properties surface is narrower than the Java one: a custom `SelectStrategy` or
+`ThreadFactory` needs a bean or Java configuration.
 
 `scheduler-bean` names a bean to use as the scheduler, so the engine's timers share your application's executor
 rather than creating their own.
