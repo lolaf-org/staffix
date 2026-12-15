@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import java.io.File;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -451,6 +452,31 @@ class TestPersistentQueue {
             pretouching.set(false);
             pretoucher.join();
         }
+    }
+
+    /**
+     * Chronicle notifies from its own thread, so a release can arrive before start() is done and is never repeated.
+     */
+    @Test
+    void aPolledFileReleasedDuringTheStartIsDeleted() throws IOException {
+        File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
+        asyncStoreSettings = AsyncStoreSettings.builder()
+                .asyncQueueDirectory(chronicleDir.getPath())
+                .build();
+        persistentQueue.start(asyncStoreSettings, "test");
+        offer("a");
+        persistentQueue.stop();
+        File polledFile = new File(chronicleDir, "polled.cq4");
+        assertThat(polledFile.createNewFile()).isTrue();
+
+        asyncStoreSettings = AsyncStoreSettings.builder()
+                .asyncQueueDirectory(chronicleDir.getPath())
+                .builderConfigurer((sid, builder) -> builder.storeFileListener().onReleased(1, polledFile))
+                .build();
+        persistentQueue.start(asyncStoreSettings, "test");
+
+        assertThat(polledFile).doesNotExist();
+        assertThat(pollAll()).containsExactly("a");
     }
 
     /**

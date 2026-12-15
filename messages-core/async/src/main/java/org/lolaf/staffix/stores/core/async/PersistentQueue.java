@@ -155,6 +155,7 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         // deleted by the StoreFilesCleaner. On an empty queue cycle() returns Integer.MIN_VALUE, which keeps every file.
         lastPolledCycle.set(confirmedTailer.cycle());
         started.set(true);
+        storeFilesCleaner.deletePolledCycles();
         log.info("Persistent queue {} for FIX session {} started with {} unprocessed elements and last polled cycle {}", type, fixSessionId, getSize(), lastPolledCycle);
     }
 
@@ -306,8 +307,8 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         private final int cleanerGeneration;
         /**
          * Cycles Chronicle has released but whose file cannot be deleted yet because the tailer has not polled past
-         * them. They are re-evaluated on every subsequent release and from {@link #poll(AsyncEventSerde, AsyncEvent)}
-         * once the tailer moves on, so a deferred file is never leaked.
+         * them, or the queue is still starting. They are re-evaluated at the end of the start, on every subsequent
+         * release and from {@link #confirmPolled()} once the tailer moves on.
          */
         private final Map<Integer, File> pendingCycles = new HashMap<>();
         private final Set<Integer> deletedCycles = new HashSet<>();
@@ -329,23 +330,24 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 // are not ours to delete anymore
                 return;
             }
-            if (!started.get()) {
-                // do not release files when stopping and closing the queue
-                return;
-            }
             synchronized (this) {
                 // for some reason chronicle can call 2 times release for the same cycle..
                 if (deletedCycles.contains(cycle)) {
                     return;
                 }
-                if (pendingCycles.put(cycle, file) == null && cycle >= lastPolledCycle.get()) {
+                boolean newlyPending = pendingCycles.put(cycle, file) == null;
+                // publish the gate before the reference, so a poller seeing the cleaner also sees its oldest cycle
+                minPendingCycle = Math.min(minPendingCycle, cycle);
+                if (!started.get()) {
+                    // Chronicle may not notify again: start() deletes it once the tailer position is known
+                    return;
+                }
+                if (newlyPending && cycle >= lastPolledCycle.get()) {
                     // logged here rather than from deletePolledCycles: a cycle can stay pending for a whole roll
                     // period, especially the live one, and the sweep runs on the polling path
                     log.debug("Deferring deletion of cycle {} queue file {} for FIX session {} until the tailer polls past it, last polled cycle is {}",
                             cycle, file.getName(), fixSessionId, lastPolledCycle.get());
                 }
-                // publish the gate before the reference, so a poller seeing the cleaner also sees its oldest cycle
-                minPendingCycle = Math.min(minPendingCycle, cycle);
                 pendingDeletions = this;
             }
             deletePolledCycles();
@@ -359,9 +361,9 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         }
 
         /**
-         * Deletes the files of every released cycle the tailer has already polled past. Called both from Chronicle's
-         * background releaser thread and from the polling thread, as a cycle can be released a moment before the
-         * tailer publishes its progress.
+         * Deletes the files of every released cycle the tailer has already polled past. Called from Chronicle's
+         * background releaser thread, from the polling thread and at the end of the start, as a cycle can be released
+         * before the tailer publishes its progress.
          */
         void deletePolledCycles() {
             if (cleanerGeneration != generation.get()) {
