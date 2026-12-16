@@ -19,6 +19,10 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -115,18 +119,58 @@ class TestRaisedAlertEvaluator {
     }
 
     @Test
-    void evaluatingAnUnchangedAlertReturnsTheSameResult() {
-        evaluator.raise(WARNING);
-
-        Optional<Alert> first = evaluator.evaluate();
-
-        assertThat(evaluator.evaluate()).isSameAs(first);
-    }
-
-    @Test
     void aPolledEvaluatorRefusesToBeCleared() {
         ProbeEvaluator polled = Optional::empty;
 
         assertThat(polled.clear()).isFalse();
+    }
+
+    @Test
+    void anAlertReportedWhileItWasBeingRaisedIsNotReportedAgainOnceCleared() throws Exception {
+        ExecutorService raiser = Executors.newSingleThreadExecutor();
+        try {
+            for (int round = 0; round < 10_000; round++) {
+                Future<?> raise = raiser.submit(() -> evaluator.raise(MAJOR));
+                boolean raised;
+                Optional<Alert> reported;
+                do {
+                    raised = raise.isDone();
+                    reported = evaluator.evaluate();
+                } while (reported.isEmpty() && !raised);
+                assertThat(reported).as("round %s", round).contains(MAJOR);
+                raise.get();
+                evaluator.clear();
+
+                assertThat(evaluator.evaluate()).as("round %s", round).isEmpty();
+            }
+        } finally {
+            raiser.shutdownNow();
+        }
+    }
+
+    @Test
+    void aClearDuringAnEvaluationIsNotLost() throws Exception {
+        ExecutorService clearer = Executors.newSingleThreadExecutor();
+        try {
+            for (int round = 0; round < 10_000; round++) {
+                evaluator.raise(MAJOR);
+                CountDownLatch started = new CountDownLatch(1);
+                Future<?> clear = clearer.submit(() -> {
+                    started.countDown();
+                    evaluator.clear();
+                });
+                while (started.getCount() > 0) {
+                    Thread.onSpinWait();
+                }
+
+                assertThat(evaluator.evaluate()).as("round %s", round).contains(MAJOR);
+                clear.get();
+
+                assertThat(evaluator.isRaised()).as("round %s", round).isFalse();
+                assertThat(evaluator.evaluate()).as("round %s", round).isEmpty();
+            }
+        } finally {
+            clearer.shutdownNow();
+        }
     }
 }

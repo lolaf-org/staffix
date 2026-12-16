@@ -15,6 +15,10 @@
  */
 package org.lolaf.staffix.api.alerting;
 
+import lombok.NonNull;
+import lombok.Value;
+import lombok.With;
+
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -24,19 +28,17 @@ import java.util.function.LongSupplier;
  * An evaluator the application drives itself, for a problem it learns about as it happens (a caught exception, a
  * rejected request) rather than one it can poll.
  *
- * <p>{@link #raise} and {@link #clear} may be called from any thread, the session's included: each is a few volatile
- * writes and allocates nothing. Raising again replaces the alert, even with a lower level; the probe keeps its
- * {@code since}. A raise is reported at least once, even when it is cleared or expires before the next evaluation.
+ * <p>{@link #raise} and {@link #clear} may be called from any thread, the session's included: neither takes a lock, and
+ * a clear with nothing raised allocates nothing. Raising again replaces the alert, even with a lower level; the probe
+ * keeps its {@code since}. A raise is reported at least once, even when it is cleared or expires before the next
+ * evaluation.
  */
 public final class RaisedAlertEvaluator implements ProbeEvaluator {
 
     private static final long NO_EXPIRY = Long.MAX_VALUE;
 
     private final LongSupplier nanoClock;
-    private final AtomicReference<Alert> unreported = new AtomicReference<>();
-    private volatile Alert raised;
-    private volatile long expiresAtNanos = NO_EXPIRY;
-    private Optional<Alert> lastResult = Optional.empty();
+    private final AtomicReference<RaisedAlert> raisedAlert;
 
     public RaisedAlertEvaluator() {
         this(System::nanoTime);
@@ -44,6 +46,7 @@ public final class RaisedAlertEvaluator implements ProbeEvaluator {
 
     RaisedAlertEvaluator(LongSupplier nanoClock) {
         this.nanoClock = nanoClock;
+        this.raisedAlert = new AtomicReference<>();
     }
 
     /**
@@ -61,22 +64,21 @@ public final class RaisedAlertEvaluator implements ProbeEvaluator {
         raise(alert, nanoClock.getAsLong() + expiry.toNanos());
     }
 
-    private void raise(Alert alert, long expiresAt) {
-        expiresAtNanos = expiresAt;
-        raised = alert;
-        unreported.set(alert);
+    private void raise(Alert alert, long expiresAtNanos) {
+        raisedAlert.set(new RaisedAlert(alert, expiresAtNanos, false, false));
     }
 
     /**
      * Whether an alert is raised and has not expired. One already cleared is not, even before its raise is reported.
      */
     public boolean isRaised() {
-        return raised != null && !hasExpired();
+        RaisedAlert current = raisedAlert.get();
+        return current != null && !current.isOver(nanoClock.getAsLong());
     }
 
     @Override
     public boolean clear() {
-        raised = null;
+        raisedAlert.updateAndGet(RaisedAlert::onceCleared);
         return true;
     }
 
@@ -85,33 +87,38 @@ public final class RaisedAlertEvaluator implements ProbeEvaluator {
      */
     @Override
     public void reset() {
-        raised = null;
-        unreported.set(null);
-        lastResult = Optional.empty();
+        raisedAlert.set(null);
     }
 
     @Override
     public Optional<Alert> evaluate() {
-        Alert sinceLastEvaluation = unreported.getAndSet(null);
-        Alert current = raised;
-        if (current != null && hasExpired()) {
-            current = null;
-        }
-        return result(current != null ? current : sinceLastEvaluation);
+        long now = nanoClock.getAsLong();
+        RaisedAlert evaluated = raisedAlert.getAndUpdate(current -> RaisedAlert.onceEvaluated(current, now));
+        return evaluated == null || evaluated.isReported() && evaluated.isOver(now)
+                ? Optional.empty() : Optional.of(evaluated.getAlert());
     }
 
-    private boolean hasExpired() {
-        long expiresAt = expiresAtNanos;
-        return expiresAt != NO_EXPIRY && expiresAt - nanoClock.getAsLong() <= 0;
-    }
+    @Value
+    private static class RaisedAlert {
 
-    private Optional<Alert> result(Alert alert) {
-        if (alert == null) {
-            return Optional.empty();
+        @NonNull
+        Alert alert;
+        long expiresAtNanos;
+        @With
+        boolean cleared;
+        @With
+        boolean reported;
+
+        static RaisedAlert onceCleared(RaisedAlert current) {
+            return current == null || current.reported ? null : current.withCleared(true);
         }
-        if (lastResult.orElse(null) != alert) {
-            lastResult = Optional.of(alert);
+
+        static RaisedAlert onceEvaluated(RaisedAlert current, long now) {
+            return current == null || current.isOver(now) ? null : current.withReported(true);
         }
-        return lastResult;
+
+        boolean isOver(long now) {
+            return cleared || expiresAtNanos != NO_EXPIRY && expiresAtNanos - now <= 0;
+        }
     }
 }

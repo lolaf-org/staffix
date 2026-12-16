@@ -57,6 +57,8 @@ could mean.
   store forcing its writes to disk, used without the async wrapper, adds that write to each send. A custom
   `ReplicatingStore` no longer has `replicateSent`. See
   [Replication modes](docs/high-availability.md#replication-modes).
+- **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
+  its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
 - **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
   `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the
