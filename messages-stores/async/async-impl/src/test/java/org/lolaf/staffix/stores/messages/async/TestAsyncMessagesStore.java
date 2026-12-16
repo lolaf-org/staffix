@@ -45,6 +45,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
@@ -913,6 +914,39 @@ class TestAsyncMessagesStore {
             verify(messageStore, never()).getOutgoingSeqNum();
             verify(messageStore, never()).getIncomingSeqNum();
             verify(messageStore).stop(any());
+        } finally {
+            writeReleased.countDown();
+        }
+    }
+
+    @Test
+    void theStartIsRefusedWithASingleWriteOfThePreviousRunPending() {
+        AtomicBoolean available = new AtomicBoolean(true);
+        CountDownLatch writeReleased = new CountDownLatch(1);
+        when(messageStore.isUnderlyingStorageResourceAvailable()).thenAnswer(i -> available.get());
+        doAnswer(i -> {
+            if (!available.get()) {
+                throw new IllegalStateException("test exception");
+            }
+            return writeReleased.await(10, TimeUnit.SECONDS);
+        }).when(messageStore).storeMessageSent(anyLong(), any());
+        asyncMessagesStore.stop(Deadline.immediate());
+        asyncMessagesStore = new AsyncMessagesStore(asyncMessagesStoreSettings.toBuilder()
+                .flushPendingMessagesOnStartupDelay(Duration.ofMillis(200))
+                .build());
+        asyncMessagesStore.start();
+        asyncMessageStore = (AsyncMessageStore) asyncMessagesStore.getStore(fixSessionId, probes);
+        asyncMessageStore.start();
+        available.set(false);
+        asyncMessageStore.storeMessageSent(1, testMessage);
+        await().until(() -> !asyncMessageStore.hasInactiveUnderlyingResourceWatchDog());
+        asyncMessageStore.stop(Deadline.immediate());
+        available.set(true);
+
+        try {
+            assertThatThrownBy(() -> asyncMessageStore.start())
+                    .isInstanceOf(Startable.StartStopException.class)
+                    .hasMessageContaining("still has 1 writes pending from a previous run");
         } finally {
             writeReleased.countDown();
         }

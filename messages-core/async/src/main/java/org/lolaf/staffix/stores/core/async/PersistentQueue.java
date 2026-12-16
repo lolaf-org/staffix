@@ -140,10 +140,7 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 log.debug("Chronicle lastQueueWriteIndex {}", lastQueueWriteIndex);
                 long lastQueueReadIndex = confirmedTailer.lastReadIndex();
                 log.debug("Chronicle lastQueueReadIndex  {}", lastQueueReadIndex);
-                long size = 0;
-                if (lastQueueWriteIndex != lastQueueReadIndex) {
-                    size = queue.countExcerpts(lastQueueReadIndex, lastQueueWriteIndex) + 1;
-                }
+                long size = queue.countExcerpts(lastQueueReadIndex, lastQueueWriteIndex) + 1;
                 log.info("Chronicle computed queue size is {}", size);
                 offers.set(size);
                 dc.rollbackOnClose();

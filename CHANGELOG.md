@@ -59,6 +59,10 @@ could mean.
   [Replication modes](docs/high-availability.md#replication-modes).
 - **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
   its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
+- **The async store no longer starts while one write of the previous run is still pending.** It waits for such writes, then
+  refuses to start rather than run on stale sequence numbers, but missed the case of exactly one left: the session could
+  then send a message under a sequence number already used. With batching on, that last write, or the last log of the
+  async logger, also waited for the next one.
 - **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
   `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the

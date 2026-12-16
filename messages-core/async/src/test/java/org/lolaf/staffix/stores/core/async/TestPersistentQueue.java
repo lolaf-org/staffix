@@ -248,6 +248,21 @@ class TestPersistentQueue {
     }
 
     @Test
+    void aSingleEventLeftIsCountedOnRestart() {
+        persistentQueue.start(asyncStoreSettings, "test");
+        offer("a", "b");
+        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
+        persistentQueue.confirmPolled();
+
+        persistentQueue.stop();
+        persistentQueue.start(asyncStoreSettings, "test");
+
+        assertThat(persistentQueue.getSize()).isEqualTo(1);
+        assertThat(pollAll()).containsExactly("b");
+        assertThat(persistentQueue.getSize()).isZero();
+    }
+
+    @Test
     void testSizeCorrectlyComputedOnRestartWithFullyProcessedQueueQueue() {
 
         persistentQueue.start(asyncStoreSettings, "test");
