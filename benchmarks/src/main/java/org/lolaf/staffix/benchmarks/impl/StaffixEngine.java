@@ -29,12 +29,14 @@ import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
@@ -96,8 +98,8 @@ public class StaffixEngine extends AbstractBenchmark {
         acceptorApplication = new AcceptorApplication();
         initiatorApplication = new InitiatorApplication();
         engine = FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().logIncoming(false).logOutgoing(false).build())
+                .fixMessagesStore(messagesStoreSettings())
+                .fixMessagesLogger(messagesLoggerSettings())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .instanceId(ACCEPTOR)
                         .application(ACCEPTOR, acceptorApplication).build())
@@ -112,6 +114,14 @@ public class StaffixEngine extends AbstractBenchmark {
                         .fixSessionSetting(getInitiatorFixSessionSettings()).build())
                 .build().instance();
         engine.start();
+    }
+
+    FixMessagesStoreSettings messagesStoreSettings() {
+        return MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build();
+    }
+
+    FixMessagesLoggerSettings messagesLoggerSettings() {
+        return Slf4jMessagesLoggerSettings.builder().logIncoming(false).logOutgoing(false).build();
     }
 
     @Override
