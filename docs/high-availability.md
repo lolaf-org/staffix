@@ -125,6 +125,10 @@ What each mode loses when a node fails:
 | `SYNC_RECEIVED` | Nothing | Nothing | What the follower had received but not yet written: milliseconds of messages with a store forcing its writes |
 | `SYNC_APPLIED` | Nothing | Nothing | Nothing the follower's store keeps across a crash |
 
+A message sent while its session has no connection is replicated without waiting, in the `SYNC` modes too: a leader that
+fails before the follower received it loses it, though the counterparty never had it. The next Logon waits for
+everything sent before it.
+
 A lost follower loses nothing because the leader still has every message: the follower is caught up by snapshot when it
 returns. In every mode, the follower is only as durable as its store: a memory store keeps nothing across a crash, a
 file store without `syncWrites` nothing across a machine failure.

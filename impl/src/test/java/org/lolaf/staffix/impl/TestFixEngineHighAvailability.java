@@ -542,6 +542,28 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     @Test
+    void aSyncMessageSentWithNoConnectionIsReplicatedWithoutWaitingAndTheNextLogonWaitsForIt() {
+        withHighAvailability();
+        setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
+        logonClient();
+        fixInitiatorSession.logoutPermanently("sending while down");
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        List<String> writes = stores.get(0).outgoingWrites;
+        writes.clear();
+
+        EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
+        encoder.begin().setSubject("sent-while-disconnected");
+        fixInitiatorSession.send(encoder, null);
+        await().untilAsserted(() -> assertThat(writes).hasSize(1));
+        fixInitiatorSession.logon();
+
+        await().untilAsserted(() -> assertThat(writes).hasSizeGreaterThanOrEqualTo(3));
+        assertThat(writes.get(0)).startsWith("message ").endsWith(" C");
+        assertThat(writes.get(1)).startsWith("outgoing ");
+        assertThat(writes.get(2)).isEqualTo("await");
+    }
+
+    @Test
     void anAsyncSessionNeverWaitsForReplication() {
         withHighAvailability();
 

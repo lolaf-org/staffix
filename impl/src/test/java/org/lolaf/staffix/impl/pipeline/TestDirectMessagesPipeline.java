@@ -128,7 +128,7 @@ class TestDirectMessagesPipeline {
     }
 
     @Test
-    void aMessageWithNoConnectionIsStoredAndNotLogged() throws Exception {
+    void aMessageWithNoConnectionIsStoredWithoutWaitingAndNotLogged() throws Exception {
         MessagesPipeline.direct(store, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM, message);
         MessagesPipeline.directAsyncReplicated(replicatingStore, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM, message);
         MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM + 1, message);
@@ -136,6 +136,7 @@ class TestDirectMessagesPipeline {
         verify(store).storeMessageSent(SEQ_NUM, message);
         verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM, message);
         verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM + 1, message);
+        verify(replicatingStore, never()).awaitReplicated();
         verify(logger, never()).logOutgoing(any(), any(), any());
     }
 

@@ -25,6 +25,8 @@ import java.nio.ByteBuffer;
 /**
  * Stores, so replicates, before the message goes out, so that the follower has it before the peer does. The log, which
  * the follower does not need, still comes after the write.
+ *
+ * <p>A message with no connection is not waited for: the peer cannot get it before a Logon, whose own wait covers it.
  */
 class SyncReplicatedDirectOutgoingMessagesPipeline extends AsyncReplicatedDirectOutgoingMessagesPipeline {
 
@@ -50,12 +52,6 @@ class SyncReplicatedDirectOutgoingMessagesPipeline extends AsyncReplicatedDirect
     @Override
     public void afterFailedWrite(MessageType messageType, long seqNum, ByteBuffer message) {
         // stored before the write
-    }
-
-    @Override
-    public void withoutConnection(MessageType messageType, long seqNum, ByteBuffer message) {
-        store(messageType, seqNum, message);
-        awaitReplicated();
     }
 
     @Override
