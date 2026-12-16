@@ -117,14 +117,16 @@ abstract class HaPairFixture {
                     .alertsPublisherInstanceId("alerts"))
                     .build());
             ha.bind(engine);
-            store = ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore().start(), sessionProbes);
+            store = ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore(), sessionProbes);
+            store.start();
         }
 
         /**
          * Registers {@link #OTHER} after {@link #MAIN}, so with two lanes each has a lane of its own.
          */
         Node withOther() {
-            other = ha.replicatingStore(OTHER, new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+            other = ha.replicatingStore(OTHER, new RecordingEngine.RecordingStore(), new RecordingProbes());
+            other.start();
             return this;
         }
 

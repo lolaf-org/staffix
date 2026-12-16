@@ -146,7 +146,7 @@ final class HaStatusReport {
                 .notReplicatedReason(inSync ? null : refusal)
                 .lastSendUnacknowledged(session.isLastSendUnacknowledged())
                 .unacknowledgedSends(session.getUnacknowledgedSends())
-                .lostWrites(session.getConfig().getStore().getLostWrites());
+                .lostWrites(session.getConfig().getSnapshotStore().getStore().getLostWrites());
     }
 
     private static HaStatus.FollowerConnection followerConnection(FollowerLaneStatus lane) {

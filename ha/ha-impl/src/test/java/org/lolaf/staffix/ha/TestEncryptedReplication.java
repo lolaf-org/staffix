@@ -227,7 +227,8 @@ class TestEncryptedReplication extends HaPairFixture {
         Node node = new Node(nodeId, new RecordingEngine().with(MAIN).with(QUOTES), Duration.ofMillis(50), 1,
                 settings -> peers.apply(settings.encryption(encryption(EncryptionMode.REQUIRED, TestingKeyExchanges.SECRET,
                         "AES/CTR/NoPadding"))));
-        node.other = node.ha.replicatingStore(QUOTES, new RecordingStore().start(), new RecordingProbes());
+        node.other = node.ha.replicatingStore(QUOTES, new RecordingStore(), new RecordingProbes());
+        node.other.start();
         return node;
     }
 

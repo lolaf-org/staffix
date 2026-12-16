@@ -50,6 +50,13 @@ could mean.
 
 ### Fixed
 
+- **High availability: a follower catching up no longer misses a message sent meanwhile.** A follower connecting or
+  reconnecting while a session was sending could be reported in sync without one of the messages sent, in any
+  replication mode, most likely in the `SYNC` ones. After a failover that message was gap filled instead of sent again.
+  A `SYNC` session now writes a message to its own store before sending it, as it replicates it, where it did after: a
+  store forcing its writes to disk, used without the async wrapper, adds that write to each send. A custom
+  `ReplicatingStore` no longer has `replicateSent`. See
+  [Replication modes](docs/high-availability.md#replication-modes).
 - **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
   `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the

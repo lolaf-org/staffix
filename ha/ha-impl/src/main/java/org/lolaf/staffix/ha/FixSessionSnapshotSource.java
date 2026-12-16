@@ -26,7 +26,7 @@ import java.nio.ByteBuffer;
 
 /**
  * A FIX session's store as a snapshot reads it: its state is its next incoming and outgoing seqnums, its records its
- * messages by seqnum, a round copying up to the last outgoing one. Allocates nothing once built.
+ * messages by seqnum, a round copying up to the last one stored. Allocates nothing once built.
  */
 final class FixSessionSnapshotSource implements SnapshotSource, StoreMessagesConsumer {
 
@@ -35,25 +35,26 @@ final class FixSessionSnapshotSource implements SnapshotSource, StoreMessagesCon
      */
     static final int STATE_BYTES = 2 * Long.BYTES;
 
+    private final SnapshotStore snapshotStore;
     private final FixSessionMessagesStore store;
     private final UnencryptedMessageTypes unencryptedMessageTypes;
     private @Nullable RecordConsumer consumer;
 
-    FixSessionSnapshotSource(FixSessionMessagesStore store, UnencryptedMessageTypes unencryptedMessageTypes) {
-        this.store = store;
+    FixSessionSnapshotSource(SnapshotStore snapshotStore, UnencryptedMessageTypes unencryptedMessageTypes) {
+        this.snapshotStore = snapshotStore;
+        this.store = snapshotStore.getStore();
         this.unencryptedMessageTypes = unencryptedMessageTypes;
     }
 
     @Override
     public boolean isReadable() {
-        return store.isStarted();
+        return snapshotStore.isReadable();
     }
 
     @Override
     public long captureState(ByteBuffer state) {
-        long nextOutgoingSeqNum = store.getOutgoingSeqNum();
-        state.clear().putLong(store.getIncomingSeqNum()).putLong(nextOutgoingSeqNum);
-        return nextOutgoingSeqNum - 1;
+        state.clear().putLong(store.getIncomingSeqNum()).putLong(store.getOutgoingSeqNum());
+        return snapshotStore.getLastStoredSeqNum();
     }
 
     /**

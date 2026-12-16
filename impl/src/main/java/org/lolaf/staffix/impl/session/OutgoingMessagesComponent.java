@@ -63,11 +63,15 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     private final FixApplication fixApplication;
     private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
     /**
-     * A {@code SYNC} session's store, null for any other: its messages are replicated as they are built, before the
-     * write, so the follower has them before the counterparty does, then stored after the write like any other.
+     * A {@code SYNC} session's store, null for any other: its messages are stored, so replicated, as they are built,
+     * before the write, so the follower has them before the counterparty does.
      */
     private final ReplicatingStore syncReplicatingStore;
     private final SentMessageStore sentMessageStore;
+    /**
+     * Does nothing for a {@code SYNC} session, whose message was stored as it was built.
+     */
+    private final SentMessageStore storeUnlessStored;
     private final Consumer<FixSessionFixMessageContext> beforeWrite;
     private final Consumer<FixSessionBufferedFixMessageContext> beforeBufferedWrite;
     private final FixMessagesLogger.Logger fixMessagesLogger;
@@ -101,8 +105,10 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         this.sentMessageStore = fixSessionMessagesStore instanceof ReplicatingStore
                 ? ((ReplicatingStore) fixSessionMessagesStore)::storeMessageSent
                 : (messageType, outgoingSeqNum, message) -> fixSessionMessagesStore.storeMessageSent(outgoingSeqNum, message);
-        this.beforeWrite = syncReplicatingStore == null ? null : this::replicateAndAwait;
-        this.beforeBufferedWrite = syncReplicatingStore == null ? null : this::replicateAndAwait;
+        this.storeUnlessStored = syncReplicatingStore == null ? this::storeSent : (messageType, outgoingSeqNum, message) -> {
+        };
+        this.beforeWrite = syncReplicatingStore == null ? null : this::storeAndAwaitReplicated;
+        this.beforeBufferedWrite = syncReplicatingStore == null ? null : this::storeAndAwaitReplicated;
         this.fixMessagesLogger = fixMessagesLogger;
         this.fixSessionId = fixSessionId;
         this.clock = clock;
@@ -344,7 +350,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
             fixApplication.onMessageSendingFailure(fixSession, sentMessageType, message.position(0), sendingError);
         }
         if (storeAndLogMessage) {
-            storeSent(sentMessageType, outgoingSeqNum, message);
+            storeUnlessStored.store(sentMessageType, outgoingSeqNum, message);
             logOutgoingFixMessage(message.position(0), context, sendingError);
         } else if (sendingError != null) {
             logSendingFailure(message.position(0), sendingError);
@@ -362,15 +368,15 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         }
     }
 
-    private void replicateAndAwait(FixSessionFixMessageContext ctx) {
-        replicateBeforeWrite(ctx);
+    private void storeAndAwaitReplicated(FixSessionFixMessageContext ctx) {
+        storeBeforeWrite(ctx);
         syncReplicatingStore.awaitReplicated();
     }
 
-    private void replicateAndAwait(FixSessionBufferedFixMessageContext batch) {
+    private void storeAndAwaitReplicated(FixSessionBufferedFixMessageContext batch) {
         FixSessionFixMessageContext[] sendingContexts = batch.getSendingContexts();
         for (int i = 0; i < batch.getSendingContextsCount(); i++) {
-            replicateBeforeWrite(sendingContexts[i]);
+            storeBeforeWrite(sendingContexts[i]);
         }
         syncReplicatingStore.awaitReplicated();
     }
@@ -378,11 +384,11 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     /**
      * The message is written up to its position, not yet flipped by the IO session.
      */
-    private void replicateBeforeWrite(FixSessionFixMessageContext ctx) {
+    private void storeBeforeWrite(FixSessionFixMessageContext ctx) {
         ByteBuffer message = ctx.getMessage();
         int end = message.position();
         int limit = message.limit();
-        syncReplicatingStore.replicateSent(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
+        storeSent(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
         message.limit(limit).position(end);
     }
 
@@ -432,7 +438,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
             ByteBuffer message = ctx.build();
             int end = message.position();
             int limit = message.limit();
-            storeSent(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
+            storeUnlessStored.store(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
             logOutgoingFixMessage(message.position(0), ctx, null);
             message.limit(limit).position(end);
             rightBeforeWrite.run();

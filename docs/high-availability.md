@@ -103,8 +103,8 @@ Each session picks one.
 - **`ASYNC`**: each write is replicated as it is made, after the message went out. Nothing waits unless a follower is
   a whole `logCapacity` behind, so it costs the session almost nothing; a leader that fails may have sent messages the
   follower never received, which the new leader covers by moving its sequence numbers ahead.
-- **`SYNC_RECEIVED`**: a message is replicated before it is sent, and the send waits for the follower to have read it
-  into memory, not to have written it. The counterparty never receives a message the follower does not have: a leader
+- **`SYNC_RECEIVED`**: a message is stored and replicated before it is sent, and the send waits for the follower to have
+  read it into memory, not to have written it. The counterparty never receives a message the follower does not have: a leader
   that fails is replaced by a follower that first writes everything it received. A send does not wait for the
   follower's store write, so a durable follower store costs it nothing, given `followerStoreWriterThreads`; see
   [Latency](high-availability-operations.md#latency).
@@ -112,6 +112,10 @@ Each session picks one.
   pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
   `ASYNC` with the defaults, 15 µs with the replication busy spinning; see
   [Latency](high-availability-operations.md#latency).
+
+A `SYNC` message is written to the leader's own store before it goes out, where any other is written after: a store that
+forces its writes to disk, not behind the [async wrapper](stores-and-loggers.md#taking-io-off-the-session-thread), then
+adds that write to the latency of each send.
 
 What each mode loses when a node fails:
 

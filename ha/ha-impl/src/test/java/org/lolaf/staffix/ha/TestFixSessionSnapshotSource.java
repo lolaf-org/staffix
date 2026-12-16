@@ -40,16 +40,30 @@ import static org.mockito.Mockito.when;
 class TestFixSessionSnapshotSource {
 
     private final FixSessionMessagesStore store = mock(FixSessionMessagesStore.class);
-    private final FixSessionSnapshotSource source = new FixSessionSnapshotSource(store,
+    private final SnapshotStore snapshotStore = new SnapshotStore(store);
+    private final FixSessionSnapshotSource source = new FixSessionSnapshotSource(snapshotStore,
             UnencryptedMessageTypes.of(List.of("S")));
 
     @Test
-    void theStateIsBothSeqNumsAndCoversUpToTheLastOutgoingOne() {
+    void itIsReadableOnceTheStoreStartedAndWhatItHoldsIsKnown() {
+        assertThat(source.isReadable()).isFalse();
+
+        when(store.isStarted()).thenReturn(true);
+        assertThat(source.isReadable()).as("started, what it holds not read yet").isFalse();
+
+        when(store.getOutgoingSeqNum()).thenReturn(1L);
+        snapshotStore.onStarted();
+        assertThat(source.isReadable()).isTrue();
+    }
+
+    @Test
+    void theStateIsBothSeqNumsAndCoversUpToTheLastMessageStored() {
         when(store.getIncomingSeqNum()).thenReturn(21L);
         when(store.getOutgoingSeqNum()).thenReturn(13L);
+        snapshotStore.onStored(10);
         ByteBuffer state = ByteBuffer.allocate(SnapshotSource.MAX_STATE_BYTES);
 
-        assertThat(source.captureState(state)).isEqualTo(12);
+        assertThat(source.captureState(state)).as("11 and 12 are numbered, not stored yet").isEqualTo(10);
 
         assertThat(state.position()).isEqualTo(FixSessionSnapshotSource.STATE_BYTES);
         assertThat(state.getLong(0)).isEqualTo(21);

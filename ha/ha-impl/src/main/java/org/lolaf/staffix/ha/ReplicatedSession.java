@@ -181,25 +181,25 @@ public final class ReplicatedSession {
         /**
          * The session's own store, which a snapshot reads off the session's thread.
          */
-        FixSessionMessagesStore store;
+        SnapshotStore snapshotStore;
 
         StreamReplicationMode getStreamReplicationMode() {
             return StreamReplicationMode.from(replicationMode.getCode());
         }
 
         SnapshotSource newSnapshotSource() {
-            return new FixSessionSnapshotSource(store, unencryptedMessageTypes);
+            return new FixSessionSnapshotSource(snapshotStore, unencryptedMessageTypes);
         }
 
         Config notReplicated() {
             return new Config(ReplicationMode.NONE, null, syncAckLatencyEnabled, unencryptedMessageTypes, storageIdentity,
-                    store);
+                    snapshotStore);
         }
 
         static Config of(HaSessionSettings settings, FixSessionMessagesStore store) {
             return new Config(settings.getReplicationMode(), ackWaitOf(settings), settings.isSyncAckLatencyEnabled(),
                     UnencryptedMessageTypes.of(settings.getUnencryptedMessageTypes()), store.getStorageIdentity().orElse(null),
-                    store);
+                    new SnapshotStore(store));
         }
 
         private static @Nullable AckWait ackWaitOf(HaSessionSettings settings) {

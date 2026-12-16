@@ -49,7 +49,7 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
     private final FixSessionMessagesStore store;
     private final StreamWriter writer;
     private final ReplicatedSession session;
-    private final ReplicatedAhead replicatedAhead;
+    private final SnapshotStore snapshotStore;
     private final Timer syncReceivedAckLatency;
     private final Timer syncAppliedAckLatency;
     private final Consumer<FixSessionMessagesStore> onStarted;
@@ -68,25 +68,11 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
         this.store = store;
         this.writer = writer;
         this.session = session;
-        this.replicatedAhead = new ReplicatedAhead();
+        this.snapshotStore = session.getConfig().getSnapshotStore();
         this.syncReceivedAckLatency = syncReceivedAckLatency;
         this.syncAppliedAckLatency = syncAppliedAckLatency;
         this.sessionSyncAckLatency = Timer.VoidTimer.getInstance();
         this.onStarted = onStarted;
-    }
-
-    /**
-     * Appends what the session's store write will be once the message is sent, deciding as the session does: the
-     * message itself when storable and not filtered, else the next outgoing seqnum.
-     */
-    @Override
-    public void replicateSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
-        if (messageType.isStorable() && !store.filter(messageType, message)) {
-            append(StoreEventType.STORE_MESSAGE, outgoingSeqNum, messageType.codeHash(), message);
-        } else {
-            append(StoreEventType.STORE_OUTGOING_SEQ_NUM, outgoingSeqNum + 1, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
-        }
-        replicatedAhead.add(outgoingSeqNum);
     }
 
     @Override
@@ -119,6 +105,7 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
     @Override
     public FixSessionMessagesStore start() {
         store.start();
+        snapshotStore.onStarted();
         onStarted.accept(this);
         return this;
     }
@@ -168,7 +155,7 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
     @Override
     public void resetSequenceNumbers() {
         store.resetSequenceNumbers();
-        replicatedAhead.clear();
+        snapshotStore.onReset();
         append(StoreEventType.RESET_SEQ_NUM, 0, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
     }
 
@@ -196,9 +183,7 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
     @Override
     public void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
         store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
-        if (replicatedAhead.remove(nextOutgoingSeqNum - 1)) {
-            return;
-        }
+        snapshotStore.onStored(nextOutgoingSeqNum - 1);
         append(StoreEventType.STORE_OUTGOING_SEQ_NUM, nextOutgoingSeqNum, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
     }
 
@@ -223,9 +208,7 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
         int limit = message.limit();
         store.storeMessageSent(outgoingSeqNum, message);
         message.limit(limit).position(position);
-        if (replicatedAhead.remove(outgoingSeqNum)) {
-            return;
-        }
+        snapshotStore.onStored(outgoingSeqNum);
         append(StoreEventType.STORE_MESSAGE, outgoingSeqNum, messageTypeHash, message);
     }
 
@@ -259,58 +242,5 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
         }
         return session.getConfig().getUnencryptedMessageTypes().isUnencrypted(messageTypeHash) 
                 ? RecordFlag.PLAINTEXT : RecordFlag.NONE;
-    }
-
-    /**
-     * The outgoing seqnums replicated ahead of their store write, oldest first: a write of one of them is the one
-     * already in the log. Seqnums only grow between resets, so one older than the write looked at is a write that
-     * never came, and is dropped. One thread at a time, like the writes.
-     */
-    private static final class ReplicatedAhead {
-
-        private long[] seqNums;
-        private int head;
-        private int size;
-
-        private ReplicatedAhead() {
-            this.seqNums = new long[16];
-        }
-
-        void add(long seqNum) {
-            if (size == seqNums.length) {
-                long[] grown = new long[seqNums.length * 2];
-                for (int i = 0; i < size; i++) {
-                    grown[i] = seqNums[(head + i) % seqNums.length];
-                }
-                seqNums = grown;
-                head = 0;
-            }
-            seqNums[(head + size) % seqNums.length] = seqNum;
-            size++;
-        }
-
-        /**
-         * @return whether {@code seqNum} was replicated ahead, and is now taken off
-         */
-        boolean remove(long seqNum) {
-            while (size > 0 && seqNums[head] < seqNum) {
-                pop();
-            }
-            if (size > 0 && seqNums[head] == seqNum) {
-                pop();
-                return true;
-            }
-            return false;
-        }
-
-        void clear() {
-            head = 0;
-            size = 0;
-        }
-
-        private void pop() {
-            head = (head + 1) % seqNums.length;
-            size--;
-        }
     }
 }

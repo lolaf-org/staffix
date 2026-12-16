@@ -24,7 +24,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A session store whose writes can be held, stalling a follower that applies them on its network thread.
+ * A session store whose writes can be held, stalling the thread that makes them: a follower's network thread, or a
+ * leader's session thread.
  */
 @RequiredArgsConstructor
 class HoldableStore implements FixSessionMessagesStore {
@@ -40,6 +41,7 @@ class HoldableStore implements FixSessionMessagesStore {
     @Delegate(excludes = Held.class)
     private final FixSessionMessagesStore delegate;
     private final AtomicInteger resets = new AtomicInteger();
+    private final AtomicInteger messagesHeld = new AtomicInteger();
     private volatile CountDownLatch writesHeld = new CountDownLatch(0);
 
     void hold() {
@@ -48,6 +50,10 @@ class HoldableStore implements FixSessionMessagesStore {
 
     void release() {
         writesHeld.countDown();
+    }
+
+    boolean isHoldingAMessage() {
+        return messagesHeld.get() > 0;
     }
 
     /**
@@ -71,7 +77,12 @@ class HoldableStore implements FixSessionMessagesStore {
 
     @Override
     public void storeMessageSent(long outgoingSeqNum, ByteBuffer message) {
-        awaitRelease();
+        messagesHeld.incrementAndGet();
+        try {
+            awaitRelease();
+        } finally {
+            messagesHeld.decrementAndGet();
+        }
         delegate.storeMessageSent(outgoingSeqNum, message);
     }
 

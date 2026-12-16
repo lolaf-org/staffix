@@ -316,7 +316,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         assertThat(a.ha.getStatus().getFollowerConnections()).singleElement().satisfies(follower -> assertThat(follower.isInSync()).isTrue());
 
         b.engine.replace(MAIN);
-        a.ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        a.ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore(), new RecordingProbes()).start();
 
         await().until(() -> b.engine.store(MAIN) != replicaStore && b.ha.getSessionStatuses().get(0).isInSync());
         await().untilAsserted(() ->
@@ -346,7 +346,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
         RecordingEngine.RecordingStore leaderStore = new RecordingEngine.RecordingStore();
         leaderStore.storageIdentity = a.store.getStorageIdentity().orElseThrow();
-        ReplicatingStore store = a.ha.replicatingStore(sync, leaderStore.start(), new RecordingProbes());
+        ReplicatingStore store = a.ha.replicatingStore(sync, leaderStore, new RecordingProbes());
+        store.start();
         await().until(() -> b.ha.getNode().leader().getStream(streamName).getLeaderMode() == StreamReplicationMode.SYNC_APPLIED
                 && b.ha.getSessionStatuses().get(0).isInSync() && a.ha.getNode().stream(streamName).isInSync());
         store.storeNextIncomingSeqNum(7);
@@ -363,7 +364,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
                 .highAvailability(FixSessionSettings.HaSessionSettings.builder().replicationMode(ReplicationMode.SYNC_RECEIVED).build())
                 .build());
         b.engine.replace(syncReceived);
-        ReplicatingStore store = a.ha.replicatingStore(syncReceived, new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        ReplicatingStore store = a.ha.replicatingStore(syncReceived, new RecordingEngine.RecordingStore(), new RecordingProbes());
+        store.start();
         startPairInSync();
 
         store.storeNextIncomingSeqNum(7);
@@ -376,7 +378,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void theMetersFollowTheReplicationOnBothNodes() {
-        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore(), new RecordingProbes());
+        store.start();
         startPairInSync();
         RecordingMeters leader = a.engine.meters;
         RecordingMeters follower = b.engine.meters;
@@ -409,7 +412,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void theMetersCountWhatTheReplicationDidOverTheNodesLife() {
-        ReplicatingStore store = a.ha.replicatingStore(untilAcked(MAIN), new RecordingEngine.RecordingStore().start(), new RecordingProbes());
+        ReplicatingStore store = a.ha.replicatingStore(untilAcked(MAIN), new RecordingEngine.RecordingStore(), new RecordingProbes());
+        store.start();
         startPairInSync();
         RecordingMeters leader = a.engine.meters;
         RecordingMeters follower = b.engine.meters;
@@ -513,7 +517,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingMeters untimedMeters = new RecordingMeters();
         b.engine.replace(sync(MAIN, true));
         RecordingEngine.RecordingStore timedStore = new RecordingEngine.RecordingStore();
-        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), timedStore.start(), new RecordingProbes());
+        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), timedStore, new RecordingProbes());
+        timed.start();
         startPairInSync();
 
         timed.onSessionMeters(timedMeters);
@@ -522,7 +527,8 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingEngine.RecordingStore untimedStore = new RecordingEngine.RecordingStore();
         // rebuilt on the same storage: another identity would announce the session again, out of sync until answered
         untimedStore.storageIdentity = timedStore.storageIdentity;
-        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), untimedStore.start(), new RecordingProbes());
+        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), untimedStore, new RecordingProbes());
+        untimed.start();
         untimed.onSessionMeters(untimedMeters);
         untimed.storeNextIncomingSeqNum(8);
         untimed.awaitReplicated();
@@ -585,8 +591,9 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void aSyncSendWithoutAFollowerIsCountedUnacknowledged() {
-        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore().start(),
+        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore(),
                 new RecordingProbes());
+        store.start();
         a.election.elect(Role.LEADER, 3, "a");
         a.start();
         await().until(() -> a.engine.activity.contains("activate, stores open 0"));
@@ -605,8 +612,9 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         FixSessionSettings quorumOfTwo = sync(MAIN, false);
         quorumOfTwo = quorumOfTwo.toBuilder().highAvailability(quorumOfTwo.getHighAvailability().toBuilder()
                 .replicationQuorum(2).build()).build();
-        ReplicatingStore store = a.ha.replicatingStore(quorumOfTwo, new RecordingEngine.RecordingStore().start(),
+        ReplicatingStore store = a.ha.replicatingStore(quorumOfTwo, new RecordingEngine.RecordingStore(),
                 new RecordingProbes());
+        store.start();
         startPairInSync();
 
         store.storeNextIncomingSeqNum(7);

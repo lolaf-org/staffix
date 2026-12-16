@@ -509,24 +509,24 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     @Test
-    void aSyncSessionReplicatesEachMessageAndWaitsBeforeWritingItThenStoresIt() {
+    void aSyncSessionStoresEachMessageOnceThenWaitsForItsReplicationBeforeWritingIt() {
         withHighAvailability();
 
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
         logonClient();
 
         await().untilAsserted(() -> assertThat(stores.get(0).outgoingWrites)
-                .startsWith("replicate 1", "await", "outgoing 2")
+                .startsWith("outgoing 2", "await")
                 .containsOnlyOnce("outgoing 2"));
     }
 
     @Test
-    void aSyncBatchReplicatesAllItsMessagesThenWaitsOnce() {
+    void aSyncBatchStoresAllItsMessagesThenWaitsOnceBeforeWritingThem() {
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
         logonClient();
         FixSession fixSession = getFixSession(ConnectorType.INITIATOR);
-        await().until(() -> stores.get(0).outgoingWrites.contains("outgoing 2"));
+        await().until(() -> stores.get(0).outgoingWrites.contains("await"));
         stores.get(0).outgoingWrites.clear();
 
         for (int i = 1; i <= 3; i++) {
@@ -535,7 +535,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         fixSession.flush();
 
         await().untilAsserted(() -> assertThat(stores.get(0).outgoingWrites)
-                .containsExactly("replicate 2", "replicate 3", "replicate 4", "await", "message 2 C", "message 3 C", "message 4 C"));
+                .containsExactly("message 2 C", "message 3 C", "message 4 C", "await"));
         List<TestingDecodedFixMessage> received = getDecodedFixMessages(ConnectorType.ACCEPTOR);
         assertMessageReceived(received, Subject.get(), "subject-1");
         assertMessageReceived(received, Subject.get(), "subject-3");
@@ -550,7 +550,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
 
         await().untilAsserted(() -> assertThat(stores.get(0).outgoingWrites)
                 .containsOnlyOnce("outgoing 2")
-                .noneMatch(write -> write.startsWith("replicate") || write.equals("await")));
+                .doesNotContain("await"));
     }
 
     @Test
@@ -660,11 +660,6 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         public void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
             outgoingWrites.add("outgoing " + nextOutgoingSeqNum);
             store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
-        }
-
-        @Override
-        public void replicateSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
-            outgoingWrites.add("replicate " + outgoingSeqNum);
         }
 
         @Override

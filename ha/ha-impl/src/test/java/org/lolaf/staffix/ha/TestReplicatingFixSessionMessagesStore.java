@@ -46,7 +46,6 @@ class TestReplicatingFixSessionMessagesStore {
 
     private static final String MESSAGE = "8=FIX.4.4\u00019=5\u000135=D\u000110=000\u0001";
     private static final MessageType NEW_ORDER = MessageType.of("D", false);
-    private static final MessageType HEARTBEAT = MessageType.of("0", true);
 
     private static final int MAX_PAYLOAD_LENGTH = 1024;
 
@@ -162,31 +161,6 @@ class TestReplicatingFixSessionMessagesStore {
                 assertThat(alert.getMessage()).contains("longer than half the replication log"));
     }
 
-    /**
-     * Fewer bytes than writes rather than zero: a one-off may land in the window while the JIT settles, whereas an
-     * object per write would cost at least 16 bytes each.
-     */
-    private static MessageType messageType(boolean storable) {
-        return storable ? NEW_ORDER : HEARTBEAT;
-    }
-
-    private ReplicatingStore syncStore() {
-        return replicatingStore(session("main", FixSessionType.INITIATOR), local, new RecordingProbes());
-    }
-
-    @Test
-    void aMessageReplicatedBeforeItIsSentIsOnlyStoredLocallyAfter() {
-        ReplicatingStore store = syncStore();
-
-        store.replicateSent(messageType(true), 5, message());
-        assertThat(local.calls).as("the local store waits for the send").isEmpty();
-        store.storeMessageSent(5, message());
-
-        assertThat(local.calls).containsExactly("message 5");
-        assertThat(nextEvent()).isEqualTo("0 0 5 " + MESSAGE);
-        assertThat(nextEvent()).as("logged once").isEqualTo("none");
-    }
-
     @Test
     void aMessageOfAnUnencryptedTypeIsLoggedPlaintextAndAnUntypedOneOrAnEventWithoutOneIsNot() {
         ReplicatingStore store = replicatingStore(session("main", FixSessionType.INITIATOR).toBuilder()
@@ -205,100 +179,6 @@ class TestReplicatingFixSessionMessagesStore {
         assertThat(writers.getLastFlag()).as("untyped").isEqualTo(RecordFlag.NONE);
         assertThat(nextEvent()).isEqualTo("0 2 8 ");
         assertThat(writers.getLastFlag()).isEqualTo(RecordFlag.NONE);
-    }
-
-    @Test
-    void anAdminMessageReplicatedBeforeItIsSentLogsTheNextOutgoingSeqNumOnce() {
-        ReplicatingStore store = syncStore();
-
-        store.replicateSent(messageType(false), 5, message());
-        store.storeNextOutgoingSeqNum(6);
-
-        assertThat(local.calls).containsExactly("outgoing 6");
-        assertThat(nextEvent()).isEqualTo("0 2 6 ");
-        assertThat(nextEvent()).isEqualTo("none");
-    }
-
-    @Test
-    void aBatchReplicatedBeforeItIsSentIsLoggedOnce() {
-        ReplicatingStore store = syncStore();
-
-        for (long seq = 5; seq <= 7; seq++) {
-            store.replicateSent(messageType(true), seq, message());
-        }
-        for (long seq = 5; seq <= 7; seq++) {
-            store.storeMessageSent(seq, message());
-        }
-
-        assertThat(nextEvent()).startsWith("0 0 5 ");
-        assertThat(nextEvent()).startsWith("0 0 6 ");
-        assertThat(nextEvent()).startsWith("0 0 7 ");
-        assertThat(nextEvent()).isEqualTo("none");
-    }
-
-    /**
-     * The sends ahead wrap around their first capacity before they outgrow it, so growing keeps them oldest first.
-     */
-    @Test
-    void moreSendsAheadThanTheFirstCapacityAreEachLoggedOnce() {
-        ReplicatingStore store = syncStore();
-        for (long seq = 1; seq <= 10; seq++) {
-            store.replicateSent(messageType(true), seq, message());
-            store.storeMessageSent(seq, message());
-        }
-
-        for (long seq = 11; seq <= 50; seq++) {
-            store.replicateSent(messageType(true), seq, message());
-        }
-        for (long seq = 11; seq <= 50; seq++) {
-            store.storeMessageSent(seq, message());
-        }
-
-        for (long seq = 1; seq <= 50; seq++) {
-            assertThat(nextEvent()).startsWith("0 0 " + seq + " ");
-        }
-        assertThat(nextEvent()).isEqualTo("none");
-    }
-
-    @Test
-    void aWriteNotReplicatedAheadIsLoggedAsAlways() {
-        ReplicatingStore store = syncStore();
-        store.replicateSent(messageType(true), 5, message());
-
-        store.storeNextOutgoingSeqNum(3);
-        store.storeMessageSent(5, message());
-
-        assertThat(nextEvent()).startsWith("0 0 5 ");
-        assertThat(nextEvent()).as("an operator setting it lower meanwhile").isEqualTo("0 2 3 ");
-        assertThat(nextEvent()).isEqualTo("none");
-    }
-
-    @Test
-    void aSendWhoseWriteNeverCameIsForgottenByTheNext() {
-        ReplicatingStore store = syncStore();
-        store.replicateSent(messageType(true), 5, message());
-        store.replicateSent(messageType(true), 6, message());
-
-        store.storeMessageSent(6, message());
-        store.storeMessageSent(5, message());
-
-        assertThat(nextEvent()).startsWith("0 0 5 ");
-        assertThat(nextEvent()).startsWith("0 0 6 ");
-        assertThat(nextEvent()).as("5 dropped from those replicated ahead").startsWith("0 0 5 ");
-        assertThat(nextEvent()).isEqualTo("none");
-    }
-
-    @Test
-    void aResetForgetsWhatWasReplicatedAhead() {
-        ReplicatingStore store = syncStore();
-        store.replicateSent(messageType(true), 5, message());
-
-        store.resetSequenceNumbers();
-        store.storeMessageSent(5, message());
-
-        assertThat(nextEvent()).startsWith("0 0 5 ");
-        assertThat(nextEvent()).startsWith("0 3 0");
-        assertThat(nextEvent()).startsWith("0 0 5 ");
     }
 
     @Test
@@ -361,6 +241,10 @@ class TestReplicatingFixSessionMessagesStore {
         assertThat(writers.getOpenWriters()).isZero();
     }
 
+    /**
+     * Fewer bytes than writes rather than zero: a one-off may land in the window while the JIT settles, whereas an
+     * object per write would cost at least 16 bytes each.
+     */
     @Test
     void writesAllocateNothingPerWrite() {
         local.recording = false;

@@ -173,23 +173,16 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
     interface ReplicatingStore extends FixSessionMessagesStore {
 
         /**
-         * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session as a message is
-         * built, before it goes out: replicates the store write its sending makes afterwards, which then only applies
-         * locally. {@code message} is read from its position to its limit and left as it is.
-         */
-        void replicateSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message);
-
-        /**
          * {@link #storeMessageSent(long, ByteBuffer)} with the message's type, which a session gives its replicating
          * store so the replication can tell its messages apart without reading them.
          */
         void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message);
 
         /**
-         * Called by a {@code SYNC} session after {@link #replicateSent}, before the message goes out, from the
-         * session's thread. Returns when the follower has every write replicated so far, when
-         * {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or at once while no follower
-         * is in sync, so that a lost follower never stops the session sending.
+         * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session once it stored
+         * a message, before the message goes out, from the session's thread. Returns when the follower has every write
+         * replicated so far, when {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or
+         * at once while no follower is in sync, so that a lost follower never stops the session sending.
          */
         void awaitReplicated();
     }

@@ -127,6 +127,22 @@ final class Counterparty extends Fix44Application {
         awaitAnswerProcessed();
     }
 
+    /**
+     * Sends a request without waiting for its answer.
+     *
+     * @return the Subject of the answer to come
+     */
+    String request() {
+        String request = "ping " + requests.incrementAndGet();
+        session.send(session.newEncoder(EmailEncoder.class).begin().setSubject(request), null);
+        return ANSWER_PREFIX + request;
+    }
+
+    void awaitAnswer(String subject) {
+        await().until(() -> answered.contains(subject));
+        awaitAnswerProcessed();
+    }
+
     void roundTrips(int count) {
         EmailEncoder ping = session.newEncoder(EmailEncoder.class).asReusable();
         for (int i = 0; i < count; i++) {

@@ -122,6 +122,7 @@ class TestSwitchover {
     private Duration logFullTimeout = Duration.ofSeconds(1);
     private Duration slowFollowerHoldOff = Duration.ofSeconds(1);
     private Duration replicationAckTimeout = Duration.ofSeconds(1);
+    private HoldableStore leaderStore;
     private HoldableStore followerStore;
     private Supplier<FixEngine> startFollower;
     private FixEngine follower;
@@ -694,7 +695,15 @@ class TestSwitchover {
         await().during(Duration.ofMillis(300)).until(() -> file.lastModified() == writtenByTheLeaderAt);
     }
 
+    private static HoldableStore holdableStore(String name) {
+        return new HoldableStore(new MemoryMessagesStore.MemoryStoreFactoryImpl()
+                .newInstance(MemoryMessageStoreSettings.builder().build()).getStore(ACCEPTOR_ID, new ProbesImpl(ProbeScope.builder().type("session").name(name).build())));
+    }
+
     private FixMessagesStoreSettings storeOf(String nodeId) {
+        if (leaderStore != null && nodeId.equals("a")) {
+            return TestingFixMessagesStoreSettings.builder().testingFixSessionMessagesStore(leaderStore).build();
+        }
         if (followerStore != null && nodeId.equals("b")) {
             return TestingFixMessagesStoreSettings.builder().testingFixSessionMessagesStore(followerStore).build();
         }
@@ -817,14 +826,49 @@ class TestSwitchover {
     }
 
     /**
+     * The message has its seqnum but is not in the leader's store yet, so the snapshot does not carry it: it must reach
+     * the follower once stored, or the new leader gap fills it.
+     */
+    @ParameterizedTest
+    @EnumSource(value = ReplicationMode.class, names = {"ASYNC", "SYNC_RECEIVED", "SYNC_APPLIED"})
+    void aMessageBeingSentWhileAFollowerIsCaughtUpIsResentByTheNewLeader(ReplicationMode mode) {
+        leaderStore = holdableStore("leader");
+        start(Pair.ACCEPTORS, mode);
+        follower.stop(Deadline.of(Duration.ofSeconds(5)));
+        await().until(() -> a.getStatus().getFollowerConnections().stream().noneMatch(HaStatus.FollowerConnection::isInSync));
+        long heldSeqNum = counterpartyIncomingSeqNum();
+
+        leaderStore.hold();
+        String answer;
+        try {
+            answer = counterparty.request();
+            await().until(leaderStore::isHoldingAMessage);
+            follower = startFollower.get();
+            await().until(() -> b.getStatus().getLeader() != null && b.getStatus().getLeader().isInSync());
+        } finally {
+            leaderStore.release();
+        }
+        counterparty.awaitAnswer(answer);
+
+        assertThat(a.switchover()).isEqualTo(SwitchoverOutcome.TRANSFERRED);
+        await().until(() -> counterparty.logons.get() == 2);
+        int receivedBefore = counterpartyLog.getIncomingMessages().size();
+        counterpartyEngine.setIncomingSeqNum(counterpartySession, heldSeqNum);
+        counterparty.roundTrips(1);
+
+        await().untilAsserted(() -> assertThat(receivedSince(receivedBefore)).as("resent, not gap filled")
+                .anyMatch(message -> message.contains("|34=" + heldSeqNum + "|") && message.contains("|43=Y|")
+                        && message.contains("|147=" + answer + "|")));
+    }
+
+    /**
      * Unlike a restarted follower, a dropped one keeps its copy, which a snapshot completes with only what it missed,
      * under a running session.
      */
     @ParameterizedTest
     @EnumSource(value = ReplicationMode.class, names = {"ASYNC", "SYNC_RECEIVED", "SYNC_APPLIED"})
     void aFollowerDroppedAsTooSlowIsCaughtUpAndTakesOverCleanly(ReplicationMode mode) {
-        followerStore = new HoldableStore(new MemoryMessagesStore.MemoryStoreFactoryImpl()
-                .newInstance(MemoryMessageStoreSettings.builder().build()).getStore(ACCEPTOR_ID, new ProbesImpl(ProbeScope.builder().type("session").name("follower").build())));
+        followerStore = holdableStore("follower");
         followerStallTimeout = Duration.ZERO;
         logFullTimeout = Duration.ofMillis(200);
         slowFollowerHoldOff = Duration.ofMillis(100);
