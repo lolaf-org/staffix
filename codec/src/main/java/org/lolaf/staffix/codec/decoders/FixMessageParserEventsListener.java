@@ -17,11 +17,13 @@ package org.lolaf.staffix.codec.decoders;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.codec.DecodingException;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.time.UTCTime;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 
 /**
@@ -31,11 +33,59 @@ import java.util.List;
  */
 public interface FixMessageParserEventsListener {
 
-    default void onMessageDecoded(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    /**
+     * A whole message was read, whatever its outcome, which {@link #onMessageDecoded} or {@link #onMessageDecodingFailed}
+     * then reports.
+     *
+     * @param messageType      the type of the message
+     * @param localReceiveTime when the message was received
+     * @param message          the message as it was received, from its position to its limit, to be left as given
+     */
+    default void onMessageReceived(MessageType messageType, UTCTime localReceiveTime, ByteBuffer message) {
 
     }
 
-    default void onMessageDecodingFailed(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+    /**
+     * A decoder threw while it was given a field, which rejects the message.
+     *
+     * @param messageType the type of the message
+     * @param fieldTag    the field
+     * @param failure     what the decoder threw
+     */
+    default void onFieldProcessingFailed(MessageType messageType, int fieldTag, Exception failure) {
+
+    }
+
+    /**
+     * A message was read and its decoder accepted it.
+     *
+     * @param messageType             the type of the message
+     * @param fixMessageDecoder       its decoder
+     * @param incomingSeqNum          its MsgSeqNum(34)
+     * @param possibleDuplicate       whether it carries PossDupFlag(43)=Y
+     * @param possResend              whether it carries PossResend(97)=Y
+     * @param localReceiveTimeInNanos when it was received, on the monotonic clock
+     * @param localReceiveTime        when it was received
+     * @param message                 the message as it was received, from its position to its limit, to be left as given
+     */
+    default void onMessageDecoded(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime, ByteBuffer message) {
+
+    }
+
+    /**
+     * A message is not to be handled: garbled, out of sequence or rejected, or only partly received yet.
+     *
+     * @param messageType             the type of the message
+     * @param fixMessageDecoder       its decoder
+     * @param incomingSeqNum          its MsgSeqNum(34)
+     * @param decodingFailureCause    why, a {@link org.lolaf.staffix.api.codec.NotEnoughDataException} for a message that
+     *                                is read again once the rest of it arrives
+     * @param localReceiveTimeInNanos when it was received, on the monotonic clock
+     * @param localReceiveTime        when it was received
+     * @param message                 the message as it was received, from its position to its limit, to be left as given,
+     *                                or null when it could not be read whole
+     */
+    default void onMessageDecodingFailed(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime, @Nullable ByteBuffer message) {
 
     }
 

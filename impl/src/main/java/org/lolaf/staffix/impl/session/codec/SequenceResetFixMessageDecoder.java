@@ -82,7 +82,7 @@ public class SequenceResetFixMessageDecoder extends AbstractAdminFixMessageDecod
     @Override
     public void onDecodedLocal(FixSession fixSession, boolean possDupFlag, boolean possResend) {
         FixSessionImpl fixSessionImpl = getFixSession();
-        long nextNumIn = getFixSessionMessagesStore().getIncomingSeqNum();
+        long nextNumIn = getSessionPipeline().getIncomingSeqNum();
 
         if (isHardReset()) {
             processHardReset(fixSessionImpl, nextNumIn);
@@ -102,7 +102,7 @@ public class SequenceResetFixMessageDecoder extends AbstractAdminFixMessageDecod
         } else {
             fixSessionImpl.logEvent("Processing hard SequenceReset with NewSeqNum %s", newSeqNo);
         }
-        getFixSessionMessagesStore().storeNextIncomingSeqNum(newSeqNo);
+        getIncomingPipeline().storeNextIncomingSeqNum(newSeqNo);
         // A hard reset arriving while a ResendRequest(35=2) of ours is still outstanding is not something section
         // 4.8.6 contemplates - a gap fill is the only defined answer to a resend request - but it is what a peer that
         // has lost its store and cannot satisfy the request reaches for.
@@ -129,7 +129,7 @@ public class SequenceResetFixMessageDecoder extends AbstractAdminFixMessageDecod
             return;
         }
         fixSessionImpl.logEvent("Processing SequenceReset with gap fill and NewSeqNum %s", newSeqNo);
-        getFixSessionMessagesStore().storeNextIncomingSeqNum(newSeqNo);
+        getIncomingPipeline().storeNextIncomingSeqNum(newSeqNo);
         // a gap fill accounts for the messages below NewSeqNo(36), not for NewSeqNo(36) itself: the last MsgSeqNum(34)
         // it settles is the one before it, and a request ending exactly there is still owed its last message. Do not
         // align this with the hard reset above, which deliberately settles NewSeqNo(36) itself.

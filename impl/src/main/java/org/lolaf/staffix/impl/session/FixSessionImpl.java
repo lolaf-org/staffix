@@ -31,11 +31,9 @@ import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.codec.FixMessageEncodersPool;
 import org.lolaf.staffix.api.executor.MessageExecutor;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.decoders.FixMessageParser;
@@ -43,6 +41,7 @@ import org.lolaf.staffix.impl.FixSessionRuntimeDependencies;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
 import org.lolaf.staffix.impl.executor.SessionMessageExecutors;
+import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.threading.ExternalThread;
 
 import javax.security.auth.Subject;
@@ -90,8 +89,7 @@ public class FixSessionImpl implements FixSession {
     private final SessionWiring wiring;
     @Getter
     private final FixSessionSettings fixSessionSettings;
-    private final FixMessagesLogger.Logger fixMessagesLogger;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
     private final FixSessionStateComponent fixSessionState;
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final HeldOutgoingMessagesComponent heldOutgoingMessages;
@@ -154,8 +152,7 @@ public class FixSessionImpl implements FixSession {
         this.fieldsRegistry = wiring.fieldsRegistry;
         this.clock = wiring.clock;
         this.fixSessionLayerComponents = wiring.components;
-        this.fixSessionMessagesStore = wiring.messagesStore;
-        this.fixMessagesLogger = wiring.messagesLogger;
+        this.sessionPipeline = wiring.pipeline.getSession();
         this.fixMessageParser = wiring.messageParser;
         this.messageExecutors = wiring.messageExecutors;
         this.disconnectedSessionsExecutor = wiring.disconnectedSessionsExecutor;
@@ -169,7 +166,7 @@ public class FixSessionImpl implements FixSession {
         this.adminOperations = fixSessionLayerComponents.get(AdminOperationsComponent.class);
         this.plugins = fixSessionLayerComponents.get(PluginsComponent.class);
         this.fixMessageDecoderProvider = codecs::getTargetDecoder;
-        this.nextExpectedIncomingSeqNumSupplier = fixSessionMessagesStore::getIncomingSeqNum;
+        this.nextExpectedIncomingSeqNumSupplier = sessionPipeline::getIncomingSeqNum;
     }
 
     public boolean hasConfiguredPluginsWithTimeMeasurementRequired() {
@@ -183,8 +180,7 @@ public class FixSessionImpl implements FixSession {
                 throw new IllegalStateException("Fix session application settings " + d + " is missing for session " + fixSessionId.getQualifiedName());
             }
         }
-        fixMessagesLogger.start();
-        fixSessionMessagesStore.start();
+        sessionPipeline.start();
         // important setup encoders clock first, this.fixApplication.setup may create encoders that need the right clock
         codecs.setupEncodersClock();
         List<FixMessageDecoder> fixMessageDecoders = this.fixApplication.setup(fixSessionSettings, this, codecs.getOutgoingMessageTypes());
@@ -297,12 +293,12 @@ public class FixSessionImpl implements FixSession {
 
     @Override
     public void logEvent(String event) {
-        if (!fixMessagesLogger.isLoggingEvents()) {
+        if (!sessionPipeline.isLoggingEvents()) {
             return;
         }
         IOSession connection = ioSession;
         if (connection != null && connection.isWithinIOThread()) {
-            writeEvent(clock.now(), event);
+            sessionPipeline.logEvent(clock.now(), event);
             return;
         }
         writeEventOnTheSessionOwner(clock.now().asImmutable(), event);
@@ -310,35 +306,19 @@ public class FixSessionImpl implements FixSession {
 
     @Override
     public void logEvent(String event, Object... params) {
-        if (!fixMessagesLogger.isLoggingEvents()) {
+        if (!sessionPipeline.isLoggingEvents()) {
             return;
         }
         IOSession connection = ioSession;
         if (connection != null && connection.isWithinIOThread()) {
-            writeEvent(clock.now(), event, params);
+            sessionPipeline.logEvent(clock.now(), event, params);
             return;
         }
         writeEventOnTheSessionOwner(clock.now().asImmutable(), String.format(event, params));
     }
 
     private void writeEventOnTheSessionOwner(UTCTime eventTime, String event) {
-        runOnSessionOwnerThread(() -> writeEvent(eventTime, event));
-    }
-
-    private void writeEvent(UTCTime eventTime, String event) {
-        try {
-            fixMessagesLogger.logEvent(eventTime, event);
-        } catch (FixMessagesLogger.LoggingException ex) {
-            log.error("Failed to log event", ex);
-        }
-    }
-
-    private void writeEvent(UTCTime eventTime, String event, Object... params) {
-        try {
-            fixMessagesLogger.logEvent(eventTime, event, params);
-        } catch (FixMessagesLogger.LoggingException ex) {
-            log.error("Failed to log event", ex);
-        }
+        runOnSessionOwnerThread(() -> sessionPipeline.logEvent(eventTime, event));
     }
 
     @Override
@@ -785,8 +765,7 @@ public class FixSessionImpl implements FixSession {
                     + " in a callback", fixSessionId);
         }
         awaitTheOfflineOwner(stopDeadline);
-        fixMessagesLogger.stop(stopDeadline);
-        fixSessionMessagesStore.stop(stopDeadline);
+        sessionPipeline.stop(stopDeadline);
         codecs.destroyEncodersPools();
     }
 
@@ -845,7 +824,7 @@ public class FixSessionImpl implements FixSession {
 
     void resetSequence(String message) {
         logEvent("Resetting sequence: %s", message);
-        fixSessionMessagesStore.resetSequenceNumbers();
+        sessionPipeline.resetSequenceNumbers();
     }
 
     public void adminSendFixMessage(String fixMessage, char separator, boolean possDupFlag) {

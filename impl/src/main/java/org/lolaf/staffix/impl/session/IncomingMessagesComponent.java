@@ -16,13 +16,16 @@
 package org.lolaf.staffix.impl.session;
 
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.codec.*;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.MessageType;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.decoders.*;
+import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 
 /**
@@ -42,7 +45,8 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
     private final FixSessionImpl fixSession;
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final FixSessionStateComponent fixSessionStateComponent;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
+    private final IncomingMessagesPipeline incomingPipeline;
     private final RetransmissionComponent retransmission;
     private final ResendRecovery resendRecovery;
     private final MessageRejectsComponent messageRejects;
@@ -51,6 +55,22 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
     @Override
     public void onSessionStarted(FixSessionLayerComponents components) {
         plugins = components.get(PluginsComponent.class);
+    }
+
+    /**
+     * An admin message is logged before it is handled, as handling it may log events that only make sense after it. An
+     * application message is logged once handled, so that the log does not delay the application.
+     */
+    @Override
+    public void onMessageReceived(MessageType messageType, UTCTime localReceiveTime, ByteBuffer message) {
+        if (messageType.isAdmin()) {
+            incomingPipeline.log(messageType, localReceiveTime, message);
+        }
+    }
+
+    @Override
+    public void onFieldProcessingFailed(MessageType messageType, int fieldTag, Exception failure) {
+        fixSession.logEvent("Failed to process field %s:%s: %s", messageType, fieldTag, failure.getMessage());
     }
 
     @Override
@@ -76,7 +96,8 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
 
     @Override
     public void onMessageDecoded(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum,
-                                 boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+                                 boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                 ByteBuffer message) {
         fixSessionLayerComponents.onMessageReceived(localReceiveTime);
         if (fixSessionStateComponent.isAdminOnlyMessagesAllowed() && !messageType.isAdmin()) {
             MessageReject reject = MessageReject.builder()
@@ -85,7 +106,8 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
                     .businessRejectReasonCode(BusinessRejectReasonCodes.OTHER)
                     .sessionRejectReasonCode(SessionRejectReasonCodes.OTHER)
                     .build();
-            onMessageDecodingFailed(messageType, fixMessageDecoder, incomingSeqNum, new RejectedMessageException(reject.getMessage()), localReceiveTimeInNanos, localReceiveTime);
+            onMessageDecodingFailed(messageType, fixMessageDecoder, incomingSeqNum, new RejectedMessageException(reject.getMessage()),
+                    localReceiveTimeInNanos, localReceiveTime, message);
             messageRejects.onMessageRejects(messageType, incomingSeqNum, List.of(reject));
             return;
         }
@@ -101,11 +123,11 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
         // is where they decide
         boolean sequenceManagedByDecoder = fixMessageDecoder.managesIncomingSequenceNumber();
         long nextIncomingSeqNum = sequenceManagedByDecoder
-                ? fixSessionMessagesStore.getIncomingSeqNum()
+                ? sessionPipeline.getIncomingSeqNum()
                 : incomingSeqNum + 1;
         // stored before the resend is told about this message: completing a resend schedules the replay of what was
         // queued on top of the gap, and that replay reads what the session expects next from the store
-        fixSessionMessagesStore.storeNextIncomingSeqNum(nextIncomingSeqNum);
+        settle(messageType, nextIncomingSeqNum, localReceiveTime, message);
         if (pendingResendRequest && !sequenceManagedByDecoder) {
             // an ordinary message of the range settles its own MsgSeqNum(34) and nothing else; the decoders that
             // settle more than that say so themselves, which is why they are excluded here
@@ -115,7 +137,26 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
 
     @Override
     public void onMessageDecodingFailed(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum,
-                                        DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+                                        DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime,
+                                        @Nullable ByteBuffer message) {
+        boolean sequenceNumberConsumed = rollBack(messageType, fixMessageDecoder, decodingFailureCause, localReceiveTimeInNanos, localReceiveTime);
+        if (sequenceNumberConsumed) {
+            settle(messageType, incomingSeqNum + 1, localReceiveTime, message);
+        } else if (message != null && !messageType.isAdmin()) {
+            incomingPipeline.log(messageType, localReceiveTime, message);
+        }
+    }
+
+    private void settle(MessageType messageType, long nextIncomingSeqNum, UTCTime localReceiveTime, @Nullable ByteBuffer message) {
+        if (message == null || messageType.isAdmin()) {
+            incomingPipeline.storeNextIncomingSeqNum(nextIncomingSeqNum);
+        } else {
+            incomingPipeline.onHandled(messageType, nextIncomingSeqNum, localReceiveTime, message);
+        }
+    }
+
+    private boolean rollBack(MessageType messageType, FixMessageDecoder fixMessageDecoder, DecodingException decodingFailureCause,
+                             long localReceiveTimeInNanos, UTCTime localReceiveTime) {
         // a garbled message is not inbound activity: it must not reset the heartbeat interval timer
         boolean garbled = decodingFailureCause instanceof GarbledMessageException;
         if (garbled) {
@@ -126,12 +167,12 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
         if (decodingFailureCause instanceof WrongBeginStringException) {
             // incorrect BeginString(8): reference the offending value in a Logout and disconnect
             WrongBeginStringException wrongBeginString = (WrongBeginStringException) decodingFailureCause;
-            String message = String.format("Received message with incorrect BeginString(8): expected %s but got %s",
+            String reason = String.format("Received message with incorrect BeginString(8): expected %s but got %s",
                     wrongBeginString.getExpectedBeginString(), wrongBeginString.getReceivedBeginString());
-            fixSession.logEvent(message);
-            fixSession.logout(message);
+            fixSession.logEvent(reason);
+            fixSession.logout(reason);
             fixMessageDecoder.onDecodingFailed(fixSession, decodingFailureCause);
-            return;
+            return false;
         }
 
         // settled before the decoder is told anything: the out of sequence handling below queues the message and asks
@@ -146,15 +187,10 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
             plugins.onMessageDecodingFinished(messageType, localReceiveTimeInNanos, localReceiveTime);
         }
 
-        if (sequenceNumber == RolledBackSequenceNumber.LEFT_UNCHANGED) {
-            return;
-        }
         // a decoder may have settled the incoming sequence number itself even on this path: a SequenceReset(35=4)
         // rolled back after it was read has left NextNumIn where the reset it refused, or applied, decided it goes,
         // and deriving one from this message's MsgSeqNum(34) would undo that. See managesIncomingSequenceNumber()
-        if (!fixMessageDecoder.managesIncomingSequenceNumber()) {
-            fixSessionMessagesStore.storeNextIncomingSeqNum(incomingSeqNum + 1);
-        }
+        return sequenceNumber == RolledBackSequenceNumber.CONSUMED && !fixMessageDecoder.managesIncomingSequenceNumber();
     }
 
     private RolledBackSequenceNumber onRolledBackSequenceNumber(MessageType messageType, DecodingException decodingFailureCause, boolean garbled) {
@@ -251,7 +287,7 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
 
     /**
      * What a rolled back message leaves behind for NextNumIn, which is the one thing every branch of
-     * {@link #onMessageDecodingFailed} has to agree on.
+     * {@link #rollBack} has to agree on.
      */
     private enum RolledBackSequenceNumber {
         /**

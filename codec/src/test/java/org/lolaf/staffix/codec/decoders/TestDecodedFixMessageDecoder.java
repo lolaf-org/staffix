@@ -20,7 +20,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.TestingClock;
 import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.DecodingException;
 import org.lolaf.staffix.api.codec.FixMessageEncoderFactory;
@@ -68,7 +67,7 @@ class TestDecodedFixMessageDecoder {
                 .build();
 
         fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                new TestingLogger().getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), validationSettings,
+                validationSettings,
                 TestingClock.get(), mock(FixMessageParserEventsListener.class));
     }
 

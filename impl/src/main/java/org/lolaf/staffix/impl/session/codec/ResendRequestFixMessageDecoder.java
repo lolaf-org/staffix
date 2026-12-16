@@ -45,7 +45,7 @@ public class ResendRequestFixMessageDecoder extends AbstractAdminFixMessageDecod
     // components it needs are registered
     private MessagesResender getMessagesResender() {
         if (messagesResender == null) {
-            messagesResender = new MessagesResender(getFixSessionMessagesStore(),
+            messagesResender = new MessagesResender(getSessionPipeline(),
                     getFieldsRegistry().find(CoreFields.MESSAGE_TYPE),
                     getFieldsRegistry().find(CoreFields.MESSAGE_SEQ_NUM),
                     new FixMessageResendTransformer(getFixSessionSettings().getSendingTimeAccuracy(),
@@ -121,7 +121,7 @@ public class ResendRequestFixMessageDecoder extends AbstractAdminFixMessageDecod
     }
 
     private void resendRequestedMessages() {
-        long nextExpectedOutgoingSeqNum = getFixSessionMessagesStore().getOutgoingSeqNum();
+        long nextExpectedOutgoingSeqNum = getSessionPipeline().getOutgoingSeqNum();
         if (endSeqNo >= nextExpectedOutgoingSeqNum) {
             // the peer asked beyond what has been sent, which is what an open ended EndSeqNo(16) of 0 means: cap the
             // range at the last message actually sent. A range that already ends within it is left untouched, the

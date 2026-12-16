@@ -18,7 +18,8 @@ package org.lolaf.staffix.impl.session;
 import lombok.Getter;
 import lombok.Value;
 import org.lolaf.staffix.api.session.ResendRequestRange;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 
 import java.util.Map;
 import java.util.NavigableMap;
@@ -52,7 +53,8 @@ public class ResendRecovery {
     private final RetransmissionComponent retransmission;
     private final HeldOutgoingMessagesComponent heldOutgoingMessages;
     private final LogonLogoutComponent logonLogout;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
+    private final IncomingMessagesPipeline incomingPipeline;
     private final NavigableMap<Long, byte[]> outOfSequenceMessages = new TreeMap<>();
     @Getter
     private ResendRequest pendingResendRequest;
@@ -79,12 +81,13 @@ public class ResendRecovery {
 
     ResendRecovery(FixSessionImpl fixSession, RetransmissionComponent retransmission,
                    HeldOutgoingMessagesComponent heldOutgoingMessages, LogonLogoutComponent logonLogout,
-                   FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore) {
+                   SessionPipeline sessionPipeline, IncomingMessagesPipeline incomingPipeline) {
         this.fixSession = fixSession;
         this.retransmission = retransmission;
         this.heldOutgoingMessages = heldOutgoingMessages;
         this.logonLogout = logonLogout;
-        this.fixSessionMessagesStore = fixSessionMessagesStore;
+        this.sessionPipeline = sessionPipeline;
+        this.incomingPipeline = incomingPipeline;
     }
 
     public boolean hasPendingResendRequest() {
@@ -189,7 +192,7 @@ public class ResendRecovery {
         Map.Entry<Long, byte[]> queued;
         while ((queued = outOfSequenceMessages.firstEntry()) != null) {
             long queuedSeqNum = queued.getKey();
-            long expectedSeqNum = fixSessionMessagesStore.getIncomingSeqNum();
+            long expectedSeqNum = sessionPipeline.getIncomingSeqNum();
             if (queuedSeqNum > expectedSeqNum) {
                 // a gap opens again before this one, and nothing else will come back to this queue: a replay is only
                 // ever asked for by a request completing, so leaving it here without asking for what stands in its
@@ -218,7 +221,7 @@ public class ResendRecovery {
             if (queued.getValue() == EMPTY_QUEUED_MESSAGE) {
                 // processed when it arrived, a Logon: only its sequence number is still owed
                 fixSession.logEvent("Consuming MsgSeqNum %s of the out of order message that opened the gap", queuedSeqNum);
-                fixSessionMessagesStore.storeNextIncomingSeqNum(queuedSeqNum + 1);
+                incomingPipeline.storeNextIncomingSeqNum(queuedSeqNum + 1);
                 continue;
             }
             fixSession.logEvent("Replaying out of order message with MsgSeqNum %s", queuedSeqNum);

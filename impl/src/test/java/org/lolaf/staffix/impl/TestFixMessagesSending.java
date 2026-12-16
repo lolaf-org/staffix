@@ -570,6 +570,33 @@ class TestFixMessagesSending extends AbstractFixTests {
         assertMessageReceived(messagesReceiverList, Subject.get(), "test-subject");
     }
 
+    @Test
+    void theStoreFilterIsGivenTheWholeMessageSent() {
+        List<String> filtered = new CopyOnWriteArrayList<>();
+        initiatorMessagesStore = new TestingFixSessionMessagesStore((messageType, message) -> {
+            filtered.add(StandardCharsets.UTF_8.decode(message).toString());
+            return false;
+        });
+        initiatorFixEngine.stop(Deadline.of(ENGINE_STOP_DEADLINE));
+        initiatorFixEngine = initiatorFixEngineBuilder.toBuilder()
+                .clearFixMessagesStores()
+                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                        .testingFixSessionMessagesStore(initiatorMessagesStore)
+                        .build())
+                .build()
+                .instance().start();
+        fixInitiator = initiatorFixEngine.newInitiator(fixInitiatorBuilder);
+        logonClient();
+
+        long seqNum = initiatorMessagesStore.getOutgoingSeqNum();
+        EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
+        encoder.begin().setSubject("test-subject");
+        fixInitiatorSession.send(encoder, null);
+
+        await().untilAsserted(() -> assertThat(storedMessage(seqNum)).contains("test-subject"));
+        assertThat(filtered).containsExactly(storedMessage(seqNum));
+    }
+
     /**
      * Sending on a session whose connection is down is not an error: the message is numbered and stored, and the
      * peer gets it on the next connection through the gap it leaves behind. It only works because the store belongs

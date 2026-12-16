@@ -33,7 +33,6 @@ import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
-import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.FixtVersion;
@@ -47,6 +46,9 @@ import org.lolaf.staffix.impl.FixSessionRuntimeDependencies;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
 import org.lolaf.staffix.impl.executor.SessionMessageExecutors;
+import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.codec.*;
 
 import java.nio.ByteBuffer;
@@ -68,7 +70,7 @@ import java.util.function.IntFunction;
  *
  * <p>A component is a local of the constructor, not a field: once registered it lives in
  * {@link FixSessionLayerComponents} and is asked for by class. The fields are what is not a component and has
- * nowhere else to be found, such as the registries, the store, the logger and the parser.
+ * nowhere else to be found, such as the registries, the pipeline and the parser.
  */
 final class SessionWiring {
 
@@ -78,8 +80,7 @@ final class SessionWiring {
     final MessageTypeRegistry messageTypeRegistry;
     final Clock clock;
     final FixSessionLayerComponents components;
-    final FixSessionMessagesStore messagesStore;
-    final FixMessagesLogger.Logger messagesLogger;
+    final MessagesPipeline pipeline;
     final FixAdminMessagesCodec adminMessagesCodec;
     final FixMessageParser messageParser;
     final SessionMessageExecutors messageExecutors;
@@ -113,33 +114,34 @@ final class SessionWiring {
                 runtimeDependencies.getFixMessagesStoreSettings(), runtimeDependencies.getUnderlyingResourceChecker());
         probes.add(guardedStore.getProbe());
         probes.add(guardedStore.getLostWritesProbe());
-        this.messagesStore = replicated(settings, guardedStore, probes, runtimeDependencies);
+        this.pipeline = pipeline(settings, guardedStore, messagesLogger(fixInstanceId, probes, runtimeDependencies), probes, runtimeDependencies);
+        SessionPipeline sessionPipeline = pipeline.getSession();
+        IncomingMessagesPipeline incomingPipeline = pipeline.getIncoming();
         this.adminMessagesCodec = adminMessagesCodec(fixSession, settings, fixDictionaryId, scheduler, state, plugins);
-        this.messagesLogger = messagesLogger(fixInstanceId, probes, runtimeDependencies);
         this.messageExecutors = messageExecutorsRuntime.newSessionExecutors();
         this.disconnectedSessionsExecutor = runtimeDependencies.getDisconnectedSessionsExecutor();
 
-        OutgoingMessagesComponent outgoingMessages = new OutgoingMessagesComponent(fixSession, components, fixApplication, messagesStore,
-                syncReplicatingStore(settings, messagesStore), messagesLogger, fixSessionId, clock, sendingTimeAccuracy, ioSettings);
+        OutgoingMessagesComponent outgoingMessages = new OutgoingMessagesComponent(fixSession, components, fixApplication, sessionPipeline,
+                pipeline.getOutgoing(), fixSessionId, clock, sendingTimeAccuracy, ioSettings);
         IntFunction<ByteBuffer> encodersAllocator = settings.isMessageEncodersDirectByteBuffers()
                 ? ByteBuffer::allocateDirect : ByteBuffer::allocate;
         CodecsComponent codecs = new CodecsComponent(fixSession, settings, adminMessagesCodec, fixApplication, fieldsRegistry,
                 messageTypeRegistry, encoderFactory, encodersAllocator, outgoingMessages::getWriteTasksQueueCapacity,
                 fixSessionId, clock, sendingTimeAccuracy, plugins);
         LogonLogoutComponent logonLogout = new LogonLogoutComponent(fixSession, state, components, settings, adminMessagesCodec,
-                messagesStore, fixApplication, scheduler, codecs);
+                sessionPipeline, fixApplication, scheduler, codecs);
         HeldOutgoingMessagesComponent heldOutgoingMessages = new HeldOutgoingMessagesComponent(fixSession, settings);
-        RetransmissionComponent retransmission = new RetransmissionComponent(fixSession, settings, adminMessagesCodec, messagesStore,
-                fixApplication, fixInstanceId, fixSessionId, scheduler, clock, messageTypeRegistry, fieldsRegistry,
-                messagesLogger, heldOutgoingMessages, logonLogout);
-        MessageRejectsComponent messageRejects = new MessageRejectsComponent(fixSession, adminMessagesCodec, messagesStore, clock);
-        IncomingMessagesComponent incomingMessages = new IncomingMessagesComponent(fixSession, components, state, messagesStore,
-                retransmission, retransmission.getResendRecovery(), messageRejects);
+        RetransmissionComponent retransmission = new RetransmissionComponent(fixSession, settings, adminMessagesCodec,
+                sessionPipeline, incomingPipeline, fixApplication, fixInstanceId, fixSessionId, scheduler, clock, messageTypeRegistry, fieldsRegistry,
+                heldOutgoingMessages, logonLogout);
+        MessageRejectsComponent messageRejects = new MessageRejectsComponent(fixSession, adminMessagesCodec, sessionPipeline, clock);
+        IncomingMessagesComponent incomingMessages = new IncomingMessagesComponent(fixSession, components, state, sessionPipeline,
+                incomingPipeline, retransmission, retransmission.getResendRecovery(), messageRejects);
         // after the component that answers it: the parser reports what it decoded straight to the sequence rules
-        this.messageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry, messagesLogger,
+        this.messageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
                 settings.getValidationSettings(), clock, incomingMessages);
-        AdminOperationsComponent adminOperations = new AdminOperationsComponent(fixSession, state, settings, adminMessagesCodec, messagesStore,
-                messageTypeRegistry, fieldsRegistry, clock, sendingTimeAccuracy, fixSessionId, logonLogout);
+        AdminOperationsComponent adminOperations = new AdminOperationsComponent(fixSession, state, settings, adminMessagesCodec, sessionPipeline,
+                incomingPipeline, messageTypeRegistry, fieldsRegistry, clock, sendingTimeAccuracy, fixSessionId, logonLogout);
 
         // in band order: the state first, so every other one reads a session that has already moved, then the
         // session's own concerns. The plugins and the application follow in start(), once they exist
@@ -172,20 +174,19 @@ final class SessionWiring {
     }
 
     /**
-     * Outside the guarded store, so replication goes on while the session's own storage is down: the follower's copy
-     * is what a failover needs then.
+     * The replication is outside the guarded store, so it goes on while the session's own storage is down: the
+     * follower's copy is what a failover needs then.
      */
-    private static FixSessionMessagesStore replicated(FixSessionSettings settings, GuardedFixSessionMessagesStore store,
-                                                      ProbesImpl probes, FixSessionRuntimeDependencies runtimeDependencies) {
-        if (settings.getHighAvailability().getReplicationMode() == ReplicationMode.NONE) {
+    private MessagesPipeline pipeline(FixSessionSettings settings, GuardedFixSessionMessagesStore store, FixMessagesLogger.Logger logger,
+                                      ProbesImpl probes, FixSessionRuntimeDependencies runtimeDependencies) {
+        ReplicationMode replicationMode = settings.getHighAvailability().getReplicationMode();
+        if (replicationMode == ReplicationMode.NONE) {
             runtimeDependencies.getFixEngineHa().onSessionNotReplicated(settings);
-            return store;
+            return MessagesPipeline.direct(store, logger, clock);
         }
-        return runtimeDependencies.getFixEngineHa().replicatingStore(settings, store, probes);
-    }
-
-    private static ReplicatingStore syncReplicatingStore(FixSessionSettings settings, FixSessionMessagesStore store) {
-        return settings.getHighAvailability().getReplicationMode().isSync() ? (ReplicatingStore) store : null;
+        ReplicatingStore replicatingStore = runtimeDependencies.getFixEngineHa().replicatingStore(settings, store, probes);
+        return replicationMode.isSync() ? MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock)
+                : MessagesPipeline.directAsyncReplicated(replicatingStore, logger, clock);
     }
 
     private static FieldsRegistry fieldsRegistry(FixSessionSettings settings, FixDictionaryId fixDictionaryId, FixSessionId fixSessionId) {
@@ -208,10 +209,7 @@ final class SessionWiring {
         codecs.setupApplicationDecoders(decoders);
         PluginsComponent plugins = components.get(PluginsComponent.class);
         plugins.setup(runtimeDependencies, codecs.getIncomingMessageTypes(), codecs.getOutgoingMessageTypes());
-        plugins.getPluginContext(FixSessionsMonitoringContext.class).ifPresent(meters -> {
-            messagesStore.onSessionMeters(meters);
-            messagesLogger.onSessionMeters(meters);
-        });
+        plugins.getPluginContext(FixSessionsMonitoringContext.class).ifPresent(pipeline.getSession()::onSessionMeters);
         components.register(new ApplicationNotifierComponent(fixApplication, fixSession, fieldsRegistry, messageTypeRegistry, decoders));
     }
 
@@ -227,7 +225,8 @@ final class SessionWiring {
                 .fixSessionStateComponent(state)
                 .encodingListener(plugins)
                 .fixSessionLayerComponents(components)
-                .fixSessionMessagesStore(messagesStore)
+                .sessionPipeline(pipeline.getSession())
+                .incomingPipeline(pipeline.getIncoming())
                 .fixSessionSettings(settings)
                 .clock(clock)
                 .executor(scheduler)

@@ -23,13 +23,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.lolaf.staffix.TestingClock;
 import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.*;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageFieldsRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -69,10 +67,9 @@ class TestFixMessageParser {
     FixMessageParser fixMessageParser;
     MessageType logon;
     FixSessionId fixSessionId;
-    List<String> loggedMessages;
-    List<UTCTime> loggedMessagesTimeStamps;
-    List<String> loggedEvents;
-    FixMessagesLogger fixMessagesLogger;
+    List<String> receivedMessages;
+    List<UTCTime> receivedMessagesTimeStamps;
+    List<String> fieldProcessingFailures;
     List<WrongSeqNumException> wrongSequenceExceptions;
     List<MessageReject> messageRejects;
     FixSession fixSession;
@@ -151,10 +148,9 @@ class TestFixMessageParser {
         wrongSequenceExceptions = new ArrayList<>();
         messageRejects = new ArrayList<>();
         fixDictionaryId = FixDictionaryId.of("tests", FixRegularVersion.VERSION_44);
-        loggedMessages = new ArrayList<>();
-        loggedMessagesTimeStamps = new ArrayList<>();
-        loggedEvents = new ArrayList<>();
-        fixMessagesLogger = new TestingLogger(loggedMessages, loggedEvents, loggedMessagesTimeStamps);
+        receivedMessages = new ArrayList<>();
+        receivedMessagesTimeStamps = new ArrayList<>();
+        fieldProcessingFailures = new ArrayList<>();
         fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER_TEST", "TARGET_TEST");
         fixSession = mock(FixSession.class);
         when(fixSession.getFixSessionId()).thenReturn(fixSessionId);
@@ -162,12 +158,24 @@ class TestFixMessageParser {
         fieldsRegistry = FieldsRegistry.Registry.getInstance(fixDictionaryId);
         fixMessageParserEventsListener = spy(new FixMessageParserEventsListener() {
             @Override
-            public void onMessageDecoded(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+            public void onMessageReceived(MessageType messageType, UTCTime localReceiveTime, ByteBuffer message) {
+                receivedMessages.add(content(message));
+                receivedMessagesTimeStamps.add(localReceiveTime.asImmutable());
+            }
+
+            @Override
+            public void onFieldProcessingFailed(MessageType messageType, int fieldTag, Exception failure) {
+                fieldProcessingFailures.add(fieldTag + ": " + failure.getMessage());
+            }
+
+            @Override
+            public void onMessageDecoded(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime, ByteBuffer message) {
+                assertThat(content(message)).isEqualTo(receivedMessages.get(receivedMessages.size() - 1));
                 fixMessageDecoder.onDecoded(fixSession, possibleDuplicate, possResend);
             }
 
             @Override
-            public void onMessageDecodingFailed(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
+            public void onMessageDecodingFailed(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime, ByteBuffer message) {
                 fixMessageDecoder.onDecodingFailed(fixSession, decodingFailureCause);
                 if (decodingFailureCause instanceof WrongSeqNumException) {
                     wrongSequenceExceptions.add((WrongSeqNumException) decodingFailureCause);
@@ -188,7 +196,7 @@ class TestFixMessageParser {
                 .maxSendingTime(null)
                 .build();
         fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                fixMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), validationSettings, TestingClock.get(), fixMessageParserEventsListener);
+                validationSettings, TestingClock.get(), fixMessageParserEventsListener);
         logon = MessageTypeRegistry.Registry.getInstance(fixDictionaryId).find("A");
     }
 
@@ -234,7 +242,7 @@ class TestFixMessageParser {
                 .maxMessageSize(32).build();
 
         fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                fixMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), validationSettings,
+                validationSettings,
                 TestingClock.get(), fixMessageParserEventsListener);
 
         StringBuilder message = new StringBuilder("8=FIX.4.49=8335=A34=149=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
@@ -306,13 +314,13 @@ class TestFixMessageParser {
                 assertArg(e -> assertThat(e.getCause().getMessage()).isEqualTo("test failure")));
         verify(decoder, times(2)).onDecoded(any(FixSession.class), eq(false), eq(false));
 
-        verify(fixMessageParserEventsListener).onMessageDecodingFailed(any(), eq(decoder), eq(2L), any(DecodingException.class), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecodingFailed(any(), eq(decoder), eq(2L), any(DecodingException.class), anyLong(), any(UTCTime.class), any());
 
         assertThat(messageRejects).hasSize(1);
-        assertThat(loggedMessages.get(0)).isEqualTo(message1);
-        assertThat(loggedMessages.get(1)).isEqualTo(message2);
-        assertThat(loggedMessages.get(2)).isEqualTo(message3);
-
+        assertThat(receivedMessages.get(0)).isEqualTo(message1);
+        assertThat(receivedMessages.get(1)).isEqualTo(message2);
+        assertThat(receivedMessages.get(2)).isEqualTo(message3);
+        assertThat(fieldProcessingFailures).containsExactly("52: test failure");
     }
 
     @Test
@@ -328,17 +336,17 @@ class TestFixMessageParser {
 
         assertThat(bb.position()).isZero();
         assertThat(bb.limit()).isEqualTo(176);
-        assertThat(loggedMessages).isEmpty();
+        assertThat(receivedMessages).isEmpty();
 
         bb.compact().put(messagePart2.substring("355=encoded text".length()).getBytes()).flip();
         fixMessageParser.parseMessages(bb, msgType -> decoder);
 
         verify(decoder).onBegin(anyLong(), any());
         verify(decoder).onDecoded(any(FixSession.class), eq(false), eq(false));
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
 
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).hasSize(1)
+        assertThat(receivedMessages).hasSize(1)
                 .contains("8=FIX.4.4\u00019=161\u000135=C\u000134=1\u000149=TARGET44_TEST\u000152=20241113-20:52:16.571351" +
                         "\u000156=SENDER44_TEST\u000194=0\u0001147=test subject 13\u0001164=test thread id 13" +
                         "\u000133=1\u000158=test text\u0001354=12\u0001355=encoded text\u000110=224\u0001");
@@ -357,9 +365,9 @@ class TestFixMessageParser {
 
         verify(decoder, times(2)).onBegin(anyLong(), any());
 
-        assertThat(loggedMessages).hasSize(2);
-        assertThat(loggedMessages.get(0)).isEqualTo("8=FIX.4.49=8335=A34=149=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
-        assertThat(loggedMessages.get(1)).isEqualTo("8=FIX.4.49=8335=A34=249=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
+        assertThat(receivedMessages).hasSize(2);
+        assertThat(receivedMessages.get(0)).isEqualTo("8=FIX.4.49=8335=A34=149=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
+        assertThat(receivedMessages.get(1)).isEqualTo("8=FIX.4.49=8335=A34=249=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
     }
 
     @Test
@@ -373,9 +381,9 @@ class TestFixMessageParser {
         fixMessageParser.parseMessages(bb.put(messagePart1.getBytes()).flip(), getFixMessageDecoderFunction(decoder));
         fixMessageParser.parseMessages(bb.compact().put(messagePart2.getBytes()).flip(), getFixMessageDecoderFunction(decoder));
 
-        assertThat(loggedMessages).hasSize(2);
-        assertThat(loggedMessages.get(0)).isEqualTo("8=FIX.4.49=8335=A34=149=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
-        assertThat(loggedMessages.get(1)).isEqualTo("8=FIX.4.49=8335=A34=249=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
+        assertThat(receivedMessages).hasSize(2);
+        assertThat(receivedMessages.get(0)).isEqualTo("8=FIX.4.49=8335=A34=149=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
+        assertThat(receivedMessages.get(1)).isEqualTo("8=FIX.4.49=8335=A34=249=TARGET_TEST52=20241013-19:07:17.86156=SENDER_TEST98=0108=30141=Y10=249");
     }
 
     @Test
@@ -388,7 +396,7 @@ class TestFixMessageParser {
 
         fixMessageParser.parseMessages(bb.put(messagePart1.getBytes()).flip(), getFixMessageDecoderFunction(decoder), () -> 1L, 0);
 
-        assertThat(loggedMessages).isEmpty();
+        assertThat(receivedMessages).isEmpty();
         assertThat(bb.position()).isZero();
         assertThat(bb.limit()).isEqualTo(43);
         bb.compact().put(messagePart2.getBytes()).flip();
@@ -397,11 +405,11 @@ class TestFixMessageParser {
 
         verify(decoder).onBegin(anyLong(), any());
         verify(decoder).onDecoded(any(FixSession.class), eq(false), eq(false));
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
 
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).hasSize(1);
-        assertThat(loggedMessages.get(0)).isEqualTo(messagePart1 + messagePart2);
+        assertThat(receivedMessages).hasSize(1);
+        assertThat(receivedMessages.get(0)).isEqualTo(messagePart1 + messagePart2);
     }
 
     @Test
@@ -822,10 +830,16 @@ class TestFixMessageParser {
         assertThat(messageRejects).isEmpty();
     }
 
+    private static String content(ByteBuffer message) {
+        byte[] content = new byte[message.remaining()];
+        message.duplicate().get(content);
+        return new String(content);
+    }
+
     private FixMessageParser outOfOrderValidatingParser() {
         FixSessionSettings.ValidationSettings settings = validationSettings.toBuilder().validateFieldsOutOfOrder(true).build();
         return new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                fixMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), settings, TestingClock.get(), fixMessageParserEventsListener);
+                settings, TestingClock.get(), fixMessageParserEventsListener);
     }
 
     private ByteBuffer encodeQuoteCancel(QuoteCancelEncoder encoder) {
@@ -869,7 +883,7 @@ class TestFixMessageParser {
         fixMessageParser.parseMessages((ByteBuffer.wrap(message.getBytes())), getFixMessageDecoderFunction(decoder));
 
         assertThat(messageRejects).isEmpty();
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(true), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(true), anyLong(), any(UTCTime.class), any());
         // captured by the header switch, yet still handed to the decoder like any other field
         verify(decoder).onField(argThat(field -> field != null && field.getCode() == CoreFields.POSS_RESEND), any());
 
@@ -880,7 +894,7 @@ class TestFixMessageParser {
         fixMessageParser.parseMessages((ByteBuffer.wrap(message.getBytes())), getFixMessageDecoderFunction(decoder));
 
         assertThat(messageRejects).isEmpty();
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
 
         message = fixMessage("35=A", "34=1", "49=TARGET_TEST", "52=20241013-19:07:17.861",
                 "56=SENDER_TEST", "98=0", "108=30", "141=Y");
@@ -889,7 +903,7 @@ class TestFixMessageParser {
         fixMessageParser.parseMessages((ByteBuffer.wrap(message.getBytes())), getFixMessageDecoderFunction(decoder));
 
         assertThat(messageRejects).isEmpty();
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
     }
 
     @Test
@@ -907,9 +921,9 @@ class TestFixMessageParser {
         fixMessageParser.parseMessages((ByteBuffer.wrap(messages.getBytes())), getFixMessageDecoderFunction(decoder));
 
         assertThat(messageRejects).isEmpty();
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(true), anyLong(), any(UTCTime.class));
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(2L), eq(false), eq(false), anyLong(), any(UTCTime.class));
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(3L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(true), anyLong(), any(UTCTime.class), any());
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(2L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(3L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
     }
 
     @Test
@@ -921,7 +935,7 @@ class TestFixMessageParser {
         fixMessageParser.parseMessages((ByteBuffer.wrap(message.getBytes())), getFixMessageDecoderFunction(decoder));
 
         assertThat(messageRejects).isEmpty();
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(true), eq(true), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(true), eq(true), anyLong(), any(UTCTime.class), any());
     }
 
     @Test
@@ -934,7 +948,7 @@ class TestFixMessageParser {
                 "56=SENDER_TEST", "98=0", "108=30", "141=Y");
         fixMessageParser.parseMessages((ByteBuffer.wrap(message.getBytes())), getFixMessageDecoderFunction(decoder));
 
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
     }
 
     @Test
@@ -987,8 +1001,7 @@ class TestFixMessageParser {
 
         Duration maxAge = Duration.ofMillis(100);
         validationSettings = validationSettings.toBuilder().maxSendingTime(maxAge).build();
-        fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry, fixMessagesLogger.getLogger("engine", "test", fixSessionId, mock(MessageTypeRegistry.class), mock(Probes.class)),
-                validationSettings, testClock, fixMessageParserEventsListener);
+        fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry, validationSettings, testClock, fixMessageParserEventsListener);
 
         fixMessageParser.parseMessages((ByteBuffer.wrap(message.getBytes())), getFixMessageDecoderFunction(mock(FixMessageDecoder.class)), () -> 1, 0);
         assertThat(messageRejects).isEmpty();
@@ -1011,8 +1024,7 @@ class TestFixMessageParser {
 
         Duration maxDeviation = Duration.ofMillis(100);
         validationSettings = validationSettings.toBuilder().maxSendingTime(maxDeviation).build();
-        fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry, fixMessagesLogger.getLogger("engine", "test", fixSessionId, mock(MessageTypeRegistry.class), mock(Probes.class)),
-                validationSettings, testClock, fixMessageParserEventsListener);
+        fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry, validationSettings, testClock, fixMessageParserEventsListener);
 
         // the message is dated 101ms ahead of the local clock, one millisecond past the tolerance
         testClock.setNowEpochNanos(messageTime.toEpochNanos() - maxDeviation.toNanos() - TimeUnit.MILLISECONDS.toNanos(1));
@@ -1153,7 +1165,7 @@ class TestFixMessageParser {
                 .isInstanceOf(GarbledMessageException.class)
                 .hasMessage("Garbled message received, ignoring it: BodyLength(9) is 82 but computed 83")));
         verify(decoder).onDecoded(any(FixSession.class), eq(false), eq(false));
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(2L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(2L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
         assertThat(messageRejects).isEmpty();
     }
 
@@ -1169,7 +1181,7 @@ class TestFixMessageParser {
 
         verify(decoder).onBegin(anyLong(), any());
         verify(decoder).onDecodingFailed(any(FixSession.class), any(NotEnoughDataException.class));
-        assertThat(loggedMessages).isEmpty();
+        assertThat(receivedMessages).isEmpty();
         assertThat(bb.position()).isZero();
         assertThat(bb.limit()).isEqualTo(47);
 
@@ -1202,7 +1214,7 @@ class TestFixMessageParser {
         assertThat(wrongSequenceExceptions).hasSize(2);
         assertThat(wrongSequenceExceptions.get(1).getMsgSeqNum()).isEqualTo(2);
         assertThat(rawMessageOf(1)).isEqualTo(secondMessage);
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1216,7 +1228,7 @@ class TestFixMessageParser {
 
         verify(decoder, never()).onDecodingFailed(any(FixSession.class), any(WrongBeginStringException.class));
         verify(decoder, times(2)).onDecoded(any(FixSession.class), eq(false), eq(false));
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1232,7 +1244,7 @@ class TestFixMessageParser {
             assertThat(reject.getSessionRejectReasonCode()).isEqualTo(SessionRejectReasonCodes.SENDING_TIME_ACCURACY_PROBLEM);
             assertThat(reject.getRefTagId()).isEqualTo(122);
         });
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     private void parseSplitAfter(String firstMessage, String secondMessage, String splitBeforeField, FixMessageDecoder decoder,
@@ -1283,7 +1295,7 @@ class TestFixMessageParser {
 
         assertThat(wrongSequenceExceptions).hasSize(2);
         assertThat(rawMessageOf(1)).isEqualTo(secondMessage);
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1296,7 +1308,7 @@ class TestFixMessageParser {
 
         assertThat(wrongSequenceExceptions).hasSize(2);
         assertThat(rawMessageOf(1)).isEqualTo(secondMessage);
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1311,7 +1323,7 @@ class TestFixMessageParser {
         verify(decoder).onDecoded(any(FixSession.class), eq(false), eq(false));
         verify(decoder).onDecodingFailed(any(FixSession.class), assertArg(ex ->
                 assertThat(((WrongBeginStringException) ex).getReceivedBeginString()).isEqualTo("FIX.4.2")));
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1324,7 +1336,7 @@ class TestFixMessageParser {
 
         verify(fixMessageParserEventsListener, times(2))
                 .onMessageDecodingEnd(any(), eq(secondMessage.length()), anyLong(), any(UTCTime.class));
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1340,7 +1352,7 @@ class TestFixMessageParser {
 
         verify(decoder, times(2)).onDecoded(any(FixSession.class), eq(false), eq(false));
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).containsExactly(firstMessage, secondMessage);
+        assertThat(receivedMessages).containsExactly(firstMessage, secondMessage);
     }
 
     @Test
@@ -1384,14 +1396,14 @@ class TestFixMessageParser {
         verify(decoder, times(2)).onBegin(anyLong(), any());
         verify(decoder, times(2)).onDecoded(any(FixSession.class), eq(false), eq(false));
 
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class));
-        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(2L), eq(false), eq(false), anyLong(), any(UTCTime.class));
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(1L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
+        verify(fixMessageParserEventsListener).onMessageDecoded(any(), eq(decoder), eq(2L), eq(false), eq(false), anyLong(), any(UTCTime.class), any());
 
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).hasSize(2);
-        assertThat(loggedMessages.get(0)).isEqualTo(message1);
-        assertThat(loggedMessages.get(1)).isEqualTo(message2);
-        assertThat(loggedMessagesTimeStamps.get(0)).isEqualTo(loggedMessagesTimeStamps.get(1));
+        assertThat(receivedMessages).hasSize(2);
+        assertThat(receivedMessages.get(0)).isEqualTo(message1);
+        assertThat(receivedMessages.get(1)).isEqualTo(message2);
+        assertThat(receivedMessagesTimeStamps.get(0)).isEqualTo(receivedMessagesTimeStamps.get(1));
     }
 
     @Test
@@ -1455,11 +1467,11 @@ class TestFixMessageParser {
         assertThat(bb.hasRemaining()).isFalse();
 
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).hasSize(4);
-        assertThat(loggedMessages.get(0)).isEqualTo(message1);
-        assertThat(loggedMessages.get(1)).isEqualTo(message2);
-        assertThat(loggedMessages.get(2)).isEqualTo(messagePart1 + messagePart2);
-        assertThat(loggedMessages.get(3)).isEqualTo(message3);
+        assertThat(receivedMessages).hasSize(4);
+        assertThat(receivedMessages.get(0)).isEqualTo(message1);
+        assertThat(receivedMessages.get(1)).isEqualTo(message2);
+        assertThat(receivedMessages.get(2)).isEqualTo(messagePart1 + messagePart2);
+        assertThat(receivedMessages.get(3)).isEqualTo(message3);
     }
 
     @Test
@@ -1479,8 +1491,8 @@ class TestFixMessageParser {
 
         assertThat(bb.hasRemaining()).isFalse();
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).hasSize(1);
-        assertThat(loggedMessages.get(0)).isEqualTo(message);
+        assertThat(receivedMessages).hasSize(1);
+        assertThat(receivedMessages.get(0)).isEqualTo(message);
     }
 
     @Test
@@ -1488,7 +1500,7 @@ class TestFixMessageParser {
         validationSettings = validationSettings.toBuilder().validateCompId(true).build();
 
         fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                fixMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), validationSettings, TestingClock.get(), fixMessageParserEventsListener);
+                validationSettings, TestingClock.get(), fixMessageParserEventsListener);
 
         String message = "8=FIX.4.49=8335=A34=149=SENDER_TEST52=20241013-19:07:17.86156=TARGET_TEST98=0108=30141=Y10=249";
         ByteBuffer bb = ByteBuffer.wrap(message.getBytes());
@@ -1671,7 +1683,7 @@ class TestFixMessageParser {
 
     private FixMessageParser parserWith(FixSessionSettings.ValidationSettings settings) {
         return new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                fixMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), settings, TestingClock.get(), fixMessageParserEventsListener);
+                settings, TestingClock.get(), fixMessageParserEventsListener);
     }
 
     @Test
@@ -1690,8 +1702,8 @@ class TestFixMessageParser {
 
         assertThat(bb.hasRemaining()).isFalse();
         assertThat(messageRejects).isEmpty();
-        assertThat(loggedMessages).hasSize(1);
-        assertThat(loggedMessages.get(0)).isEqualTo(message);
+        assertThat(receivedMessages).hasSize(1);
+        assertThat(receivedMessages.get(0)).isEqualTo(message);
     }
 
     @Test
@@ -1763,7 +1775,7 @@ class TestFixMessageParser {
                 .build();
 
         fixMessageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                fixMessagesLogger.getLogger("engine", "test", fixSessionId, messageTypeRegistry, mock(Probes.class)), validationSettings,
+                validationSettings,
                 TestingClock.get(), fixMessageParserEventsListener);
 
         FixMessageDecoder decoder = mock(FixMessageDecoder.class);

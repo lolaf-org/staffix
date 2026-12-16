@@ -18,10 +18,10 @@ package org.lolaf.staffix.impl.session;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.MessageType;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.codec.SessionRejectReasonCodes;
 import org.lolaf.staffix.codec.decoders.MessageReject;
+import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.codec.FixAdminMessagesCodec;
 
 import java.util.List;
@@ -38,7 +38,7 @@ public class MessageRejectsComponent implements FixSessionLayerComponent {
 
     private final FixSessionImpl fixSession;
     private final FixAdminMessagesCodec fixAdminMessagesCodec;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
     private final Clock clock;
 
     public void onMessageRejects(MessageType messageType, long incomingSeqNum, List<MessageReject> rejects) {
@@ -47,7 +47,7 @@ public class MessageRejectsComponent implements FixSessionLayerComponent {
 
     void sendBusinessMessageReject(String rejectText, int businessRejectReason, String businessRejectRefId, MessageType refMsgType) {
         fixSession.send(fixAdminMessagesCodec.generateBusinessReject(
-                rejectText, businessRejectReason, fixSessionMessagesStore.getIncomingSeqNum(), businessRejectRefId, refMsgType), null);
+                rejectText, businessRejectReason, sessionPipeline.getIncomingSeqNum(), businessRejectRefId, refMsgType), null);
     }
 
     private void onMessageReject(MessageType messageType, MessageReject messageReject, long refSeqNum) {

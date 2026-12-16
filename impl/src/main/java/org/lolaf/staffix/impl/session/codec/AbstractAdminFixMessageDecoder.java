@@ -25,9 +25,10 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.codec.decoders.DecodedFixMessageDecoder;
+import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.*;
 
 import java.util.concurrent.Executor;
@@ -50,7 +51,8 @@ public abstract class AbstractAdminFixMessageDecoder extends DecodedFixMessageDe
     private final FixSessionStateComponent fixSessionStateComponent;
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final MessageTypeRegistry messageTypeRegistry;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
+    private final IncomingMessagesPipeline incomingPipeline;
     private final FixSessionSettings fixSessionSettings;
     private final Clock clock;
     private final Executor executor;
@@ -65,7 +67,8 @@ public abstract class AbstractAdminFixMessageDecoder extends DecodedFixMessageDe
         this.fixSessionStateComponent = adminMessageCodecContext.getFixSessionStateComponent();
         this.fixSessionLayerComponents = adminMessageCodecContext.getFixSessionLayerComponents();
         this.messageTypeRegistry = adminMessageCodecContext.getMessageTypeRegistry();
-        this.fixSessionMessagesStore = adminMessageCodecContext.getFixSessionMessagesStore();
+        this.sessionPipeline = adminMessageCodecContext.getSessionPipeline();
+        this.incomingPipeline = adminMessageCodecContext.getIncomingPipeline();
         this.fixSessionSettings = adminMessageCodecContext.getFixSessionSettings();
         this.clock = adminMessageCodecContext.getClock();
         this.executor = adminMessageCodecContext.getExecutor();

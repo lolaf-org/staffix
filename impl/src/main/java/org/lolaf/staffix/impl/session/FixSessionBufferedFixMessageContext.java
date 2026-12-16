@@ -21,12 +21,12 @@ import lombok.RequiredArgsConstructor;
 import org.lolaf.betty.api.io.IOWriter;
 import org.lolaf.betty.api.io.ReleasableMessageSendingContext;
 import org.lolaf.ringos.rb.RingBuffer;
+import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 @RequiredArgsConstructor
@@ -35,7 +35,7 @@ class FixSessionBufferedFixMessageContext implements IOWriter.ByteBufferBuilder,
 
     private final RingBuffer<FixSessionBufferedFixMessageContext> ctxPool;
     private final FixSessionImpl fixSession;
-    private final Consumer<FixSessionBufferedFixMessageContext> beforeWrite;
+    private final OutgoingMessagesPipeline outgoingPipeline;
 
     private ByteBuffer[] encodedMessages = new ByteBuffer[8];
     private FixSessionFixMessageContext[] sendingContexts = new FixSessionFixMessageContext[8];
@@ -87,9 +87,11 @@ class FixSessionBufferedFixMessageContext implements IOWriter.ByteBufferBuilder,
         for (int i = 0; i < sendingContextsCount; i++) {
             encodedMessagesBuffer.put(encodedMessages[i]);
         }
-        if (beforeWrite != null) {
-            beforeWrite.accept(this);
+        for (int i = 0; i < sendingContextsCount; i++) {
+            FixSessionFixMessageContext ctx = sendingContexts[i];
+            outgoingPipeline.beforeWrite(ctx.getMessageType(), ctx.getOutgoingSeqNum(), encodedMessages[i].position(0));
         }
+        outgoingPipeline.awaitReplicated();
         return encodedMessagesBuffer;
     }
 
