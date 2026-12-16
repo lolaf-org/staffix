@@ -51,6 +51,7 @@ class AsyncLogger extends Startable.SimpleStartable<FixMessagesLogger.Logger> im
     private final FixMessagesLogger.BatchingLogger.LogEvent[] batchedMessages;
     private final AsyncLogEventSerde asyncLogEventSerde;
     private final PersistentQueue<AsyncLogEvent> messagesQueue;
+    private final QueueReader<AsyncLogEvent> queueReader;
     @Getter
     private final Probe queueSizeProbe;
     private final UnderlyingResourceWatchContext<AsyncLogEvent> underlyingResourceWatchContext;
@@ -71,8 +72,9 @@ class AsyncLogger extends Startable.SimpleStartable<FixMessagesLogger.Logger> im
                 : null;
         this.asyncLogEventSerde = new AsyncLogEventSerde(messageTypeRegistry, asyncEventInstanceProvider);
         this.messagesQueue = new PersistentQueue<>(fixSessionId);
+        this.queueReader = messagesQueue.getReader();
         this.queueSizeProbe = QueueSizeEvaluator.probe("async-logger-queue", "Messages waiting in the async logger queue to be logged",
-                messagesQueue, asyncMessagesLoggerSettings.getAsyncStoreSettings().getQueueSizeThresholdsSettings());
+                queueReader, asyncMessagesLoggerSettings.getAsyncStoreSettings().getQueueSizeThresholdsSettings());
         this.underlyingResourceWatchContext = new UnderlyingResourceWatchContext<>(this::replayAsyncLogEvents,
                 this::replayAsyncLogEvent, wrappedLogger::isUnderlyingStorageResourceAvailable, wrappedLogger.getClass().getSimpleName(),
                 asyncMessagesLoggerSettings.getUnderlyingLoggerResourceWatchTaskCheckDelay(), () -> unregisterEventsHandlingFromAsyncLoggersThreads(Deadline.immediate()),
@@ -125,9 +127,9 @@ class AsyncLogger extends Startable.SimpleStartable<FixMessagesLogger.Logger> im
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        if (!stopDeadline.isImmediate() && !messagesQueue.isEmpty()) {
-            log.info("Waiting up to {} to flush {} logs for FIX session {}", stopDeadline.getRemainingTime(), messagesQueue.getSize(), fixSessionId);
-            if (!stopDeadline.waitAsLongAs(() -> !messagesQueue.isEmpty())) {
+        if (!stopDeadline.isImmediate() && !queueReader.isEmpty()) {
+            log.info("Waiting up to {} to flush {} logs for FIX session {}", stopDeadline.getRemainingTime(), queueReader.getSize(), fixSessionId);
+            if (!stopDeadline.waitAsLongAs(() -> !queueReader.isEmpty())) {
                 log.warn("Unable to flush AsyncLogger queue within given deadline for FIX session {}", fixSessionId);
             }
         }
@@ -159,12 +161,12 @@ class AsyncLogger extends Startable.SimpleStartable<FixMessagesLogger.Logger> im
 
     private void flushMessageOnStartupIfNeeded() {
         Duration flushMessageDuration = asyncMessagesLoggerSettings.getFlushPendingMessagesOnStartupDelay();
-        if (flushMessageDuration != null && !messagesQueue.isEmpty()) {
-            log.info("Waiting up to {} to flush {} logs for FIX session {}", flushMessageDuration, messagesQueue.getSize(), fixSessionId);
-            if (Deadline.of(flushMessageDuration).waitAsLongAs(() -> !messagesQueue.isEmpty())) {
+        if (flushMessageDuration != null && !queueReader.isEmpty()) {
+            log.info("Waiting up to {} to flush {} logs for FIX session {}", flushMessageDuration, queueReader.getSize(), fixSessionId);
+            if (Deadline.of(flushMessageDuration).waitAsLongAs(() -> !queueReader.isEmpty())) {
                 log.info("All logs flushed for FIX session {}", fixSessionId);
             } else {
-                log.info("Unable to flush all logs for FIX session {} within {}, remaining {}", fixSessionId, flushMessageDuration, messagesQueue.getSize());
+                log.info("Unable to flush all logs for FIX session {} within {}, remaining {}", fixSessionId, flushMessageDuration, queueReader.getSize());
             }
         }
     }
@@ -180,9 +182,9 @@ class AsyncLogger extends Startable.SimpleStartable<FixMessagesLogger.Logger> im
 
     private void registerEventsHandlingFromAsyncLoggersThreads() {
         if (isBatchingEnabled()) {
-            asyncLoggersThreads.registerBatching(messagesQueue, batchingEventsConsumer, asyncLogEventSerde, AsyncLogEvent.class);
+            asyncLoggersThreads.registerBatching(queueReader, batchingEventsConsumer, asyncLogEventSerde, AsyncLogEvent.class);
         } else {
-            asyncLoggersThreads.register(messagesQueue, eventsConsumer, asyncLogEventSerde);
+            asyncLoggersThreads.register(queueReader, eventsConsumer, asyncLogEventSerde);
         }
     }
 
@@ -324,11 +326,11 @@ class AsyncLogger extends Startable.SimpleStartable<FixMessagesLogger.Logger> im
     }
 
     long getQueuePollsCount() {
-        return messagesQueue.pollsCount();
+        return queueReader.pollsCount();
     }
 
     boolean hasEmptyQueue() {
-        return messagesQueue.isEmpty();
+        return queueReader.isEmpty();
     }
 
     @Override

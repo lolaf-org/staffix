@@ -48,6 +48,7 @@ class AsyncMessageStore extends Startable.SimpleStartable<FixMessagesStore.FixSe
     private final Consumer<AsyncStoreEvent[]> batchingEventsConsumer;
     private final AsyncStoreEventSerde asyncStoreEventSerde;
     private final PersistentQueue<AsyncStoreEvent> messagesQueue;
+    private final QueueReader<AsyncStoreEvent> queueReader;
     @Getter
     private final Probe queueSizeProbe;
     private final UnderlyingResourceWatchContext<AsyncStoreEvent> underlyingResourceWatchContext;
@@ -79,8 +80,9 @@ class AsyncMessageStore extends Startable.SimpleStartable<FixMessagesStore.FixSe
         this.batchingEventsConsumer = this::onAsyncStoreEvents;
         this.asyncStoreEventSerde = new AsyncStoreEventSerde(asyncEventInstanceProvider);
         this.messagesQueue = new PersistentQueue<>(fixSessionId);
+        this.queueReader = messagesQueue.getReader();
         this.queueSizeProbe = QueueSizeEvaluator.probe("async-store-queue", "Messages waiting in the async store queue to be persisted",
-                messagesQueue, asyncMessagesStoreSettings.getAsyncStoreSettings().getQueueSizeThresholdsSettings());
+                queueReader, asyncMessagesStoreSettings.getAsyncStoreSettings().getQueueSizeThresholdsSettings());
         this.batchedSentFixMessages = isBatchingEnabled()
                 ? new FixMessagesStore.BatchingFixSessionMessagesStore.SentFixMessage[asyncMessagesStoreSettings.getAsyncStoreSettings().getEventsBatching()]
                 : null;
@@ -200,7 +202,7 @@ class AsyncMessageStore extends Startable.SimpleStartable<FixMessagesStore.FixSe
      */
     private void retryLater() {
         log.warn("Failed to store for FIX session {}, the write stays queued: {}", fixSessionId, lastWriteFailure.toString());
-        if (!messagesQueue.returnPolled()) {
+        if (!queueReader.returnPolled()) {
             return;
         }
         retryingFailedWrite = true;
@@ -386,9 +388,9 @@ class AsyncMessageStore extends Startable.SimpleStartable<FixMessagesStore.FixSe
 
     private void registerEventsHandlingFromAsyncLoggersThreads() {
         if (isBatchingEnabled()) {
-            asyncStoreThreads.registerBatching(messagesQueue, batchingEventsConsumer, asyncStoreEventSerde, AsyncStoreEvent.class);
+            asyncStoreThreads.registerBatching(queueReader, batchingEventsConsumer, asyncStoreEventSerde, AsyncStoreEvent.class);
         } else {
-            asyncStoreThreads.register(messagesQueue, eventsConsumer, asyncStoreEventSerde);
+            asyncStoreThreads.register(queueReader, eventsConsumer, asyncStoreEventSerde);
         }
     }
 
@@ -405,11 +407,11 @@ class AsyncMessageStore extends Startable.SimpleStartable<FixMessagesStore.FixSe
     }
 
     long getQueuePollsCount() {
-        return messagesQueue.pollsCount();
+        return queueReader.pollsCount();
     }
 
     boolean hasEmptyQueue() {
-        return messagesQueue.isEmpty();
+        return queueReader.isEmpty();
     }
 
     @Override

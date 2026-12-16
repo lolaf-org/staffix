@@ -39,13 +39,13 @@ public final class QueueSizeEvaluator implements ProbeEvaluator {
     }
 
     /**
-     * The probe watching a queue, evaluated at the thresholds' evaluation interval.
+     * The probe watching what is left for a queue's reader, evaluated at the thresholds' evaluation interval.
      */
-    public static Probe probe(String name, String description, PersistentQueue<?> queue, AsyncStoreSettings.QueueSizeThresholdsSettings thresholds) {
+    public static Probe probe(String name, String description, QueueReader<?> queueReader, AsyncStoreSettings.QueueSizeThresholdsSettings thresholds) {
         return Probe.builder()
                 .name(name)
                 .description(description)
-                .evaluator(new QueueSizeEvaluator(queue::getSize, thresholds))
+                .evaluator(new QueueSizeEvaluator(queueReader::getSize, thresholds))
                 .evaluationInterval(thresholds.getEvaluationInterval())
                 .onlyWhileActive(false)
                 .build();

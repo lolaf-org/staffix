@@ -75,18 +75,18 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
     }
 
     /**
-     * Assigns the queue to the next reader thread in turn, for good: a write blocking there delays every queue sharing
-     * it. The consumer gets up to {@code eventsBatching} events, the array null-terminated when fewer, once that many
-     * are waiting or the flush interval has passed. It must release each event, which returns it to the pool. What it
-     * does not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
+     * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
+     * The consumer gets up to {@code eventsBatching} events, the array null-terminated when fewer, once that many are
+     * waiting or the flush interval has passed. It must release each event, which returns it to the pool. What it does
+     * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    public synchronized void registerBatching(PersistentQueue<T> messagesQueue, Consumer<T[]> eventsConsumer,
+    public synchronized void registerBatching(QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
                                               AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
         if (nextRegisterIndex >= asyncStoreThreads.length) {
             nextRegisterIndex = 0;
         }
-        asyncStoreThreads[nextRegisterIndex++].registerBatching(asyncStoreSettings, messagesQueue, eventsConsumer, asyncEventSerde, eventClass);
-        pretouchThread.add(eventsConsumer, messagesQueue);
+        asyncStoreThreads[nextRegisterIndex++].registerBatching(asyncStoreSettings, queueReader, eventsConsumer, asyncEventSerde, eventClass);
+        pretouchThread.add(eventsConsumer, queueReader.getQueue());
     }
 
     /**
@@ -98,17 +98,17 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
     }
 
     /**
-     * Assigns the queue to the next reader thread in turn, for good: a write blocking there delays every queue sharing
-     * it. The event handed to the consumer is reused once it returns, so it must not be kept. What it does not return
-     * to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
+     * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
+     * The event handed to the consumer is reused once it returns, so it must not be kept. What it does not return to
+     * the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    public synchronized void register(PersistentQueue<T> messagesQueue, Consumer<T> eventsConsumer,
+    public synchronized void register(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
                                       AsyncEventSerde<T> asyncEventSerde) {
         if (nextRegisterIndex >= asyncStoreThreads.length) {
             nextRegisterIndex = 0;
         }
-        asyncStoreThreads[nextRegisterIndex++].register(messagesQueue, eventsConsumer, asyncEventSerde);
-        pretouchThread.add(eventsConsumer, messagesQueue);
+        asyncStoreThreads[nextRegisterIndex++].register(queueReader, eventsConsumer, asyncEventSerde);
+        pretouchThread.add(eventsConsumer, queueReader.getQueue());
     }
 
     /**
@@ -165,10 +165,10 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             this.threadOperationsCounter = new AtomicLong();
         }
 
-        private void register(PersistentQueue<T> messagesQueue, Consumer<T> eventsConsumer,
+        private void register(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
                               AsyncEventSerde<T> asyncEventSerde) {
             registrations.computeIfAbsent(eventsConsumer,
-                    c -> new Registration<>(messagesQueue, c,
+                    c -> new Registration<>(queueReader, c,
                             asyncEventInstanceProvider.instanciateAsyncEvent(null), asyncEventSerde));
             registrationsArray = registrations.values().toArray(new Registration[0]);
         }
@@ -196,10 +196,10 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             return waitDeadline.waitAsLongAs(() -> threadOperationsCounter.get() == operationsCountAtRemoval);
         }
 
-        private void registerBatching(AsyncStoreSettings asyncStoreSettings, PersistentQueue<T> messagesQueue, Consumer<T[]> eventsConsumer,
+        private void registerBatching(AsyncStoreSettings asyncStoreSettings, QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
                                       AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
             batchingRegistrations.computeIfAbsent(eventsConsumer,
-                    c -> new BatchingRegistration<>(asyncStoreSettings, messagesQueue, c, asyncEventInstanceProvider, asyncEventSerde, eventClass));
+                    c -> new BatchingRegistration<>(asyncStoreSettings, queueReader, c, asyncEventInstanceProvider, asyncEventSerde, eventClass));
             batchingRegistrationsArray = batchingRegistrations.values().toArray(new BatchingRegistration[0]);
         }
 
@@ -242,11 +242,11 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
         }
 
         private static class AbstractRegistration<T extends AsyncEvent> {
-            final PersistentQueue<T> messagesQueue;
+            final QueueReader<T> queueReader;
             private final AtomicBoolean activeRegistration;
 
-            public AbstractRegistration(PersistentQueue<T> messagesQueue) {
-                this.messagesQueue = messagesQueue;
+            public AbstractRegistration(QueueReader<T> queueReader) {
+                this.queueReader = queueReader;
                 this.activeRegistration = new AtomicBoolean(true);
             }
 
@@ -263,7 +263,7 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
              */
             void confirmPolled() {
                 if (isActiveRegistration()) {
-                    messagesQueue.confirmPolled();
+                    queueReader.confirmPolled();
                 }
             }
         }
@@ -273,9 +273,9 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             private final AsyncEventSerde<T> asyncEventSerde;
             private final T asyncEvent;
 
-            public Registration(PersistentQueue<T> messagesQueue, Consumer<T> eventsConsumer,
+            public Registration(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
                                 T asyncEvent, AsyncEventSerde<T> asyncEventSerde) {
-                super(messagesQueue);
+                super(queueReader);
                 this.eventsConsumer = eventsConsumer;
                 this.asyncEventSerde = asyncEventSerde;
                 this.asyncEvent = asyncEvent;
@@ -283,7 +283,7 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
 
             int readAndNotifyEvent(int maxEventsProcessing) {
                 int readOperation = 0;
-                while (isActiveRegistration() && readOperation++ < maxEventsProcessing && messagesQueue.poll(asyncEventSerde, asyncEvent)) {
+                while (isActiveRegistration() && readOperation++ < maxEventsProcessing && queueReader.poll(asyncEventSerde, asyncEvent)) {
                     eventsConsumer.accept(asyncEvent);
                     asyncEvent.release();
                     confirmPolled();
@@ -303,9 +303,9 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             private long lastFlushTimeStamp;
 
             public BatchingRegistration(AsyncStoreSettings asyncStoreSettings,
-                                        PersistentQueue<T> messagesQueue, Consumer<T[]> eventsConsumer, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
+                                        QueueReader<T> queueReader, Consumer<T[]> eventsConsumer, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
                                         AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
-                super(messagesQueue);
+                super(queueReader);
                 this.eventsConsumer = eventsConsumer;
                 this.eventsBatchingCount = asyncStoreSettings.getEventsBatching();
                 this.batchingFlushIntervalInMillis = asyncStoreSettings.getBatchingFlushInterval().toMillis();
@@ -329,7 +329,7 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             }
 
             int readAndNotifyEvents(long now) {
-                int elementsInQueue = messagesQueue.getSize();
+                int elementsInQueue = queueReader.getSize();
                 if (elementsInQueue == 0) {
                     return 0;
                 }
@@ -357,7 +357,7 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
                         log.error("Unable to borrow a cached AsyncEvent, abnormal situation");
                         return;
                     }
-                    if (messagesQueue.poll(asyncEventSerde, event)) {
+                    if (queueReader.poll(asyncEventSerde, event)) {
                         asyncEvents[i] = event;
                     } else {
                         log.error("Unable to read an AsyncEvent from the queue, abnormal situation");

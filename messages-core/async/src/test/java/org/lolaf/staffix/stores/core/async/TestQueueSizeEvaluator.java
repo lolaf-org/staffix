@@ -67,7 +67,7 @@ class TestQueueSizeEvaluator {
         AsyncStoreSettings.QueueSizeThresholdsSettings thresholds = AsyncStoreSettings.QueueSizeThresholdsSettings.builder()
                 .evaluationInterval(Duration.ofSeconds(5)).build();
 
-        assertThat(QueueSizeEvaluator.probe("queue", "d", new PersistentQueue<>(null), thresholds).getEvaluationInterval())
+        assertThat(QueueSizeEvaluator.probe("queue", "d", new PersistentQueue<>(null).getReader(), thresholds).getEvaluationInterval())
                 .isEqualTo(Duration.ofSeconds(5));
     }
 

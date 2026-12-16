@@ -18,7 +18,6 @@ package org.lolaf.staffix.stores.core.async;
 import lombok.extern.slf4j.Slf4j;
 import net.openhft.chronicle.queue.ChronicleQueue;
 import net.openhft.chronicle.queue.ExcerptAppender;
-import net.openhft.chronicle.queue.ExcerptTailer;
 import net.openhft.chronicle.queue.impl.StoreFileListener;
 import net.openhft.chronicle.queue.impl.single.SingleChronicleQueue;
 import net.openhft.chronicle.queue.impl.single.SingleChronicleQueueBuilder;
@@ -37,6 +36,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /**
  * The queue between the FIX thread and the consumer doing the real write, backed by Chronicle Queue so it
@@ -44,15 +44,20 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Durable rather than in-memory because the point of an asynchronous store is to move the write off the
  * message path, not to make it optional - an event already queued must still be written after a crash.
+ *
+ * <p>Each {@link QueueReader} gets every event, at its own pace. A file goes once all of them are past it, so the
+ * slowest one decides how much is kept on disk.
  */
 @Slf4j
 public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
 
+    private static final String SINGLE_READER = "";
+
     private final AtomicLong offers;
-    private final AtomicLong polls;
     private final FixSessionId fixSessionId;
     private final AtomicBoolean started;
-    private final AtomicInteger lastPolledCycle;
+    private final Map<String, QueueReader<T>> readersByName;
+    private final QueueReader<T>[] readers;
     /**
      * Incremented on every {@link #start(AsyncStoreSettings, String)}, so that a {@link StoreFilesCleaner} can tell
      * whether a release notification belongs to the queue instance it was created for. Chronicle delivers those
@@ -61,25 +66,17 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
      */
     private final AtomicInteger generation;
     /**
-     * Sweeps {@link #confirmPolled()} triggered on the cleaner. Only bumped when the tailer has
-     * actually rolled past a pending cycle, ie when a sweep can delete something, so draining a backlog behind a
-     * released-but-not-yet-deletable cycle leaves it untouched. Visible for testing.
+     * Sweeps {@link #onConfirmed()} triggered on the cleaner. Only bumped when every reader has actually rolled past a
+     * pending cycle, ie when a sweep can delete something, so draining a backlog behind a released-but-not-yet-deletable
+     * cycle leaves it untouched. Visible for testing.
      */
     private final AtomicLong pendingDeletionSweeps;
     private final AtomicLong pretouchMissedPages;
     private SingleChronicleQueue queue;
     /**
-     * Named, so its position outlives the process: it only ever moves past what was confirmed, so a crash reads again
-     * what was polled and not confirmed.
-     */
-    private ExcerptTailer confirmedTailer;
-    private ExcerptTailer tailer;
-    private int unconfirmedPolls;
-    private long firstUnconfirmedIndex;
-    /**
-     * Non-null when the current {@link StoreFilesCleaner} holds cycles waiting for the tailer to move past them, so
-     * that the polling thread can complete the deletions Chronicle notified too early. Reading this single reference
-     * is all {@link #confirmPolled()} does for the cleanup when there is nothing pending.
+     * Non-null when the current {@link StoreFilesCleaner} holds cycles waiting for the readers to move past them, so
+     * that a reader's thread can complete the deletions Chronicle notified too early. Reading this single reference
+     * is all {@link #onConfirmed()} does for the cleanup when there is nothing pending.
      */
     @SuppressWarnings("java:S3077")
     private volatile StoreFilesCleaner pendingDeletions;
@@ -87,15 +84,44 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
     private volatile QueuePretoucher pretoucher;
     private long pretouchMissedPagesAtStart;
 
+    /**
+     * A queue with one reader, see {@link #getReader()}.
+     */
     public PersistentQueue(FixSessionId fixSessionId) {
+        this(fixSessionId, List.of(SINGLE_READER));
+    }
+
+    /**
+     * A queue with one reader per name. A name is what a reader's position is stored under: one added to an existing
+     * queue reads it from its oldest file, and one no longer given no longer keeps a file from being deleted.
+     */
+    public PersistentQueue(FixSessionId fixSessionId, Collection<String> readerNames) {
         this.offers = new AtomicLong();
-        this.polls = new AtomicLong();
         this.fixSessionId = fixSessionId;
         this.started = new AtomicBoolean();
-        this.lastPolledCycle = new AtomicInteger();
         this.generation = new AtomicInteger();
         this.pendingDeletionSweeps = new AtomicLong();
         this.pretouchMissedPages = new AtomicLong();
+        this.readersByName = new LinkedHashMap<>();
+        for (String readerName : readerNames) {
+            readersByName.put(readerName, new QueueReader<>(this, fixSessionId, readerName));
+        }
+        this.readers = readersByName.values().toArray(new QueueReader[0]);
+    }
+
+    /**
+     * The reader of a queue made with a single one.
+     */
+    public QueueReader<T> getReader() {
+        return getReader(SINGLE_READER);
+    }
+
+    public QueueReader<T> getReader(String name) {
+        QueueReader<T> reader = readersByName.get(name);
+        if (reader == null) {
+            throw new IllegalArgumentException("No reader " + name + ", this queue has " + readersByName.keySet());
+        }
+        return reader;
     }
 
     public void start(AsyncStoreSettings asyncStoreSettings, String type) {
@@ -126,34 +152,20 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         pretouchMissedPagesAtStart = pretouchMissedPages.get();
         pretoucher = new QueuePretoucher(queue, asyncStoreSettings.getPretouchAheadTime(),
                 asyncStoreSettings.getPretouchMinAheadBytes(), pretouchMissedPages);
-        confirmedTailer = queue.createTailer(name);
-        confirmedTailer.singleThreadedCheckDisabled(true);
-        tailer = queue.createTailer();
-        tailer.singleThreadedCheckDisabled(true);
-        polls.set(0);
-        offers.set(0);
-        unconfirmedPolls = 0;
-        try (DocumentContext dc = confirmedTailer.readingDocument()) {
-            if (dc.isPresent()) {
-                tailer.moveToIndex(dc.index());
-                long lastQueueWriteIndex = queue.lastIndex();
-                log.debug("Chronicle lastQueueWriteIndex {}", lastQueueWriteIndex);
-                long lastQueueReadIndex = confirmedTailer.lastReadIndex();
-                log.debug("Chronicle lastQueueReadIndex  {}", lastQueueReadIndex);
-                long size = queue.countExcerpts(lastQueueReadIndex, lastQueueWriteIndex) + 1;
-                log.info("Chronicle computed queue size is {}", size);
-                offers.set(size);
-                dc.rollbackOnClose();
-            } else {
-                tailer.toEnd();
-            }
+        long oldestBacklog = 0;
+        for (QueueReader<T> reader : readers) {
+            // a single reader's position has always been stored under the queue's own name
+            String positionName = reader.getName().isEmpty() ? name : name + "-" + reader.getName();
+            oldestBacklog = Math.max(oldestBacklog, reader.open(queue, positionName));
         }
-        // the tailer sits on the oldest cycle that is not fully polled yet, so every cycle strictly before it can be
-        // deleted by the StoreFilesCleaner. On an empty queue cycle() returns Integer.MIN_VALUE, which keeps every file.
-        lastPolledCycle.set(confirmedTailer.cycle());
+        offers.set(oldestBacklog);
+        for (QueueReader<T> reader : readers) {
+            reader.countFrom(oldestBacklog);
+        }
         started.set(true);
-        storeFilesCleaner.deletePolledCycles();
-        log.info("Persistent queue {} for FIX session {} started with {} unprocessed elements and last polled cycle {}", type, fixSessionId, getSize(), lastPolledCycle);
+        storeFilesCleaner.deleteConfirmedCycles();
+        log.info("Persistent queue {} for FIX session {} started with unprocessed elements {} and oldest cycle in use {}",
+                type, fixSessionId, unprocessedElements(), oldestConfirmedCycle());
     }
 
     public boolean isStarted() {
@@ -165,37 +177,19 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
             return;
         }
         started.set(false);
-        unconfirmedPolls = 0;
         pretoucher.close();
         pretoucher = null;
-        tailer.close();
-        tailer = null;
-        confirmedTailer.close();
-        confirmedTailer = null;
+        for (QueueReader<T> reader : readers) {
+            reader.close();
+        }
         queue.close();
         queue = null;
-        log.info("Persistent queue for FIX session {} is stopped with {} unprocessed elements and {} pages the writer reached before the pretoucher",
-                fixSessionId, getSize(), pretouchMissedPages.get() - pretouchMissedPagesAtStart);
-    }
-
-    public long pollsCount() {
-        return polls.get();
+        log.info("Persistent queue for FIX session {} is stopped with unprocessed elements {} and {} pages the writer reached before the pretoucher",
+                fixSessionId, unprocessedElements(), pretouchMissedPages.get() - pretouchMissedPagesAtStart);
     }
 
     public long offersCount() {
         return offers.get();
-    }
-
-    public int getSize() {
-        return (int) (offers.get() - polls.get());
-    }
-
-    public boolean isEmpty() {
-        return getSize() == 0;
-    }
-
-    public boolean isNotEmpty() {
-        return getSize() > 0;
     }
 
     public void offer(AsyncEventSerde<T> asyncEventSerde, T toSerialize) {
@@ -225,72 +219,36 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         return pretouchMissedPages.get();
     }
 
-    public boolean poll(AsyncEventSerde<T> asyncEventSerde, T target) {
-        ExcerptTailer localTailer = tailer;
-        if (localTailer == null) {
-            // the queue has been stopped while a reader thread was still polling it
-            return false;
-        }
-        try (DocumentContext dc = localTailer.readingDocument()) {
-            if (dc.isPresent()) {
-                if (unconfirmedPolls++ == 0) {
-                    firstUnconfirmedIndex = dc.index();
-                }
-                asyncEventSerde.deserialize(dc, target);
-                polls.getAndIncrement();
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
-     * The events polled since the last confirmation are stored: they will not be returned, and files holding nothing
-     * else may go.
+     * Called by a reader once it published its new {@link QueueReader#getConfirmedCycle()}, from its own thread. Two
+     * readers leaving a cycle at once both call this, and the last to publish sees the other's.
      */
-    public void confirmPolled() {
-        ExcerptTailer localTailer = confirmedTailer;
-        if (unconfirmedPolls == 0 || localTailer == null) {
-            return;
-        }
-        for (; unconfirmedPolls > 0; unconfirmedPolls--) {
-            try (DocumentContext dc = localTailer.readingDocument()) {
-                if (!dc.isPresent()) {
-                    log.error("Unable to confirm a polled event of FIX session {}, abnormal situation", fixSessionId);
-                    break;
-                }
-            }
-        }
-        unconfirmedPolls = 0;
-        int confirmedCycle = localTailer.cycle();
-        lastPolledCycle.set(confirmedCycle);
+    void onConfirmed() {
         StoreFilesCleaner cleaner = pendingDeletions;
-        // sweeping is worth its monitor only once the tailer has rolled past the oldest pending cycle,
-        // otherwise every event of a backlog would take the cleaner lock for nothing
-        if (cleaner != null && cleaner.hasDeletableCycle(confirmedCycle)) {
+        // sweeping is worth its monitor only once every reader has rolled past the oldest pending cycle, otherwise
+        // every event of a backlog would take the cleaner lock for nothing
+        if (cleaner != null && cleaner.hasDeletableCycle(oldestConfirmedCycle())) {
             pendingDeletionSweeps.getAndIncrement();
-            cleaner.deletePolledCycles();
+            cleaner.deleteConfirmedCycles();
         }
     }
 
     /**
-     * Puts back the events polled since the last confirmation, so the next poll reads them again.
-     *
-     * @return false when the queue is stopped: they are read again at its next start
+     * Every cycle strictly before it can be deleted. {@link Integer#MIN_VALUE}, which keeps every file, while a reader
+     * has no position yet.
      */
-    public boolean returnPolled() {
-        ExcerptTailer localTailer = tailer;
-        if (localTailer == null) {
-            return false;
+    private int oldestConfirmedCycle() {
+        int oldest = Integer.MAX_VALUE;
+        for (QueueReader<T> reader : readers) {
+            oldest = Math.min(oldest, reader.getConfirmedCycle());
         }
-        if (unconfirmedPolls > 0) {
-            if (!localTailer.moveToIndex(firstUnconfirmedIndex)) {
-                return false;
-            }
-            polls.addAndGet(-unconfirmedPolls);
-            unconfirmedPolls = 0;
-        }
-        return true;
+        return oldest;
+    }
+
+    private String unprocessedElements() {
+        return Arrays.stream(readers)
+                .map(reader -> reader.getName().isEmpty() ? String.valueOf(reader.getSize()) : reader.getName() + "=" + reader.getSize())
+                .collect(Collectors.joining(", "));
     }
 
     /**
@@ -303,15 +261,16 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
     private final class StoreFilesCleaner implements StoreFileListener {
         private final int cleanerGeneration;
         /**
-         * Cycles Chronicle has released but whose file cannot be deleted yet because the tailer has not polled past
-         * them, or the queue is still starting. They are re-evaluated at the end of the start, on every subsequent
-         * release and from {@link #confirmPolled()} once the tailer moves on.
+         * Cycles Chronicle has released but whose file cannot be deleted yet because a reader is not past them, or the
+         * queue is still starting: Chronicle reports a release each time a tailer leaves a cycle, even if another one
+         * is still in it or has yet to open it. They are re-evaluated at the end of the start, on every subsequent
+         * release and from {@link #onConfirmed()} once the slowest reader moves on.
          */
         private final Map<Integer, File> pendingCycles = new HashMap<>();
         private final Set<Integer> deletedCycles = new HashSet<>();
         /**
          * Lowest cycle of {@link #pendingCycles}, {@link Integer#MAX_VALUE} when there is none. Read without the
-         * monitor by {@link #hasDeletableCycle(int)} so the polling thread can tell whether a sweep would delete
+         * monitor by {@link #hasDeletableCycle(int)} so a reader's thread can tell whether a sweep would delete
          * anything before paying for the lock.
          */
         private volatile int minPendingCycle = Integer.MAX_VALUE;
@@ -336,48 +295,48 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 // publish the gate before the reference, so a poller seeing the cleaner also sees its oldest cycle
                 minPendingCycle = Math.min(minPendingCycle, cycle);
                 if (!started.get()) {
-                    // Chronicle may not notify again: start() deletes it once the tailer position is known
+                    // Chronicle may not notify again: start() deletes it once the readers' positions are known
                     return;
                 }
-                if (newlyPending && cycle >= lastPolledCycle.get()) {
-                    // logged here rather than from deletePolledCycles: a cycle can stay pending for a whole roll
-                    // period, especially the live one, and the sweep runs on the polling path
-                    log.debug("Deferring deletion of cycle {} queue file {} for FIX session {} until the tailer polls past it, last polled cycle is {}",
-                            cycle, file.getName(), fixSessionId, lastPolledCycle.get());
+                if (newlyPending && cycle >= oldestConfirmedCycle()) {
+                    // logged here rather than from deleteConfirmedCycles: a cycle can stay pending for a whole roll
+                    // period, especially the live one, and the sweep runs on the readers' path
+                    log.debug("Deferring deletion of cycle {} queue file {} for FIX session {} until every reader is past it, oldest cycle in use is {}",
+                            cycle, file.getName(), fixSessionId, oldestConfirmedCycle());
                 }
                 pendingDeletions = this;
             }
-            deletePolledCycles();
+            deleteConfirmedCycles();
         }
 
         /**
-         * @return whether a sweep at the given tailer position would delete at least one of the pending cycles.
+         * @return whether a sweep with the slowest reader at the given cycle would delete at least one of the pending cycles.
          */
-        boolean hasDeletableCycle(int polledCycle) {
-            return polledCycle > minPendingCycle;
+        boolean hasDeletableCycle(int oldestConfirmedCycle) {
+            return oldestConfirmedCycle > minPendingCycle;
         }
 
         /**
-         * Deletes the files of every released cycle the tailer has already polled past. Called from Chronicle's
-         * background releaser thread, from the polling thread and at the end of the start, as a cycle can be released
-         * before the tailer publishes its progress.
+         * Deletes the files of every released cycle all the readers are past. Called from Chronicle's background
+         * releaser thread, from the readers' threads and at the end of the start, as a cycle can be released before a
+         * reader publishes its progress.
          */
-        void deletePolledCycles() {
+        void deleteConfirmedCycles() {
             if (cleanerGeneration != generation.get()) {
                 // superseded by a restart between the read of pendingDeletions and this call, must not publish
                 // ourselves back into it
                 return;
             }
-            int polledCycle = lastPolledCycle.get();
+            int oldestConfirmedCycle = oldestConfirmedCycle();
             synchronized (this) {
                 int minPending = Integer.MAX_VALUE;
                 Iterator<Map.Entry<Integer, File>> pending = pendingCycles.entrySet().iterator();
                 while (pending.hasNext()) {
                     Map.Entry<Integer, File> released = pending.next();
                     int cycle = released.getKey();
-                    if (cycle >= polledCycle) {
-                        // not fully polled yet, and possibly the live cycle still being appended to: keep the file
-                        // and let a later poll, once the tailer rolled past it, delete it
+                    if (cycle >= oldestConfirmedCycle) {
+                        // still to be read by a reader, and possibly the live cycle still being appended to: keep the
+                        // file and let a later confirmation, once the slowest reader rolled past it, delete it
                         minPending = Math.min(minPending, cycle);
                         continue;
                     }

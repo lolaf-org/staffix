@@ -106,17 +106,17 @@ class TestPersistentQueue {
 
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isEqualTo(5);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(5);
 
         // no cycle file may be deleted before the tailer polled it, every offered event must still be readable
         TestingEvent testingRead = new TestingEvent(null);
         List<String> polled = new ArrayList<>();
-        while (persistentQueue.poll(asyncEventSerde, testingRead)) {
+        while (persistentQueue.getReader().poll(asyncEventSerde, testingRead)) {
             polled.add(testingRead.value);
         }
         assertThat(polled).containsExactly("test-0", "test-1", "test-2", "test-3", "test-4");
-        assertThat(persistentQueue.getSize()).isZero();
-        persistentQueue.confirmPolled();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
+        persistentQueue.getReader().confirmPolled();
 
         // everything has been polled, files should be deleted and only last one kept
         BackgroundResourceReleaser.releasePendingResources();
@@ -125,8 +125,8 @@ class TestPersistentQueue {
 
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isZero();
-        assertThat(persistentQueue.poll(asyncEventSerde, testingRead)).isFalse();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingRead)).isFalse();
         assertThat(queueFiles(fixSessionDir)).hasSize(1);
     }
 
@@ -155,16 +155,16 @@ class TestPersistentQueue {
 
         persistentQueue = new PersistentQueue<>(fixSessionId);
         persistentQueue.start(asyncStoreSettings, "test");
-        assertThat(persistentQueue.getSize()).isEqualTo(500);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(500);
 
         // deliver the release of the live cycle the start-up size probe queued, as Chronicle does asynchronously
         BackgroundResourceReleaser.releasePendingResources();
 
         TestingEvent testingRead = new TestingEvent(null);
         int polled = 0;
-        while (persistentQueue.poll(asyncEventSerde, testingRead)) {
+        while (persistentQueue.getReader().poll(asyncEventSerde, testingRead)) {
             assertThat(testingRead.value).isEqualTo("test-" + polled++);
-            persistentQueue.confirmPolled();
+            persistentQueue.getReader().confirmPolled();
         }
         assertThat(polled).isEqualTo(500);
 
@@ -183,7 +183,7 @@ class TestPersistentQueue {
 
         persistentQueue.offer(asyncEventSerde, testingWrite);
 
-        assertThat(persistentQueue.poll(asyncEventSerde, testingRead)).isTrue();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingRead)).isTrue();
 
         assertThat(testingRead.value).isEqualTo("test1");
     }
@@ -193,30 +193,30 @@ class TestPersistentQueue {
 
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isZero();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
 
         persistentQueue.offer(asyncEventSerde, testingEvent);
 
-        assertThat(persistentQueue.getSize()).isEqualTo(1);
-        assertThat(persistentQueue.isEmpty()).isFalse();
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(1);
+        assertThat(persistentQueue.getReader().isEmpty()).isFalse();
 
         persistentQueue.offer(asyncEventSerde, testingEvent);
         persistentQueue.offer(asyncEventSerde, testingEvent);
 
-        assertThat(persistentQueue.getSize()).isEqualTo(3);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(3);
 
 
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
-        assertThat(persistentQueue.getSize()).isEqualTo(2);
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(2);
 
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
-        assertThat(persistentQueue.getSize()).isEqualTo(1);
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(1);
 
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
-        assertThat(persistentQueue.getSize()).isZero();
-        assertThat(persistentQueue.isEmpty()).isTrue();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
+        assertThat(persistentQueue.getReader().isEmpty()).isTrue();
 
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isFalse();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isFalse();
     }
 
     @Test
@@ -225,11 +225,11 @@ class TestPersistentQueue {
         persistentQueue.start(asyncStoreSettings, "test");
         persistentQueue.stop();
 
-        assertThat(persistentQueue.getSize()).isZero();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
 
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isZero();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
     }
 
     @Test
@@ -244,22 +244,22 @@ class TestPersistentQueue {
 
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isEqualTo(2);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(2);
     }
 
     @Test
     void aSingleEventLeftIsCountedOnRestart() {
         persistentQueue.start(asyncStoreSettings, "test");
         offer("a", "b");
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
-        persistentQueue.confirmPolled();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isTrue();
+        persistentQueue.getReader().confirmPolled();
 
         persistentQueue.stop();
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isEqualTo(1);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(1);
         assertThat(pollAll()).containsExactly("b");
-        assertThat(persistentQueue.getSize()).isZero();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
     }
 
     @Test
@@ -270,22 +270,22 @@ class TestPersistentQueue {
         persistentQueue.offer(asyncEventSerde, testingEvent);
         persistentQueue.offer(asyncEventSerde, testingEvent);
 
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
-        assertThat(persistentQueue.poll(asyncEventSerde, testingEvent)).isTrue();
-        persistentQueue.confirmPolled();
-        assertThat(persistentQueue.getSize()).isZero();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader().poll(asyncEventSerde, testingEvent)).isTrue();
+        persistentQueue.getReader().confirmPolled();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
 
         persistentQueue.stop();
 
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isZero();
+        assertThat(persistentQueue.getReader().getSize()).isZero();
     }
 
     private List<String> pollAll() {
         TestingEvent read = new TestingEvent(null);
         List<String> polled = new ArrayList<>();
-        while (persistentQueue.poll(asyncEventSerde, read)) {
+        while (persistentQueue.getReader().poll(asyncEventSerde, read)) {
             polled.add(read.value);
         }
         return polled;
@@ -303,9 +303,9 @@ class TestPersistentQueue {
         offer("a", "b", "c");
 
         assertThat(pollAll()).containsExactly("a", "b", "c");
-        persistentQueue.returnPolled();
+        persistentQueue.getReader().returnPolled();
 
-        assertThat(persistentQueue.getSize()).isEqualTo(3);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(3);
         assertThat(pollAll()).containsExactly("a", "b", "c");
     }
 
@@ -314,13 +314,13 @@ class TestPersistentQueue {
         persistentQueue.start(asyncStoreSettings, "test");
         offer("a");
         assertThat(pollAll()).containsExactly("a");
-        persistentQueue.confirmPolled();
+        persistentQueue.getReader().confirmPolled();
         offer("b", "c");
         assertThat(pollAll()).containsExactly("b", "c");
 
-        persistentQueue.returnPolled();
+        persistentQueue.getReader().returnPolled();
 
-        assertThat(persistentQueue.getSize()).isEqualTo(2);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(2);
         assertThat(pollAll()).containsExactly("b", "c");
     }
 
@@ -329,15 +329,15 @@ class TestPersistentQueue {
         persistentQueue.start(asyncStoreSettings, "test");
         offer("a");
         assertThat(pollAll()).containsExactly("a");
-        persistentQueue.confirmPolled();
+        persistentQueue.getReader().confirmPolled();
         offer("b", "c");
         assertThat(pollAll()).containsExactly("b", "c");
-        persistentQueue.returnPolled();
+        persistentQueue.getReader().returnPolled();
 
         persistentQueue.stop();
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isEqualTo(2);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(2);
         assertThat(pollAll()).containsExactly("b", "c");
     }
 
@@ -346,14 +346,14 @@ class TestPersistentQueue {
         persistentQueue.start(asyncStoreSettings, "test");
         offer("a");
         assertThat(pollAll()).containsExactly("a");
-        persistentQueue.confirmPolled();
+        persistentQueue.getReader().confirmPolled();
         offer("b", "c");
         assertThat(pollAll()).containsExactly("b", "c");
 
         persistentQueue.stop();
         persistentQueue.start(asyncStoreSettings, "test");
 
-        assertThat(persistentQueue.getSize()).isEqualTo(2);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(2);
         assertThat(pollAll()).containsExactly("b", "c");
     }
 
@@ -362,13 +362,13 @@ class TestPersistentQueue {
         persistentQueue.start(asyncStoreSettings, "test");
         offer("a", "b");
         assertThat(pollAll()).containsExactly("a", "b");
-        persistentQueue.confirmPolled();
+        persistentQueue.getReader().confirmPolled();
 
         persistentQueue.stop();
         persistentQueue.start(asyncStoreSettings, "test");
         offer("c");
 
-        assertThat(persistentQueue.getSize()).isEqualTo(1);
+        assertThat(persistentQueue.getReader().getSize()).isEqualTo(1);
         assertThat(pollAll()).containsExactly("c");
     }
 
@@ -385,7 +385,7 @@ class TestPersistentQueue {
         LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
         offer("c");
         assertThat(pollAll()).containsExactly("a", "b", "c");
-        persistentQueue.confirmPolled();
+        persistentQueue.getReader().confirmPolled();
         offer("d");
         assertThat(pollAll()).containsExactly("d");
 
@@ -415,10 +415,10 @@ class TestPersistentQueue {
         BackgroundResourceReleaser.releasePendingResources();
         assertThat(queueFiles(fixSessionDir)).hasSize(3);
 
-        persistentQueue.returnPolled();
+        persistentQueue.getReader().returnPolled();
         assertThat(pollAll()).containsExactly("test-0", "test-1", "test-2");
 
-        persistentQueue.confirmPolled();
+        persistentQueue.getReader().confirmPolled();
         BackgroundResourceReleaser.releasePendingResources();
         assertThat(queueFiles(fixSessionDir)).hasSize(1);
     }
@@ -451,12 +451,12 @@ class TestPersistentQueue {
                 persistentQueue.stop();
                 persistentQueue.start(asyncStoreSettings, "test");
                 polled.addAll(pollAll());
-                persistentQueue.confirmPolled();
+                persistentQueue.getReader().confirmPolled();
                 LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
             }
             offer("test-3");
             polled.addAll(pollAll());
-            persistentQueue.confirmPolled();
+            persistentQueue.getReader().confirmPolled();
 
             assertThat(polled).containsExactly("test-0", "test-1", "test-2", "test-3");
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {

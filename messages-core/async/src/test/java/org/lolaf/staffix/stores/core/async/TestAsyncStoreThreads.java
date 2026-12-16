@@ -111,14 +111,14 @@ class TestAsyncStoreThreads {
         persistentQueue.start(asyncStoreSettings, "test");
         asyncStoreThreads.start();
         AtomicInteger consumed = new AtomicInteger();
-        asyncStoreThreads.register(persistentQueue, event -> consumed.incrementAndGet(), asyncEventSerde);
+        asyncStoreThreads.register(persistentQueue.getReader(), event -> consumed.incrementAndGet(), asyncEventSerde);
 
         for (int i = 0; i < 1000; i++) {
             persistentQueue.offer(asyncEventSerde, new TestAsyncEvent(null, "test"));
         }
 
         await().untilAsserted(() -> assertThat(consumed).hasValue(1000));
-        assertThat(persistentQueue.isEmpty()).isTrue();
+        assertThat(persistentQueue.getReader().isEmpty()).isTrue();
     }
 
     @Test
@@ -168,7 +168,7 @@ class TestAsyncStoreThreads {
         asyncStoreThreads.start();
         AtomicBoolean consuming = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
-        asyncStoreThreads.register(persistentQueue, event -> {
+        asyncStoreThreads.register(persistentQueue.getReader(), event -> {
             consuming.set(true);
             long end = System.nanoTime() + Duration.ofMillis(200).toNanos();
             while (System.nanoTime() < end) {
@@ -215,7 +215,7 @@ class TestAsyncStoreThreads {
         persistentQueue.start(asyncStoreSettings, "test");
         asyncStoreThreads.start();
         List<String> consumed = Collections.synchronizedList(new ArrayList<>());
-        asyncStoreThreads.register(persistentQueue, event -> consumed.add(event.testString), asyncEventSerde);
+        asyncStoreThreads.register(persistentQueue.getReader(), event -> consumed.add(event.testString), asyncEventSerde);
         await().untilAsserted(() -> assertThat(threadsStillAlive(PRETOUCH_THREAD)).hasSize(1));
 
         List<String> offered = new ArrayList<>();
@@ -234,7 +234,7 @@ class TestAsyncStoreThreads {
         assertThat(cycleFiles).as("cycle files written").hasSizeGreaterThanOrEqualTo(4);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(consumed).hasSameSizeAs(offered));
         assertThat(consumed).containsExactlyElementsOf(offered);
-        assertThat(persistentQueue.isEmpty()).isTrue();
+        assertThat(persistentQueue.getReader().isEmpty()).isTrue();
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             BackgroundResourceReleaser.releasePendingResources();
             assertThat(cycleFiles(queueDir)).as("cycle files left once all is consumed").hasSize(1);
