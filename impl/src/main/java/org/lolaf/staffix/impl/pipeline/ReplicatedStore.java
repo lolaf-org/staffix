@@ -29,7 +29,7 @@ import java.util.Optional;
  * A replicated session's store: each write is applied to the session's store, then replicated. Reads go straight to the
  * store.
  */
-final class ReplicatedStore implements FixSessionMessagesStore {
+public final class ReplicatedStore implements FixSessionMessagesStore {
 
     private final FixSessionMessagesStore store;
     private final SessionReplication replication;
@@ -38,7 +38,7 @@ final class ReplicatedStore implements FixSessionMessagesStore {
      * @param store       the session's store, guarded: it never throws a storage failure, so every write is replicated
      * @param replication what replicates the session
      */
-    ReplicatedStore(FixSessionMessagesStore store, SessionReplication replication) {
+    public ReplicatedStore(FixSessionMessagesStore store, SessionReplication replication) {
         this.store = store;
         this.replication = replication;
     }

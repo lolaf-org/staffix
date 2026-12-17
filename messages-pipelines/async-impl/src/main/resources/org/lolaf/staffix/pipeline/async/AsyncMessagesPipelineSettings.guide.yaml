@@ -22,13 +22,12 @@ failures:
     fix: >-
       The pending writes did not reach the store within findWaitForEmptyQueueTimeout, or it is down: fix the store; the
       peer asks again on its next logon.
-  - symptom: >-
-      The start is refused because the session is replicated.
-    fix: >-
-      Not supported yet: let the replicated sessions name no pipeline, and register this one under an id of its own.
 behaviour:
   - >-
     A resend first waits for every pending write to reach the store, so it never answers from an incomplete store.
   - >-
     The async-store-queue and async-logger-queue alerts report a queue growing deep, async-store-resource and
     async-logger-resource the store or the logger down, and async-queue messages that could not be queued at all.
+  - >-
+    With SYNC replication a sent message is logged before it goes out, its log time earlier than its departure by the
+    wait for the follower.

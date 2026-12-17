@@ -148,6 +148,8 @@ class PipelineFixture implements AutoCloseable {
         private FixMessagesLoggerSettings loggerSettings;
         private ReplicationMode replicationMode;
         private FixSessionMessagesStore guarded;
+        private SessionReplication sessionReplication;
+        private FixSessionMessagesStore readByReplication;
 
         Context(FixSessionMessagesStore store, FixMessagesLogger.Logger logger, Map<String, Probe> probesByName) {
             this.fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
@@ -180,7 +182,8 @@ class PipelineFixture implements AutoCloseable {
 
         @Override
         public SessionReplication replication(FixSessionMessagesStore store) {
-            throw new UnsupportedOperationException();
+            readByReplication = store;
+            return sessionReplication;
         }
     }
 }

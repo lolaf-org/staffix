@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -28,9 +29,9 @@ import java.util.function.BiPredicate;
 /**
  * Queues each message once, for the store and the logger together, when it is on the socket.
  */
-final class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
+class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
 
-    private final QueuedStore store;
+    final QueuedStore store;
     private final SessionQueue queue;
     private final FixMessagesLogger.Logger logger;
     private final BiPredicate<MessageType, LogEventType> loggerFilter;
@@ -47,17 +48,17 @@ final class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
 
     @Override
     public void afterWrite(MessageType messageType, long seqNum, ByteBuffer message) {
-        store.storeSent(messageType, seqNum, isKept(messageType, message), message, isLogged(messageType) ? clock.now() : null);
+        queueSent(messageType, seqNum, message, logTime(messageType));
     }
 
     @Override
     public void afterFailedWrite(MessageType messageType, long seqNum, ByteBuffer message) {
-        store.storeSent(messageType, seqNum, isKept(messageType, message), message, null);
+        queueSent(messageType, seqNum, message, null);
     }
 
     @Override
     public void withoutConnection(MessageType messageType, long seqNum, ByteBuffer message) {
-        store.storeSent(messageType, seqNum, isKept(messageType, message), message, null);
+        queueSent(messageType, seqNum, message, null);
     }
 
     @Override
@@ -77,7 +78,18 @@ final class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
         return logger.isLoggingOutgoing();
     }
 
-    private boolean isKept(MessageType messageType, ByteBuffer message) {
+    /**
+     * @param loggedAt the time to log the message with; null not to log it
+     */
+    void queueSent(MessageType messageType, long seqNum, ByteBuffer message, @Nullable UTCTime loggedAt) {
+        store.storeSent(messageType, seqNum, isKept(messageType, message), message, loggedAt);
+    }
+
+    final @Nullable UTCTime logTime(MessageType messageType) {
+        return isLogged(messageType) ? clock.now() : null;
+    }
+
+    final boolean isKept(MessageType messageType, ByteBuffer message) {
         if (!messageType.isStorable()) {
             return false;
         }

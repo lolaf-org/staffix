@@ -15,13 +15,18 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
+import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
+import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.lang.management.ManagementFactory;
@@ -294,8 +299,24 @@ class TestAsyncMessagesPipeline {
     @Test
     void theSessionsThreadAllocatesNothingPerMessage() {
         fixture.start();
+
+        assertNothingAllocatedPerMessage();
+    }
+
+    @Test
+    void aSyncReplicatedSessionsThreadAllocatesNothingPerMessage() {
+        fixture.context.setReplicationMode(ReplicationMode.SYNC_RECEIVED);
+        fixture.context.setSessionReplication(new IgnoringReplication());
+        fixture.start();
+
+        assertNothingAllocatedPerMessage();
+    }
+
+    private void assertNothingAllocatedPerMessage() {
         ByteBuffer message = message("8=FIX.4.4|35=D|...");
         Runnable sendAndReceive = () -> {
+            fixture.pipeline.getOutgoing().beforeWrite(ORDER, 1, message);
+            fixture.pipeline.getOutgoing().awaitReplicated();
             fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message);
             fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message);
         };
@@ -321,5 +342,48 @@ class TestAsyncMessagesPipeline {
 
     private static long allocatedByThisThread() {
         return THREADS.getThreadAllocatedBytes(Thread.currentThread().getId());
+    }
+
+    private static final class IgnoringReplication implements SessionReplication {
+
+        @Override
+        public void onStarted(FixSessionMessagesStore store) {
+            // nothing replicated
+        }
+
+        @Override
+        public void messageStored(@Nullable MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
+            // nothing replicated
+        }
+
+        @Override
+        public void nextIncomingSeqNumStored(long nextIncomingSeqNum) {
+            // nothing replicated
+        }
+
+        @Override
+        public void nextOutgoingSeqNumStored(long nextOutgoingSeqNum) {
+            // nothing replicated
+        }
+
+        @Override
+        public void resetStored() {
+            // nothing replicated
+        }
+
+        @Override
+        public void awaitReplicated() {
+            // nothing to wait for
+        }
+
+        @Override
+        public void onSessionMeters(FixSessionsMonitoringContext meters) {
+            // no meters
+        }
+
+        @Override
+        public void stop() {
+            // nothing to stop
+        }
     }
 }

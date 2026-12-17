@@ -28,7 +28,6 @@ import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreException;
 import org.lolaf.staffix.api.time.Clock;
@@ -467,10 +466,6 @@ class TestAsyncMessagesPipelineFailures {
                 .hasMessageContaining("asyncQueueDirectory");
 
         fixture.create(batching(fixture.settings(), 10).build());
-        fixture.context.setReplicationMode(ReplicationMode.ASYNC);
-        assertThatThrownBy(() -> fixture.pipelines.newPipeline(fixture.context)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("is replicated");
-        fixture.context.setReplicationMode(ReplicationMode.NONE);
         fixture.context.setStore(mock(FixSessionMessagesStore.class));
         assertThatThrownBy(() -> fixture.pipelines.newPipeline(fixture.context)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not a").hasMessageContaining("BatchingFixSessionMessagesStore");

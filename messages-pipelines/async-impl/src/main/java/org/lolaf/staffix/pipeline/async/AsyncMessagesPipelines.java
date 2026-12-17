@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
@@ -29,6 +30,8 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
+import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.ReplicatedStore;
 import org.lolaf.staffix.stores.core.async.AsyncEventInstanceProvider;
 import org.lolaf.staffix.stores.core.async.AsyncReaderSettings;
 import org.lolaf.staffix.stores.core.async.AsyncStoreThreads;
@@ -75,10 +78,6 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     @Override
     public MessagesPipeline newPipeline(MessagesPipelineContext context) {
         FixSessionId fixSessionId = context.getFixSessionId();
-        if (context.getReplicationMode() != ReplicationMode.NONE) {
-            throw new IllegalArgumentException("FIX session " + fixSessionId + " is replicated, which async messages pipeline "
-                    + getInstanceId() + " does not support");
-        }
         FixSessionMessagesStore store = context.getStore();
         FixMessagesLogger.Logger logger = context.getLogger();
         FixMessagesLoggerSettings loggerSettings = context.getLoggerSettings();
@@ -89,11 +88,21 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         addProbes(context.getProbes(), queue, storeTarget, loggerTarget, loggerSettings);
 
         QueuedStore queuedStore = new QueuedStore(store, storeTarget, queue);
+        FixSessionMessagesStore guarded = context.guard(queuedStore);
         BiPredicate<MessageType, LogEventType> loggerFilter = loggerSettings == null ? (messageType, eventType) -> true
                 : loggerSettings.getMessageFilter();
-        return new MessagesPipeline(new AsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock()),
-                new AsyncIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter),
-                new AsyncSessionPipeline(queue, context.guard(queuedStore), logger, loggerTarget));
+        ReplicationMode replicationMode = context.getReplicationMode();
+        if (replicationMode == ReplicationMode.NONE) {
+            return new MessagesPipeline(new AsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock()),
+                    new AsyncIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter),
+                    new AsyncSessionPipeline(queue, guarded, logger, loggerTarget));
+        }
+        SessionReplication replication = context.replication(guarded);
+        OutgoingMessagesPipeline outgoing = replicationMode.isSync()
+                ? new SyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication)
+                : new AsyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
+        return new MessagesPipeline(outgoing, new AsyncReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
+                new AsyncSessionPipeline(queue, new ReplicatedStore(guarded, replication), logger, loggerTarget));
     }
 
     private static void addProbes(Probes probes, SessionQueue queue, StoreTarget storeTarget, LoggerTarget loggerTarget,

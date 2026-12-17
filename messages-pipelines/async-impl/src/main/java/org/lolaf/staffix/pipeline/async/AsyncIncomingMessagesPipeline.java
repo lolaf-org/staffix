@@ -27,7 +27,7 @@ import java.util.function.BiPredicate;
 /**
  * Queues each application message once, with the sequence number expected next.
  */
-final class AsyncIncomingMessagesPipeline implements IncomingMessagesPipeline {
+class AsyncIncomingMessagesPipeline implements IncomingMessagesPipeline {
 
     private final QueuedStore store;
     private final SessionQueue queue;
