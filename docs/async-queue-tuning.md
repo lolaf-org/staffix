@@ -1,11 +1,13 @@
 # Tuning the async queue
 
-The async store and the async logger ([Stores and loggers](stores-and-loggers.md#taking-io-off-the-session-thread))
-hand every write to a Chronicle Queue and return. That append is all the session thread pays for, so it is the part
-worth tuning. Both wrappers take the same `AsyncStoreSettings`, and everything on this page applies to both.
+The async messages pipeline ([Stores and loggers](stores-and-loggers.md#taking-io-off-the-session-thread)) writes
+each message once to a Chronicle Queue and returns. That append is all the session thread pays for, so it is the part
+worth tuning. The queue's settings are under `queue` in `AsyncMessagesPipelineSettings`, and how it is read for the
+stores and for the loggers under `storeReader` and `loggerReader`.
 
-Each session gets its own queue, a subdirectory of `asyncQueueDirectory`, written as one file per roll cycle. A file
-is deleted once the background thread has read past it and Chronicle has moved on to the next one.
+Each session gets its own queue, a subdirectory of `queue.asyncQueueDirectory`, written as one file per roll cycle. A
+file is deleted once both the store's and the logger's threads have read past it and Chronicle has moved on to the next
+one, so a logger that is down keeps the files the store has done with.
 
 ## Where to put the queue
 
@@ -64,7 +66,7 @@ Huge pages do not reach a queue on disk: ext4 maps its files in 4 KB pages.
 
 An append-only file keeps writing to memory nobody has touched yet, so without help every new page faults on the
 session thread: on tmpfs about once every 4 KB, on disk less often but at the price of a block allocation. Staffix
-runs one thread per async store or logger, `Staffix-async-queue-pretoucher-<instanceId>`, that touches the pages ahead
+runs one thread per async pipeline, `Staffix-async-queue-pretoucher-<instanceId>`, that touches the pages ahead
 of each queue's writer so they are ready when it gets there. It is on by default.
 
 | setting                 | default | what it is for                                                                                         |
@@ -83,13 +85,12 @@ a page never changes a byte of it, so it is safe while the writer fills the same
 back early and protects them again, so the session thread faults on them anyway, at times more often than without
 pretouching. A queue whose latency matters belongs on tmpfs, or on a disk nothing else writes much to.
 
-**When to raise `pretouchAheadTime`.** A session with [monitoring](monitoring.md#the-async-store-and-loggers-meters)
+**When to raise `pretouchAheadTime`.** A session with [monitoring](monitoring.md#the-async-pipelines-meters)
 counts the pages its writer reached before the pretouch thread, each a page fault on the session thread:
-`async.store.pretouch.missed.pages` for the store and `async.logger.pretouch.missed.pages` for the logger. Without
-monitoring, each queue logs its run's count when it stops:
+`async.queue.pretouch.missed.pages`. Without monitoring, each queue logs its run's count when it stops:
 
 ```
-Persistent queue for FIX session ... is stopped with 0 unprocessed elements and 0 pages the writer reached before the pretoucher
+Persistent queue for FIX session ... is stopped with unprocessed elements store=0, logger=0 and 0 pages the writer reached before the pretoucher
 ```
 
 A count that keeps rising means the pretouch thread falls behind. It is held up from time to time for much longer
@@ -97,10 +98,10 @@ than its interval, and `pretouchAheadTime` has to outlast those pauses: raise it
 
 **At very high rates.** The thread touches at most 256 KB per queue each time it wakes, so at the default interval one
 queue can be kept ahead up to about 256 MB per second, 250,000 messages of 1 KB. Past that, shorten `pretouchInterval`.
-One thread serves every queue of the store, so several busy queues share that budget.
+One thread serves every queue of the pipeline, so several busy queues share that budget.
 
 **Turning it off** (`pretouchInterval(Duration.ZERO)`) puts the page faults back on the session thread. Do it to save
-the thread when the store's latency does not matter, and then keep the queue off huge pages.
+the thread when the sessions' latency does not matter, and then keep the queue off huge pages.
 
 ### The startup warning
 
@@ -116,62 +117,78 @@ It only warns, since the queue works either way, and it checks nothing on disk o
 
 ## Reading the queue
 
-| setting                                   | default             | what it is for                                                                                    |
-|-------------------------------------------|---------------------|---------------------------------------------------------------------------------------------------|
-| `eventsBatching`                          | 0                   | above zero, the wrapped store or logger gets the queued writes that many at a time                |
-| `batchingFlushInterval`                   | 100 ms              | the longest a write waits for a batch to fill                                                     |
-| `readerThreadsCount`                      | 1                   | threads reading the queues and calling the wrapped store or logger; sessions are spread over them |
-| `readerThreadsIdleStrategy`               | backoff, up to 5 ms | what a reader thread does when its queues are empty                                               |
-| `readerThreadMaxEventsProcessingPerStore` | 1024                | the most writes a reader thread takes from one queue before moving to the next, without batching  |
+The queue is read twice, for the stores and for the loggers, each by threads of its own and with settings of its own,
+under `storeReader` and `loggerReader`:
 
-**Batching is what keeps a slow wrapped store up with the session.** One write at a time, a synced disk store drains
-far fewer messages per second than a busy session sends, and the queue grows without end. With batching it keeps
-up, and the session thread's typical append costs less.
+| setting                                   | default             | what it is for                                                                              |
+|-------------------------------------------|---------------------|---------------------------------------------------------------------------------------------|
+| `eventsBatching`                          | 0                   | above zero, the store or logger gets the queued messages that many at a time                |
+| `batchingFlushInterval`                   | 100 ms              | the longest a message waits for a batch to fill                                             |
+| `readerThreadsCount`                      | 1                   | threads reading the queues and calling the stores or loggers; sessions are spread over them |
+| `readerThreadsIdleStrategy`               | backoff, up to 5 ms | what a reader thread does when its queues are empty                                         |
+| `readerThreadMaxEventsProcessingPerStore` | 1024                | the most messages a thread takes from one queue before moving to the next, without batching |
 
-Batching needs a wrapped store or logger that takes writes in batches: the file and JDBC stores, and the file, OTLP and
-demux loggers. Any other fails to start with `eventsBatching` above zero.
+The threads are named `Staffix-async-queue-reader-<instanceId>-store-<n>` and `...-logger-<n>`.
 
-**One reader thread is enough while the wrapped store keeps up.** Add threads when several sessions write to a slow
-store and the queue depth keeps rising: the async store's probe raises an alert at the depths set in
-`queueSizeThresholdsSettings`; see [Alerting](alerting.md#built-in-probes).
+**Batching is what keeps a slow store up with the session.** One write at a time, a synced disk store drains far fewer
+messages per second than a busy session sends, and the queue grows without end. With batching it keeps up.
+
+Batching needs a store or logger that takes writes in batches: the file and JDBC stores, and the file, OTLP and demux
+loggers. Any other fails the session's start with `eventsBatching` above zero.
+
+**One reader thread is enough while the store keeps up.** Add threads when several sessions write to a slow store and
+the queue depth keeps rising: the probe raises an alert at the depths set in `queueSizeThresholdsSettings`, by default
+`WARNING` from 250 messages, `MAJOR` from 1,000 and `CRITICAL` from 5,000, checked every 10 seconds; see
+[Alerting](alerting.md#built-in-probes). Each reader counts only what it has left to read, so a slow logger does not
+raise the store's alert.
 
 ## Every setting
 
-The other settings of `AsyncStoreSettings`, beyond the two tables above:
+The other settings of `AsyncMessagesPipelineSettings`, beyond the tables above and those of
+[Taking I/O off the session thread](stores-and-loggers.md#taking-io-off-the-session-thread):
 
-| setting                       | default                                                               | what it is for                                                                         |
-|-------------------------------|-----------------------------------------------------------------------|----------------------------------------------------------------------------------------|
-| `asyncQueueDirectory`         | none, required                                                        | where each session's queue goes; see [Where to put the queue](#where-to-put-the-queue) |
-| `rollCycleProvider`           | `RollCycles.FAST_HOURLY`                                              | how long a queue file covers, per session                                              |
-| `builderConfigurer`           | does nothing                                                          | any other Chronicle queue setting, per session, such as `blockSize`                    |
-| `threadFactory`               | `FastThreadLocalThread::new`                                          | creates the reader and pretouch threads                                                |
-| `queueSizeThresholdsSettings` | warning at 250, major at 1,000, critical at 5,000, checked every 10 s | the queue depths at which the probe raises its alert                                   |
+| setting                     | default                      | what it is for                                                                         |
+|-----------------------------|------------------------------|----------------------------------------------------------------------------------------|
+| `instanceId`                | `default`                    | what sessions name it by; `default` also takes those naming none                       |
+| `queue.asyncQueueDirectory` | none, required               | where each session's queue goes; see [Where to put the queue](#where-to-put-the-queue) |
+| `queue.rollCycleProvider`   | `RollCycles.FAST_HOURLY`     | how long a queue file covers, per session                                              |
+| `queue.builderConfigurer`   | does nothing                 | any other Chronicle queue setting, per session, such as `blockSize`                    |
+| `threadFactory`             | `FastThreadLocalThread::new` | creates the reader and pretouch threads                                                |
 
-**In Spring Boot**, each async store or logger instance takes these settings as properties, in kebab case:
-`async-queue-directory`, `events-batching`, `batching-flush-interval`, `reader-threads-count`,
-`reader-thread-max-events-processing-per-store`, `pretouch-interval`, `pretouch-ahead-time`,
-`pretouch-min-ahead-bytes`, and `roll-cycle`, a `RollCycles` name applied to every session:
+The directory must not be shared with another pipeline or engine.
+
+**In Spring Boot**, each pipeline takes these settings as properties, in kebab case, under
+`staffix.messages-pipelines-async.instances.<instance id>`: `queue.` followed by `async-queue-directory`,
+`pretouch-interval`, `pretouch-ahead-time`, `pretouch-min-ahead-bytes` and `roll-cycle`, a `RollCycles` name applied to
+every session; `store-reader.` and `logger-reader.` followed by `events-batching`, `batching-flush-interval`,
+`reader-threads-count`, `reader-thread-max-events-processing-per-store` and `flush-pending-messages-on-startup-delay`,
+plus `store-reader.find-wait-for-empty-queue-timeout`; and `message-byte-buffer-size` and `use-direct-byte-buffer`.
 
 ```yaml
 staffix:
-  messages-stores-async:
+  messages-pipelines-async:
     instances:
-      MAIN:
-        wraps: MAIN
-        async-queue-directory: /var/lib/my-app/queues
-        roll-cycle: five-minutely
-        events-batching: 100
+      default:
+        queue:
+          async-queue-directory: /var/lib/my-app/queues
+          roll-cycle: five-minutely
+        store-reader:
+          events-batching: 100
 ```
 
 `builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholdsSettings` are set in Java
-only, through `AsyncStoreSettings.builder()`.
+only:
 
 ```java
-AsyncStoreSettings.builder()
-        .asyncQueueDirectory("/var/lib/my-app/queues")
-        .queueSizeThresholdsSettings(AsyncStoreSettings.QueueSizeThresholdsSettings.builder()
-                .thresholds(Map.of(AlertLevel.WARNING, 100, AlertLevel.CRITICAL, 1000))
-                .evaluationInterval(Duration.ofSeconds(5))
+AsyncMessagesPipelineSettings.builder()
+        .queue(AsyncQueueSettings.builder()
+                .asyncQueueDirectory("/var/lib/my-app/queues")
+                .build())
+        .storeReader(StoreReaderSettings.builder()
+                .queueSizeThresholdsSettings(AsyncStoreSettings.QueueSizeThresholdsSettings.builder()
+                        .thresholds(Map.of(AlertLevel.WARNING, 100, AlertLevel.CRITICAL, 1000))
+                        .evaluationInterval(Duration.ofSeconds(5))
+                        .build())
                 .build())
         .build()
 ```
@@ -180,8 +197,9 @@ AsyncStoreSettings.builder()
 
 Each figure says how many times longer the session thread's call takes than a typical call (p50) of the file store
 without sync: 3× is three times as long, so higher is slower. This is the unit of
-[Message stores](performance.md#message-stores), with the benchmark harness's own cost subtracted. The async store is
-measured in front of a store that drops every write, so these rows show the queue alone.
+[Message stores](performance.md#message-stores), with the benchmark harness's own cost subtracted. They were taken
+with the async store, which this pipeline replaces and which appended to the same queue, in front of a store that drops
+every write, so these rows show the queue alone.
 
 | queue on              | pretouching | batching | typical call (p50) | p99       | p99.9      | p99.99       |
 |-----------------------|-------------|----------|--------------------|-----------|------------|--------------|

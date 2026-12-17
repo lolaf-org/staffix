@@ -1489,7 +1489,7 @@ components:
           description: Messages this node's store gave up on since its last reset, which a resend gap fills. Clearing the messages-lost alert acknowledges them on a leader; a re-sync clears them on the follower, by copying the leader's store, holes included.
     SessionComponents:
       type: object
-      required: [applicationFactories, messagesStores, messagesLoggers, alertsPublishers, sessionsPlugins]
+      required: [applicationFactories, messagesStores, messagesLoggers, messagesPipelines, alertsPublishers, sessionsPlugins]
       properties:
         applicationFactories:
           type: array
@@ -1512,6 +1512,11 @@ components:
         messagesLoggers:
           type: array
           description: For fixMessageLoggerInstanceId.
+          items:
+            type: string
+        messagesPipelines:
+          type: array
+          description: For fixMessagesPipelineInstanceId, which also takes default when none is listed under it.
           items:
             type: string
         alertsPublishers:

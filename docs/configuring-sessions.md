@@ -59,6 +59,7 @@ FixSessionSettings.builder()
 |---------|---------|-----------------|
 | `fixMessageStoreInstanceId` | `DEFAULT_INSTANCE_ID` | which registered message store persists this session |
 | `fixMessageLoggerInstanceId` | `DEFAULT_INSTANCE_ID` | which registered logger records it |
+| `fixMessagesPipelineInstanceId` | `DEFAULT_INSTANCE_ID` | which registered [messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) it stores and logs through; without one registered under `default`, the default is the session's own thread |
 | `fixAlertsPublisherInstanceId` | `DEFAULT_INSTANCE_ID` | which registered alerts publisher its probes report to |
 | `fixApplicationFactoryInstanceId` | `DEFAULT_INSTANCE_ID` | which factory produces its application |
 | `fixApplicationInstanceId` | `DEFAULT_INSTANCE_ID` | which application *within* that factory |

@@ -262,6 +262,17 @@
       "description" : "Instance id of the message store this session uses; see FixMessagesStoreSettings.getInstanceId().",
       "default" : "default"
     },
+    "fixMessagesPipelineInstanceId" : {
+      "anyOf" : [ {
+        "type" : "string"
+      }, {
+        "type" : "string",
+        "pattern" : ".*\\$\\{[^}]+}.*",
+        "description" : "A ${...} placeholder, resolved when the file is loaded"
+      } ],
+      "description" : "Instance id of the messages pipeline this session uses; see MessagesPipelineSettings.getInstanceId(). Until the engine has one named default, that name stores and logs on the session's own thread.",
+      "default" : "default"
+    },
     "fixSessionId" : {
       "type" : "object",
       "properties" : {

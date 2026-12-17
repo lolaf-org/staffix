@@ -155,6 +155,12 @@
         </dependency>
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-messages-pipeline-async-spring-boot</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-messages-store-async-impl</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>

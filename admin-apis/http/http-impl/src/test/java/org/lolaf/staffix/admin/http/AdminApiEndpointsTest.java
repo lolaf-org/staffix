@@ -467,6 +467,7 @@ class AdminApiEndpointsTest {
                         .instanceId("default").applicationId("drop-copy").applicationId("orders").build())
                 .messagesStore("default")
                 .messagesLogger("clients-otlp")
+                .messagesPipeline("async")
                 .alertsPublisher("pager")
                 .sessionsPlugin(FixSessionComponents.SessionsPlugin.builder()
                         .instanceId("metrics").pluginType(FixSessionsMonitoringManager.class).build())
@@ -474,7 +475,7 @@ class AdminApiEndpointsTest {
 
         assertThat(call("GET", "/engines/alpha-engine/v1/session-components", null).body()).isEqualTo(
                 "{\"applicationFactories\":[{\"instanceId\":\"default\",\"applicationIds\":[\"drop-copy\",\"orders\"]}],"
-                        + "\"messagesStores\":[\"default\"],\"messagesLoggers\":[\"clients-otlp\"],\"alertsPublishers\":[\"pager\"],"
+                        + "\"messagesStores\":[\"default\"],\"messagesLoggers\":[\"clients-otlp\"],\"messagesPipelines\":[\"async\"],\"alertsPublishers\":[\"pager\"],"
                         + "\"sessionsPlugins\":[{\"instanceId\":\"metrics\",\"pluginTypes\":[\"org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager\"]}]}");
     }
 

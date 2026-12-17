@@ -11,7 +11,7 @@ shared with the other sessions of its worker. Most rules below follow from it, a
 | **message executor** | `executorsThreadsCount` (default 1) | only work you explicitly hand to a `MessageExecutor` |
 | **scheduler** | one `ScheduledExecutorService` | heartbeats, timeouts, session schedules, cancel-on-disconnect timers |
 | **disconnected sessions** | one per engine | the work of the sessions that have no connection, and so no I/O thread of their own |
-| **async store / logger consumer** | per async wrapper | the wrapped store's or logger's actual I/O |
+| **async pipeline readers** | per async pipeline, `storeReader.readerThreadsCount` and `loggerReader.readerThreadsCount` (1 each by default), plus a pretouch thread | the stores' and loggers' actual I/O |
 | **async plugin consumer** | `consumerThreadPoolSize` (default 1) | replayed monitoring callbacks |
 
 A session is bound to exactly one I/O worker for its lifetime, so *its* callbacks are single-threaded even when the
@@ -141,7 +141,7 @@ run concurrently, and must be thread-safe. See [Session plugins](session-plugins
 ## Stores and loggers
 
 By default a store or logger runs **on the session's I/O thread**, which is why a synchronous JDBC store puts a
-network round trip inside your FIX round trip. The async decorators move that work to their own consumer threads;
+network round trip inside your FIX round trip. The async messages pipeline moves that work to threads of its own;
 see [Stores and loggers](stores-and-loggers.md#taking-io-off-the-session-thread).
 
 ## Choosing thread counts

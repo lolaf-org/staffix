@@ -222,8 +222,9 @@ engine does not**: a shutdown is not the problem going away.
 | probe | level | raised when |
 |-------|-------|-------------|
 | `session-down` | `CRITICAL` | the session has been logged out inside its session time for longer than `sessionDownAlertDelay` |
-| `async-store-queue`, `async-logger-queue` | per threshold | the async store's or logger's queue is deeper than a threshold |
-| `async-store-resource`, `async-logger-resource` | `MAJOR` | what the async store or logger writes to is unavailable |
+| `async-store-queue`, `async-logger-queue` | per threshold | the async pipeline's queue holds more messages for the store or the logger than a threshold |
+| `async-store-resource`, `async-logger-resource` | `MAJOR` | the store or the logger behind the async pipeline is unavailable |
+| `async-queue` | `MAJOR` | the async pipeline could not queue a message, so it is neither stored nor logged |
 | `messages-store`, `messages-logger` | `WARNING`, then `MAJOR` | a store or logger call failed, then its resource was found down |
 | `messages-lost` | `MAJOR` | messages were not stored and never will be; stays raised once the failures are over, until an operator clears it, which also takes them out of `lostWrites`; a new loss raises it again |
 | `ha-replication` | `MAJOR` | while leading: a `SYNC` send went out without the follower's ack in time, a message was too long for the replication log, or a follower refuses to replicate the session |
@@ -234,8 +235,8 @@ not fix, or the logout itself.
 `session-down` is on every session. An operator logout or being outside session time never raises it, and the delay
 restarts after each logon. **`sessionDownAlertDelay` defaults to 10 seconds; zero turns the probe off.**
 
-The async probes are added by `staffix-messages-store-async-impl` and `staffix-messages-logger-async-impl` to every
-session using them. The queue probe raises the highest level whose depth is reached in
+The async probes are added by the [async messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) to
+every session using it. The queue probe raises the highest level whose depth is reached in
 `QueueSizeThresholdsSettings.thresholds` (by default `WARNING` from 250, `MAJOR` from 1000, `CRITICAL` from 5000),
 measured every `evaluationInterval` (10 seconds by default). The resource probe holds until what failed to be written
 has been replayed. [Tuning the async queue](async-queue-tuning.md#every-setting) shows how to set the thresholds.
@@ -248,8 +249,8 @@ store's or logger's resource is available. If it is not, the alert turns `MAJOR`
 back; see [When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails). The alert clears once
 calls have kept succeeding for `alertClearDelay` (30 seconds by default). A database outage raises it on every session
 using that database, once each however many calls fail, with the same name, so Alertmanager groups them into one
-notification. Behind the async store or logger, the async probes report the outage of what it writes to, and these two
-report failures of the async queue itself, such as a full disk.
+notification. Through the async pipeline, the async probes report the outage of the store or the logger, and
+`async-queue` a message the queue itself refused, as on a full disk.
 
 `ha-replication` is on every replicated session. A late ack, a send that went out with fewer sync followers in sync
 than the session's `replicationQuorum`, or a message too long for the replication log keeps the alert raised for 5

@@ -22,13 +22,13 @@ not a failure:
 | flag | what it is for |
 |------|----------------|
 | `-XX:-RestrictContended`, `-XX:ContendedPaddingWidth=64` | `@Contended` pads the ring buffers and the other concurrent structures to a cache line each; without them it is silently ignored |
-| `--enable-native-access=ALL-UNNAMED` | the threads of the [async store and logger](stores-and-loggers.md#taking-io-off-the-session-thread) and of the [async monitoring wrapper](monitoring.md#async-move-the-work-to-other-threads) idle by default on a strategy that narrows their Linux timer slack through the C library, so a park of a few microseconds is not rounded up to 50. From JDK 24 that call warns at startup without the flag, and where native access is denied it does nothing |
+| `--enable-native-access=ALL-UNNAMED` | the threads of the [async messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) and of the [async monitoring wrapper](monitoring.md#async-move-the-work-to-other-threads) idle by default on a strategy that narrows their Linux timer slack through the C library, so a park of a few microseconds is not rounded up to 50. From JDK 24 that call warns at startup without the flag, and where native access is denied it does nothing |
 | `--add-opens java.base/jdk.internal.misc` | the thread-local serdes reuse one object per field; without it they allocate a fresh one and say so once. The [thread-local UUIDs](efficient-identifiers-usage.md#the-rules-for-thread-local-values) throw instead |
 | `-XX:AutoBoxCacheMax=65536` | the JDK's epoll selector looks each ready socket up by its file descriptor boxed as an `Integer`, which allocates once descriptors pass 127. Set it to the process's descriptor limit (`ulimit -n`); the cache costs about 1 MB of heap at 65536 |
 
 **JDK 16 and older refuse `--enable-native-access`** and do not start: leave it out there.
 
-The [async store and logger](stores-and-loggers.md#taking-io-off-the-session-thread) run on Chronicle Queue, which
+The [async messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) runs on Chronicle Queue, which
 **fails to start** without these:
 
 ```
@@ -132,12 +132,12 @@ from other threads, borrow from a pool. See [Which encoder to use](sending-messa
 
 ## 8. Keep persistence and logging off the message path
 
-A store or logger that does I/O inline puts that I/O inside your round trip. Wrap it in the async decorator, which
-hands the work to a Chronicle Queue and returns. See [Stores and loggers](stores-and-loggers.md), and [Tuning the
-async queue](async-queue-tuning.md) for where to put that queue and how to keep its appends fast.
+A store or logger that does I/O inline puts that I/O inside your round trip. Send the session through the async messages
+pipeline, which hands each message to a Chronicle Queue and returns. See [Stores and loggers](stores-and-loggers.md),
+and [Tuning the async queue](async-queue-tuning.md) for where to put that queue and how to keep its appends fast.
 
 The benchmark numbers in [Performance](performance.md) were produced with an in-memory store and logging off, so
-they measure the protocol path alone. Turning on a real store is what the async wrapper exists to keep out of the
+they measure the protocol path alone. Turning on a real store is what the async pipeline exists to keep out of the
 round trip.
 
 Metrics cost far less, under 1% of a round trip at stock settings. What to weigh there is the garbage and the processor

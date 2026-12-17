@@ -21,6 +21,7 @@ the module of every namespace you use; a namespace whose module is missing is si
 | `staffix.sessions-settings-stores-memory`, `-file`, `-jdbc` | `staffix-sessions-settings-store-memory-spring-boot`, `-file-`, `-jdbc-` |
 | `staffix.messages-stores-memory`, `-file`, `-jdbc`, `-async` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-`, `-async-` |
 | `staffix.messages-loggers-slf4j`, `-file`, `-otlp`, `-async` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-`, `-async-` |
+| `staffix.messages-pipelines-async` | `staffix-messages-pipeline-async-spring-boot` |
 | `staffix.monitoring`, `staffix.monitoring.otlp` | `staffix-monitoring-micrometer-spring-boot`, `staffix-monitoring-micrometer-otlp-spring-boot` |
 | `staffix.tracing.otel` | `staffix-monitoring-tracing-otlp-spring-boot` |
 | `staffix.async-plugin`, `staffix.throttling-plugin` | `staffix-monitoring-async-plugin-spring-boot`, `staffix-monitoring-throttling-plugin-spring-boot` |

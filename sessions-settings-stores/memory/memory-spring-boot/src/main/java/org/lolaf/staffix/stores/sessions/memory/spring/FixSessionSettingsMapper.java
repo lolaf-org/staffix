@@ -120,6 +120,9 @@ public class FixSessionSettingsMapper {
         if (p.getFixMessageLoggerInstanceId() != null) {
             b.fixMessageLoggerInstanceId(p.getFixMessageLoggerInstanceId());
         }
+        if (p.getFixMessagesPipelineInstanceId() != null) {
+            b.fixMessagesPipelineInstanceId(p.getFixMessagesPipelineInstanceId());
+        }
         if (p.getFixAlertsPublisherInstanceId() != null) {
             b.fixAlertsPublisherInstanceId(p.getFixAlertsPublisherInstanceId());
         }

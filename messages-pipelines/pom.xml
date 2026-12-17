@@ -18,6 +18,7 @@
 
     <modules>
         <module>async-impl</module>
+        <module>async-spring-boot</module>
     </modules>
 
 </project>

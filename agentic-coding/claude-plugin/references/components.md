@@ -26,7 +26,7 @@ built while writing this plugin; for the others, the generated environment test 
 
 | kind | doc |
 | :- | :- |
-| `messages-store`, `messages-logger` | `docs/stores-and-loggers.md` |
+| `messages-store`, `messages-logger`, `messages-pipeline` | `docs/stores-and-loggers.md`, and `docs/async-queue-tuning.md` for the async pipeline |
 | `sessions-settings-store` | `docs/session-settings-stores.md`, and `docs/configuring-sessions.md` for what a session holds |
 | `session-plugin` | `docs/monitoring.md`, `docs/tracing.md`, `docs/session-plugins.md` |
 | `alerts-publisher` | `docs/alerting.md` |

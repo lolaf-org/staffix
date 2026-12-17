@@ -259,6 +259,16 @@
             </dependency>
             <dependency>
                 <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-messages-pipeline-async-impl</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-messages-pipeline-async-spring-boot</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-messages-store-async-impl</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -660,6 +670,16 @@
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-messages-logger-slf4j-spring-boot</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-messages-pipeline-async-impl</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-messages-pipeline-async-spring-boot</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

@@ -8,7 +8,7 @@ JVM, same fork settings, same machine, all three engines started by the same cod
 
 **Every engine runs with an in-memory store and message logging switched off.** This measures the protocol path (parse,
 dispatch, encode, write) and nothing else. It is not a measurement of any engine's persistence, and no engine here is
-doing durable work. Turn a real store on and all three numbers move; what the async wrapper described
+doing durable work. Turn a real store on and all three numbers move; what the async pipeline described
 [below](#how-the-latency-is-achieved) exists to do is keep that movement out of the round trip.
 
 Round-trip latency, microseconds, **stock settings**: the like-for-like comparison, since this is the only
@@ -229,8 +229,8 @@ Not by one trick, but by a set of rules applied everywhere on the message path:
   above.
 - **Ordering without a global lock.** A [`MessageExecutor`](threading-model.md) routes work by key across threads, so
   one key's messages stay in order while others run in parallel.
-- **Persistence and logging come off the message path.** The async store and logger hand the write to an off-heap
-  Chronicle Queue and return; a slow database then costs queue depth, not round-trip time
+- **Persistence and logging come off the message path.** The async messages pipeline hands each message to an off-heap
+  Chronicle Queue and returns; a slow database then costs queue depth, not round-trip time
   ([Message stores](#message-stores) measures both sides; see [Stores and loggers](stores-and-loggers.md)).
 - **None of it counts until the code is compiled.** A freshly started JVM serves its first messages interpreted;
   [JVM warmup](jvm-warmup.md) compiles the message path before they arrive.

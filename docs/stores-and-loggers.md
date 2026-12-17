@@ -11,8 +11,8 @@ recover a gap. It holds outgoing messages and the session's sequence state.
 
 **A message logger is a record.** Nothing in the protocol depends on it. It exists for you, not for the peer.
 
-They are configured the same way and can be wrapped the same way, but that difference decides how much durability
-each one needs.
+They are configured the same way, and the session reaches both through the same
+[pipeline](#taking-io-off-the-session-thread), but that difference decides how much durability each one needs.
 
 ## Message stores
 
@@ -24,7 +24,6 @@ one shared contract test suite, which [your own store](writing-components.md#tes
 | in memory | `MemoryMessageStoreSettings` | `staffix-messages-store-memory-impl` |
 | on file | `FileMessageStoreSettings` | `staffix-messages-store-file-impl` |
 | over JDBC | `JdbcMessageStoreSettings` | `staffix-messages-store-jdbc-impl` |
-| async wrapper | `AsyncMessagesStoreSettings` | `staffix-messages-store-async-impl` |
 
 Each has a `-spring-boot` module of the same name for [Spring Boot](spring-boot.md).
 
@@ -64,8 +63,8 @@ FileMessageStoreSettings.builder()
 
 `syncWrites(true)` is the durable setting and the reason a file store costs more than a memory one: it forces the
 write to disk before the session continues, so it survives an OS crash or a power loss. Off, a write survives the
-process crashing but not the machine. Rather than turn it off for latency, keep it on and put the store behind the
-[async wrapper](#taking-io-off-the-session-thread).
+process crashing but not the machine. Rather than turn it off for latency, keep it on and store through the
+[async pipeline](#taking-io-off-the-session-thread).
 
 ### Over JDBC
 
@@ -117,7 +116,6 @@ Registered the same way, selected per session by `fixMessageLoggerInstanceId`.
 | `FileMessagesLoggerSettings` | `staffix-messages-logger-file-impl` | straight to file, without going through a logging framework |
 | `OtlpMessagesLoggerSettings` | `staffix-messages-logger-otlp-impl` | exports over OTLP, so messages land beside your metrics and traces; see [Choosing an HTTP client](http-clients.md) |
 | `DemuxMessagesLoggerSettings` | `staffix-messages-logger-demux` | fans out to several of the above |
-| `AsyncMessagesLoggerSettings` | `staffix-messages-logger-async-impl` | wraps any of them, see below |
 
 All but the demux logger have a `-spring-boot` module of the same name.
 
@@ -143,8 +141,8 @@ logfmt**: split each line there, then parse the head, since the message holds sp
 `=` or `"` in it is quoted, so a ` - ` inside a session name never ends the head.
 
 The logfmt format replaces the SOH between fields with `fixMessageFieldsDelimiter`, `|` by default, which costs a
-byte by byte copy of each message. `null` writes the message as is; so does putting the logger behind the async
-logger, which takes the copy off the session thread.
+byte by byte copy of each message. `null` writes the message as is. Through the
+[async pipeline](#taking-io-off-the-session-thread), the copy is made off the session thread.
 
 ```java
 FileMessagesLoggerSettings.builder()
@@ -172,8 +170,8 @@ it back:
 A sent message that was not stored is gap filled if the peer later asks for it again: the peer stays in sequence but
 never receives that message a second time. The store counts them, as `getLostWrites()`, until its next sequence number
 reset or an operator clears the `messages-lost` alert, which stays raised until then. To lose nothing through an
-outage, put the store behind the [async wrapper](#taking-io-off-the-session-thread), which queues to local disk and
-replays once the resource is back.
+outage, use the [async pipeline](#taking-io-off-the-session-thread), which queues to local disk and replays once the
+resource is back.
 
 | setting                 | default    | what it is for                                                                     |
 |-------------------------|------------|------------------------------------------------------------------------------------|
@@ -181,7 +179,9 @@ replays once the resource is back.
 | `alertClearDelay`       | 30 seconds | how long calls must keep succeeding before the alert clears                        |
 
 Both are on every store but the memory one, which cannot fail, and on every logger, with the Spring Boot properties
-`resource-check-interval` and `alert-clear-delay`. Behind the async wrapper, the wrapper's own apply.
+`resource-check-interval` and `alert-clear-delay`. They apply through the async pipeline too, but for a zero
+`resourceCheckInterval`, which takes the 5 second default there: the pipeline keeps queueing while the resource is down,
+so it always watches for its return.
 
 The SLF4J logger is the exception: its backend (logback, log4j2) reports a failing appender through its own status
 messages and never to the caller, so staffix cannot see it and raises no alert.
@@ -191,56 +191,65 @@ A store you write keeps its sequence numbers in memory so the session has them w
 
 ## Taking I/O off the session thread
 
-Both `AsyncMessagesStoreSettings` and `AsyncMessagesLoggerSettings` are **decorators**: they wrap another store or
-logger, and change when the work happens rather than what it does. The session thread hands the operation to a
-Chronicle Queue and returns; a background thread performs the database write, the file append or the network call.
+A session stores and logs through a **messages pipeline**, which it names by `fixMessagesPipelineInstanceId`. A session
+naming none while none is registered under `default` does both on its own thread. The async pipeline, in
+`staffix-messages-pipeline-async-impl`, writes each message once to a Chronicle Queue on local disk and returns; threads
+of its own then hand it to the session's store and logger, whatever they are. Each reads the queue at its own pace, so a
+slow or failing one holds back neither the session nor the other.
 
 ```java
-AsyncMessagesStoreSettings.builder()
-        .asyncStoreSettings(AsyncStoreSettings.builder()
-                .asyncQueueDirectory("/var/lib/my-app/store-queue")
-                .build())
-        .wrappedFixMessagesStoreSettings(JdbcMessageStoreSettings.builder()
+FixEngineBuilder.builder()
+        .fixMessagesStore(JdbcMessageStoreSettings.builder()
                 .instanceId("acceptor")
                 .dataSource(myDataSource)
                 .build())
-        .build()
+        .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                .queue(AsyncQueueSettings.builder()
+                        .asyncQueueDirectory("/var/lib/my-app/queues")
+                        .build())
+                .build())
 ```
 
-Chronicle's queue is off-heap and memory-mapped, so the handover allocates nothing, and queued work survives a
-process crash. Stopping drains the queue within the stop deadline. What is left is written at the next start, which
-waits for it up to `flushPendingMessagesOnStartupDelay` and fails rather than run on stale sequence numbers. A store
-also fails to start while what it wraps is unavailable. Where to put the queue, batching, the reader threads and
-pretouching are in [Tuning the async queue](async-queue-tuning.md).
+Registered under `default`, as here, the pipeline takes every session that names none. Under another instance id, it
+takes only the sessions naming it. The sessions still choose their store and logger by `fixMessageStoreInstanceId` and
+`fixMessageLoggerInstanceId`. In [Spring Boot](spring-boot.md), `staffix-messages-pipeline-async-spring-boot` declares
+it under `staffix.messages-pipelines-async.instances.<id>`.
 
-| setting                                      | default    | what it is for                                                                 |
-|----------------------------------------------|------------|--------------------------------------------------------------------------------|
-| `messageByteBufferSize` (a logger: `logByteBufferSize`) | `2048` | sized to your largest message                                     |
-| `useDirectByteBuffer`                        | `true`     | off-heap handover                                                              |
-| `underlyingStoreResourceWatchTaskCheckDelay` (a logger: `underlyingLoggerResourceWatchTaskCheckDelay`) | 2 seconds  | how often the watchdog re-checks a failed backend                              |
-| `flushPendingMessagesOnStartupDelay`         | 120 seconds (a logger: 60) | how long start waits for writes left by a previous run before failing to start |
-| `findWaitForEmptyQueueTimeout`               | 5 seconds  | how long a resend waits for pending writes before failing                      |
+Chronicle's queue is off-heap and memory-mapped, so the handover allocates nothing, and queued messages survive a
+process crash. Stopping drains the queue within the stop deadline, and what is left is written at the next start. A
+session waits for its store's part up to `storeReader.flushPendingMessagesOnStartupDelay`, and fails to start past it
+rather than run on stale sequence numbers. It waits for its logs up to `loggerReader.flushPendingMessagesOnStartupDelay`,
+then starts, and they are logged before its own. Where to put the queue, batching, the reader threads and pretouching
+are in [Tuning the async queue](async-queue-tuning.md).
 
-**The guarantee to understand:** wrapping a JDBC store in the async decorator means a slow database costs you queue
-depth, not round-trip time. A watchdog tracks the backing store's health and keeps queueing through an outage instead
-of pushing the failure back onto the session. Probes on the session raise an alert while the backing store is down
-and when the queue grows too deep; see [Alerting](alerting.md#built-in-probes).
+| setting                                           | default     | what it is for                                                           |
+|---------------------------------------------------|-------------|--------------------------------------------------------------------------|
+| `messageByteBufferSize`                           | `2048`      | the buffers messages are read back into; one grows for a larger message |
+| `useDirectByteBuffer`                             | `true`      | off-heap buffers                                                         |
+| `storeReader.flushPendingMessagesOnStartupDelay`  | 120 seconds | how long a start waits for writes left by a previous run before failing  |
+| `loggerReader.flushPendingMessagesOnStartupDelay` | 60 seconds  | how long a start waits for logs left by a previous run before going on   |
+| `storeReader.findWaitForEmptyQueueTimeout`        | 5 seconds   | how long a resend waits for pending writes before failing                |
+
+**The guarantee to understand:** through the async pipeline, a slow database costs you queue depth, not round-trip
+time. While the store or the logger is down, the pipeline keeps queueing and replays once it is back, instead of
+pushing the failure back onto the session. Probes on the session raise an alert while either is down and when its part
+of the queue grows too deep; see [Alerting](alerting.md#built-in-probes).
 
 **And the cost:** a store answers resend requests, so a message still in the queue is a message not yet in the
 database. A resend first waits, up to `findWaitForEmptyQueueTimeout`, for every pending write to land. If they have not
 landed by then, or the database is down, the read fails and the session logs out instead of answering: a resend from
 an incomplete store would gap fill the missing messages, and the peer would never see them. It asks again on its next
-logon. If a message must be in the database before it goes on the wire, the async wrapper is not what you want: a
+logon. If a message must be in the database before it goes on the wire, the async pipeline is not what you want: a
 queue that survives a crash is not the same guarantee as a committed transaction.
 
 ## Choosing
 
-| situation                                 | store                          |
-|-------------------------------------------|--------------------------------|
-| development, tests, benchmarks            | memory                         |
-| single process, sequence recovery matters | file, `syncWrites(true)`       |
-| shared or queryable persistence           | JDBC behind the async wrapper  |
-| any of the above, latency-sensitive       | wrap it in the async decorator |
+| situation                                 | store                            |
+|-------------------------------------------|----------------------------------|
+| development, tests, benchmarks            | memory                           |
+| single process, sequence recovery matters | file, `syncWrites(true)`         |
+| shared or queryable persistence           | JDBC, through the async pipeline |
+| any of the above, latency-sensitive       | through the async pipeline       |
 
-For logging, start with SLF4J, add the async wrapper the moment logging appears in a latency profile, and use demux
-when one destination is not enough.
+For logging, start with SLF4J, add the async pipeline the moment storing or logging appears in a latency profile, and
+use demux when one destination is not enough.

@@ -115,7 +115,7 @@ Optional methods, all with defaults:
 | `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
 | `onSessionMeters` | the store records meters of its own |
 
-To be batched behind the [async wrapper](async-queue-tuning.md#reading-the-queue), implement
+To be batched by the [async pipeline](async-queue-tuning.md#reading-the-queue), implement
 `BatchingFixSessionMessagesStore` as well: `storeSentFixMessages` takes many messages at once and, unlike
 `storeMessageSent`, does not move the outgoing number; `storeSentFixMessagesAndSeqNums` can make messages and numbers
 one transaction.

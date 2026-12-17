@@ -1,0 +1,17 @@
+summary: >-
+  Declares asynchronous messages pipelines in Spring Boot properties, each under the instance id the sessions name it by.
+production:
+  - >-
+    Declare it under staffix.messages-pipelines-async.instances.default to move every session that names no pipeline;
+    under another key, only the sessions whose fix-messages-pipeline-instance-id names it move.
+  - >-
+    Set queue.async-queue-directory under the application's data directory, from an environment variable.
+failures:
+  - symptom: >-
+      The start fails: staffix.messages-pipelines-async.instances.<key>.queue.async-queue-directory is required.
+    fix: >-
+      Set it under the application's data directory, from an environment variable.
+  - symptom: >-
+      The start fails: Two messages pipelines are configured under the instance id '<key>'.
+    fix: >-
+      Another pipeline module declares the same key: rename one of them, and the sessions naming it.

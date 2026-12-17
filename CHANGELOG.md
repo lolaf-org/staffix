@@ -30,6 +30,23 @@ could mean.
   [Not making the session pay](docs/session-plugins.md#not-making-the-session-pay).
 - **A warning when a leader stops with no follower to take over.** An engine stopping as leader while no sync follower
   is in sync left the choice of the next leader to the election without a word; it now logs it.
+- **The async messages pipeline, `staffix-messages-pipeline-async-impl`, stores and logs off the session's thread.** The
+  session writes each message once to a Chronicle Queue on local disk and goes on; threads of their own hand it to the
+  session's store and logger, whatever they are, each at its own pace, so a slow or failing one holds back neither the
+  session nor the other. Register it with `FixEngineBuilder.messagesPipeline`: under `default` it takes every session
+  that names none, under another instance id the sessions naming it in their new setting
+  `fixMessagesPipelineInstanceId`; without one, sessions store and log on their own thread as before. In Spring Boot,
+  `staffix-messages-pipeline-async-spring-boot` declares it under `staffix.messages-pipelines-async.instances.<id>`. It
+  raises the `async-store-queue`, `async-logger-queue`, `async-store-resource` and `async-logger-resource` alerts, and
+  `async-queue` for a message it could not queue, and counts `async.queue.pretouch.missed.pages`. See [Taking I/O off
+  the session thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread) and [Tuning the async
+  queue](docs/async-queue-tuning.md).
+- **The async pipeline under high availability.** With `SYNC_RECEIVED` or `SYNC_APPLIED`, a message is logged before it
+  goes out, so its log time is earlier than its departure by the wait for the follower. A follower writes its copy of
+  a session through the session's queue on its node, so a `SYNC_APPLIED` send waits for the follower to have queued the
+  message, not stored it. The messages that node had left to log when it last led the session are then dropped, with a
+  warning.
+- **The admin API lists the messages pipelines a session can name**, as `messagesPipelines` in `v1/session-components`.
 
 ### Changed
 
@@ -47,6 +64,18 @@ could mean.
   again. See [The callbacks](docs/session-plugins.md#the-callbacks).
 - **Session metrics cost less on the session's thread.** The clock is no longer read for a latency timer that is off,
   as the decoding and encoding ones are by default, and the async wrapper no longer queues anything for it.
+- **A received message that completes a resend or is rejected is logged before what it triggers.** It was logged after
+  the messages and events it led to, such as the reject; an admin message was already logged first.
+- **High availability: a message a `SYNC` session sends while it has no connection no longer waits for the follower.**
+  A leader failing before the follower received it loses it, though the counterparty never had it, and the next Logon
+  waits for everything sent before it. See [Replication modes](docs/high-availability.md#replication-modes).
+- **A custom high availability implementation replicates through `FixEngineHa.SessionReplication`.**
+  `FixEngineHa.replication` returns one, told of each write once the engine has stored it, in place of a
+  `ReplicatingStore` wrapping the session's store, which it now only reads for snapshots. **Breaking** for an
+  implementation of `FixEngineHa` other than staffix's own.
+- **`FixMessageParser` takes a `FixMessageParserEventsListener` in place of a messages logger.** The listener gets each
+  received message in `onMessageReceived`, and each field that failed to process in `onFieldProcessingFailed`, to log
+  them or not. **Breaking** for code building a parser itself.
 
 ### Fixed
 
@@ -57,6 +86,15 @@ could mean.
   store forcing its writes to disk, used without the async wrapper, adds that write to each send. A custom
   `ReplicatingStore` no longer has `replicateSent`. See
   [Replication modes](docs/high-availability.md#replication-modes).
+- **A store's `messageFilter` reading the message sees it again.** It was given the message already read to its end,
+  so a filter looking at its content saw nothing, except in the `SYNC` replication modes.
+- **A message failing halfway into the async store's or logger's queue no longer stops it.** What had been written of
+  it stayed in the queue, and the background thread stopped there for good: nothing queued afterwards reached the
+  store or the logger. Such a message is now taken out of the queue whole.
+- **A component's stop no longer runs while its start is still running.** `Startable.SimpleStartable` ran `stopMe`
+  alongside a `startMe` still running, so the stop could fail, as with a `NullPointerException` from the async store's
+  resource check, and leave a thread running. A stop during a start now waits for it to end, past its deadline if need
+  be.
 - **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
   its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
 - **The async store no longer starts while one write of the previous run is still pending.** It waits for such writes, then

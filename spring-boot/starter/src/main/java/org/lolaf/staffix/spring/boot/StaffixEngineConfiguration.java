@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
@@ -37,8 +38,8 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Assembles the engine itself, gathering the stores, loggers, alerts publishers, plugins, admin APIs and high
- * availability each integration module contributed through the SPI.
+ * Assembles the engine itself, gathering the stores, loggers, messages pipelines, alerts publishers, plugins, admin
+ * APIs and high availability each integration module contributed through the SPI.
  *
  * <p>Which contributors are present is decided by what is on the classpath, which is how adding a module is all
  * it takes to make its store, logger or publisher nameable from configuration.
@@ -53,6 +54,7 @@ public class StaffixEngineConfiguration {
                                                     ObjectProvider<FixSessionsSettingsStoreSettingsContributor> sessionsSettingsStoreContributors,
                                                     ObjectProvider<FixMessagesLoggerSettingsContributor> loggerContributors,
                                                     ObjectProvider<FixMessagesStoreSettingsContributor> storeContributors,
+                                                    ObjectProvider<MessagesPipelineSettingsContributor> pipelineContributors,
                                                     ObjectProvider<FixAlertsPublisherSettingsContributor> alertsPublisherContributors,
                                                     ObjectProvider<FixSessionsPluginSettingsContributor> pluginContributors,
                                                     ObjectProvider<AdminApiExporterSettingsContributor> adminContributors,
@@ -114,6 +116,10 @@ public class StaffixEngineConfiguration {
                 .sorted(Comparator.comparingInt(FixMessagesLoggerSettingsContributor::order))
                 .forEach(c -> c.contribute(loggers));
         loggers.values().forEach(b::fixMessagesLogger);
+
+        Map<String, MessagesPipelineSettings> pipelines = new LinkedHashMap<>();
+        pipelineContributors.orderedStream().forEach(c -> c.contribute(pipelines));
+        pipelines.values().forEach(b::messagesPipeline);
 
         Map<String, FixAlertsPublisherSettings> alertsPublishers = new LinkedHashMap<>();
         alertsPublisherContributors.orderedStream()

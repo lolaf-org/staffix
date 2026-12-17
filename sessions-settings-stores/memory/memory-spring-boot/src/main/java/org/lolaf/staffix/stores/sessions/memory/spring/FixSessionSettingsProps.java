@@ -157,6 +157,11 @@ public class FixSessionSettingsProps {
      * Instance id of the FIX message logger this session uses.
      */
     private String fixMessageLoggerInstanceId;
+    /**
+     * Instance id of the messages pipeline this session stores and logs through. Until one is declared under it,
+     * default stores and logs on the session's own thread.
+     */
+    private String fixMessagesPipelineInstanceId;
 
     /**
      * Instance id of the alerts publisher this session's probes report to.

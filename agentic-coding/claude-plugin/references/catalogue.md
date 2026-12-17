@@ -43,7 +43,8 @@ Below, `<catalogue>` is `target/staffix-catalogue/META-INF/staffix` or the bundl
     writes a session setting in kebab case; `springSetting`, when present, is the full Spring property instead.
     No `setting`: nothing names an instance.
   - `whenUnnamed`: what is picked when nothing is named. `DEFAULT_INSTANCE`: the instance registered under
-    `default`. `NONE`: none at all. `ALL`: every instance is searched in turn, the first holding the session wins.
+    `default`. `DEFAULT_INSTANCE_IF_REGISTERED`: the same, and none without one, even when named `default`. `NONE`:
+    none at all. `ALL`: every instance is searched in turn, the first holding the session wins.
   - `whenUnknown`: what a name the engine does not register does. `REFUSED`: the session, acceptor or initiator is
     refused when created. `REFUSED_ONCE_ANY_REGISTERED`: it runs without one while none of the kind is registered,
     and is refused once any is.

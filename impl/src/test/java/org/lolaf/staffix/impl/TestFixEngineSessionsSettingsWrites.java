@@ -135,6 +135,7 @@ class TestFixEngineSessionsSettingsWrites {
         });
         assertThat(components.getMessagesStores()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
         assertThat(components.getMessagesLoggers()).isEmpty();
+        assertThat(components.getMessagesPipelines()).isEmpty();
         assertThat(components.getAlertsPublishers()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
         assertThat(components.getSessionsPlugins()).singleElement().satisfies(plugin -> {
             assertThat(plugin.getInstanceId()).isEqualTo("metrics");

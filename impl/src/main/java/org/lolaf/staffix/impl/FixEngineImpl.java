@@ -658,6 +658,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 .build()));
         fixMessagesStores.forEach(store -> components.messagesStore(store.getInstanceId()));
         fixMessagesLoggers.forEach(logger -> components.messagesLogger(logger.getInstanceId()));
+        messagesPipelines.forEach(pipelines -> components.messagesPipeline(pipelines.getInstanceId()));
         fixAlertsPublishers.forEach(publisher -> components.alertsPublisher(publisher.getInstanceId()));
         fixEngineBuilder.getFixSessionsPlugins().forEach(plugin -> components.sessionsPlugin(FixSessionComponents.SessionsPlugin.builder()
                 .instanceId(plugin.getInstanceId())

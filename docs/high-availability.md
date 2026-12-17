@@ -108,14 +108,16 @@ Each session picks one.
   that fails is replaced by a follower that first writes everything it received. A send does not wait for the
   follower's store write, so a durable follower store costs it nothing, given `followerStoreWriterThreads`; see
   [Latency](high-availability-operations.md#latency).
-- **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store. Each send
-  pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
+- **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store, or with
+  the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) on the follower, to have queued it. Each
+  send pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
   `ASYNC` with the defaults, 15 µs with the replication busy spinning; see
   [Latency](high-availability-operations.md#latency).
 
 A `SYNC` message is written to the leader's own store before it goes out, where any other is written after: a store that
-forces its writes to disk, not behind the [async wrapper](stores-and-loggers.md#taking-io-off-the-session-thread), then
-adds that write to the latency of each send.
+forces its writes to disk, without the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread), then
+adds that write to the latency of each send. Through the async pipeline a `SYNC` message is also logged before it goes
+out, so its log time is earlier than its departure by the wait for the follower.
 
 What each mode loses when a node fails:
 
