@@ -133,7 +133,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
     }
 
     @Override
-    public ReplicatingStore replicatingStore(FixSessionSettings sessionSettings, FixSessionMessagesStore store, Probes probes) {
+    public SessionReplication replication(FixSessionSettings sessionSettings, FixSessionMessagesStore store, Probes probes) {
         ReplicatedSession known = sessions.find(sessionSettings.getFixSessionId(), sessionSettings.getFixSessionType());
         ReplicationMode previousMode = known == null ? null : known.getConfig().getReplicationMode();
         ReplicatedSession session = sessions.register(sessionSettings, store);
@@ -143,8 +143,8 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
                     session.getFixSessionType(), session.getFixSessionId(), mode);
         }
         probes.add(HaProbes.sessionProbe(session));
-        return new ReplicatingFixSessionMessagesStore(store, session.getRegistered().writer(), session,
-                syncReceivedAckLatency, syncAppliedAckLatency, started -> promotionJumps.jumpOnStart(sessionSettings, started));
+        return new FixSessionReplication(session.getRegistered().writer(), session, syncReceivedAckLatency, syncAppliedAckLatency,
+                started -> promotionJumps.jumpOnStart(sessionSettings, started));
     }
 
     /**

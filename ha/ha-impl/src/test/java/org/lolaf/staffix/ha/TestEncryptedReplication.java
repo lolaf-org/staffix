@@ -22,7 +22,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
@@ -209,7 +208,7 @@ class TestEncryptedReplication extends HaPairFixture {
         try (RecordingProxy proxy = new RecordingProxy(addressA)) {
             a = withQuotes("a", settings -> settings);
             b = withQuotes("b", settings -> settings.clearPeers().peer("a", proxy.address).peer("b", addressB));
-            ReplicatingStore quotes = a.other;
+            ReplicatingTestStore quotes = a.other;
             startPairInSync();
 
             replicates(a, b, 1);
@@ -227,7 +226,7 @@ class TestEncryptedReplication extends HaPairFixture {
         Node node = new Node(nodeId, new RecordingEngine().with(MAIN).with(QUOTES), Duration.ofMillis(50), 1,
                 settings -> peers.apply(settings.encryption(encryption(EncryptionMode.REQUIRED, TestingKeyExchanges.SECRET,
                         "AES/CTR/NoPadding"))));
-        node.other = node.ha.replicatingStore(QUOTES, new RecordingStore(), new RecordingProbes());
+        node.other = ReplicatingTestStore.of(node.ha, QUOTES, new RecordingStore(), new RecordingProbes());
         node.other.start();
         return node;
     }

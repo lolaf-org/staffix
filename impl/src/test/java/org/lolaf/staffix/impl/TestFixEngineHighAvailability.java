@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.impl;
 
-import lombok.experimental.Delegate;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
@@ -31,7 +30,7 @@ import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.ha.FixEngineHa;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -88,13 +87,13 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     private static final FixSessionId ADDED_SESSION = FixSessionId.of("added", FixRegularVersion.VERSION_44, "ADDED", "CLIENT");
 
     private final FixEngineHa ha;
-    private final List<RecordingReplicatingStore> stores;
+    private final List<RecordingReplication> replications;
     private volatile FixEngineHa.EngineAccess engine;
     private boolean leadsOnBind;
 
     TestFixEngineHighAvailability() {
         this.ha = mock(FixEngineHa.class);
-        this.stores = new CopyOnWriteArrayList<>();
+        this.replications = new CopyOnWriteArrayList<>();
     }
 
     private static FixSessionSettings.HaSessionSettings replicated(ReplicationMode mode) {
@@ -117,10 +116,10 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
             }
             return null;
         }).when(ha).bind(any());
-        when(ha.replicatingStore(any(), any(), any())).then(invocation -> {
-            RecordingReplicatingStore store = new RecordingReplicatingStore(invocation.getArgument(1));
-            stores.add(store);
-            return store;
+        when(ha.replication(any(), any(), any())).then(invocation -> {
+            RecordingReplication replication = new RecordingReplication(invocation.getArgument(1));
+            replications.add(replication);
+            return replication;
         });
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
                 .highAvailability(TestingHaSettings.builder().mock(ha).build())
@@ -145,7 +144,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
 
         assertThat(fixInitiator.isStarted()).isTrue();
         assertThat(fixInitiator.getSession()).isNull();
-        verify(ha, never()).replicatingStore(any(), any(), any());
+        verify(ha, never()).replication(any(), any(), any());
         verify(fixInitiatorApplication, never()).onSessionCreated(any(), any(), any(), any());
 
         engine.activate();
@@ -166,7 +165,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         await().untilAsserted(() -> verify(fixAcceptorApplication).onDisconnected(any()));
         verify(fixAcceptorApplication, never()).onLogout(any(), any(), notNull());
         assertThat(fixInitiator.isConnected()).isFalse();
-        assertThat(stores.get(0).isStarted()).as("the session's store is closed").isFalse();
+        assertThat(replications.get(0).isStoreStarted()).as("the session's store is closed").isFalse();
 
         clearInvocations(fixInitiatorApplication);
         engine.activate();
@@ -186,7 +185,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
 
         await().untilAsserted(() -> verify(fixAcceptorApplication).onLogout(any(), any(), notNull()));
         assertThat(fixInitiator.isConnected()).isFalse();
-        assertThat(stores.get(0).isStarted()).as("the session's store is closed").isFalse();
+        assertThat(replications.get(0).isStoreStarted()).as("the session's store is closed").isFalse();
     }
 
     @Test
@@ -475,20 +474,20 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     @Test
-    void aReplicatedSessionWritesThroughTheReplicatingStore() {
+    void aReplicatedSessionIsReplicated() {
         withHighAvailability();
 
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
         logonClient();
 
         verify(ha).start();
-        verify(ha).replicatingStore(argThat(settings -> settings.getHighAvailability().getReplicationMode() == ReplicationMode.SYNC_APPLIED),
+        verify(ha).replication(argThat(settings -> settings.getHighAvailability().getReplicationMode() == ReplicationMode.SYNC_APPLIED),
                 any(), any());
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void theReplicatingStoreGetsTheSessionsMetersOnceItsPluginsExist() {
+    void theReplicationGetsTheSessionsMetersOnceItsPluginsExist() {
         FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
         FixSessionPlugin<FixSessionsMonitoringContext, Void> plugin = mock(FixSessionPlugin.class);
         FixSessionsMonitoringContext sessionMeters = mock(FixSessionsMonitoringContext.class);
@@ -505,7 +504,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
                 .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "monitoring").build());
         logonClient();
 
-        assertThat(stores.get(0).sessionMeters).containsExactly(sessionMeters);
+        assertThat(replications.get(0).sessionMeters).containsExactly(sessionMeters);
     }
 
     @Test
@@ -515,7 +514,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
         logonClient();
 
-        await().untilAsserted(() -> assertThat(stores.get(0).outgoingWrites)
+        await().untilAsserted(() -> assertThat(replications.get(0).outgoingWrites)
                 .startsWith("outgoing 2", "await")
                 .containsOnlyOnce("outgoing 2"));
     }
@@ -526,15 +525,15 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
         logonClient();
         FixSession fixSession = getFixSession(ConnectorType.INITIATOR);
-        await().until(() -> stores.get(0).outgoingWrites.contains("await"));
-        stores.get(0).outgoingWrites.clear();
+        await().until(() -> replications.get(0).outgoingWrites.contains("await"));
+        replications.get(0).outgoingWrites.clear();
 
         for (int i = 1; i <= 3; i++) {
             fixSession.bufferize(fixSession.newEncoder(EmailEncoder.class).begin().setSubject("subject-" + i), null);
         }
         fixSession.flush();
 
-        await().untilAsserted(() -> assertThat(stores.get(0).outgoingWrites)
+        await().untilAsserted(() -> assertThat(replications.get(0).outgoingWrites)
                 .containsExactly("message 2 C", "message 3 C", "message 4 C", "await"));
         List<TestingDecodedFixMessage> received = getDecodedFixMessages(ConnectorType.ACCEPTOR);
         assertMessageReceived(received, Subject.get(), "subject-1");
@@ -548,7 +547,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         logonClient();
         fixInitiatorSession.logoutPermanently("sending while down");
         await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
-        List<String> writes = stores.get(0).outgoingWrites;
+        List<String> writes = replications.get(0).outgoingWrites;
         writes.clear();
 
         EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
@@ -570,7 +569,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.ASYNC)).build());
         logonClient();
 
-        await().untilAsserted(() -> assertThat(stores.get(0).outgoingWrites)
+        await().untilAsserted(() -> assertThat(replications.get(0).outgoingWrites)
                 .containsOnlyOnce("outgoing 2")
                 .doesNotContain("await"));
     }
@@ -625,7 +624,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(FixSessionSettings.FixSessionSettingsBuilder::build);
         logonClient();
 
-        verify(ha, never()).replicatingStore(any(), any(), any());
+        verify(ha, never()).replication(any(), any(), any());
         verify(ha).onSessionNotReplicated(argThat(settings -> settings.getFixSessionId().equals(fixInitiatorSession.getFixSessionId())));
     }
 
@@ -640,7 +639,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         admin.updateFixSessionSettings(sync.getFixSessionId(), sync.toBuilder().highAvailability(replicated(ReplicationMode.NONE)).build(), true);
 
         await().untilAsserted(() -> verify(ha).onSessionNotReplicated(argThat(settings -> settings.getFixSessionId().equals(sync.getFixSessionId()))));
-        verify(ha).replicatingStore(any(), any(), any());
+        verify(ha).replication(any(), any(), any());
     }
 
     @Test
@@ -653,35 +652,45 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         verify(ha).stop(any());
     }
 
-    private static final class RecordingReplicatingStore implements ReplicatingStore {
+    private static final class RecordingReplication implements SessionReplication {
 
-        @Delegate(excludes = OutgoingWrites.class)
         private final FixSessionMessagesStore store;
         private final List<String> outgoingWrites;
         private final List<FixSessionsMonitoringContext> sessionMeters;
 
-        private RecordingReplicatingStore(FixSessionMessagesStore store) {
+        private RecordingReplication(FixSessionMessagesStore store) {
             this.store = store;
             this.outgoingWrites = new CopyOnWriteArrayList<>();
             this.sessionMeters = new CopyOnWriteArrayList<>();
         }
 
-        @Override
-        public void storeMessageSent(long outgoingSeqNum, ByteBuffer message) {
-            outgoingWrites.add("message " + outgoingSeqNum + " untyped");
-            store.storeMessageSent(outgoingSeqNum, message);
+        private boolean isStoreStarted() {
+            return store.isStarted();
         }
 
         @Override
-        public void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
-            outgoingWrites.add("message " + outgoingSeqNum + " " + messageType.code());
-            store.storeMessageSent(outgoingSeqNum, message);
+        public void onStarted(FixSessionMessagesStore startedStore) {
+            // nothing to record
         }
 
         @Override
-        public void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
+        public void messageStored(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
+            outgoingWrites.add("message " + outgoingSeqNum + " " + (messageType == null ? "untyped" : messageType.code()));
+        }
+
+        @Override
+        public void nextIncomingSeqNumStored(long nextIncomingSeqNum) {
+            // nothing to record
+        }
+
+        @Override
+        public void nextOutgoingSeqNumStored(long nextOutgoingSeqNum) {
             outgoingWrites.add("outgoing " + nextOutgoingSeqNum);
-            store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
+        }
+
+        @Override
+        public void resetStored() {
+            // nothing to record
         }
 
         @Override
@@ -694,11 +703,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
             sessionMeters.add(meters);
         }
 
-        private interface OutgoingWrites {
-
-            void storeMessageSent(long outgoingSeqNum, ByteBuffer message);
-
-            void storeNextOutgoingSeqNum(long nextOutgoingSeqNum);
+        @Override
+        public void stop() {
+            // nothing to record
         }
     }
 }

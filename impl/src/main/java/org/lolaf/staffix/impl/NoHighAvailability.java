@@ -41,7 +41,7 @@ final class NoHighAvailability implements FixEngineHa {
     static final NoHighAvailability INSTANCE = new NoHighAvailability();
 
     @Override
-    public ReplicatingStore replicatingStore(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes) {
+    public SessionReplication replication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes) {
         throw new IllegalStateException("FIX session " + settings.getFixSessionId() + " asks for replication mode "
                 + settings.getHighAvailability().getReplicationMode()
                 + ", but its engine has no high availability configured");

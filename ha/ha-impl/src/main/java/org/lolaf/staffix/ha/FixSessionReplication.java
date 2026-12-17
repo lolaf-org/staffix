@@ -17,8 +17,7 @@ package org.lolaf.staffix.ha;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.monitoring.Timer;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -30,23 +29,19 @@ import org.lolaf.replicos.StreamWriter;
 import org.lolaf.replicos.spi.RecordFlag;
 
 import java.nio.ByteBuffer;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * A replicated session's store: each write is applied to the session's own store, then appended to the replication
- * log, in the order the session made them. Reads go straight to the session's store.
+ * Appends a replicated session's writes to the replication log, in the order the session stored them.
  *
- * <p>Relies on the engine's guarantees: the store it wraps never throws a storage failure, and the writes come from
- * the session's thread one at a time, which is what keeps the log in the order the writes were applied and lets one
- * {@link StreamWriter} serve them all. A store event is a record whose content type is its {@link StoreEventType} code,
- * and whose position is its seqnum.
+ * <p>Relies on the engine's guarantees: the writes come from the session's thread one at a time, which is what keeps
+ * the log in the order the writes were stored and lets one {@link StreamWriter} serve them all. A store event is a
+ * record whose content type is its {@link StoreEventType} code, and whose position is its seqnum.
  */
 @Slf4j
-final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
+final class FixSessionReplication implements SessionReplication {
 
-    private final FixSessionMessagesStore store;
     private final StreamWriter writer;
     private final ReplicatedSession session;
     private final SnapshotStore snapshotStore;
@@ -59,13 +54,11 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
     /**
      * @param syncReceivedAckLatency records how long a {@code SYNC_RECEIVED} send waited for the follower's ack, when
      *                               it came; {@code syncAppliedAckLatency} the same for {@code SYNC_APPLIED}
-     * @param onStarted              given this store once started, before the session writes, so what it writes is replicated
+     * @param onStarted              given the session's store once started, before the session writes
      */
-    ReplicatingFixSessionMessagesStore(FixSessionMessagesStore store, StreamWriter writer,
-                                       ReplicatedSession session, Timer syncReceivedAckLatency,
-                                       Timer syncAppliedAckLatency, Consumer<FixSessionMessagesStore> onStarted) {
+    FixSessionReplication(StreamWriter writer, ReplicatedSession session, Timer syncReceivedAckLatency, Timer syncAppliedAckLatency,
+                          Consumer<FixSessionMessagesStore> onStarted) {
         this.lastAppendedOffset = -1;
-        this.store = store;
         this.writer = writer;
         this.session = session;
         this.snapshotStore = session.getConfig().getSnapshotStore();
@@ -73,6 +66,12 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
         this.syncAppliedAckLatency = syncAppliedAckLatency;
         this.sessionSyncAckLatency = Timer.VoidTimer.getInstance();
         this.onStarted = onStarted;
+    }
+
+    @Override
+    public void onStarted(FixSessionMessagesStore store) {
+        snapshotStore.onStarted();
+        onStarted.accept(store);
     }
 
     @Override
@@ -95,7 +94,6 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
 
     @Override
     public void onSessionMeters(FixSessionsMonitoringContext meters) {
-        store.onSessionMeters(meters);
         ReplicatedSession.Config config = session.getConfig();
         if (config.getReplicationMode().isSync() && config.isSyncAckLatencyEnabled()) {
             sessionSyncAckLatency = HaMeters.sessionSyncAckLatency(meters);
@@ -103,118 +101,32 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
     }
 
     @Override
-    public FixSessionMessagesStore start() {
-        store.start();
-        snapshotStore.onStarted();
-        onStarted.accept(this);
-        return this;
-    }
-
-    @Override
-    public FixSessionMessagesStore stop(Deadline stopDeadline) {
+    public void stop() {
         writer.close();
-        store.stop(stopDeadline);
-        return this;
     }
 
     @Override
-    public boolean isStarted() {
-        return store.isStarted();
-    }
-
-    @Override
-    public boolean isUnderlyingStorageResourceAvailable() {
-        return store.isUnderlyingStorageResourceAvailable();
-    }
-
-    @Override
-    public String getUnderlyingStorageResourceDescription() {
-        return store.getUnderlyingStorageResourceDescription();
-    }
-
-    @Override
-    public Optional<String> getStorageIdentity() {
-        return store.getStorageIdentity();
-    }
-
-    @Override
-    public long getPendingWrites() {
-        return store.getPendingWrites();
-    }
-
-    @Override
-    public long getLostWrites() {
-        return store.getLostWrites();
-    }
-
-    @Override
-    public boolean filter(MessageType messageType, ByteBuffer message) {
-        return store.filter(messageType, message);
-    }
-
-    @Override
-    public void resetSequenceNumbers() {
-        store.resetSequenceNumbers();
+    public void resetStored() {
         snapshotStore.onReset();
         append(StoreEventType.RESET_SEQ_NUM, 0, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
     }
 
     @Override
-    public long getIncomingSeqNum() {
-        return store.getIncomingSeqNum();
-    }
-
-    @Override
-    public long getOutgoingSeqNum() {
-        return store.getOutgoingSeqNum();
-    }
-
-    @Override
-    public long getNextOutgoingSeqNum() {
-        return store.getNextOutgoingSeqNum();
-    }
-
-    @Override
-    public void storeNextIncomingSeqNum(long nextIncomingSeqNum) {
-        store.storeNextIncomingSeqNum(nextIncomingSeqNum);
+    public void nextIncomingSeqNumStored(long nextIncomingSeqNum) {
         append(StoreEventType.STORE_INCOMING_SEQ_NUM, nextIncomingSeqNum, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
     }
 
     @Override
-    public void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
-        store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
+    public void nextOutgoingSeqNumStored(long nextOutgoingSeqNum) {
         snapshotStore.onStored(nextOutgoingSeqNum - 1);
         append(StoreEventType.STORE_OUTGOING_SEQ_NUM, nextOutgoingSeqNum, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
     }
 
-    /**
-     * The session's store may consume the message; the log is handed it as it came.
-     */
     @Override
-    public void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
-        storeMessageSent(outgoingSeqNum, messageType.codeHash(), message);
-    }
-
-    /**
-     * Replicates the message with no type, which the replication then treats as sensitive: a session always gives it.
-     */
-    @Override
-    public void storeMessageSent(long outgoingSeqNum, ByteBuffer message) {
-        storeMessageSent(outgoingSeqNum, UnencryptedMessageTypes.NO_MESSAGE_TYPE, message);
-    }
-
-    private void storeMessageSent(long outgoingSeqNum, int messageTypeHash, ByteBuffer message) {
-        int position = message.position();
-        int limit = message.limit();
-        store.storeMessageSent(outgoingSeqNum, message);
-        message.limit(limit).position(position);
+    public void messageStored(@Nullable MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
         snapshotStore.onStored(outgoingSeqNum);
-        append(StoreEventType.STORE_MESSAGE, outgoingSeqNum, messageTypeHash, message);
-    }
-
-    @Override
-    public void find(long startSequenceNumber, long stopSequenceNumber, StoreMessagesConsumer consumer) {
-        store.find(startSequenceNumber, stopSequenceNumber, consumer);
+        append(StoreEventType.STORE_MESSAGE, outgoingSeqNum,
+                messageType == null ? UnencryptedMessageTypes.NO_MESSAGE_TYPE : messageType.codeHash(), message);
     }
 
     /**
@@ -240,7 +152,7 @@ final class ReplicatingFixSessionMessagesStore implements ReplicatingStore {
         if (eventType == StoreEventType.RESET_SEQ_NUM) {
             return RecordFlag.RESET;
         }
-        return session.getConfig().getUnencryptedMessageTypes().isUnencrypted(messageTypeHash) 
+        return session.getConfig().getUnencryptedMessageTypes().isUnencrypted(messageTypeHash)
                 ? RecordFlag.PLAINTEXT : RecordFlag.NONE;
     }
 }

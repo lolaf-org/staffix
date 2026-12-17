@@ -41,7 +41,7 @@ public final class DirectMessagesPipelines extends Startable.VoidStartable<Messa
             return MessagesPipeline.direct(store, logger, context.getClock());
         }
         return replicationMode.isSync()
-                ? MessagesPipeline.directSyncReplicated(context.replicate(store), logger, context.getClock())
-                : MessagesPipeline.directAsyncReplicated(context.replicate(store), logger, context.getClock());
+                ? MessagesPipeline.directSyncReplicated(store, context.replication(store), logger, context.getClock())
+                : MessagesPipeline.directAsyncReplicated(store, context.replication(store), logger, context.getClock());
     }
 }

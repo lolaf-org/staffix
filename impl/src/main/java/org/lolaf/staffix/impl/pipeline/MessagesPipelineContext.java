@@ -17,7 +17,7 @@ package org.lolaf.staffix.impl.pipeline;
 
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.alerting.Probes;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -85,9 +85,9 @@ public interface MessagesPipelineContext {
     ReplicationMode getReplicationMode();
 
     /**
-     * Wraps the store of a replicated session, so that what it stores is replicated.
+     * Makes the replication of a replicated session. Called once at most, as it adds its probes to the session's.
      *
-     * @param store the guarded store: the replication goes on while the session's own storage is down
+     * @param store the session's store, guarded, which the replication reads for the snapshots of its followers
      */
-    ReplicatingStore replicate(FixSessionMessagesStore store);
+    SessionReplication replication(FixSessionMessagesStore store);
 }

@@ -19,7 +19,7 @@ import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
@@ -96,7 +96,7 @@ final class SessionPipelineContext implements MessagesPipelineContext {
     }
 
     @Override
-    public ReplicatingStore replicate(FixSessionMessagesStore replicated) {
-        return fixEngineHa.replicatingStore(fixSessionSettings, replicated, probes);
+    public SessionReplication replication(FixSessionMessagesStore replicated) {
+        return fixEngineHa.replication(fixSessionSettings, replicated, probes);
     }
 }

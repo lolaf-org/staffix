@@ -18,7 +18,7 @@ package org.lolaf.staffix.impl.pipeline;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -28,6 +28,8 @@ import org.mockito.InOrder;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -44,7 +46,7 @@ class TestDirectMessagesPipeline {
     private static final long SEQ_NUM = 7;
 
     private FixSessionMessagesStore store;
-    private ReplicatingStore replicatingStore;
+    private SessionReplication replication;
     private FixMessagesLogger.Logger logger;
     private Clock clock;
     private UTCTime now;
@@ -54,7 +56,7 @@ class TestDirectMessagesPipeline {
     @BeforeEach
     void setup() {
         store = mock(FixSessionMessagesStore.class);
-        replicatingStore = mock(ReplicatingStore.class);
+        replication = mock(SessionReplication.class);
         logger = mock(FixMessagesLogger.Logger.class);
         when(logger.isLoggingOutgoing()).thenReturn(true);
         when(logger.isLoggingIncoming()).thenReturn(true);
@@ -82,61 +84,66 @@ class TestDirectMessagesPipeline {
 
     @Test
     void anAsyncReplicatedSessionDoesTheSameAndNeverWaits() throws Exception {
-        OutgoingMessagesPipeline outgoing = MessagesPipeline.directAsyncReplicated(replicatingStore, logger, clock).getOutgoing();
+        OutgoingMessagesPipeline outgoing = MessagesPipeline.directAsyncReplicated(store, replication, logger, clock).getOutgoing();
 
         outgoing.beforeWrite(messageType, SEQ_NUM, message);
         outgoing.awaitReplicated();
-        verifyNoInteractions(replicatingStore, logger);
+        verifyNoInteractions(store, replication, logger);
 
         outgoing.afterWrite(messageType, SEQ_NUM, message);
-        InOrder inOrder = inOrder(replicatingStore, logger);
-        inOrder.verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM, message);
+        InOrder inOrder = inOrder(store, replication, logger);
+        inOrder.verify(store).storeMessageSent(SEQ_NUM, message);
+        inOrder.verify(replication).messageStored(messageType, SEQ_NUM, message);
         inOrder.verify(logger).logOutgoing(now, messageType, message);
-        verify(replicatingStore, never()).awaitReplicated();
+        verify(replication, never()).awaitReplicated();
     }
 
     @Test
     void aSyncReplicatedSessionStoresAndWaitsBeforeTheWriteAndLogsAfterIt() throws Exception {
-        OutgoingMessagesPipeline outgoing = MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock).getOutgoing();
+        OutgoingMessagesPipeline outgoing = MessagesPipeline.directSyncReplicated(store, replication, logger, clock).getOutgoing();
 
         outgoing.beforeWrite(messageType, SEQ_NUM, message);
         outgoing.beforeWrite(messageType, SEQ_NUM + 1, message);
         outgoing.awaitReplicated();
-        InOrder inOrder = inOrder(replicatingStore);
-        inOrder.verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM, message);
-        inOrder.verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM + 1, message);
-        inOrder.verify(replicatingStore).awaitReplicated();
+        InOrder inOrder = inOrder(store, replication);
+        inOrder.verify(store).storeMessageSent(SEQ_NUM, message);
+        inOrder.verify(replication).messageStored(messageType, SEQ_NUM, message);
+        inOrder.verify(replication).messageStored(messageType, SEQ_NUM + 1, message);
+        inOrder.verify(replication).awaitReplicated();
         verifyNoInteractions(logger);
 
-        clearInvocations(replicatingStore);
+        clearInvocations(store, replication);
         outgoing.afterWrite(messageType, SEQ_NUM, message);
         verify(logger).logOutgoing(now, messageType, message);
-        verifyNoInteractions(replicatingStore);
+        verifyNoInteractions(store, replication);
     }
 
     @Test
     void aMessageWhoseWriteFailedIsStoredOnceAndNeverLogged() throws Exception {
         MessagesPipeline.direct(store, logger, clock).getOutgoing().afterFailedWrite(messageType, SEQ_NUM, message);
-        MessagesPipeline.directAsyncReplicated(replicatingStore, logger, clock).getOutgoing().afterFailedWrite(messageType, SEQ_NUM, message);
+        MessagesPipeline.directAsyncReplicated(store, replication, logger, clock).getOutgoing().afterFailedWrite(messageType, SEQ_NUM + 1, message);
         verify(store).storeMessageSent(SEQ_NUM, message);
-        verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM, message);
+        verify(store).storeMessageSent(SEQ_NUM + 1, message);
+        verify(replication).messageStored(messageType, SEQ_NUM + 1, message);
 
-        clearInvocations(replicatingStore);
-        MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock).getOutgoing().afterFailedWrite(messageType, SEQ_NUM, message);
-        verifyNoInteractions(replicatingStore);
+        clearInvocations(store, replication);
+        MessagesPipeline.directSyncReplicated(store, replication, logger, clock).getOutgoing().afterFailedWrite(messageType, SEQ_NUM, message);
+        verifyNoInteractions(store, replication);
         verify(logger, never()).logOutgoing(any(), any(), any());
     }
 
     @Test
     void aMessageWithNoConnectionIsStoredWithoutWaitingAndNotLogged() throws Exception {
         MessagesPipeline.direct(store, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM, message);
-        MessagesPipeline.directAsyncReplicated(replicatingStore, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM, message);
-        MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM + 1, message);
+        MessagesPipeline.directAsyncReplicated(store, replication, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM + 1, message);
+        MessagesPipeline.directSyncReplicated(store, replication, logger, clock).getOutgoing().withoutConnection(messageType, SEQ_NUM + 2, message);
 
         verify(store).storeMessageSent(SEQ_NUM, message);
-        verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM, message);
-        verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM + 1, message);
-        verify(replicatingStore, never()).awaitReplicated();
+        verify(store).storeMessageSent(SEQ_NUM + 1, message);
+        verify(store).storeMessageSent(SEQ_NUM + 2, message);
+        verify(replication).messageStored(messageType, SEQ_NUM + 1, message);
+        verify(replication).messageStored(messageType, SEQ_NUM + 2, message);
+        verify(replication, never()).awaitReplicated();
         verify(logger, never()).logOutgoing(any(), any(), any());
     }
 
@@ -147,11 +154,49 @@ class TestDirectMessagesPipeline {
         inOrder.verify(store).storeMessageSent(SEQ_NUM, message);
         inOrder.verify(logger).logOutgoing(now, messageType, message);
 
-        MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock).getOutgoing().beforeTimedWrite(messageType, SEQ_NUM, message);
-        inOrder = inOrder(replicatingStore, logger);
-        inOrder.verify(replicatingStore).storeMessageSent(messageType, SEQ_NUM, message);
-        inOrder.verify(replicatingStore).awaitReplicated();
+        clearInvocations(store, logger);
+        MessagesPipeline.directSyncReplicated(store, replication, logger, clock).getOutgoing().beforeTimedWrite(messageType, SEQ_NUM, message);
+        inOrder = inOrder(store, replication, logger);
+        inOrder.verify(store).storeMessageSent(SEQ_NUM, message);
+        inOrder.verify(replication).messageStored(messageType, SEQ_NUM, message);
+        inOrder.verify(replication).awaitReplicated();
         inOrder.verify(logger).logOutgoing(now, messageType, message);
+    }
+
+    @Test
+    void aReplicatedSessionReplicatesEachWriteOnceStored() {
+        SessionPipeline session = MessagesPipeline.directAsyncReplicated(store, replication, logger, clock).getSession();
+        IncomingMessagesPipeline incoming = MessagesPipeline.directAsyncReplicated(store, replication, logger, clock).getIncoming();
+
+        session.start();
+        incoming.onHandled(messageType, SEQ_NUM, now, message);
+        session.storeNextOutgoingSeqNum(SEQ_NUM);
+        session.resetSequenceNumbers();
+        session.stop(Deadline.of(Duration.ofSeconds(1)));
+
+        InOrder inOrder = inOrder(store, replication);
+        inOrder.verify(store).start();
+        inOrder.verify(replication).onStarted(any());
+        inOrder.verify(store).storeNextIncomingSeqNum(SEQ_NUM);
+        inOrder.verify(replication).nextIncomingSeqNumStored(SEQ_NUM);
+        inOrder.verify(store).storeNextOutgoingSeqNum(SEQ_NUM);
+        inOrder.verify(replication).nextOutgoingSeqNumStored(SEQ_NUM);
+        inOrder.verify(store).resetSequenceNumbers();
+        inOrder.verify(replication).resetStored();
+        inOrder.verify(replication).stop();
+        inOrder.verify(store).stop(any());
+    }
+
+    @Test
+    void theReplicationGetsTheMessageAsItCameThoughTheStoreConsumedIt() {
+        doAnswer(invocation -> consume(invocation.getArgument(1))).when(store).storeMessageSent(anyLong(), any());
+        List<Integer> replicatedPositions = new ArrayList<>();
+        doAnswer(invocation -> replicatedPositions.add(invocation.<ByteBuffer>getArgument(2).position()))
+                .when(replication).messageStored(any(), anyLong(), any());
+
+        MessagesPipeline.directAsyncReplicated(store, replication, logger, clock).getOutgoing().afterWrite(messageType, SEQ_NUM, message);
+
+        assertThat(replicatedPositions).containsExactly(3);
     }
 
     @Test

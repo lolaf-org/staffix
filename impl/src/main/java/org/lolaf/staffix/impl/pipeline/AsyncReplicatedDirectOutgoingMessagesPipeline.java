@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.impl.pipeline;
 
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.time.Clock;
@@ -27,15 +26,15 @@ import java.nio.ByteBuffer;
  */
 class AsyncReplicatedDirectOutgoingMessagesPipeline extends DirectOutgoingMessagesPipeline {
 
-    final ReplicatingStore replicatingStore;
+    final ReplicatedStore replicatedStore;
 
-    AsyncReplicatedDirectOutgoingMessagesPipeline(ReplicatingStore store, FixMessagesLogger.Logger logger, Clock clock) {
+    AsyncReplicatedDirectOutgoingMessagesPipeline(ReplicatedStore store, FixMessagesLogger.Logger logger, Clock clock) {
         super(store, logger, clock);
-        this.replicatingStore = store;
+        this.replicatedStore = store;
     }
 
     @Override
     void storeMessage(MessageType messageType, long seqNum, ByteBuffer message) {
-        replicatingStore.storeMessageSent(messageType, seqNum, message);
+        replicatedStore.storeMessageSent(messageType, seqNum, message);
     }
 }

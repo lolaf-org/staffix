@@ -15,12 +15,14 @@
  */
 package org.lolaf.staffix.api.ha;
 
+import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
+import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -38,20 +40,20 @@ import java.util.function.Consumer;
 public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
 
     /**
-     * The store a session uses in place of {@code store}, replicating what is written to it. Called each time the
-     * session is built, which a restart repeats, and only for a session whose
+     * The replication of a session, which its pipeline hands each write once stored. Called each time the session is
+     * built, which a restart repeats, and only for a session whose
      * {@link FixSessionSettings.HaSessionSettings#getReplicationMode()} is not
-     * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE}: other sessions keep their store
-     * unwrapped, so replication costs them nothing.
+     * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE}: replication costs the others nothing.
      *
-     * <p>{@code store} reports a storage failure rather than throwing it, so a write reaching it can always be
-     * replicated, and every write comes from the session's own thread, one at a time. {@code probes} are the session's,
-     * which the replication adds its own to.
+     * @param settings the session's settings
+     * @param store    the session's store, which the replication only reads, for its followers' snapshots; it reports a
+     *                 storage failure rather than throwing it, so the replication goes on while the storage is down
+     * @param probes   the session's probes, which the replication adds its own to
      */
-    ReplicatingStore replicatingStore(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
+    SessionReplication replication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
 
     /**
-     * Called in place of {@link #replicatingStore} each time a session whose replication mode is
+     * Called in place of {@link #replication} each time a session whose replication mode is
      * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE} is built, so one replicated until its
      * settings changed stops being. Once per build, never per message.
      */
@@ -168,23 +170,66 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
     }
 
     /**
-     * A replicated session's store.
+     * One session's replication. Its writes come from the session's thread, one at a time, each once the session's
+     * store has it, so that a snapshot reading the store covers what the replication has not sent yet.
      */
-    interface ReplicatingStore extends FixSessionMessagesStore {
+    interface SessionReplication {
 
         /**
-         * {@link #storeMessageSent(long, ByteBuffer)} with the message's type, which a session gives its replicating
-         * store so the replication can tell its messages apart without reading them.
+         * The session's store started, before the session writes.
+         *
+         * @param store the store as the session writes to it, so that a sequence number moved here is replicated too
          */
-        void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message);
+        void onStarted(FixSessionMessagesStore store);
 
         /**
-         * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session once it stored
-         * a message, before the message goes out, from the session's thread. Returns when the follower has every write
-         * replicated so far, when {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or
-         * at once while no follower is in sync, so that a lost follower never stops the session sending.
+         * A message sent, once stored.
+         *
+         * @param messageType    its type, which tells the replication whether to encrypt it without reading it; null
+         *                       for none, which is then encrypted
+         * @param outgoingSeqNum its MsgSeqNum(34)
+         * @param message        the message, left as given
+         */
+        void messageStored(@Nullable MessageType messageType, long outgoingSeqNum, ByteBuffer message);
+
+        /**
+         * The sequence number expected next from the peer, once stored.
+         *
+         * @param nextIncomingSeqNum that MsgSeqNum(34)
+         */
+        void nextIncomingSeqNumStored(long nextIncomingSeqNum);
+
+        /**
+         * The sequence number the next message goes out with, once stored without a message.
+         *
+         * @param nextOutgoingSeqNum that MsgSeqNum(34)
+         */
+        void nextOutgoingSeqNumStored(long nextOutgoingSeqNum);
+
+        /**
+         * Both sequence numbers set back to 1, once stored.
+         */
+        void resetStored();
+
+        /**
+         * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session before a
+         * message goes out. Returns when the follower has every write replicated so far, when
+         * {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or at once while no follower
+         * is in sync, so that a lost follower never stops the session sending.
          */
         void awaitReplicated();
+
+        /**
+         * Called each time the session starts, unless it has no monitoring.
+         *
+         * @param meters the session's meters, tagged with it
+         */
+        void onSessionMeters(FixSessionsMonitoringContext meters);
+
+        /**
+         * The session stops: nothing is replicated after, until it is built again.
+         */
+        void stop();
     }
 
     /**

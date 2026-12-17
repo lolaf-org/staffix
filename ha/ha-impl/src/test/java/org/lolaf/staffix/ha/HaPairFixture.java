@@ -18,7 +18,6 @@ package org.lolaf.staffix.ha;
 import org.junit.jupiter.api.AfterEach;
 import org.lolaf.replicos.FollowerLaneStatus;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -78,8 +77,8 @@ abstract class HaPairFixture {
         final RecordingEngine engine;
         final ReplicationFixEngineHa ha;
         final RecordingProbes sessionProbes = new RecordingProbes();
-        final ReplicatingStore store;
-        ReplicatingStore other;
+        final ReplicatingTestStore store;
+        ReplicatingTestStore other;
 
         Node(String nodeId) {
             this(nodeId, new RecordingEngine().with(MAIN));
@@ -117,7 +116,7 @@ abstract class HaPairFixture {
                     .alertsPublisherInstanceId("alerts"))
                     .build());
             ha.bind(engine);
-            store = ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore(), sessionProbes);
+            store = ReplicatingTestStore.of(ha, MAIN, new RecordingEngine.RecordingStore(), sessionProbes);
             store.start();
         }
 
@@ -125,7 +124,7 @@ abstract class HaPairFixture {
          * Registers {@link #OTHER} after {@link #MAIN}, so with two lanes each has a lane of its own.
          */
         Node withOther() {
-            other = ha.replicatingStore(OTHER, new RecordingEngine.RecordingStore(), new RecordingProbes());
+            other = ReplicatingTestStore.of(ha, OTHER, new RecordingEngine.RecordingStore(), new RecordingProbes());
             other.start();
             return this;
         }

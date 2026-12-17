@@ -24,7 +24,6 @@ import org.lolaf.replicos.FollowerLaneStatus;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.alerting.Probe;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.session.FixSession.FixSessionType;
@@ -230,21 +229,21 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         await().until(() -> a.engine.activity.contains("activate, stores open 0"));
         RecordingEngine.RecordingStore lateStore = new RecordingEngine.RecordingStore();
 
-        a.ha.replicatingStore(late, lateStore, new RecordingProbes()).start();
+        ReplicatingTestStore.of(a.ha, late, lateStore, new RecordingProbes()).start();
         lateStore.stop(Deadline.immediate());
-        a.ha.replicatingStore(late, lateStore, new RecordingProbes()).start();
+        ReplicatingTestStore.of(a.ha, late, lateStore, new RecordingProbes()).start();
         assertThat(lateStore.writes).as("rebuilt under the same leadership").containsOnlyOnce("outgoing 10001");
 
         a.election.elect(Role.LEADER, 4, "a");
         await().until(() -> a.engine.activity.size() == 3);
-        a.ha.replicatingStore(late, lateStore, new RecordingProbes()).start();
+        ReplicatingTestStore.of(a.ha, late, lateStore, new RecordingProbes()).start();
         assertThat(lateStore.writes).as("a new epoch, the same leadership").containsOnlyOnce("outgoing 10001");
 
         a.election.elect(Role.FOLLOWER, 5, "b");
         await().until(() -> a.engine.activity.contains("deactivate") && a.engine.activity.size() == 4);
         a.election.elect(Role.LEADER, 6, "a");
         await().until(() -> a.engine.activity.size() == 5);
-        a.ha.replicatingStore(late, lateStore, new RecordingProbes()).start();
+        ReplicatingTestStore.of(a.ha, late, lateStore, new RecordingProbes()).start();
         assertThat(lateStore.writes).as("a new leadership").filteredOn("outgoing 10001"::equals).hasSize(2);
     }
 
@@ -257,7 +256,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingEngine.RecordingStore lateStore = new RecordingEngine.RecordingStore();
 
         a.ha.onSessionNotReplicated(late);
-        a.ha.replicatingStore(late, lateStore, new RecordingProbes()).start();
+        ReplicatingTestStore.of(a.ha, late, lateStore, new RecordingProbes()).start();
 
         assertThat(lateStore.writes).noneMatch(write -> write.startsWith("outgoing"));
     }
@@ -316,7 +315,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         assertThat(a.ha.getStatus().getFollowerConnections()).singleElement().satisfies(follower -> assertThat(follower.isInSync()).isTrue());
 
         b.engine.replace(MAIN);
-        a.ha.replicatingStore(MAIN, new RecordingEngine.RecordingStore(), new RecordingProbes()).start();
+        ReplicatingTestStore.of(a.ha, MAIN, new RecordingEngine.RecordingStore(), new RecordingProbes()).start();
 
         await().until(() -> b.engine.store(MAIN) != replicaStore && b.ha.getSessionStatuses().get(0).isInSync());
         await().untilAsserted(() ->
@@ -346,7 +345,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
         RecordingEngine.RecordingStore leaderStore = new RecordingEngine.RecordingStore();
         leaderStore.storageIdentity = a.store.getStorageIdentity().orElseThrow();
-        ReplicatingStore store = a.ha.replicatingStore(sync, leaderStore, new RecordingProbes());
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, sync, leaderStore, new RecordingProbes());
         store.start();
         await().until(() -> b.ha.getNode().leader().getStream(streamName).getLeaderMode() == StreamReplicationMode.SYNC_APPLIED
                 && b.ha.getSessionStatuses().get(0).isInSync() && a.ha.getNode().stream(streamName).isInSync());
@@ -364,7 +363,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
                 .highAvailability(FixSessionSettings.HaSessionSettings.builder().replicationMode(ReplicationMode.SYNC_RECEIVED).build())
                 .build());
         b.engine.replace(syncReceived);
-        ReplicatingStore store = a.ha.replicatingStore(syncReceived, new RecordingEngine.RecordingStore(), new RecordingProbes());
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, syncReceived, new RecordingEngine.RecordingStore(), new RecordingProbes());
         store.start();
         startPairInSync();
 
@@ -378,7 +377,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void theMetersFollowTheReplicationOnBothNodes() {
-        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore(), new RecordingProbes());
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, sync(MAIN, false), new RecordingEngine.RecordingStore(), new RecordingProbes());
         store.start();
         startPairInSync();
         RecordingMeters leader = a.engine.meters;
@@ -412,7 +411,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void theMetersCountWhatTheReplicationDidOverTheNodesLife() {
-        ReplicatingStore store = a.ha.replicatingStore(untilAcked(MAIN), new RecordingEngine.RecordingStore(), new RecordingProbes());
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, untilAcked(MAIN), new RecordingEngine.RecordingStore(), new RecordingProbes());
         store.start();
         startPairInSync();
         RecordingMeters leader = a.engine.meters;
@@ -517,7 +516,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingMeters untimedMeters = new RecordingMeters();
         b.engine.replace(sync(MAIN, true));
         RecordingEngine.RecordingStore timedStore = new RecordingEngine.RecordingStore();
-        ReplicatingStore timed = a.ha.replicatingStore(sync(MAIN, true), timedStore, new RecordingProbes());
+        ReplicatingTestStore timed = ReplicatingTestStore.of(a.ha, sync(MAIN, true), timedStore, new RecordingProbes());
         timed.start();
         startPairInSync();
 
@@ -527,7 +526,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         RecordingEngine.RecordingStore untimedStore = new RecordingEngine.RecordingStore();
         // rebuilt on the same storage: another identity would announce the session again, out of sync until answered
         untimedStore.storageIdentity = timedStore.storageIdentity;
-        ReplicatingStore untimed = a.ha.replicatingStore(sync(MAIN, false), untimedStore, new RecordingProbes());
+        ReplicatingTestStore untimed = ReplicatingTestStore.of(a.ha, sync(MAIN, false), untimedStore, new RecordingProbes());
         untimed.start();
         untimed.onSessionMeters(untimedMeters);
         untimed.storeNextIncomingSeqNum(8);
@@ -591,7 +590,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
 
     @Test
     void aSyncSendWithoutAFollowerIsCountedUnacknowledged() {
-        ReplicatingStore store = a.ha.replicatingStore(sync(MAIN, false), new RecordingEngine.RecordingStore(),
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, sync(MAIN, false), new RecordingEngine.RecordingStore(),
                 new RecordingProbes());
         store.start();
         a.election.elect(Role.LEADER, 3, "a");
@@ -612,7 +611,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         FixSessionSettings quorumOfTwo = sync(MAIN, false);
         quorumOfTwo = quorumOfTwo.toBuilder().highAvailability(quorumOfTwo.getHighAvailability().toBuilder()
                 .replicationQuorum(2).build()).build();
-        ReplicatingStore store = a.ha.replicatingStore(quorumOfTwo, new RecordingEngine.RecordingStore(),
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, quorumOfTwo, new RecordingEngine.RecordingStore(),
                 new RecordingProbes());
         store.start();
         startPairInSync();
