@@ -18,12 +18,14 @@ package org.lolaf.staffix.benchmarks.stores;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
@@ -34,7 +36,14 @@ import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
 import org.lolaf.staffix.benchmarks.impl.CallPacer;
 import org.lolaf.staffix.benchmarks.impl.NoOpMessagesLogger;
 import org.lolaf.staffix.benchmarks.stores.AbstractMessagesStoreBenchmark.FileSystem;
+import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
+import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
+import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.impl.session.ClockImpl;
+import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
+import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
 import org.lolaf.staffix.stores.core.async.AsyncStoreSettings;
 import org.lolaf.staffix.stores.loggers.async.AsyncMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.async.AsyncMessagesStoreSettings;
@@ -50,7 +59,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * What a session's thread pays to store and log one request received and its answer, sent from the callback: the calls
- * a session makes, in its order. The store and the logger drop everything, so only what is in front of them is
+ * a session makes to its messages pipeline, in its order. The store and the logger drop everything, so only what is in front of them is
  * measured. Paced as {@link AbstractMessagesStoreBenchmark} is.
  */
 @Warmup(iterations = 3, time = 5)
@@ -79,26 +88,38 @@ public class RequestAndAnswerStorageBenchmark {
         /**
          * The store and the logger called directly: what the benchmark itself costs, as they do nothing.
          */
-        DIRECT(null),
+        DIRECT(null, false),
         /**
          * The async store and the async logger, each with its queue.
          */
-        ASYNC_WRAPPERS_SHM(FileSystem.SHM),
-        ASYNC_WRAPPERS_DISK(FileSystem.DISK);
+        ASYNC_WRAPPERS_SHM(FileSystem.SHM, false),
+        ASYNC_WRAPPERS_DISK(FileSystem.DISK, false),
+        /**
+         * The async messages pipeline, one queue for both.
+         */
+        ASYNC_PIPELINE_SHM(FileSystem.SHM, true),
+        ASYNC_PIPELINE_DISK(FileSystem.DISK, true);
 
         private final FileSystem queuesFileSystem;
+        private final boolean asyncPipeline;
 
         private FixMessagesStoreSettings store() {
-            return this == DIRECT ? NoOpMessagesStore.Settings.INSTANCE : AsyncMessagesStoreSettings.builder()
+            return this == DIRECT || asyncPipeline ? NoOpMessagesStore.Settings.INSTANCE : AsyncMessagesStoreSettings.builder()
                     .asyncStoreSettings(queue())
                     .wrappedFixMessagesStoreSettings(NoOpMessagesStore.Settings.INSTANCE)
                     .build();
         }
 
         private FixMessagesLoggerSettings logger(NoOpMessagesLogger logger) {
-            return this == DIRECT ? logger.settings() : AsyncMessagesLoggerSettings.builder()
+            return this == DIRECT || asyncPipeline ? logger.settings() : AsyncMessagesLoggerSettings.builder()
                     .asyncStoreSettings(queue())
                     .wrappedLoggerSettings(logger.settings())
+                    .build();
+        }
+
+        private AsyncMessagesPipelineSettings pipeline() {
+            return AsyncMessagesPipelineSettings.builder()
+                    .queue(AsyncQueueSettings.builder().asyncQueueDirectory(queuesDirectory().toString()).build())
                     .build();
         }
 
@@ -127,8 +148,10 @@ public class RequestAndAnswerStorageBenchmark {
     private NoOpMessagesLogger droppingLogger;
     private FixMessagesStore store;
     private FixMessagesLogger logger;
-    private FixSessionMessagesStore sessionStore;
-    private FixMessagesLogger.Logger sessionLogger;
+    private MessagesPipelines pipelines;
+    private MessagesPipeline pipeline;
+    private OutgoingMessagesPipeline outgoing;
+    private IncomingMessagesPipeline incoming;
     private Clock clock;
     private UTCTime receivedAt;
     private ByteBuffer request;
@@ -152,11 +175,20 @@ public class RequestAndAnswerStorageBenchmark {
         logger.start();
         FixSessionId sessionId = FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
         Probes noProbes = new NoProbes();
-        sessionStore = store.getStore(sessionId, noProbes);
-        sessionStore.start();
-        sessionLogger = logger.getLogger("engine", "instance", sessionId,
-                MessageTypeRegistry.Registry.getInstance(FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44)), noProbes);
-        sessionLogger.start();
+        MessageTypeRegistry messageTypes = MessageTypeRegistry.Registry.getInstance(FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44));
+        FixSessionMessagesStore sessionStore = store.getStore(sessionId, noProbes);
+        FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes, noProbes);
+        if (storage.asyncPipeline) {
+            pipelines = MessagesPipelines.of(storage.pipeline());
+            pipelines.start();
+            pipeline = pipelines.newPipeline(new Context(sessionId, messageTypes, clock, noProbes, sessionStore,
+                    sessionLogger, droppingLogger.settings()));
+        } else {
+            pipeline = MessagesPipeline.direct(sessionStore, sessionLogger, clock);
+        }
+        outgoing = pipeline.getOutgoing();
+        incoming = pipeline.getIncoming();
+        pipeline.getSession().start();
     }
 
     private ByteBuffer message() {
@@ -178,22 +210,94 @@ public class RequestAndAnswerStorageBenchmark {
 
     @Benchmark
     public void requestAndAnswer() throws Exception {
-        sessionStore.storeMessageSent(answerSeqNum++, answer.rewind());
-        sessionLogger.logOutgoing(clock.now(), MessageTypes.Quote, answer.rewind());
-        sessionStore.storeNextIncomingSeqNum(++requestSeqNum);
-        sessionLogger.logIncoming(receivedAt, MessageTypes.QuoteRequest, request.rewind());
+        outgoing.afterWrite(MessageTypes.Quote, answerSeqNum++, answer.rewind());
+        incoming.onHandled(MessageTypes.QuoteRequest, ++requestSeqNum, receivedAt, request.rewind());
     }
 
     @TearDown(Level.Trial)
     public void stop() throws Exception {
-        sessionLogger.stop(Deadline.of(DRAIN_TIMEOUT));
-        sessionStore.stop(Deadline.of(DRAIN_TIMEOUT));
+        pipeline.getSession().stop(Deadline.of(DRAIN_TIMEOUT));
+        if (pipelines != null) {
+            pipelines.stop(Deadline.of(DRAIN_TIMEOUT));
+        }
         logger.stop(Deadline.of(DRAIN_TIMEOUT));
         store.stop(Deadline.of(DRAIN_TIMEOUT));
         storage.cleanUp();
         long expected = 2 * (answerSeqNum - 1);
         if (droppingLogger.getLoggedMessages() != expected) {
             throw new IllegalStateException(droppingLogger.getLoggedMessages() + " messages logged of " + expected);
+        }
+    }
+
+    @RequiredArgsConstructor
+    private static class Context implements MessagesPipelineContext {
+
+        private final FixSessionId fixSessionId;
+        private final MessageTypeRegistry messageTypeRegistry;
+        private final Clock clock;
+        private final Probes probes;
+        private final FixSessionMessagesStore store;
+        private final FixMessagesLogger.Logger logger;
+        private final FixMessagesLoggerSettings loggerSettings;
+
+        @Override
+        public FixSessionId getFixSessionId() {
+            return fixSessionId;
+        }
+
+        @Override
+        public MessageTypeRegistry getMessageTypeRegistry() {
+            return messageTypeRegistry;
+        }
+
+        @Override
+        public Clock getClock() {
+            return clock;
+        }
+
+        @Override
+        public Probes getProbes() {
+            return probes;
+        }
+
+        @Override
+        public FixSessionMessagesStore getStore() {
+            return store;
+        }
+
+        @Override
+        public FixMessagesStoreSettings getStoreSettings() {
+            return NoOpMessagesStore.Settings.INSTANCE;
+        }
+
+        @Override
+        public FixMessagesLogger.Logger getLogger() {
+            return logger;
+        }
+
+        @Override
+        public FixMessagesLoggerSettings getLoggerSettings() {
+            return loggerSettings;
+        }
+
+        @Override
+        public FixSessionMessagesStore guard(FixSessionMessagesStore store) {
+            return store;
+        }
+
+        @Override
+        public FixMessagesLogger.Logger guard(FixMessagesLogger.Logger logger) {
+            return logger;
+        }
+
+        @Override
+        public ReplicationMode getReplicationMode() {
+            return ReplicationMode.NONE;
+        }
+
+        @Override
+        public SessionReplication replication(FixSessionMessagesStore store) {
+            throw new UnsupportedOperationException("Not replicated");
         }
     }
 

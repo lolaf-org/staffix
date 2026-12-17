@@ -16,7 +16,10 @@
 package org.lolaf.staffix.benchmarks.impl;
 
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
+import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
 import org.lolaf.staffix.stores.core.async.AsyncStoreSettings;
 import org.lolaf.staffix.stores.loggers.async.AsyncMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.async.AsyncMessagesStoreSettings;
@@ -30,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Stream;
 
 /**
@@ -50,7 +54,11 @@ public class StoringStaffixEngine extends StaffixEngine {
         /**
          * The async store and the async logger, each with its queue.
          */
-        ASYNC_WRAPPERS
+        ASYNC_WRAPPERS,
+        /**
+         * The async messages pipeline, one queue for both.
+         */
+        ASYNC_PIPELINE
     }
 
     @Param
@@ -65,7 +73,7 @@ public class StoringStaffixEngine extends StaffixEngine {
     @Override
     FixMessagesStoreSettings messagesStoreSettings() {
         FixMessagesStoreSettings store = super.messagesStoreSettings();
-        return storage == Storage.DIRECT ? store : AsyncMessagesStoreSettings.builder()
+        return storage != Storage.ASYNC_WRAPPERS ? store : AsyncMessagesStoreSettings.builder()
                 .asyncStoreSettings(queue())
                 .wrappedFixMessagesStoreSettings(store)
                 .build();
@@ -74,10 +82,17 @@ public class StoringStaffixEngine extends StaffixEngine {
     @Override
     FixMessagesLoggerSettings messagesLoggerSettings() {
         droppingLogger = new NoOpMessagesLogger();
-        return storage == Storage.DIRECT ? droppingLogger.settings() : AsyncMessagesLoggerSettings.builder()
+        return storage != Storage.ASYNC_WRAPPERS ? droppingLogger.settings() : AsyncMessagesLoggerSettings.builder()
                 .asyncStoreSettings(queue())
                 .wrappedLoggerSettings(droppingLogger.settings())
                 .build();
+    }
+
+    @Override
+    List<MessagesPipelineSettings> messagesPipelines() {
+        return storage != Storage.ASYNC_PIPELINE ? List.of() : List.of(AsyncMessagesPipelineSettings.builder()
+                .queue(AsyncQueueSettings.builder().asyncQueueDirectory(QUEUES_DIRECTORY.toString()).build())
+                .build());
     }
 
     private static AsyncStoreSettings queue() {

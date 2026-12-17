@@ -30,6 +30,7 @@ import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -100,6 +101,7 @@ public class StaffixEngine extends AbstractBenchmark {
         engine = FixEngineBuilder.builder()
                 .fixMessagesStore(messagesStoreSettings())
                 .fixMessagesLogger(messagesLoggerSettings())
+                .messagesPipelines(messagesPipelines())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .instanceId(ACCEPTOR)
                         .application(ACCEPTOR, acceptorApplication).build())
@@ -118,6 +120,10 @@ public class StaffixEngine extends AbstractBenchmark {
 
     FixMessagesStoreSettings messagesStoreSettings() {
         return MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build();
+    }
+
+    List<MessagesPipelineSettings> messagesPipelines() {
+        return List.of();
     }
 
     FixMessagesLoggerSettings messagesLoggerSettings() {
