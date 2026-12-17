@@ -50,13 +50,9 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     private final QueueReaderThreads threads;
     private final BooleanSupplier resourceAvailable;
     private final Supplier<String> resourceDescription;
+    private final boolean batching;
     private final Consumer<PipelineRecord> recordConsumer;
-    private final Consumer<PipelineRecord[]> batchConsumer;
-    /**
-     * The batch being written, without the records of the other target; null when records are written one by one.
-     */
-    @Nullable
-    private final PipelineRecord[] batch;
+    private final QueueReaderThreads.BatchConsumer batchConsumer;
     private final ResourceWatch resourceWatch;
     @Getter
     private final Probe backlogProbe;
@@ -67,7 +63,6 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     private volatile int run;
     private int lastRun;
     private volatile boolean retryingFailedWrite;
-    private Exception lastWriteFailure;
 
     /**
      * @param name                "store" or "logger", what the threads, the logs and the probes say
@@ -87,13 +82,12 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         this.threads = threads;
         this.resourceAvailable = resourceAvailable;
         this.resourceDescription = resourceDescription;
+        this.batching = settings.getEventsBatching() > 0;
         this.recordConsumer = this::onRecord;
         this.batchConsumer = this::onBatch;
-        this.batch = settings.getEventsBatching() > 0 ? new PipelineRecord[settings.getEventsBatching()] : null;
-        this.resourceWatch = new ResourceWatch(resourceAvailable, "async " + name,
-                checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, () -> unregister(Deadline.immediate()),
-                this::onResourceBack, "async-" + name + "-resource", "Availability of what the async pipeline's " + name + " writes to",
-                alertClearDelay);
+        this.resourceWatch = new ResourceWatch(name, resourceAvailable, resourceDescription,
+                checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, alertClearDelay, () -> unregister(Deadline.immediate()),
+                this::onResourceBack);
         this.backlogProbe = backlogProbe(name, backlog, settings.getQueueSizeThresholds());
         this.readingLock = new Object();
         this.run = NO_RUN;
@@ -113,14 +107,18 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     abstract void write(PipelineRecord[] records, int count) throws Exception;
 
     /**
-     * Whether a record that failed alone is one a previous run had written already, read again after a crash.
+     * Whether a record that failed alone is one a previous run had written already, read again after a crash. False
+     * when the target cannot tell, so what a crash left unconfirmed may be written twice.
      */
-    abstract boolean isAlreadyWritten(PipelineRecord pipelineRecord);
+    boolean isAlreadyWritten(PipelineRecord pipelineRecord) {
+        return false;
+    }
 
     /**
      * Called for a record that failed alone with its resource up: it is not written again.
      */
-    abstract void onLost(PipelineRecord pipelineRecord, Exception failure);
+    void onLost(PipelineRecord pipelineRecord) {
+    }
 
     private static Probe backlogProbe(String name, TargetBacklog backlog, QueueSizeThresholdsSettings thresholds) {
         return Probe.builder()
@@ -234,7 +232,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     private void register() {
-        if (batch != null) {
+        if (batching) {
             threads.registerBatching(reader, batchConsumer, serde);
         } else {
             threads.register(reader, recordConsumer, serde);
@@ -242,7 +240,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     private boolean unregister(Deadline deadline) {
-        return threads.unregister(batch != null ? batchConsumer : recordConsumer, deadline);
+        return threads.unregister(batching ? batchConsumer : recordConsumer, deadline);
     }
 
     private void onResourceBack() {
@@ -254,87 +252,38 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     private void onRecord(PipelineRecord pipelineRecord) {
-        if (!serde.isForTarget(pipelineRecord)) {
-            return;
-        }
         int writingRun = run;
-        if (tryWrite(pipelineRecord)) {
-            retryingFailedWrite = false;
-            confirm(writingRun, 1);
-        } else if (failsWithTheResourceUp()) {
-            if (isAlreadyWritten(pipelineRecord)) {
-                logAlreadyWritten(1);
-            } else {
-                onLost(pipelineRecord, lastWriteFailure);
-            }
-            confirm(writingRun, 1);
-        } else {
-            retryLater(writingRun);
-        }
-    }
-
-    private void onBatch(PipelineRecord[] read) {
-        int writingRun = run;
-        int count = 0;
-        for (PipelineRecord pipelineRecord : read) {
-            if (pipelineRecord == null) {
-                break;
-            }
-            if (serde.isForTarget(pipelineRecord)) {
-                batch[count++] = pipelineRecord;
-            }
-        }
-        try {
-            if (count == 0) {
-                return;
-            }
-            if (tryWrite(batch, count)) {
-                retryingFailedWrite = false;
-                confirm(writingRun, count);
-            } else if (failsWithTheResourceUp()) {
-                writeOneByOne(count);
-                confirm(writingRun, count);
-            } else {
-                retryLater(writingRun);
-            }
-        } finally {
-            release(read);
-        }
-    }
-
-    private static void release(PipelineRecord[] records) {
-        for (PipelineRecord pipelineRecord : records) {
-            if (pipelineRecord == null) {
-                break;
-            }
-            pipelineRecord.release();
-        }
-    }
-
-    private boolean tryWrite(PipelineRecord pipelineRecord) {
         try {
             write(pipelineRecord);
-            return true;
-        } catch (Exception ex) {
-            lastWriteFailure = ex;
-            return false;
+        } catch (Exception failure) {
+            if (!failsWithTheResourceUp()) {
+                retryLater(writingRun, failure);
+                return;
+            }
+            giveUp(pipelineRecord, failure);
         }
+        done(writingRun, 1);
     }
 
-    private boolean tryWrite(PipelineRecord[] records, int count) {
+    private void onBatch(PipelineRecord[] records, int count) {
+        int writingRun = run;
         try {
             write(records, count);
-            return true;
-        } catch (Exception ex) {
-            lastWriteFailure = ex;
-            return false;
+        } catch (Exception failure) {
+            if (!failsWithTheResourceUp()) {
+                retryLater(writingRun, failure);
+                return;
+            }
+            writeOneByOne(records, count);
         }
+        done(writingRun, count);
     }
 
     /**
      * Confirmed before it is counted: a stop waiting for the count then leaves nothing to be read again.
      */
-    private void confirm(int writingRun, int count) {
+    private void done(int writingRun, int count) {
+        retryingFailedWrite = false;
         if (writingRun == run) {
             reader.confirmPolled();
             backlog.onProcessed(count);
@@ -346,32 +295,27 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * a write can fail on a connection that died in an outage just ended, while the resource reports up.
      */
     private boolean failsWithTheResourceUp() {
-        if (retryingFailedWrite && isResourceAvailable()) {
-            retryingFailedWrite = false;
-            return true;
-        }
-        return false;
+        return retryingFailedWrite && isResourceAvailable();
     }
 
-    private void writeOneByOne(int count) {
-        int alreadyWritten = 0;
+    private void writeOneByOne(PipelineRecord[] records, int count) {
         for (int i = 0; i < count; i++) {
-            batch[i].rewindMessage();
-            if (tryWrite(batch[i])) {
-                continue;
-            }
-            if (isAlreadyWritten(batch[i])) {
-                alreadyWritten++;
-            } else {
-                onLost(batch[i], lastWriteFailure);
+            records[i].rewindMessage();
+            try {
+                write(records[i]);
+            } catch (Exception failure) {
+                giveUp(records[i], failure);
             }
         }
-        logAlreadyWritten(alreadyWritten);
     }
 
-    private void logAlreadyWritten(int count) {
-        if (count > 0) {
-            log.info("{} records read again for FIX session {} had already reached its {}", count, fixSessionId, name);
+    private void giveUp(PipelineRecord pipelineRecord, Exception failure) {
+        if (isAlreadyWritten(pipelineRecord)) {
+            log.info("A {} record read again for FIX session {} had already reached its {}", pipelineRecord.getKind(), fixSessionId, name);
+        } else {
+            onLost(pipelineRecord);
+            log.error("A {} record of FIX session {} did not reach its {}, it failed alone with the resource up", pipelineRecord.getKind(),
+                    fixSessionId, name, failure);
         }
     }
 
@@ -379,7 +323,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * While starting or stopping, a first failure is tried again at once rather than at the next check: it is most
      * often a write that a crash left unconfirmed, which the store refuses for good.
      */
-    private void retryLater(int writingRun) {
+    private void retryLater(int writingRun, Exception failure) {
         int currentRun = run;
         boolean stopped = currentRun == NO_RUN;
         if (!stopped && currentRun != writingRun) {
@@ -389,7 +333,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         if (stopped || !putBack) {
             return;
         }
-        log.warn("Failed to write to the {} of FIX session {}, the write stays queued: {}", name, fixSessionId, lastWriteFailure.toString());
+        log.warn("Failed to write to the {} of FIX session {}, the write stays queued: {}", name, fixSessionId, failure.toString());
         boolean firstFailure = !retryingFailedWrite;
         retryingFailedWrite = true;
         if (isStarted() || !firstFailure) {
@@ -398,6 +342,6 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     private void waitForResource() {
-        resourceWatch.watch(getResourceDescription());
+        resourceWatch.start();
     }
 }

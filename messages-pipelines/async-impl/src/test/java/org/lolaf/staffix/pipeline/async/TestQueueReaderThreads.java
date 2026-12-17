@@ -105,7 +105,7 @@ class TestQueueReaderThreads {
 
     @Test
     void aRegisteredQueueIsDrainedIntoItsConsumer() {
-        persistentQueue.start(queueSettings, "test");
+        persistentQueue.start(queueSettings);
         readerThreads.start();
         AtomicInteger consumed = new AtomicInteger();
         readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), serde);
@@ -141,7 +141,7 @@ class TestQueueReaderThreads {
      */
     @Test
     void stopDoesNotInterruptAReaderThread() {
-        persistentQueue.start(queueSettings, "test");
+        persistentQueue.start(queueSettings);
         readerThreads.start();
         AtomicBoolean consuming = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
@@ -183,12 +183,12 @@ class TestQueueReaderThreads {
     @Test
     void writingAndConsumingGoOnAcrossRollsWhilePretouched() {
         File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
-        File queueDir = new File(chronicleDir, "test-" + fixSessionId.forFileName(""));
+        File queueDir = new File(chronicleDir, "messages-" + fixSessionId.forFileName(""));
         queueSettings = queueSettings.toBuilder()
                 .directory(chronicleDir.getPath())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
-        persistentQueue.start(queueSettings, "test");
+        persistentQueue.start(queueSettings);
         pretouchThread = new PretouchThread("test", Thread::new, queueSettings.getPretouchInterval());
         pretouchThread.add(this, persistentQueue);
         pretouchThread.start();

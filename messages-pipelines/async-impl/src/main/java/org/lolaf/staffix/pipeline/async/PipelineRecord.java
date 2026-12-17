@@ -27,7 +27,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.BatchingFixSessionMessagesS
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
-import java.util.function.Consumer;
 
 /**
  * One record of the queue, reused: the session fills it with what it hands over, and a reader with what it reads, which
@@ -36,8 +35,6 @@ import java.util.function.Consumer;
 @Getter
 final class PipelineRecord implements SentFixMessage, LogEvent {
 
-    @Nullable
-    private final Consumer<PipelineRecord> released;
     private final UTCTime.TimeImpl logTime;
     private RecordKind kind;
     private boolean forStore;
@@ -56,18 +53,16 @@ final class PipelineRecord implements SentFixMessage, LogEvent {
      * One to write from, pointing to the messages it is given.
      */
     PipelineRecord() {
-        this(null, null);
+        this(null);
     }
 
     /**
      * One to read into.
      *
      * @param ownBuffer what messages are read into, replaced by a larger one when a message does not fit
-     * @param released  told once the record can be reused; null for nobody
      */
-    PipelineRecord(@Nullable ByteBuffer ownBuffer, @Nullable Consumer<PipelineRecord> released) {
+    PipelineRecord(@Nullable ByteBuffer ownBuffer) {
         this.ownBuffer = ownBuffer;
-        this.released = released;
         this.logTime = new UTCTime.TimeImpl();
     }
 
@@ -131,15 +126,6 @@ final class PipelineRecord implements SentFixMessage, LogEvent {
     @Override
     public LogEventType getLogEventType() {
         return kind.getLogEventType();
-    }
-
-    /**
-     * Hands the record back to its pool, when it has one.
-     */
-    void release() {
-        if (released != null) {
-            released.accept(this);
-        }
     }
 
     @Override

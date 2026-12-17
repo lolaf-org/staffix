@@ -23,11 +23,8 @@ import org.lolaf.staffix.pipeline.async.thread.StoppableThread;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
-import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Queue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -80,29 +77,29 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
     /**
      * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The consumer gets up to {@code eventsBatching} records, the array null-terminated when fewer, once that many are
-     * waiting or the flush interval has passed. It must release each record, which returns it to the pool. What it does
-     * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
+     * The consumer gets the records for the serde's target among up to {@code eventsBatching} read, once that many are
+     * waiting or the flush interval has passed. What it does not return to the queue is confirmed once it returns, unless
+     * unregistered meanwhile: then it is read again.
      */
-    synchronized void registerBatching(QueueReader queueReader, Consumer<PipelineRecord[]> consumer, RecordSerde serde) {
+    synchronized void registerBatching(QueueReader queueReader, BatchConsumer consumer, RecordSerde serde) {
         nextThread().register(consumer, () -> new BatchingRegistration(queueReader, serde, consumer, readerSettings, recordBuffers));
     }
 
     /**
      * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The record handed to the consumer is reused once it returns, so it must not be kept. What it does not return to
-     * the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
+     * The consumer gets each record for the serde's target, reused once it returns, so it must not be kept. What it does
+     * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
     synchronized void register(QueueReader queueReader, Consumer<PipelineRecord> consumer, RecordSerde serde) {
         nextThread().register(consumer, () -> new OneByOneRegistration(queueReader, serde, consumer,
-                new PipelineRecord(recordBuffers.get(), null), readerSettings.getReaderThreadMaxEventsPerSession()));
+                new PipelineRecord(recordBuffers.get()), readerSettings.getReaderThreadMaxEventsPerSession()));
     }
 
     /**
      * Returns false when the reader thread is still inside {@code consumer} once {@code deadline} expires (waiting at
      * least a second): the caller must then expect a late call into it.
      */
-    boolean unregister(Consumer<?> consumer, Deadline deadline) {
+    boolean unregister(Object consumer, Deadline deadline) {
         QueueReaderThread owner = null;
         long operationsCountAtRemoval = NOT_REGISTERED;
         synchronized (this) {
@@ -126,7 +123,7 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
     private static final class QueueReaderThread implements Runnable {
 
-        private final Map<Consumer<?>, Registration> registrations;
+        private final Map<Object, Registration> registrations;
         private final AtomicLong threadOperationsCounter;
         private final IdleStrategy idleStrategy;
         private final StoppableThread thread;
@@ -140,12 +137,12 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             this.threadOperationsCounter = new AtomicLong();
         }
 
-        void register(Consumer<?> consumer, Supplier<Registration> registration) {
+        void register(Object consumer, Supplier<Registration> registration) {
             registrations.computeIfAbsent(consumer, c -> registration.get());
             registrationsArray = registrations.values().toArray(new Registration[0]);
         }
 
-        long unregister(Consumer<?> consumer) {
+        long unregister(Object consumer) {
             Registration registration = registrations.remove(consumer);
             if (registration == null) {
                 return NOT_REGISTERED;
@@ -243,35 +240,34 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
         @Override
         int read(long now) {
-            int readOperation = 0;
-            while (isActive() && readOperation++ < maxRecords && queueReader.poll(serde, pipelineRecord)) {
-                consumer.accept(pipelineRecord);
-                pipelineRecord.release();
+            int reads = 0;
+            while (isActive() && reads++ < maxRecords && queueReader.poll(serde, pipelineRecord)) {
+                if (serde.isForTarget(pipelineRecord)) {
+                    consumer.accept(pipelineRecord);
+                }
                 confirmPolled();
             }
-            return readOperation;
+            return reads;
         }
     }
 
     private static final class BatchingRegistration extends Registration {
-        private final Consumer<PipelineRecord[]> consumer;
+        private final BatchConsumer consumer;
         private final int batchSize;
         private final long flushIntervalMillis;
-        private final Queue<PipelineRecord> freeRecords;
         private final PipelineRecord[] records;
         private long lastFlushTime;
 
-        BatchingRegistration(QueueReader queueReader, RecordSerde serde, Consumer<PipelineRecord[]> consumer,
+        BatchingRegistration(QueueReader queueReader, RecordSerde serde, BatchConsumer consumer,
                              AsyncReaderSettings readerSettings, Supplier<ByteBuffer> recordBuffers) {
             super(queueReader, serde);
             this.consumer = consumer;
             this.batchSize = readerSettings.getEventsBatching();
             this.flushIntervalMillis = readerSettings.getBatchingFlushInterval().toMillis();
-            this.freeRecords = new ArrayDeque<>();
             this.records = new PipelineRecord[batchSize];
             this.lastFlushTime = System.currentTimeMillis();
             for (int i = 0; i < batchSize; i++) {
-                freeRecords.add(new PipelineRecord(recordBuffers.get(), this::onRecordReleased));
+                records[i] = new PipelineRecord(recordBuffers.get());
             }
         }
 
@@ -289,35 +285,43 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             }
             if (toRead > 0) {
                 lastFlushTime = now;
-                Arrays.fill(records, null);
-                readRecords(toRead);
-                consumer.accept(records);
+                int count = readRecords(toRead);
+                if (count > 0) {
+                    consumer.accept(records, count);
+                }
                 confirmPolled();
             }
             return toRead;
         }
 
-        private void readRecords(int toRead) {
+        /**
+         * @return how many of them are for the serde's target, at the start of {@link #records}
+         */
+        private int readRecords(int toRead) {
+            int count = 0;
             for (int i = 0; i < toRead && isActive(); i++) {
-                PipelineRecord pipelineRecord = freeRecords.poll();
-                if (pipelineRecord == null) {
-                    log.error("Unable to borrow a record from the pool, abnormal situation");
-                    return;
-                }
-                if (queueReader.poll(serde, pipelineRecord)) {
-                    records[i] = pipelineRecord;
-                } else {
+                if (!queueReader.poll(serde, records[count])) {
                     log.error("Unable to read a record from the queue, abnormal situation");
-                    pipelineRecord.release();
-                    return;
+                    break;
+                }
+                if (serde.isForTarget(records[count])) {
+                    count++;
                 }
             }
+            return count;
         }
+    }
 
-        private void onRecordReleased(PipelineRecord pipelineRecord) {
-            if (!freeRecords.offer(pipelineRecord)) {
-                log.error("Unable to return a record to the full pool, abnormal situation");
-            }
-        }
+    /**
+     * What a batching reader hands its records to.
+     */
+    @FunctionalInterface
+    interface BatchConsumer {
+
+        /**
+         * @param records the records, reused once the call returns
+         * @param count   how many there are, from the first
+         */
+        void accept(PipelineRecord[] records, int count);
     }
 }

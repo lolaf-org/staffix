@@ -100,7 +100,7 @@ class PipelineFixture implements AutoCloseable {
     }
 
     static PipelineRecord recordToReadInto() {
-        return new PipelineRecord(ByteBuffer.allocate(64), null);
+        return new PipelineRecord(ByteBuffer.allocate(64));
     }
 
     static String text(PipelineRecord pipelineRecord) {

@@ -29,6 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Checks a store or logger that went down until it is back, so a reader can write again what failed. Its probe raises a
@@ -37,8 +38,9 @@ import java.util.function.BooleanSupplier;
 @Slf4j
 final class ResourceWatch extends Startable.SimpleStartable<ResourceWatch> {
 
-    private final BooleanSupplier resourceAvailable;
     private final String name;
+    private final BooleanSupplier resourceAvailable;
+    private final Supplier<String> resourceDescription;
     private final Duration checkInterval;
     private final Runnable onStart;
     private final Runnable onResourceBack;
@@ -46,42 +48,34 @@ final class ResourceWatch extends Startable.SimpleStartable<ResourceWatch> {
     private final Probe probe;
     private volatile Optional<Alert> resourceDownAlert;
     private ScheduledExecutorService checker;
-    private String resourceDescription;
 
     /**
-     * @param name           what the logs and the thread say
-     * @param onStart        run as the watch starts
-     * @param onResourceBack run once the resource is back, the watch stopped
+     * @param target          "store" or "logger", what the logs, the thread and the probe say
+     * @param onStart         run as the watch starts
+     * @param onResourceBack  run once the resource is back, the watch stopped
      * @param alertClearDelay how long the resource must stay up before the alert clears
      */
-    ResourceWatch(BooleanSupplier resourceAvailable, String name, Duration checkInterval, Runnable onStart, Runnable onResourceBack,
-                  String probeName, String probeDescription, Duration alertClearDelay) {
+    ResourceWatch(String target, BooleanSupplier resourceAvailable, Supplier<String> resourceDescription, Duration checkInterval,
+                  Duration alertClearDelay, Runnable onStart, Runnable onResourceBack) {
+        this.name = "async " + target;
         this.resourceAvailable = resourceAvailable;
-        this.name = name;
+        this.resourceDescription = resourceDescription;
         this.checkInterval = checkInterval;
         this.onStart = onStart;
         this.onResourceBack = onResourceBack;
         this.resourceDownAlert = Optional.empty();
         ProbeEvaluator resourceDown = () -> resourceDownAlert;
         this.probe = Probe.builder()
-                .name(probeName)
-                .description(probeDescription)
+                .name("async-" + target + "-resource")
+                .description("Availability of what the async pipeline's " + target + " writes to")
                 .evaluator(resourceDown.withClearDelay(alertClearDelay))
                 .onlyWhileActive(false)
                 .build();
     }
 
-    /**
-     * @param resourceDescription what went down, as the alert names it
-     */
-    void watch(String resourceDescription) {
-        this.resourceDescription = resourceDescription;
-        start();
-    }
-
     @Override
     protected void startMe() throws StartStopException {
-        resourceDownAlert = Optional.of(Alert.major(name + " underlying resource '" + resourceDescription + "' is unavailable"));
+        resourceDownAlert = Optional.of(Alert.major(name + " underlying resource '" + resourceDescription.get() + "' is unavailable"));
         onStart.run();
         checker = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, name + "-underlying-resource-state-watchdog"));
         long delay = checkInterval.toMillis();
@@ -92,7 +86,6 @@ final class ResourceWatch extends Startable.SimpleStartable<ResourceWatch> {
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
         checker.shutdownNow();
         checker = null;
-        resourceDescription = null;
         resourceDownAlert = Optional.empty();
     }
 

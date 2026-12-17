@@ -40,7 +40,6 @@ final class SessionQueue {
     static final String PROBE_NAME = "async-queue";
     private static final String STORE_READER = "store";
     private static final String LOGGER_READER = "logger";
-    private static final String QUEUE_TYPE = "messages";
 
     private final FixSessionId fixSessionId;
     private final AsyncQueueSettings settings;
@@ -82,7 +81,7 @@ final class SessionQueue {
     }
 
     void start() {
-        queue.start(settings, QUEUE_TYPE);
+        queue.start(settings);
         pretouchThread.add(this, queue);
     }
 

@@ -87,7 +87,7 @@ class TestPersistentQueueReaders {
                 .directory(queueDirectory.toString())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .builderConfigurer((sid, builder) -> builder.timeProvider(time))
-                .build(), "test");
+                .build());
         return created;
     }
 
@@ -136,7 +136,7 @@ class TestPersistentQueueReaders {
 
     private int files() {
         BackgroundResourceReleaser.releasePendingResources();
-        File sessionDirectory = new File(directory.toFile(), "test-" + fixSessionId.forFileName(""));
+        File sessionDirectory = new File(directory.toFile(), "messages-" + fixSessionId.forFileName(""));
         return sessionDirectory.listFiles(f -> !f.getName().contains("metadata")).length;
     }
 

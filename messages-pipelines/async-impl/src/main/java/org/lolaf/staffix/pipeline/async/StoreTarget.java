@@ -208,9 +208,7 @@ final class StoreTarget extends QueueTarget {
     }
 
     @Override
-    void onLost(PipelineRecord pipelineRecord, Exception failure) {
+    void onLost(PipelineRecord pipelineRecord) {
         lostMessages.incrementAndGet();
-        log.error("A {} record of FIX session {} is not stored, it failed alone with the resource up", pipelineRecord.getKind(), fixSessionId,
-                failure);
     }
 }

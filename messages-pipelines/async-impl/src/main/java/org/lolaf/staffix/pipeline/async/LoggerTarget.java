@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
@@ -31,7 +30,6 @@ import java.time.Duration;
 /**
  * Writes the queue to the session's logger.
  */
-@Slf4j
 final class LoggerTarget extends QueueTarget {
 
     private final Logger logger;
@@ -120,31 +118,17 @@ final class LoggerTarget extends QueueTarget {
             if (records[i].getLogEventType().isMessageEvent()) {
                 batchMessages[messages++] = records[i];
             } else {
-                messages = writeBatch(messages);
+                writeBatch(messages);
+                messages = 0;
                 write(records[i]);
             }
         }
         writeBatch(messages);
     }
 
-    private int writeBatch(int messages) throws LoggingException {
+    private void writeBatch(int messages) throws LoggingException {
         if (messages > 0) {
             batchingLogger.logEvents(batchMessages, messages);
         }
-        return 0;
-    }
-
-    /**
-     * A logger cannot tell: what a crash left unconfirmed may be logged twice.
-     */
-    @Override
-    boolean isAlreadyWritten(PipelineRecord pipelineRecord) {
-        return false;
-    }
-
-    @Override
-    void onLost(PipelineRecord pipelineRecord, Exception failure) {
-        log.error("A {} record of FIX session {} is not logged, it failed alone with the resource up", pipelineRecord.getKind(), fixSessionId,
-                failure);
     }
 }

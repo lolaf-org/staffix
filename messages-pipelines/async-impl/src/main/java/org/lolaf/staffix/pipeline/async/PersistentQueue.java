@@ -54,7 +54,7 @@ class PersistentQueue implements Pretouchable {
     private final Map<String, QueueReader> readersByName;
     private final QueueReader[] readers;
     /**
-     * Incremented on every {@link #start(AsyncQueueSettings, String)}, so that a {@link StoreFilesCleaner} can tell
+     * Incremented on every {@link #start(AsyncQueueSettings)}, so that a {@link StoreFilesCleaner} can tell
      * whether a release notification belongs to the queue instance it was created for. Chronicle delivers those
      * notifications asynchronously on its {@code background~resource~releaser} thread, hence they can be received
      * after the queue has been stopped and restarted.
@@ -105,7 +105,7 @@ class PersistentQueue implements Pretouchable {
         return reader;
     }
 
-    void start(AsyncQueueSettings settings, String type) {
+    void start(AsyncQueueSettings settings) {
         if (queue != null) {
             return;
         }
@@ -120,7 +120,7 @@ class PersistentQueue implements Pretouchable {
         }
         QueueMountCheck.INSTANCE.check(new File(queueDir).toPath(), settings.isPretouching());
 
-        String name = type + "-" + fixSessionId.forFileName("");
+        String name = "messages-" + fixSessionId.forFileName("");
         // bump the generation first, so that a cleaner of the previous generation can no longer publish itself here
         StoreFilesCleaner storeFilesCleaner = new StoreFilesCleaner(generation.incrementAndGet());
         pendingDeletions = null;
@@ -143,12 +143,8 @@ class PersistentQueue implements Pretouchable {
         }
         started.set(true);
         storeFilesCleaner.deleteConfirmedCycles();
-        log.info("Persistent queue {} for FIX session {} started with unprocessed elements {} and oldest cycle in use {}",
-                type, fixSessionId, unprocessedElements(), oldestConfirmedCycle());
-    }
-
-    boolean isStarted() {
-        return started.get();
+        log.info("Persistent queue for FIX session {} started with unprocessed elements {} and oldest cycle in use {}",
+                fixSessionId, unprocessedElements(), oldestConfirmedCycle());
     }
 
     void stop() {

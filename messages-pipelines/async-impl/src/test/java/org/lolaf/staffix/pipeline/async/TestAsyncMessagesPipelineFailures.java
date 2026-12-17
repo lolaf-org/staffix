@@ -212,7 +212,7 @@ class TestAsyncMessagesPipelineFailures {
         awaitAllStored();
         assertThat(fixture.store.messages).containsExactly(Map.entry(1L, "m1"), Map.entry(2L, "m2"), Map.entry(4L, "m4"), Map.entry(5L, "m5"));
         assertThat(fixture.lostStoreWrites()).isEqualTo(1);
-        assertThat(storeLog.getAllLoggingEvents()).filteredOn(e -> e.getLevel() == Level.ERROR)
+        assertThat(targetLog.getAllLoggingEvents()).filteredOn(e -> e.getLevel() == Level.ERROR)
                 .singleElement().satisfies(e -> assertThat(e.getThrowable()).isPresent());
 
         fixture.pipeline.getSession().resetSequenceNumbers();
@@ -245,7 +245,7 @@ class TestAsyncMessagesPipelineFailures {
         awaitAllStored();
         assertThat(fixture.store.messages).containsOnlyKeys(1L, 2L, 3L);
         assertThat(fixture.lostStoreWrites()).isZero();
-        assertThat(storeLog.getAllLoggingEvents()).noneMatch(e -> e.getLevel() == Level.ERROR);
+        assertThat(targetLog.getAllLoggingEvents()).noneMatch(e -> e.getLevel() == Level.ERROR);
         assertThat(targetLog.getAllLoggingEvents()).anySatisfy(e -> assertThat(e.getFormattedMessage()).contains("had already reached its store"))
                 .allMatch(e -> e.getThrowable().isEmpty());
         assertThat(storeLog.getAllLoggingEvents()).allMatch(e -> e.getThrowable().isEmpty());
