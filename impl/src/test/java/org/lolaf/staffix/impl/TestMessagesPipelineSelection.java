@@ -25,11 +25,15 @@ import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
@@ -40,15 +44,19 @@ import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
+import org.lolaf.staffix.tests.TestingHaSettings;
 
 import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -60,6 +68,8 @@ class TestMessagesPipelineSelection {
     private static final String DEFAULT = InstanceProvider.DEFAULT_INSTANCE_ID;
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
+    private final AtomicReference<FixEngineHa.EngineAccess> haEngine = new AtomicReference<>();
+    private FixEngineHa ha;
     private FixEngine fixEngine;
 
     @AfterEach
@@ -86,6 +96,9 @@ class TestMessagesPipelineSelection {
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().application(DEFAULT, application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(session.build()).build());
         Arrays.stream(pipelineIds).forEach(id -> builder.messagesPipeline(new RecordingPipelinesSettings(id, calls)));
+        if (ha != null) {
+            builder.highAvailability(TestingHaSettings.builder().mock(ha).build());
+        }
         fixEngine = builder.build().instance();
         fixEngine.start();
         fixEngine.newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", 0)).build()).start();
@@ -130,6 +143,22 @@ class TestMessagesPipelineSelection {
     }
 
     @Test
+    void aFollowersStoreIsOpenedThroughTheSessionsPipeline() {
+        ha = mock(FixEngineHa.class);
+        doAnswer(bound -> {
+            haEngine.set(bound.getArgument(0));
+            return null;
+        }).when(ha).bind(any());
+        startEngine("other", "other", DEFAULT);
+        calls.clear();
+
+        FixEngineHa.EngineAccess engine = haEngine.get();
+        engine.openStore(engine.getFixSessionsSettings().get(0));
+
+        assertThat(calls).containsExactly("other opened a replica store for SENDER");
+    }
+
+    @Test
     void theyStopWithTheEngine() {
         startEngine(null, DEFAULT);
 
@@ -164,6 +193,13 @@ class TestMessagesPipelineSelection {
         public MessagesPipeline newPipeline(MessagesPipelineContext context) {
             settings.getCalls().add(getInstanceId() + " used by " + context.getFixSessionId().getSenderCompID().getValue());
             return direct.newPipeline(context);
+        }
+
+        @Override
+        public FixSessionMessagesStore replicaStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
+                                                    FixMessagesStoreSettings storeSettings, Probes probes) {
+            settings.getCalls().add(getInstanceId() + " opened a replica store for " + fixSessionId.getSenderCompID().getValue());
+            return store;
         }
 
         @Override

@@ -58,6 +58,8 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
+import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
+import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessagesStore;
@@ -114,6 +116,7 @@ class TestSwitchover {
     private boolean fileSettingsStores;
     private boolean sharedSettingsDirectory;
     private boolean sessionSettingsReplicated = true;
+    private boolean asyncPipeline;
     private SettingsStorage settingsStorage;
     private Map<String, Duration> timeoutPerNode;
     private HikariDataSource settingsDataSource;
@@ -239,7 +242,13 @@ class TestSwitchover {
         if (nodeId.equals("b")) {
             followerApplication = echo;
         }
-        FixEngine engine = start(engine(nodeId, new TestingLogger(nodeId), echo, settings[0], storeOf(nodeId))
+        FixEngineBuilder.FixEngineBuilderBuilder builder = engine(nodeId, new TestingLogger(nodeId), echo, settings[0], storeOf(nodeId));
+        if (asyncPipeline) {
+            builder.messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                    .queue(AsyncQueueSettings.builder().asyncQueueDirectory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
+                    .build());
+        }
+        FixEngine engine = start(builder
                 .instanceId(engineIdOf(nodeId))
                 .clearFixSessionsSettingsStores()
                 .fixSessionsSettingsStore(settingsStoreOf(nodeId, settings))
@@ -954,6 +963,37 @@ class TestSwitchover {
         assertThat(counterpartyIncomingSeqNum()).as(() -> "b's Logout, a's Logon and ten answers, received "
                 + receivedSince(receivedBefore)).isEqualTo(expected + 12);
         assertThat(a.getStatus().getRole()).isEqualTo(org.lolaf.staffix.api.ha.LeaderElection.Role.LEADER);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("pairsAndModes")
+    void theAsyncPipelineSwitchesOverWithoutAGap(Pair pair, ReplicationMode mode) {
+        asyncPipeline = true;
+        aSwitchoverLogsTheCounterpartyOutAndTheNewLeaderCarriesOnFromTheSameSequenceNumbers(pair, mode);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("pairsAndModes")
+    void theAsyncPipelineFailsOverPastTheJump(Pair pair, ReplicationMode mode) {
+        asyncPipeline = true;
+        aFailoverDropsTheCounterpartyWithoutALogoutAndTheNewLeaderMovesItsSequenceNumbersAhead(pair, mode);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("pairsAndModes")
+    void theAsyncPipelineCatchesARestartedFollowerUpBySnapshot(Pair pair, ReplicationMode mode) {
+        asyncPipeline = true;
+        aFollowerRestartedWhileTheLeaderTradesIsCaughtUpAndTakesOverCleanly(pair, mode);
+    }
+
+    /**
+     * The old leader follows through the queue it led with, then leads from it again.
+     */
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("pairsAndModes")
+    void theAsyncPipelineFailsBackCleanly(Pair pair, ReplicationMode mode) {
+        asyncPipeline = true;
+        aPairThatFailedOverFailsBackCleanlyOnceTheOldLeaderCaughtUp(pair, mode);
     }
 
     @org.junit.jupiter.api.Test

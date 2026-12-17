@@ -23,10 +23,12 @@ import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
@@ -103,6 +105,19 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
                 : new AsyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
         return new MessagesPipeline(outgoing, new AsyncReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
                 new AsyncSessionPipeline(queue, new ReplicatedStore(guarded, replication), logger, loggerTarget));
+    }
+
+    @Override
+    public FixSessionMessagesStore replicaStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
+                                                FixMessagesStoreSettings storeSettings, Probes probes) {
+        SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), storeSettings.getAlertClearDelay(), pretouchThread);
+        StoreTarget storeTarget = new StoreTarget(fixSessionId, queue, storeThreads, settings.getStoreReader(), store, storeSettings);
+        LoggerTarget dropping = new LoggerTarget(fixSessionId, queue, loggerThreads, settings.getLoggerReader(), VoidMessageLogger.getInstance(),
+                null, NoMessageTypes.INSTANCE);
+        addProbes(probes, queue, storeTarget, dropping, null);
+        QueuedStore queuedStore = new QueuedStore(store, storeTarget, queue);
+        return new QueuedReplicaStore(queuedStore, new AsyncSessionPipeline(queue, queuedStore, VoidMessageLogger.getInstance(), dropping),
+                queue.getLoggerBacklog(), fixSessionId);
     }
 
     private static void addProbes(Probes probes, SessionQueue queue, StoreTarget storeTarget, LoggerTarget loggerTarget,
