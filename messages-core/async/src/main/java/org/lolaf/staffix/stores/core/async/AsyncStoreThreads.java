@@ -38,22 +38,38 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
 
     private final AsyncStoreThread<T>[] asyncStoreThreads;
     private final PretouchThread pretouchThread;
-    private final AsyncStoreSettings asyncStoreSettings;
+    private final boolean pretouching;
+    private final AsyncReaderSettings readerSettings;
     private int nextRegisterIndex;
 
     /**
-     * Creates {@code readerThreadsCount} reader threads, named after {@code instanceId}, which run only once started.
+     * Creates {@code readerThreadsCount} reader threads, named after {@code instanceId}, and the pretouch thread of the
+     * queues they read, which all run only once started.
      */
     public AsyncStoreThreads(AsyncStoreSettings asyncStoreSettings, String instanceId,
                              AsyncEventInstanceProvider<T> asyncEventInstanceProvider) {
-        this.asyncStoreSettings = asyncStoreSettings;
-        this.asyncStoreThreads = new AsyncStoreThread[asyncStoreSettings.getReaderThreadsCount()];
-        for (int i = 0; i < asyncStoreSettings.getReaderThreadsCount(); i++) {
-            asyncStoreThreads[i] = new AsyncStoreThread<>(instanceId, i, asyncStoreSettings.getReaderThreadsIdleStrategy().get(),
-                    asyncStoreSettings.getReaderThreadMaxEventsProcessingPerStore(), asyncEventInstanceProvider, asyncStoreSettings.getThreadFactory());
-        }
-        this.pretouchThread = new PretouchThread(instanceId, asyncStoreSettings.getThreadFactory(),
+        this(asyncStoreSettings.toReaderSettings(), asyncStoreSettings.getThreadFactory(), instanceId, asyncEventInstanceProvider,
                 asyncStoreSettings.getPretouchInterval());
+    }
+
+    /**
+     * As the other constructor, for queues whose pretouching is the caller's business.
+     */
+    public AsyncStoreThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String instanceId,
+                             AsyncEventInstanceProvider<T> asyncEventInstanceProvider) {
+        this(readerSettings, threadFactory, instanceId, asyncEventInstanceProvider, Duration.ZERO);
+    }
+
+    private AsyncStoreThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String instanceId,
+                              AsyncEventInstanceProvider<T> asyncEventInstanceProvider, Duration pretouchInterval) {
+        this.readerSettings = readerSettings;
+        this.asyncStoreThreads = new AsyncStoreThread[readerSettings.getReaderThreadsCount()];
+        for (int i = 0; i < readerSettings.getReaderThreadsCount(); i++) {
+            asyncStoreThreads[i] = new AsyncStoreThread<>(instanceId, i, readerSettings.getReaderThreadsIdleStrategy().get(),
+                    readerSettings.getReaderThreadMaxEventsProcessingPerStore(), asyncEventInstanceProvider, threadFactory);
+        }
+        this.pretouching = pretouchInterval.toNanos() > 0;
+        this.pretouchThread = new PretouchThread(instanceId, threadFactory, pretouchInterval);
     }
 
     @Override
@@ -61,7 +77,7 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
         for (AsyncStoreThread<T> asyncStoreThread : asyncStoreThreads) {
             asyncStoreThread.start();
         }
-        if (asyncStoreSettings.isPretouching()) {
+        if (pretouching) {
             pretouchThread.start();
         }
     }
@@ -85,7 +101,7 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
         if (nextRegisterIndex >= asyncStoreThreads.length) {
             nextRegisterIndex = 0;
         }
-        asyncStoreThreads[nextRegisterIndex++].registerBatching(asyncStoreSettings, queueReader, eventsConsumer, asyncEventSerde, eventClass);
+        asyncStoreThreads[nextRegisterIndex++].registerBatching(readerSettings, queueReader, eventsConsumer, asyncEventSerde, eventClass);
         pretouchThread.add(eventsConsumer, queueReader.getQueue());
     }
 
@@ -196,10 +212,10 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             return waitDeadline.waitAsLongAs(() -> threadOperationsCounter.get() == operationsCountAtRemoval);
         }
 
-        private void registerBatching(AsyncStoreSettings asyncStoreSettings, QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
+        private void registerBatching(AsyncReaderSettings readerSettings, QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
                                       AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
             batchingRegistrations.computeIfAbsent(eventsConsumer,
-                    c -> new BatchingRegistration<>(asyncStoreSettings, queueReader, c, asyncEventInstanceProvider, asyncEventSerde, eventClass));
+                    c -> new BatchingRegistration<>(readerSettings, queueReader, c, asyncEventInstanceProvider, asyncEventSerde, eventClass));
             batchingRegistrationsArray = batchingRegistrations.values().toArray(new BatchingRegistration[0]);
         }
 
@@ -302,13 +318,13 @@ public class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleSta
             private final AsyncEventSerde<T> asyncEventSerde;
             private long lastFlushTimeStamp;
 
-            public BatchingRegistration(AsyncStoreSettings asyncStoreSettings,
+            public BatchingRegistration(AsyncReaderSettings readerSettings,
                                         QueueReader<T> queueReader, Consumer<T[]> eventsConsumer, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
                                         AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
                 super(queueReader);
                 this.eventsConsumer = eventsConsumer;
-                this.eventsBatchingCount = asyncStoreSettings.getEventsBatching();
-                this.batchingFlushIntervalInMillis = asyncStoreSettings.getBatchingFlushInterval().toMillis();
+                this.eventsBatchingCount = readerSettings.getEventsBatching();
+                this.batchingFlushIntervalInMillis = readerSettings.getBatchingFlushInterval().toMillis();
                 this.asyncEventsCache = new ArrayDeque<>();
                 this.asyncEvents = (T[]) java.lang.reflect.Array.newInstance(eventClass, eventsBatchingCount);
                 this.lastFlushTimeStamp = System.currentTimeMillis();

@@ -1,0 +1,34 @@
+summary: >-
+  Moves storing and logging off the session thread, whatever the store and the logger, through one Chronicle Queue per
+  session on local disk. Use it when a store or a logger shows in latency, and always with a JDBC store.
+production:
+  - >-
+    Registered under the default instance id, it takes every session that names no pipeline. Give it another id to choose
+    the sessions, which then name it in fixMessagesPipelineInstanceId.
+  - >-
+    Put asyncQueueDirectory under the application's data directory: the queue keeps pending writes across a restart, and
+    start waits for those of the store.
+proving:
+  - >-
+    After the round trip, await what the store and the logger wrote; the queue directory alone proves nothing.
+failures:
+  - symptom: >-
+      The start fails with an error from Chronicle Queue (net.openhft).
+    fix: >-
+      Add the Chronicle JVM flags of the schema's jvmFlags to surefire's argLine, the Spring Boot plugin's jvmArguments,
+      exec's arguments and the run command.
+  - symptom: >-
+      The session logs out on a resend request.
+    fix: >-
+      The pending writes did not reach the store within findWaitForEmptyQueueTimeout, or it is down: fix the store; the
+      peer asks again on its next logon.
+  - symptom: >-
+      The start is refused because the session is replicated.
+    fix: >-
+      Not supported yet: let the replicated sessions name no pipeline, and register this one under an id of its own.
+behaviour:
+  - >-
+    A resend first waits for every pending write to reach the store, so it never answers from an incomplete store.
+  - >-
+    The async-store-queue and async-logger-queue alerts report a queue growing deep, async-store-resource and
+    async-logger-resource the store or the logger down, and async-queue messages that could not be queued at all.

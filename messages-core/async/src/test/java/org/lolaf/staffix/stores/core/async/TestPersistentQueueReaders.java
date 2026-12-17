@@ -159,6 +159,31 @@ class TestPersistentQueueReaders {
     }
 
     @Test
+    void anEventThatFailsToSerializeLeavesNothingForTheReaders() {
+        AsyncEventSerde<TestingEvent> failingHalfway = new AsyncEventSerde<>() {
+            @Override
+            public void deserialize(DocumentContext documentContext, TestingEvent event) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void serialize(DocumentContext documentContext, TestingEvent event) {
+                documentContext.wire().write().writeString("half");
+                throw new IllegalStateException("test exception");
+            }
+        };
+        offer("a");
+
+        TestingEvent event = new TestingEvent("b");
+        assertThatThrownBy(() -> queue.offer(failingHalfway, event)).hasMessage("test exception");
+        offer("c");
+
+        assertThat(size(STORE)).isEqualTo(2);
+        assertThat(pollAll(STORE)).containsExactly("a", "c");
+        assertThat(pollAll(LOGGER)).containsExactly("a", "c");
+    }
+
+    @Test
     void aReaderPuttingItsEventsBackLeavesTheOtherWhereItIs() {
         offer("a", "b");
         assertThat(pollAll(STORE)).containsExactly("a", "b");

@@ -104,6 +104,7 @@
         <module>admin-apis</module>
         <module>ha</module>
         <module>impl</module>
+        <module>messages-pipelines</module>
         <module>benchmarks</module>
         <module>examples</module>
         <module>compatibility-tests</module>

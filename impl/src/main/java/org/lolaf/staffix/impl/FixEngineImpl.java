@@ -44,6 +44,8 @@ import org.lolaf.staffix.codec.decoders.FixTMessageTypeRegistry;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.alerting.ProbesListeners;
 import org.lolaf.staffix.impl.alerting.ProbesManager;
+import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
+import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
 import org.lolaf.staffix.impl.session.*;
 
 import java.time.Clock;
@@ -71,6 +73,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Getter
     private final List<FixSessionsSettingsStore> fixSessionsSettingsStores;
     private final List<FixMessagesLogger> fixMessagesLoggers;
+    private final List<MessagesPipelines> messagesPipelines;
+    private final MessagesPipelines directMessagesPipelines;
     private final List<FixAlertsPublisher> fixAlertsPublishers;
     private final ProbesManager probesManager;
     private final ProbesListeners probesListeners;
@@ -128,6 +132,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixSessionsPlugins = fixEngineBuilder.getFixSessionsPlugins().stream().map(FixSessionsPluginSettings::instance).collect(Collectors.toList());
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixMessagesLoggers(), "FixMessagesLoggers");
         this.fixMessagesLoggers = fixEngineBuilder.getFixMessagesLoggers().stream().map(FixMessagesLoggerSettings::instance).collect(Collectors.toList());
+        ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getMessagesPipelines(), "MessagesPipelines");
+        this.messagesPipelines = fixEngineBuilder.getMessagesPipelines().stream().map(MessagesPipelines::of).collect(Collectors.toList());
+        this.directMessagesPipelines = new DirectMessagesPipelines();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixAlertsPublishers(), "FixAlertsPublishers");
         this.fixAlertsPublishers = fixEngineBuilder.getFixAlertsPublishers().stream().map(FixAlertsPublisherSettings::instance).collect(Collectors.toList());
         this.probesListeners = new ProbesListeners();
@@ -196,6 +203,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         fixEngineHa.stop(stopDeadline);
         stopSelfManagedDisconnectedSessionsExecutor(stopDeadline);
         underlyingResourceChecker.stop();
+        messagesPipelines.forEach(s -> s.stop(stopDeadline));
 
         fixSessionsSettingsStores.forEach(s -> s.stop(stopDeadline));
         fixApplicationFactories.forEach(s -> s.stop(stopDeadline));
@@ -258,6 +266,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             }
         });
         fixMessagesLoggers.forEach(Startable::start);
+        messagesPipelines.forEach(Startable::start);
         fixAlertsPublishers.forEach(Startable::start);
         fixEngineHa.bind(new HaEngineAccess());
         fixEngineHa.start();
@@ -297,6 +306,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 fixEngineBuilder.getFixMessagesStores().get(fixMessagesStores.indexOf(fixMessagesStore)),
                 fixMessagesLogger,
                 fixMessagesLogger == null ? null : fixEngineBuilder.getFixMessagesLoggers().get(fixMessagesLoggers.indexOf(fixMessagesLogger)),
+                findMatchAmongstMessagesPipelines(fixSessionSettings),
                 findMatchAmongstAlertsPublishers(fixSessionSettings.getFixAlertsPublisherInstanceId()),
                 findMatchAmongstFixApplicationFactories(fixSessionSettings),
                 findMatchAmongstPluginsComponent(fixSessionSettings),
@@ -851,6 +861,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private void requireResolvableComponents(FixSessionSettings settings) {
         findMatchAmongstMessagesStores(settings);
         findMatchAmongstMessagesLoggers(settings);
+        findMatchAmongstMessagesPipelines(settings);
         findMatchAmongstAlertsPublishers(settings.getFixAlertsPublisherInstanceId());
         findMatchAmongstPluginsComponent(settings);
         requireDictionaryId(settings);
@@ -898,6 +909,20 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         }
         throw new IllegalArgumentException(String.format("Unable to find any FIX message logger for id '%s' within: '%s'", fixSessionSettings.getFixMessageLoggerInstanceId(),
                 fixMessagesLoggers.stream().map(FixMessagesLogger::getInstanceId).collect(Collectors.joining(","))));
+    }
+
+    private MessagesPipelines findMatchAmongstMessagesPipelines(FixSessionSettings fixSessionSettings) {
+        String instanceId = fixSessionSettings.getFixMessagesPipelineInstanceId();
+        for (MessagesPipelines pipelines : messagesPipelines) {
+            if (pipelines.getInstanceId().equals(instanceId)) {
+                return pipelines;
+            }
+        }
+        if (directMessagesPipelines.getInstanceId().equals(instanceId)) {
+            return directMessagesPipelines;
+        }
+        throw new IllegalArgumentException(String.format("Unable to find any messages pipeline for id '%s' within: '%s'", instanceId,
+                messagesPipelines.stream().map(MessagesPipelines::getInstanceId).collect(Collectors.joining(","))));
     }
 
     private FixAlertsPublisher findMatchAmongstAlertsPublishers(String alertsPublisherInstanceId) {

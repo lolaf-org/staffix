@@ -23,9 +23,6 @@ import org.lolaf.staffix.api.codec.FixMessageEncoderFactory;
 import org.lolaf.staffix.api.fields.FieldLocation;
 import org.lolaf.staffix.api.fields.FieldType;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSession;
@@ -48,6 +45,7 @@ import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
 import org.lolaf.staffix.impl.executor.SessionMessageExecutors;
 import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
 import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.codec.*;
 
@@ -109,12 +107,7 @@ final class SessionWiring {
                 settings.getFixSessionType().equals(FixSession.FixSessionType.ACCEPTOR),
                 desiredState, scheduleManager);
         this.components = new FixSessionLayerComponents();
-        GuardedFixSessionMessagesStore guardedStore = new GuardedFixSessionMessagesStore(
-                runtimeDependencies.getFixMessagesStore().getStore(fixSessionId, probes), fixSessionId,
-                runtimeDependencies.getFixMessagesStoreSettings(), runtimeDependencies.getUnderlyingResourceChecker());
-        probes.add(guardedStore.getProbe());
-        probes.add(guardedStore.getLostWritesProbe());
-        this.pipeline = pipeline(settings, guardedStore, messagesLogger(fixInstanceId, probes, runtimeDependencies), probes, runtimeDependencies);
+        this.pipeline = pipeline(fixInstanceId, settings, probes, runtimeDependencies);
         SessionPipeline sessionPipeline = pipeline.getSession();
         IncomingMessagesPipeline incomingPipeline = pipeline.getIncoming();
         this.adminMessagesCodec = adminMessagesCodec(fixSession, settings, fixDictionaryId, scheduler, state, plugins);
@@ -161,32 +154,14 @@ final class SessionWiring {
         components.register(plugins);
     }
 
-    private FixMessagesLogger.Logger messagesLogger(String fixInstanceId, ProbesImpl probes,
-                                                    FixSessionRuntimeDependencies runtimeDependencies) {
-        if (runtimeDependencies.getFixMessagesLogger() == null) {
-            return VoidMessageLogger.getInstance();
-        }
-        FailSafeFixMessagesLogger logger = new FailSafeFixMessagesLogger(runtimeDependencies.getFixMessagesLogger()
-                .getLogger(runtimeDependencies.getEngineId(), fixInstanceId, fixSessionId, messageTypeRegistry, probes),
-                fixSessionId, runtimeDependencies.getFixMessagesLoggerSettings(), runtimeDependencies.getUnderlyingResourceChecker());
-        probes.add(logger.getProbe());
-        return logger;
-    }
-
-    /**
-     * The replication is outside the guarded store, so it goes on while the session's own storage is down: the
-     * follower's copy is what a failover needs then.
-     */
-    private MessagesPipeline pipeline(FixSessionSettings settings, GuardedFixSessionMessagesStore store, FixMessagesLogger.Logger logger,
-                                      ProbesImpl probes, FixSessionRuntimeDependencies runtimeDependencies) {
-        ReplicationMode replicationMode = settings.getHighAvailability().getReplicationMode();
-        if (replicationMode == ReplicationMode.NONE) {
+    private MessagesPipeline pipeline(String fixInstanceId, FixSessionSettings settings, ProbesImpl probes,
+                                      FixSessionRuntimeDependencies runtimeDependencies) {
+        MessagesPipelineContext context = new SessionPipelineContext(fixInstanceId, settings, messageTypeRegistry, clock, probes,
+                runtimeDependencies);
+        if (context.getReplicationMode() == ReplicationMode.NONE) {
             runtimeDependencies.getFixEngineHa().onSessionNotReplicated(settings);
-            return MessagesPipeline.direct(store, logger, clock);
         }
-        ReplicatingStore replicatingStore = runtimeDependencies.getFixEngineHa().replicatingStore(settings, store, probes);
-        return replicationMode.isSync() ? MessagesPipeline.directSyncReplicated(replicatingStore, logger, clock)
-                : MessagesPipeline.directAsyncReplicated(replicatingStore, logger, clock);
+        return runtimeDependencies.getMessagesPipelines().newPipeline(context);
     }
 
     private static FieldsRegistry fieldsRegistry(FixSessionSettings settings, FixDictionaryId fixDictionaryId, FixSessionId fixSessionId) {

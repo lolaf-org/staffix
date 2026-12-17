@@ -59,7 +59,7 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
     private final Map<String, QueueReader<T>> readersByName;
     private final QueueReader<T>[] readers;
     /**
-     * Incremented on every {@link #start(AsyncStoreSettings, String)}, so that a {@link StoreFilesCleaner} can tell
+     * Incremented on every {@link #start(AsyncQueueSettings, String)}, so that a {@link StoreFilesCleaner} can tell
      * whether a release notification belongs to the queue instance it was created for. Chronicle delivers those
      * notifications asynchronously on its {@code background~resource~releaser} thread, hence they can be received
      * after the queue has been stopped and restarted.
@@ -124,12 +124,12 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         return reader;
     }
 
-    public void start(AsyncStoreSettings asyncStoreSettings, String type) {
+    public void start(AsyncQueueSettings settings, String type) {
         if (queue != null) {
             return;
         }
 
-        String queueDir = asyncStoreSettings.getAsyncQueueDirectory();
+        String queueDir = settings.getAsyncQueueDirectory();
         // some configured queues may start in parallel and use the same directory
         synchronized (PersistentQueue.class) {
             File chronicleDir = new File(queueDir);
@@ -137,7 +137,7 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 throw new IllegalStateException("Unable to create directory " + queueDir);
             }
         }
-        QueueMountCheck.INSTANCE.check(new File(queueDir).toPath(), asyncStoreSettings.isPretouching());
+        QueueMountCheck.INSTANCE.check(new File(queueDir).toPath(), settings.isPretouching());
 
         String name = type + "-" + fixSessionId.forFileName("");
         // bump the generation first, so that a cleaner of the previous generation can no longer publish itself here
@@ -146,12 +146,12 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         SingleChronicleQueueBuilder builder = ChronicleQueue.singleBuilder(new File(queueDir, name))
                 .wireType(WireType.FIELDLESS_BINARY)
                 .storeFileListener(storeFilesCleaner)
-                .rollCycle(asyncStoreSettings.getRollCycleProvider().apply(fixSessionId));
-        asyncStoreSettings.getBuilderConfigurer().accept(fixSessionId, builder);
+                .rollCycle(settings.getRollCycleProvider().apply(fixSessionId));
+        settings.getBuilderConfigurer().accept(fixSessionId, builder);
         queue = builder.build();
         pretouchMissedPagesAtStart = pretouchMissedPages.get();
-        pretoucher = new QueuePretoucher(queue, asyncStoreSettings.getPretouchAheadTime(),
-                asyncStoreSettings.getPretouchMinAheadBytes(), pretouchMissedPages);
+        pretoucher = new QueuePretoucher(queue, settings.getPretouchAheadTime(),
+                settings.getPretouchMinAheadBytes(), pretouchMissedPages);
         long oldestBacklog = 0;
         for (QueueReader<T> reader : readers) {
             // a single reader's position has always been stored under the queue's own name
@@ -192,10 +192,18 @@ public class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         return offers.get();
     }
 
+    /**
+     * Appends an event. One that fails to serialize leaves nothing behind for the readers.
+     */
     public void offer(AsyncEventSerde<T> asyncEventSerde, T toSerialize) {
         ExcerptAppender appender = ThreadLocalAppender.acquireThreadLocalAppender(queue);
         try (DocumentContext dc = appender.writingDocument()) {
-            asyncEventSerde.serialize(dc, toSerialize);
+            try {
+                asyncEventSerde.serialize(dc, toSerialize);
+            } catch (RuntimeException | Error e) {
+                dc.rollbackOnClose();
+                throw e;
+            }
         }
         offers.getAndIncrement();
     }

@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.impl.pipeline;
 
-import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Value;
 import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
@@ -28,7 +27,7 @@ import org.lolaf.staffix.api.time.Clock;
  * message pays for finding out how it is recorded.
  */
 @Value
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor
 public class MessagesPipeline {
 
     OutgoingMessagesPipeline outgoing;

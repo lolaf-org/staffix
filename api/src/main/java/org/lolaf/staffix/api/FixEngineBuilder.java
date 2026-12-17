@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
@@ -72,6 +73,12 @@ public class FixEngineBuilder implements InstanceProvider<FixEngine> {
      */
     @Singular
     private List<FixMessagesLoggerSettings> fixMessagesLoggers;
+    /**
+     * The messages pipelines available to sessions, named the same way. Without one named {@code default}, the sessions
+     * naming none store and log on their own thread.
+     */
+    @Singular
+    private List<MessagesPipelineSettings> messagesPipelines;
     /**
      * The alerts publishers available to sessions, named the same way. Without any, alerts are evaluated but go
      * nowhere.
