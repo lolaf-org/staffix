@@ -40,11 +40,11 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
 
     final FixSessionId fixSessionId;
     private final String name;
-    private final QueueReader<PipelineRecord> reader;
+    private final QueueReader reader;
     private final RecordSerde serde;
     @Getter(AccessLevel.PACKAGE)
     private final TargetBacklog backlog;
-    private final QueueReaderThreads<PipelineRecord> threads;
+    private final QueueReaderThreads threads;
     private final BooleanSupplier resourceAvailable;
     private final Supplier<String> resourceDescription;
     private final Consumer<PipelineRecord> recordConsumer;
@@ -75,8 +75,8 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * @param checkInterval       how often that is checked once a write failed; zero for the engine's default
      * @param alertClearDelay     how long it must stay up before its alert clears
      */
-    QueueTarget(FixSessionId fixSessionId, String name, QueueReader<PipelineRecord> reader, RecordSerde serde, TargetBacklog backlog,
-                QueueReaderThreads<PipelineRecord> threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
+    QueueTarget(FixSessionId fixSessionId, String name, QueueReader reader, RecordSerde serde, TargetBacklog backlog,
+                QueueReaderThreads threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
                 Supplier<String> resourceDescription, Duration checkInterval, Duration alertClearDelay) {
         this.fixSessionId = fixSessionId;
         this.name = name;
@@ -145,8 +145,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     final void countBacklog() {
         long pending = 0;
         PipelineRecord header = new PipelineRecord();
-        AsyncEventSerde<PipelineRecord> headerSerde = serde.headerOnly();
-        while (reader.poll(headerSerde, header)) {
+        while (reader.poll(RecordSerde.HEADER_ONLY, header)) {
             if (serde.isForTarget(header)) {
                 pending++;
             }
@@ -204,7 +203,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
 
     private void register() {
         if (batch != null) {
-            threads.registerBatching(reader, batchConsumer, serde, PipelineRecord.class);
+            threads.registerBatching(reader, batchConsumer, serde);
         } else {
             threads.register(reader, recordConsumer, serde);
         }

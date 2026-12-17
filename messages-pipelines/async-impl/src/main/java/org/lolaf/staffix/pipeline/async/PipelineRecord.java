@@ -34,7 +34,7 @@ import java.util.function.Consumer;
  * is only its own target's part.
  */
 @Getter
-final class PipelineRecord implements AsyncEvent, SentFixMessage, LogEvent {
+final class PipelineRecord implements SentFixMessage, LogEvent {
 
     @Nullable
     private final Consumer<PipelineRecord> released;
@@ -133,8 +133,10 @@ final class PipelineRecord implements AsyncEvent, SentFixMessage, LogEvent {
         return kind.getLogEventType();
     }
 
-    @Override
-    public void release() {
+    /**
+     * Hands the record back to its pool, when it has one.
+     */
+    void release() {
         if (released != null) {
             released.accept(this);
         }

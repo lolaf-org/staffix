@@ -29,7 +29,7 @@ import java.nio.ByteBuffer;
  * A record in the queue: who it is for, its kind, the store's part then the logger's, each only when it is for them,
  * and the message last, as it has no length. Reading takes one target's part and leaves the rest.
  */
-abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
+abstract class RecordSerde {
 
     private static final int FOR_STORE = 1;
     private static final int FOR_LOGGER = 2;
@@ -40,26 +40,21 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
     private static final byte STRING_PARAM = 3;
 
     /**
-     * What the session writes its records with; it reads none.
+     * Reads who a record is for and nothing else, being for no target.
      */
-    static final AsyncEventSerde<PipelineRecord> WRITER = new AsyncEventSerde<>() {
+    static final RecordSerde HEADER_ONLY = new RecordSerde() {
         @Override
-        public void serialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
-            write(documentContext, pipelineRecord);
+        boolean isForTarget(PipelineRecord pipelineRecord) {
+            return false;
         }
 
         @Override
-        public void deserialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
+        void readBody(Bytes<?> bytes, PipelineRecord pipelineRecord) {
             throw new UnsupportedOperationException();
         }
     };
 
-    @Override
-    public final void serialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
-        write(documentContext, pipelineRecord);
-    }
-
-    private static void write(DocumentContext documentContext, PipelineRecord pipelineRecord) {
+    static void serialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
         Bytes<?> bytes = documentContext.wire().bytes();
         bytes.writeByte((byte) ((pipelineRecord.isForStore() ? FOR_STORE : 0) | (pipelineRecord.isForLogger() ? FOR_LOGGER : 0)));
         bytes.writeByte(pipelineRecord.getKind().getCode());
@@ -112,12 +107,14 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
         }
     }
 
-    @Override
-    public final void deserialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
+    /**
+     * Reads the header, then the body when the record is for this serde's target.
+     */
+    final void deserialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
         Bytes<?> bytes = documentContext.wire().bytes();
         readHeader(bytes, pipelineRecord);
         if (isForTarget(pipelineRecord)) {
-            read(bytes, pipelineRecord);
+            readBody(bytes, pipelineRecord);
         }
     }
 
@@ -127,28 +124,11 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
     }
 
     /**
-     * Reads who a record is for and nothing else.
-     */
-    AsyncEventSerde<PipelineRecord> headerOnly() {
-        return new AsyncEventSerde<>() {
-            @Override
-            public void deserialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
-                readHeader(documentContext.wire().bytes(), pipelineRecord);
-            }
-
-            @Override
-            public void serialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
-                throw new UnsupportedOperationException();
-            }
-        };
-    }
-
-    /**
      * Whether the record, its header read, is for what this serde reads for.
      */
     abstract boolean isForTarget(PipelineRecord pipelineRecord);
 
-    abstract void read(Bytes<?> bytes, PipelineRecord pipelineRecord);
+    abstract void readBody(Bytes<?> bytes, PipelineRecord pipelineRecord);
 
     private static ByteBuffer readMessage(Bytes<?> bytes, PipelineRecord pipelineRecord) {
         ByteBuffer message = pipelineRecord.ownBufferFor((int) bytes.readRemaining());
@@ -164,7 +144,7 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
         }
 
         @Override
-        void read(Bytes<?> bytes, PipelineRecord pipelineRecord) {
+        void readBody(Bytes<?> bytes, PipelineRecord pipelineRecord) {
             pipelineRecord.setSequenceNumber(bytes.readLong());
             if (pipelineRecord.getKind() != RecordKind.SENT_MESSAGE) {
                 return;
@@ -193,7 +173,7 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
         }
 
         @Override
-        void read(Bytes<?> bytes, PipelineRecord pipelineRecord) {
+        void readBody(Bytes<?> bytes, PipelineRecord pipelineRecord) {
             if (pipelineRecord.isForStore()) {
                 bytes.readSkip(Long.BYTES);
             }

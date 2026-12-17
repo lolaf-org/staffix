@@ -21,21 +21,23 @@ import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.pipeline.async.thread.StoppableThread;
 
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
 /**
  * The consumer threads draining the queues into the stores or loggers.
  */
 @Slf4j
-class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable<QueueReaderThreads<T>> {
+class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
-    private final QueueReaderThread<T>[] readerThreads;
+    private final QueueReaderThread[] readerThreads;
     private final AsyncReaderSettings readerSettings;
     private int nextRegisterIndex;
 
@@ -43,77 +45,75 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
      * Creates {@code readerThreadsCount} reader threads, named after {@code threadNamePrefix}, which run only once started.
      */
     QueueReaderThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String threadNamePrefix,
-                      AsyncEventInstanceProvider<T> asyncEventInstanceProvider) {
+                      Supplier<ByteBuffer> recordBuffers) {
         this.readerSettings = readerSettings;
         this.readerThreads = new QueueReaderThread[readerSettings.getReaderThreadsCount()];
         for (int i = 0; i < readerSettings.getReaderThreadsCount(); i++) {
-            readerThreads[i] = new QueueReaderThread<>(threadNamePrefix, i, readerSettings.getReaderThreadsIdleStrategy().get(),
-                    readerSettings.getReaderThreadMaxEventsPerSession(), asyncEventInstanceProvider, threadFactory);
+            readerThreads[i] = new QueueReaderThread(threadNamePrefix, i, readerSettings.getReaderThreadsIdleStrategy().get(),
+                    readerSettings.getReaderThreadMaxEventsPerSession(), recordBuffers, threadFactory);
         }
     }
 
     @Override
     protected void startMe() throws StartStopException {
-        for (QueueReaderThread<T> readerThread : readerThreads) {
+        for (QueueReaderThread readerThread : readerThreads) {
             readerThread.start();
         }
     }
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        for (QueueReaderThread<T> readerThread : readerThreads) {
+        for (QueueReaderThread readerThread : readerThreads) {
             readerThread.stop(stopDeadline);
         }
     }
 
     /**
      * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The consumer gets up to {@code eventsBatching} events, the array null-terminated when fewer, once that many are
-     * waiting or the flush interval has passed. It must release each event, which returns it to the pool. What it does
+     * The consumer gets up to {@code eventsBatching} records, the array null-terminated when fewer, once that many are
+     * waiting or the flush interval has passed. It must release each record, which returns it to the pool. What it does
      * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    synchronized void registerBatching(QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
-                                              AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
+    synchronized void registerBatching(QueueReader queueReader, Consumer<PipelineRecord[]> consumer, RecordSerde serde) {
         if (nextRegisterIndex >= readerThreads.length) {
             nextRegisterIndex = 0;
         }
-        readerThreads[nextRegisterIndex++].registerBatching(readerSettings, queueReader, eventsConsumer, asyncEventSerde, eventClass);
+        readerThreads[nextRegisterIndex++].registerBatching(readerSettings, queueReader, consumer, serde);
     }
 
     /**
-     * Returns false when the reader thread is still inside {@code eventsConsumer} once {@code deadline} expires (waiting
+     * Returns false when the reader thread is still inside {@code consumer} once {@code deadline} expires (waiting
      * at least a second): the caller must then expect a late call into it.
      */
-    boolean unregisterBatching(Consumer<T[]> eventsConsumer, Deadline deadline) {
-        return removeAndAwait(eventsConsumer, t -> t.unRegisterBatching(eventsConsumer), deadline);
+    boolean unregisterBatching(Consumer<PipelineRecord[]> consumer, Deadline deadline) {
+        return removeAndAwait(consumer, t -> t.unRegisterBatching(consumer), deadline);
     }
 
     /**
      * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The event handed to the consumer is reused once it returns, so it must not be kept. What it does not return to
+     * The record handed to the consumer is reused once it returns, so it must not be kept. What it does not return to
      * the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    synchronized void register(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
-                                      AsyncEventSerde<T> asyncEventSerde) {
+    synchronized void register(QueueReader queueReader, Consumer<PipelineRecord> consumer, RecordSerde serde) {
         if (nextRegisterIndex >= readerThreads.length) {
             nextRegisterIndex = 0;
         }
-        readerThreads[nextRegisterIndex++].register(queueReader, eventsConsumer, asyncEventSerde);
+        readerThreads[nextRegisterIndex++].register(queueReader, consumer, serde);
     }
 
     /**
-     * Returns false when the reader thread is still inside {@code eventsConsumer} once {@code deadline} expires (waiting
+     * Returns false when the reader thread is still inside {@code consumer} once {@code deadline} expires (waiting
      * at least a second): the caller must then expect a late call into it.
      */
-    boolean unregister(Consumer<T> eventsConsumer, Deadline deadline) {
-        return removeAndAwait(eventsConsumer, t -> t.unRegister(eventsConsumer), deadline);
+    boolean unregister(Consumer<PipelineRecord> consumer, Deadline deadline) {
+        return removeAndAwait(consumer, t -> t.unRegister(consumer), deadline);
     }
 
-    private boolean removeAndAwait(Object eventsConsumer, ToLongFunction<QueueReaderThread<T>> unRegister, Deadline deadline) {
-        QueueReaderThread<T> owner = null;
+    private boolean removeAndAwait(Object consumer, ToLongFunction<QueueReaderThread> unRegister, Deadline deadline) {
+        QueueReaderThread owner = null;
         long operationsCountAtRemoval = NOT_REGISTERED;
         synchronized (this) {
-            for (QueueReaderThread<T> readerThread : readerThreads) {
+            for (QueueReaderThread readerThread : readerThreads) {
                 operationsCountAtRemoval = unRegister.applyAsLong(readerThread);
                 if (operationsCountAtRemoval != NOT_REGISTERED) {
                     owner = readerThread;
@@ -127,43 +127,43 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
     private static final long NOT_REGISTERED = -1;
     private static final Duration MIN_UNREGISTRATION_WAIT = Duration.ofSeconds(1);
 
-    private static class QueueReaderThread<T extends AsyncEvent> implements Runnable {
+    private static class QueueReaderThread implements Runnable {
 
-        private final Map<Consumer<T>, Registration<T>> registrations;
-        private final Map<Consumer<T[]>, BatchingRegistration<T>> batchingRegistrations;
+        private final Map<Consumer<PipelineRecord>, Registration> registrations;
+        private final Map<Consumer<PipelineRecord[]>, BatchingRegistration> batchingRegistrations;
         private final int maxEventsPerSession;
-        private final AsyncEventInstanceProvider<T> asyncEventInstanceProvider;
+        private final Supplier<ByteBuffer> recordBuffers;
         private final AtomicLong threadOperationsCounter;
         private final IdleStrategy idleStrategy;
         private final StoppableThread thread;
-        private volatile Registration<T>[] registrationsArray;
-        private volatile BatchingRegistration<T>[] batchingRegistrationsArray;
+        private volatile Registration[] registrationsArray;
+        private volatile BatchingRegistration[] batchingRegistrationsArray;
 
         QueueReaderThread(String threadNamePrefix, int instance, IdleStrategy idleStrategy,
-                                int maxEventsPerSession, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
+                                int maxEventsPerSession, Supplier<ByteBuffer> recordBuffers,
                                 ThreadFactory threadFactory) {
             this.registrations = new HashMap<>();
             this.batchingRegistrations = new HashMap<>();
             this.batchingRegistrationsArray = new BatchingRegistration[0];
             this.registrationsArray = new Registration[0];
             this.maxEventsPerSession = maxEventsPerSession;
-            this.asyncEventInstanceProvider = asyncEventInstanceProvider;
+            this.recordBuffers = recordBuffers;
             this.idleStrategy = idleStrategy;
             this.thread = new StoppableThread("Staffix-async-queue-reader-" + threadNamePrefix + "-" + instance, threadFactory,
                     this);
             this.threadOperationsCounter = new AtomicLong();
         }
 
-        private void register(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
-                              AsyncEventSerde<T> asyncEventSerde) {
-            registrations.computeIfAbsent(eventsConsumer,
-                    c -> new Registration<>(queueReader, c,
-                            asyncEventInstanceProvider.instanciateAsyncEvent(null), asyncEventSerde));
+        private void register(QueueReader queueReader, Consumer<PipelineRecord> consumer,
+                              RecordSerde serde) {
+            registrations.computeIfAbsent(consumer,
+                    c -> new Registration(queueReader, c,
+                            new PipelineRecord(recordBuffers.get(), null), serde));
             registrationsArray = registrations.values().toArray(new Registration[0]);
         }
 
-        long unRegister(Consumer<T> eventsConsumer) {
-            Registration<T> registration = registrations.remove(eventsConsumer);
+        long unRegister(Consumer<PipelineRecord> consumer) {
+            Registration registration = registrations.remove(consumer);
             if (registration == null) {
                 return NOT_REGISTERED;
             }
@@ -185,15 +185,15 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
             return waitDeadline.waitAsLongAs(() -> threadOperationsCounter.get() == operationsCountAtRemoval);
         }
 
-        private void registerBatching(AsyncReaderSettings readerSettings, QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
-                                      AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
-            batchingRegistrations.computeIfAbsent(eventsConsumer,
-                    c -> new BatchingRegistration<>(readerSettings, queueReader, c, asyncEventInstanceProvider, asyncEventSerde, eventClass));
+        private void registerBatching(AsyncReaderSettings readerSettings, QueueReader queueReader, Consumer<PipelineRecord[]> consumer,
+                                      RecordSerde serde) {
+            batchingRegistrations.computeIfAbsent(consumer,
+                    c -> new BatchingRegistration(readerSettings, queueReader, c, recordBuffers, serde));
             batchingRegistrationsArray = batchingRegistrations.values().toArray(new BatchingRegistration[0]);
         }
 
-        long unRegisterBatching(Consumer<T[]> eventsConsumer) {
-            BatchingRegistration<T> registration = batchingRegistrations.remove(eventsConsumer);
+        long unRegisterBatching(Consumer<PipelineRecord[]> consumer) {
+            BatchingRegistration registration = batchingRegistrations.remove(consumer);
             if (registration == null) {
                 return NOT_REGISTERED;
             }
@@ -217,24 +217,24 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
             while (thread.isRunning()) {
                 int readOperations = 0;
                 long now = System.currentTimeMillis();
-                Registration<T>[] localRegistrationsArray = registrationsArray;
-                for (Registration<T> r : localRegistrationsArray) {
-                    readOperations += r.readAndNotifyEvent(maxEventsPerSession);
+                Registration[] localRegistrationsArray = registrationsArray;
+                for (Registration r : localRegistrationsArray) {
+                    readOperations += r.readAndNotify(maxEventsPerSession);
                 }
-                BatchingRegistration<T>[] localBatchingRegistrationsArray = batchingRegistrationsArray;
-                for (BatchingRegistration<T> r : localBatchingRegistrationsArray) {
-                    readOperations += r.readAndNotifyEvents(now);
+                BatchingRegistration[] localBatchingRegistrationsArray = batchingRegistrationsArray;
+                for (BatchingRegistration r : localBatchingRegistrationsArray) {
+                    readOperations += r.readAndNotifyBatch(now);
                 }
                 threadOperationsCounter.getAndIncrement();
                 idleStrategy.idle(readOperations);
             }
         }
 
-        private static class AbstractRegistration<T extends AsyncEvent> {
-            final QueueReader<T> queueReader;
+        private static class AbstractRegistration {
+            final QueueReader queueReader;
             private final AtomicBoolean activeRegistration;
 
-            AbstractRegistration(QueueReader<T> queueReader) {
+            AbstractRegistration(QueueReader queueReader) {
                 this.queueReader = queueReader;
                 this.activeRegistration = new AtomicBoolean(true);
             }
@@ -257,24 +257,24 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
             }
         }
 
-        private static class Registration<T extends AsyncEvent> extends AbstractRegistration<T> {
-            private final Consumer<T> eventsConsumer;
-            private final AsyncEventSerde<T> asyncEventSerde;
-            private final T asyncEvent;
+        private static class Registration extends AbstractRegistration {
+            private final Consumer<PipelineRecord> consumer;
+            private final RecordSerde serde;
+            private final PipelineRecord pipelineRecord;
 
-            Registration(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
-                                T asyncEvent, AsyncEventSerde<T> asyncEventSerde) {
+            Registration(QueueReader queueReader, Consumer<PipelineRecord> consumer,
+                                PipelineRecord pipelineRecord, RecordSerde serde) {
                 super(queueReader);
-                this.eventsConsumer = eventsConsumer;
-                this.asyncEventSerde = asyncEventSerde;
-                this.asyncEvent = asyncEvent;
+                this.consumer = consumer;
+                this.serde = serde;
+                this.pipelineRecord = pipelineRecord;
             }
 
-            int readAndNotifyEvent(int maxEventsProcessing) {
+            int readAndNotify(int maxRecords) {
                 int readOperation = 0;
-                while (isActiveRegistration() && readOperation++ < maxEventsProcessing && queueReader.poll(asyncEventSerde, asyncEvent)) {
-                    eventsConsumer.accept(asyncEvent);
-                    asyncEvent.release();
+                while (isActiveRegistration() && readOperation++ < maxRecords && queueReader.poll(serde, pipelineRecord)) {
+                    consumer.accept(pipelineRecord);
+                    pipelineRecord.release();
                     confirmPolled();
                 }
                 return readOperation;
@@ -282,34 +282,34 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
         }
 
         @Slf4j
-        private static class BatchingRegistration<T extends AsyncEvent> extends AbstractRegistration<T> {
-            private final Consumer<T[]> eventsConsumer;
+        private static class BatchingRegistration extends AbstractRegistration {
+            private final Consumer<PipelineRecord[]> consumer;
             private final int eventsBatchingCount;
             private final long batchingFlushIntervalInMillis;
-            private final Queue<T> asyncEventsCache;
-            private final T[] asyncEvents;
-            private final AsyncEventSerde<T> asyncEventSerde;
+            private final Queue<PipelineRecord> freeRecords;
+            private final PipelineRecord[] records;
+            private final RecordSerde serde;
             private long lastFlushTimeStamp;
 
             BatchingRegistration(AsyncReaderSettings readerSettings,
-                                        QueueReader<T> queueReader, Consumer<T[]> eventsConsumer, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
-                                        AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
+                                        QueueReader queueReader, Consumer<PipelineRecord[]> consumer, Supplier<ByteBuffer> recordBuffers,
+                                        RecordSerde serde) {
                 super(queueReader);
-                this.eventsConsumer = eventsConsumer;
+                this.consumer = consumer;
                 this.eventsBatchingCount = readerSettings.getEventsBatching();
                 this.batchingFlushIntervalInMillis = readerSettings.getBatchingFlushInterval().toMillis();
-                this.asyncEventsCache = new ArrayDeque<>();
-                this.asyncEvents = (T[]) java.lang.reflect.Array.newInstance(eventClass, eventsBatchingCount);
+                this.freeRecords = new ArrayDeque<>();
+                this.records = new PipelineRecord[eventsBatchingCount];
                 this.lastFlushTimeStamp = System.currentTimeMillis();
                 for (int i = 0; i < eventsBatchingCount; i++) {
-                    this.asyncEventsCache.add(asyncEventInstanceProvider.instanciateAsyncEvent(this::onEventReleased));
+                    this.freeRecords.add(new PipelineRecord(recordBuffers.get(), this::onRecordReleased));
                 }
-                this.asyncEventSerde = asyncEventSerde;
+                this.serde = serde;
             }
 
-            void onEventReleased(T event) {
-                if (!asyncEventsCache.offer(event)) {
-                    log.error("Unable to return cached {} to full pool, abnormal situation", event.getClass().getSimpleName());
+            void onRecordReleased(PipelineRecord pipelineRecord) {
+                if (!freeRecords.offer(pipelineRecord)) {
+                    log.error("Unable to return a record to the full pool, abnormal situation");
                 }
             }
 
@@ -317,7 +317,7 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
                 return lastFlushTimeStamp + batchingFlushIntervalInMillis < now;
             }
 
-            int readAndNotifyEvents(long now) {
+            int readAndNotifyBatch(long now) {
                 int elementsInQueue = queueReader.getSize();
                 if (elementsInQueue == 0) {
                     return 0;
@@ -331,9 +331,9 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
 
                 if (elementsToRead > 0) {
                     lastFlushTimeStamp = now;
-                    Arrays.fill(asyncEvents, null);
+                    Arrays.fill(records, null);
                     readEvents(elementsToRead);
-                    eventsConsumer.accept(asyncEvents);
+                    consumer.accept(records);
                     confirmPolled();
                 }
                 return elementsToRead;
@@ -341,16 +341,16 @@ class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable
 
             private void readEvents(int elementsToRead) {
                 for (int i = 0; i < elementsToRead && isActiveRegistration(); i++) {
-                    T event = asyncEventsCache.poll();
-                    if (event == null) {
-                        log.error("Unable to borrow a cached AsyncEvent, abnormal situation");
+                    PipelineRecord pipelineRecord = freeRecords.poll();
+                    if (pipelineRecord == null) {
+                        log.error("Unable to borrow a record from the pool, abnormal situation");
                         return;
                     }
-                    if (queueReader.poll(asyncEventSerde, event)) {
-                        asyncEvents[i] = event;
+                    if (queueReader.poll(serde, pipelineRecord)) {
+                        records[i] = pipelineRecord;
                     } else {
-                        log.error("Unable to read an AsyncEvent from the queue, abnormal situation");
-                        event.release();
+                        log.error("Unable to read a record from the queue, abnormal situation");
+                        pipelineRecord.release();
                         return;
                     }
                 }

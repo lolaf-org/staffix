@@ -40,6 +40,7 @@ import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
 import java.nio.ByteBuffer;
 import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 
 /**
  * The threads the sessions of one async pipeline share: those reading their queues for the stores, those reading them
@@ -48,8 +49,8 @@ import java.util.function.BiPredicate;
 final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPipelines> implements MessagesPipelines {
 
     private final AsyncMessagesPipelineSettings settings;
-    private final QueueReaderThreads<PipelineRecord> storeThreads;
-    private final QueueReaderThreads<PipelineRecord> loggerThreads;
+    private final QueueReaderThreads storeThreads;
+    private final QueueReaderThreads loggerThreads;
     private final PretouchThread pretouchThread;
 
     AsyncMessagesPipelines(AsyncMessagesPipelineSettings settings) {
@@ -63,12 +64,12 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         this.pretouchThread = new PretouchThread(settings.getInstanceId(), settings.getThreadFactory(), settings.getQueue().getPretouchInterval());
     }
 
-    private QueueReaderThreads<PipelineRecord> threads(String target, AsyncReaderSettings readerSettings) {
+    private QueueReaderThreads threads(String target, AsyncReaderSettings readerSettings) {
         int bufferSize = settings.getMessageByteBufferSize();
-        AsyncEventInstanceProvider<PipelineRecord> records = settings.isUseDirectByteBuffer()
-                ? released -> new PipelineRecord(ByteBuffer.allocateDirect(bufferSize), released)
-                : released -> new PipelineRecord(ByteBuffer.allocate(bufferSize), released);
-        return new QueueReaderThreads<>(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, records);
+        Supplier<ByteBuffer> recordBuffers = settings.isUseDirectByteBuffer()
+                ? () -> ByteBuffer.allocateDirect(bufferSize)
+                : () -> ByteBuffer.allocate(bufferSize);
+        return new QueueReaderThreads(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, recordBuffers);
     }
 
     @Override

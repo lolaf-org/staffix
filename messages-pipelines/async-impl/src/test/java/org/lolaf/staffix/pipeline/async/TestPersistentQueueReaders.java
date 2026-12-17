@@ -18,15 +18,14 @@ package org.lolaf.staffix.pipeline.async;
 import net.openhft.chronicle.core.io.BackgroundResourceReleaser;
 import net.openhft.chronicle.core.time.SetTimeProvider;
 import net.openhft.chronicle.queue.rollcycles.TestRollCycles;
-import net.openhft.chronicle.wire.DocumentContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.version.FixRegularVersion;
-import org.lolaf.staffix.pipeline.async.TestPersistentQueue.TestingEvent;
 
 import java.io.File;
 import java.io.IOException;
@@ -45,6 +44,13 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.RECEIVED_AT;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.record;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.recordToReadInto;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * A queue with several readers, rolled to a new file by moving its clock rather than by waiting.
@@ -57,25 +63,15 @@ class TestPersistentQueueReaders {
     private Path directory;
     private SetTimeProvider time;
     private FixSessionId fixSessionId;
-    private AsyncEventSerde<TestingEvent> serde;
-    private PersistentQueue<TestingEvent> queue;
+    private RecordSerde serde;
+    private PersistentQueue queue;
 
     @BeforeEach
     void setup() {
         directory = Paths.get("target", "chronicle-readers-" + System.nanoTime());
         time = new SetTimeProvider(System.currentTimeMillis() * 1_000_000);
         fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "sender", "target");
-        serde = new AsyncEventSerde<>() {
-            @Override
-            public void deserialize(DocumentContext documentContext, TestingEvent event) {
-                event.value = documentContext.wire().getValueIn().readString();
-            }
-
-            @Override
-            public void serialize(DocumentContext documentContext, TestingEvent event) {
-                documentContext.wire().write().writeString(event.value);
-            }
-        };
+        serde = new RecordSerde.ForStore();
         queue = startedQueue(directory, STORE, LOGGER);
     }
 
@@ -85,8 +81,8 @@ class TestPersistentQueueReaders {
         BackgroundResourceReleaser.releasePendingResources();
     }
 
-    private PersistentQueue<TestingEvent> startedQueue(Path queueDirectory, String... readerNames) {
-        PersistentQueue<TestingEvent> created = new PersistentQueue<>(fixSessionId, List.of(readerNames));
+    private PersistentQueue startedQueue(Path queueDirectory, String... readerNames) {
+        PersistentQueue created = new PersistentQueue(fixSessionId, List.of(readerNames));
         created.start(AsyncQueueSettings.builder()
                 .asyncQueueDirectory(queueDirectory.toString())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
@@ -102,7 +98,7 @@ class TestPersistentQueueReaders {
 
     private void offer(String... values) {
         for (String value : values) {
-            queue.offer(serde, new TestingEvent(value));
+            queue.offer(record(value));
         }
     }
 
@@ -117,11 +113,11 @@ class TestPersistentQueueReaders {
     }
 
     private List<String> poll(String readerName, int count) {
-        QueueReader<TestingEvent> reader = queue.getReader(readerName);
+        QueueReader reader = queue.getReader(readerName);
         List<String> polled = new ArrayList<>();
-        TestingEvent event = new TestingEvent(null);
+        PipelineRecord event = recordToReadInto();
         while (polled.size() < count && reader.poll(serde, event)) {
-            polled.add(event.value);
+            polled.add(text(event));
         }
         return polled;
     }
@@ -160,22 +156,15 @@ class TestPersistentQueueReaders {
 
     @Test
     void anEventThatFailsToSerializeLeavesNothingForTheReaders() {
-        AsyncEventSerde<TestingEvent> failingHalfway = new AsyncEventSerde<>() {
-            @Override
-            public void deserialize(DocumentContext documentContext, TestingEvent event) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public void serialize(DocumentContext documentContext, TestingEvent event) {
-                documentContext.wire().write().writeString("half");
-                throw new IllegalStateException("test exception");
-            }
-        };
+        MessageType failsToSerialize = mock(MessageType.class);
+        when(failsToSerialize.serialized()).thenThrow(new IllegalStateException("test exception"));
+        PipelineRecord failingHalfway = new PipelineRecord();
+        failingHalfway.setHeader(RecordKind.SENT_MESSAGE, true, true);
+        failingHalfway.setLogTime(RECEIVED_AT);
+        failingHalfway.setMessage(failsToSerialize, message("b"));
         offer("a");
 
-        TestingEvent event = new TestingEvent("b");
-        assertThatThrownBy(() -> queue.offer(failingHalfway, event)).hasMessage("test exception");
+        assertThatThrownBy(() -> queue.offer(failingHalfway)).hasMessage("test exception");
         offer("c");
 
         assertThat(size(STORE)).isEqualTo(2);

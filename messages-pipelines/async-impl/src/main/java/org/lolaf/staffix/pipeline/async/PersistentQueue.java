@@ -46,13 +46,13 @@ import java.util.stream.Collectors;
  * slowest one decides how much is kept on disk.
  */
 @Slf4j
-class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
+class PersistentQueue implements Pretouchable {
 
     private final AtomicLong offers;
     private final FixSessionId fixSessionId;
     private final AtomicBoolean started;
-    private final Map<String, QueueReader<T>> readersByName;
-    private final QueueReader<T>[] readers;
+    private final Map<String, QueueReader> readersByName;
+    private final QueueReader[] readers;
     /**
      * Incremented on every {@link #start(AsyncQueueSettings, String)}, so that a {@link StoreFilesCleaner} can tell
      * whether a release notification belongs to the queue instance it was created for. Chronicle delivers those
@@ -92,13 +92,13 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         this.pretouchMissedPages = new AtomicLong();
         this.readersByName = new LinkedHashMap<>();
         for (String readerName : readerNames) {
-            readersByName.put(readerName, new QueueReader<>(this, fixSessionId, readerName));
+            readersByName.put(readerName, new QueueReader(this, fixSessionId, readerName));
         }
         this.readers = readersByName.values().toArray(new QueueReader[0]);
     }
 
-    QueueReader<T> getReader(String name) {
-        QueueReader<T> reader = readersByName.get(name);
+    QueueReader getReader(String name) {
+        QueueReader reader = readersByName.get(name);
         if (reader == null) {
             throw new IllegalArgumentException("No reader " + name + ", this queue has " + readersByName.keySet());
         }
@@ -134,11 +134,11 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         pretoucher = new QueuePretoucher(queue, settings.getPretouchAheadTime(),
                 settings.getPretouchMinAheadBytes(), pretouchMissedPages);
         long oldestBacklog = 0;
-        for (QueueReader<T> reader : readers) {
+        for (QueueReader reader : readers) {
             oldestBacklog = Math.max(oldestBacklog, reader.open(queue, name + "-" + reader.getName()));
         }
         offers.set(oldestBacklog);
-        for (QueueReader<T> reader : readers) {
+        for (QueueReader reader : readers) {
             reader.countFrom(oldestBacklog);
         }
         started.set(true);
@@ -158,7 +158,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         started.set(false);
         pretoucher.close();
         pretoucher = null;
-        for (QueueReader<T> reader : readers) {
+        for (QueueReader reader : readers) {
             reader.close();
         }
         queue.close();
@@ -172,13 +172,13 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
     }
 
     /**
-     * Appends an event. One that fails to serialize leaves nothing behind for the readers.
+     * Appends a record. One that fails to serialize leaves nothing behind for the readers.
      */
-    void offer(AsyncEventSerde<T> asyncEventSerde, T toSerialize) {
+    void offer(PipelineRecord pipelineRecord) {
         ExcerptAppender appender = ThreadLocalAppender.acquireThreadLocalAppender(queue);
         try (DocumentContext dc = appender.writingDocument()) {
             try {
-                asyncEventSerde.serialize(dc, toSerialize);
+                RecordSerde.serialize(dc, pipelineRecord);
             } catch (RuntimeException | Error e) {
                 dc.rollbackOnClose();
                 throw e;
@@ -226,7 +226,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
      */
     private int oldestConfirmedCycle() {
         int oldest = Integer.MAX_VALUE;
-        for (QueueReader<T> reader : readers) {
+        for (QueueReader reader : readers) {
             oldest = Math.min(oldest, reader.getConfirmedCycle());
         }
         return oldest;

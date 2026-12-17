@@ -49,7 +49,7 @@ final class StoreTarget extends QueueTarget {
     @Nullable
     private final SentFixMessage[] batchMessages;
 
-    StoreTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads<PipelineRecord> threads, StoreReaderSettings settings,
+    StoreTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, StoreReaderSettings settings,
                 FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
         super(fixSessionId, "store", queue.getStoreReader(), new RecordSerde.ForStore(), queue.getStoreBacklog(), threads, settings,
                 store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,

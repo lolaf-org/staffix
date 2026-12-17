@@ -89,6 +89,24 @@ class PipelineFixture implements AutoCloseable {
         return ByteBuffer.wrap(text.getBytes(StandardCharsets.US_ASCII));
     }
 
+    /**
+     * A record for the store only, holding {@code text} as its message.
+     */
+    static PipelineRecord record(String text) {
+        PipelineRecord pipelineRecord = new PipelineRecord();
+        pipelineRecord.setHeader(RecordKind.SENT_MESSAGE, true, false);
+        pipelineRecord.setMessage(null, message(text));
+        return pipelineRecord;
+    }
+
+    static PipelineRecord recordToReadInto() {
+        return new PipelineRecord(ByteBuffer.allocate(64), null);
+    }
+
+    static String text(PipelineRecord pipelineRecord) {
+        return StandardCharsets.US_ASCII.decode(pipelineRecord.getMessage().duplicate()).toString();
+    }
+
     void assertStored(String... writes) {
         await().untilAsserted(() -> assertThat(store.resource.writes).containsExactly(writes));
     }

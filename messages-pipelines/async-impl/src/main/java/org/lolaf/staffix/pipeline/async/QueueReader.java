@@ -30,10 +30,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * thread at a time polls it, then confirms or puts back what it polled.
  */
 @Slf4j
-final class QueueReader<T extends AsyncEvent> {
+final class QueueReader {
 
     @Getter(AccessLevel.PACKAGE)
-    private final PersistentQueue<T> queue;
+    private final PersistentQueue queue;
     private final FixSessionId fixSessionId;
     @Getter(AccessLevel.PACKAGE)
     private final String name;
@@ -53,7 +53,7 @@ final class QueueReader<T extends AsyncEvent> {
     @Getter(AccessLevel.PACKAGE)
     private volatile int confirmedCycle;
 
-    QueueReader(PersistentQueue<T> queue, FixSessionId fixSessionId, String name) {
+    QueueReader(PersistentQueue queue, FixSessionId fixSessionId, String name) {
         this.queue = queue;
         this.fixSessionId = fixSessionId;
         this.name = name;
@@ -107,7 +107,7 @@ final class QueueReader<T extends AsyncEvent> {
         return (int) (queue.offersCount() - polls.get());
     }
 
-    boolean poll(AsyncEventSerde<T> asyncEventSerde, T target) {
+    boolean poll(RecordSerde serde, PipelineRecord target) {
         ExcerptTailer localTailer = tailer;
         if (localTailer == null) {
             // the queue has been stopped while a reader thread was still polling it
@@ -118,7 +118,7 @@ final class QueueReader<T extends AsyncEvent> {
                 if (unconfirmedPolls++ == 0) {
                     firstUnconfirmedIndex = dc.index();
                 }
-                asyncEventSerde.deserialize(dc, target);
+                serde.deserialize(dc, target);
                 polls.getAndIncrement();
                 return true;
             }

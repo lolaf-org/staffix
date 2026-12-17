@@ -18,10 +18,8 @@ package org.lolaf.staffix.pipeline.async;
 import com.github.valfirst.slf4jtest.LoggingEvent;
 import com.github.valfirst.slf4jtest.TestLogger;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
-import lombok.AllArgsConstructor;
 import net.openhft.chronicle.core.io.BackgroundResourceReleaser;
 import net.openhft.chronicle.queue.rollcycles.TestRollCycles;
-import net.openhft.chronicle.wire.DocumentContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +36,9 @@ import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.record;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.recordToReadInto;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
 
 class TestPersistentQueue {
 
@@ -45,9 +46,10 @@ class TestPersistentQueue {
 
     FixSessionId fixSessionId;
     AsyncQueueSettings queueSettings;
-    PersistentQueue<TestingEvent> persistentQueue;
-    TestingEvent testingEvent;
-    AsyncEventSerde<TestingEvent> asyncEventSerde;
+    PersistentQueue persistentQueue;
+    PipelineRecord written;
+    PipelineRecord read;
+    RecordSerde serde;
 
     private static File[] queueFiles(File fixSessionDir) {
         return fixSessionDir.listFiles(f -> !f.getName().contains("metadata"));
@@ -60,23 +62,11 @@ class TestPersistentQueue {
                 .asyncQueueDirectory("./target/chronicle-" + System.currentTimeMillis())
                 .build();
 
-        persistentQueue = new PersistentQueue<>(fixSessionId, List.of(READER));
+        persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
 
-        testingEvent = new TestingEvent("test");
-
-        asyncEventSerde = new AsyncEventSerde<>() {
-            TestingEvent event;
-
-            @Override
-            public void deserialize(DocumentContext documentContext, TestingEvent testingEvent) {
-                testingEvent.value = documentContext.wire().getValueIn().readString();
-            }
-
-            @Override
-            public void serialize(DocumentContext documentContext, TestingEvent testingEvent) {
-                documentContext.wire().write().writeString(testingEvent.value);
-            }
-        };
+        written = record("test");
+        read = recordToReadInto();
+        serde = new RecordSerde.ForStore();
     }
 
     @AfterEach
@@ -98,7 +88,7 @@ class TestPersistentQueue {
 
         // one event per roll cycle, so each one ends up in its own queue file
         for (int i = 0; i < 5; i++) {
-            persistentQueue.offer(asyncEventSerde, new TestingEvent("test-" + i));
+            persistentQueue.offer(record("test-" + i));
             LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
         }
 
@@ -111,10 +101,10 @@ class TestPersistentQueue {
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(5);
 
         // no cycle file may be deleted before the tailer polled it, every offered event must still be readable
-        TestingEvent testingRead = new TestingEvent(null);
+        PipelineRecord testingRead = recordToReadInto();
         List<String> polled = new ArrayList<>();
-        while (persistentQueue.getReader(READER).poll(asyncEventSerde, testingRead)) {
-            polled.add(testingRead.value);
+        while (persistentQueue.getReader(READER).poll(serde, testingRead)) {
+            polled.add(text(testingRead));
         }
         assertThat(polled).containsExactly("test-0", "test-1", "test-2", "test-3", "test-4");
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
@@ -128,7 +118,7 @@ class TestPersistentQueue {
         persistentQueue.start(queueSettings, "test");
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingRead)).isFalse();
+        assertThat(persistentQueue.getReader(READER).poll(serde, testingRead)).isFalse();
         assertThat(queueFiles(fixSessionDir)).hasSize(1);
     }
 
@@ -151,21 +141,21 @@ class TestPersistentQueue {
 
         persistentQueue.start(queueSettings, "test");
         for (int i = 0; i < 500; i++) {
-            persistentQueue.offer(asyncEventSerde, new TestingEvent("test-" + i));
+            persistentQueue.offer(record("test-" + i));
         }
         persistentQueue.stop();
 
-        persistentQueue = new PersistentQueue<>(fixSessionId, List.of(READER));
+        persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
         persistentQueue.start(queueSettings, "test");
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(500);
 
         // deliver the release of the live cycle the start-up size probe queued, as Chronicle does asynchronously
         BackgroundResourceReleaser.releasePendingResources();
 
-        TestingEvent testingRead = new TestingEvent(null);
+        PipelineRecord testingRead = recordToReadInto();
         int polled = 0;
-        while (persistentQueue.getReader(READER).poll(asyncEventSerde, testingRead)) {
-            assertThat(testingRead.value).isEqualTo("test-" + polled++);
+        while (persistentQueue.getReader(READER).poll(serde, testingRead)) {
+            assertThat(text(testingRead)).isEqualTo("test-" + polled++);
             persistentQueue.getReader(READER).confirmPolled();
         }
         assertThat(polled).isEqualTo(500);
@@ -180,14 +170,14 @@ class TestPersistentQueue {
 
         persistentQueue.start(queueSettings, "test");
 
-        TestingEvent testingWrite = new TestingEvent("test1");
-        TestingEvent testingRead = new TestingEvent(null);
+        PipelineRecord testingWrite = record("test1");
+        PipelineRecord testingRead = recordToReadInto();
 
-        persistentQueue.offer(asyncEventSerde, testingWrite);
+        persistentQueue.offer(testingWrite);
 
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingRead)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, testingRead)).isTrue();
 
-        assertThat(testingRead.value).isEqualTo("test1");
+        assertThat(text(testingRead)).isEqualTo("test1");
     }
 
     @Test
@@ -197,28 +187,28 @@ class TestPersistentQueue {
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
 
-        persistentQueue.offer(asyncEventSerde, testingEvent);
+        persistentQueue.offer(written);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
         assertThat(persistentQueue.getReader(READER).getSize()).isPositive();
 
-        persistentQueue.offer(asyncEventSerde, testingEvent);
-        persistentQueue.offer(asyncEventSerde, testingEvent);
+        persistentQueue.offer(written);
+        persistentQueue.offer(written);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(3);
 
 
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(2);
 
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
 
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
 
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isFalse();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isFalse();
     }
 
     @Test
@@ -239,8 +229,8 @@ class TestPersistentQueue {
 
         persistentQueue.start(queueSettings, "test");
 
-        persistentQueue.offer(asyncEventSerde, testingEvent);
-        persistentQueue.offer(asyncEventSerde, testingEvent);
+        persistentQueue.offer(written);
+        persistentQueue.offer(written);
 
         persistentQueue.stop();
 
@@ -253,7 +243,7 @@ class TestPersistentQueue {
     void aSingleEventLeftIsCountedOnRestart() {
         persistentQueue.start(queueSettings, "test");
         offer("a", "b");
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
         persistentQueue.getReader(READER).confirmPolled();
 
         persistentQueue.stop();
@@ -269,11 +259,11 @@ class TestPersistentQueue {
 
         persistentQueue.start(queueSettings, "test");
 
-        persistentQueue.offer(asyncEventSerde, testingEvent);
-        persistentQueue.offer(asyncEventSerde, testingEvent);
+        persistentQueue.offer(written);
+        persistentQueue.offer(written);
 
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isTrue();
-        assertThat(persistentQueue.getReader(READER).poll(asyncEventSerde, testingEvent)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
+        assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
         persistentQueue.getReader(READER).confirmPolled();
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
 
@@ -285,17 +275,17 @@ class TestPersistentQueue {
     }
 
     private List<String> pollAll() {
-        TestingEvent read = new TestingEvent(null);
+        PipelineRecord read = recordToReadInto();
         List<String> polled = new ArrayList<>();
-        while (persistentQueue.getReader(READER).poll(asyncEventSerde, read)) {
-            polled.add(read.value);
+        while (persistentQueue.getReader(READER).poll(serde, read)) {
+            polled.add(text(read));
         }
         return polled;
     }
 
     private void offer(String... values) {
         for (String value : values) {
-            persistentQueue.offer(asyncEventSerde, new TestingEvent(value));
+            persistentQueue.offer(record(value));
         }
     }
 
@@ -532,14 +522,4 @@ class TestPersistentQueue {
         return persistentQueue.pretouchMissedPages() - missedBefore;
     }
 
-    @AllArgsConstructor
-    public static final class TestingEvent implements AsyncEvent {
-
-        public String value;
-
-        @Override
-        public void release() {
-            // nothing to do
-        }
-    }
 }

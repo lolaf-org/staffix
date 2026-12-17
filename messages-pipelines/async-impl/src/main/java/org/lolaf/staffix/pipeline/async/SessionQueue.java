@@ -45,7 +45,7 @@ final class SessionQueue {
     private final FixSessionId fixSessionId;
     private final AsyncQueueSettings settings;
     private final PretouchThread pretouchThread;
-    private final PersistentQueue<PipelineRecord> queue;
+    private final PersistentQueue queue;
     private final PipelineRecord pipelineRecord;
     @Getter
     private final TargetBacklog storeBacklog;
@@ -64,7 +64,7 @@ final class SessionQueue {
         this.fixSessionId = fixSessionId;
         this.settings = settings;
         this.pretouchThread = pretouchThread;
-        this.queue = new PersistentQueue<>(fixSessionId, List.of(STORE_READER, LOGGER_READER));
+        this.queue = new PersistentQueue(fixSessionId, List.of(STORE_READER, LOGGER_READER));
         this.pipelineRecord = new PipelineRecord();
         this.storeBacklog = new TargetBacklog();
         this.loggerBacklog = new TargetBacklog();
@@ -73,11 +73,11 @@ final class SessionQueue {
                 .evaluator(appendFailure.withClearDelay(alertClearDelay)).onlyWhileActive(false).build();
     }
 
-    QueueReader<PipelineRecord> getStoreReader() {
+    QueueReader getStoreReader() {
         return queue.getReader(STORE_READER);
     }
 
-    QueueReader<PipelineRecord> getLoggerReader() {
+    QueueReader getLoggerReader() {
         return queue.getReader(LOGGER_READER);
     }
 
@@ -172,7 +172,7 @@ final class SessionQueue {
 
     private void append() {
         try {
-            queue.offer(RecordSerde.WRITER, pipelineRecord);
+            queue.offer(pipelineRecord);
         } catch (Exception ex) {
             lost(ex);
             return;

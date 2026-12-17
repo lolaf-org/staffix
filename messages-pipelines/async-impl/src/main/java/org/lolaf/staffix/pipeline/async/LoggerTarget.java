@@ -47,7 +47,7 @@ final class LoggerTarget extends QueueTarget {
     /**
      * @param loggerSettings null for a session without a logger: its queue is still read, so that its files go
      */
-    LoggerTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads<PipelineRecord> threads, LoggerReaderSettings settings,
+    LoggerTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, LoggerReaderSettings settings,
                  Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
         super(fixSessionId, "logger", queue.getLoggerReader(), new RecordSerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
                 settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,

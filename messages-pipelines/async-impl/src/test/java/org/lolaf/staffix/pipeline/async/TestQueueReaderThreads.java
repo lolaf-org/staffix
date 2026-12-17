@@ -15,10 +15,8 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
-import lombok.AllArgsConstructor;
 import net.openhft.chronicle.core.io.BackgroundResourceReleaser;
 import net.openhft.chronicle.queue.rollcycles.TestRollCycles;
-import net.openhft.chronicle.wire.DocumentContext;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +28,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
 import java.io.File;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,10 +39,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
-import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.record;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
 
 class TestQueueReaderThreads {
 
@@ -53,11 +53,11 @@ class TestQueueReaderThreads {
     private static final String PRETOUCH_THREAD = "Staffix-async-queue-pretoucher-test";
 
     FixSessionId fixSessionId;
-    QueueReaderThreads<TestAsyncEvent> readerThreads;
+    QueueReaderThreads readerThreads;
     AsyncQueueSettings queueSettings;
     AsyncReaderSettings readerSettings;
-    PersistentQueue<TestAsyncEvent> persistentQueue;
-    AsyncEventSerde<TestAsyncEvent> asyncEventSerde;
+    PersistentQueue persistentQueue;
+    RecordSerde serde;
     @Nullable
     PretouchThread pretouchThread;
 
@@ -73,13 +73,8 @@ class TestQueueReaderThreads {
                 .collect(java.util.stream.Collectors.toList());
     }
 
-    private QueueReaderThreads<TestAsyncEvent> readerThreads(AsyncReaderSettings settings) {
-        return new QueueReaderThreads<>(settings, Thread::new, "test", new AsyncEventInstanceProvider<>() {
-            @Override
-            public TestAsyncEvent instanciateAsyncEvent(Consumer<TestAsyncEvent> releaseCallback) {
-                return new TestAsyncEvent(releaseCallback, null);
-            }
-        });
+    private QueueReaderThreads readerThreads(AsyncReaderSettings settings) {
+        return new QueueReaderThreads(settings, Thread::new, "test", () -> ByteBuffer.allocate(64));
     }
 
     @BeforeEach
@@ -92,20 +87,10 @@ class TestQueueReaderThreads {
                 .readerThreadMaxEventsPerSession(10)
                 .build();
 
-        persistentQueue = new PersistentQueue<>(fixSessionId, List.of(READER));
+        persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
 
         readerThreads = readerThreads(readerSettings);
-        asyncEventSerde = new AsyncEventSerde<>() {
-            @Override
-            public void deserialize(DocumentContext documentContext, TestAsyncEvent deserializeTarget) {
-                deserializeTarget.testString = documentContext.wire().getValueIn().readString();
-            }
-
-            @Override
-            public void serialize(DocumentContext documentContext, TestAsyncEvent toSerialize) {
-                documentContext.wire().getValueOut().writeString(toSerialize.testString);
-            }
-        };
+        serde = new RecordSerde.ForStore();
     }
 
     @AfterEach
@@ -123,10 +108,10 @@ class TestQueueReaderThreads {
         persistentQueue.start(queueSettings, "test");
         readerThreads.start();
         AtomicInteger consumed = new AtomicInteger();
-        readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), asyncEventSerde);
+        readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), serde);
 
         for (int i = 0; i < 1000; i++) {
-            persistentQueue.offer(asyncEventSerde, new TestAsyncEvent(null, "test"));
+            persistentQueue.offer(record("test"));
         }
 
         await().untilAsserted(() -> assertThat(consumed).hasValue(1000));
@@ -168,8 +153,8 @@ class TestQueueReaderThreads {
                     interrupted.set(true);
                 }
             }
-        }, asyncEventSerde);
-        persistentQueue.offer(asyncEventSerde, new TestAsyncEvent(null, "test"));
+        }, serde);
+        persistentQueue.offer(record("test"));
         await().atMost(Duration.ofSeconds(5)).untilTrue(consuming);
 
         readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
@@ -209,7 +194,7 @@ class TestQueueReaderThreads {
         pretouchThread.start();
         readerThreads.start();
         List<String> consumed = Collections.synchronizedList(new ArrayList<>());
-        readerThreads.register(persistentQueue.getReader(READER), event -> consumed.add(event.testString), asyncEventSerde);
+        readerThreads.register(persistentQueue.getReader(READER), event -> consumed.add(text(event)), serde);
         await().untilAsserted(() -> assertThat(threadsStillAlive(PRETOUCH_THREAD)).hasSize(1));
 
         List<String> offered = new ArrayList<>();
@@ -217,7 +202,7 @@ class TestQueueReaderThreads {
         long giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (cycleFiles.size() < 4 && System.nanoTime() < giveUpAt) {
             String value = "event-" + offered.size();
-            persistentQueue.offer(asyncEventSerde, new TestAsyncEvent(null, value));
+            persistentQueue.offer(record(value));
             offered.add(value);
             if (offered.size() % 100 == 0) {
                 cycleFiles.addAll(List.of(cycleFiles(queueDir)));
@@ -237,21 +222,6 @@ class TestQueueReaderThreads {
 
     private static String[] cycleFiles(File queueDir) {
         return queueDir.list((dir, name) -> name.endsWith(".cq4"));
-    }
-
-    @AllArgsConstructor
-    private static final class TestAsyncEvent implements AsyncEvent {
-
-        private final Consumer<TestAsyncEvent> releaseCallback;
-
-        String testString;
-
-        @Override
-        public void release() {
-            if (releaseCallback != null) {
-                releaseCallback.accept(this);
-            }
-        }
     }
 
 }
