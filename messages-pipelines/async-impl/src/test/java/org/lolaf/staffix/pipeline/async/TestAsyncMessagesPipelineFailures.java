@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.batching;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -59,7 +60,6 @@ import static org.mockito.Mockito.when;
  */
 class TestAsyncMessagesPipelineFailures {
 
-    private static final MessageType ORDER = MessageType.of("D", false);
     private static final UTCTime NOW = Clock.VoidClock.getInstance().now();
 
     private final TestLogger storeLog = TestLoggerFactory.getTestLogger(StoreTarget.class);
@@ -480,7 +480,7 @@ class TestAsyncMessagesPipelineFailures {
     @Test
     void readingBackFailsRatherThanMissAMessage() throws InterruptedException {
         fixture.start(fixture.settings().storeReader(StoreReaderSettings.builder()
-                .findWaitForEmptyQueueTimeout(Duration.ofMillis(100)).build()).build());
+                .findWaitTimeout(Duration.ofMillis(100)).build()).build());
         SessionPipeline session = fixture.pipeline.getSession();
         fixture.store.resource.holdNextWrite(false);
         send(1, 1);

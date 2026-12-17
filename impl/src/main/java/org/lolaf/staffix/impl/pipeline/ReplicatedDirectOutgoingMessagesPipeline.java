@@ -24,11 +24,11 @@ import java.nio.ByteBuffer;
 /**
  * As {@link DirectOutgoingMessagesPipeline}, the store also replicating the message, which needs its type.
  */
-class AsyncReplicatedDirectOutgoingMessagesPipeline extends DirectOutgoingMessagesPipeline {
+class ReplicatedDirectOutgoingMessagesPipeline extends DirectOutgoingMessagesPipeline {
 
     final ReplicatedStore replicatedStore;
 
-    AsyncReplicatedDirectOutgoingMessagesPipeline(ReplicatedStore store, FixMessagesLogger.Logger logger, Clock clock) {
+    ReplicatedDirectOutgoingMessagesPipeline(ReplicatedStore store, FixMessagesLogger.Logger logger, Clock clock) {
         super(store, logger, clock);
         this.replicatedStore = store;
     }

@@ -39,8 +39,27 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
     private static final byte DOUBLE_PARAM = 2;
     private static final byte STRING_PARAM = 3;
 
+    /**
+     * What the session writes its records with; it reads none.
+     */
+    static final AsyncEventSerde<PipelineRecord> WRITER = new AsyncEventSerde<>() {
+        @Override
+        public void serialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
+            write(documentContext, pipelineRecord);
+        }
+
+        @Override
+        public void deserialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
+            throw new UnsupportedOperationException();
+        }
+    };
+
     @Override
     public final void serialize(DocumentContext documentContext, PipelineRecord pipelineRecord) {
+        write(documentContext, pipelineRecord);
+    }
+
+    private static void write(DocumentContext documentContext, PipelineRecord pipelineRecord) {
         Bytes<?> bytes = documentContext.wire().bytes();
         bytes.writeByte((byte) ((pipelineRecord.isForStore() ? FOR_STORE : 0) | (pipelineRecord.isForLogger() ? FOR_LOGGER : 0)));
         bytes.writeByte(pipelineRecord.getKind().getCode());
@@ -104,7 +123,7 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
 
     private static void readHeader(Bytes<?> bytes, PipelineRecord pipelineRecord) {
         int targets = bytes.readByte();
-        pipelineRecord.of(RecordKind.from(bytes.readByte()), (targets & FOR_STORE) != 0, (targets & FOR_LOGGER) != 0);
+        pipelineRecord.setHeader(RecordKind.from(bytes.readByte()), (targets & FOR_STORE) != 0, (targets & FOR_LOGGER) != 0);
     }
 
     /**
@@ -146,7 +165,7 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
 
         @Override
         void read(Bytes<?> bytes, PipelineRecord pipelineRecord) {
-            pipelineRecord.withSequenceNumber(bytes.readLong());
+            pipelineRecord.setSequenceNumber(bytes.readLong());
             if (pipelineRecord.getKind() != RecordKind.SENT_MESSAGE) {
                 return;
             }
@@ -154,7 +173,7 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
                 bytes.readSkip(LOG_TIME_LENGTH);
                 bytes.readSkip(bytes.readUnsignedByte());
             }
-            pipelineRecord.withMessage(null, readMessage(bytes, pipelineRecord));
+            pipelineRecord.setMessage(null, readMessage(bytes, pipelineRecord));
         }
     }
 
@@ -181,10 +200,10 @@ abstract class RecordSerde implements AsyncEventSerde<PipelineRecord> {
             pipelineRecord.getLogTime().from(bytes.readLong(), bytes.readInt());
             if (pipelineRecord.getLogEventType().isMessageEvent()) {
                 MessageType messageType = readMessageType(bytes);
-                pipelineRecord.withMessage(messageType, readMessage(bytes, pipelineRecord));
+                pipelineRecord.setMessage(messageType, readMessage(bytes, pipelineRecord));
             } else {
                 String event = bytes.readUtf8();
-                pipelineRecord.withEvent(event, pipelineRecord.getKind() == RecordKind.EVENT_WITH_PARAMS ? readParams(bytes) : null);
+                pipelineRecord.setEvent(event, pipelineRecord.getKind() == RecordKind.EVENT_WITH_PARAMS ? readParams(bytes) : null);
             }
         }
 

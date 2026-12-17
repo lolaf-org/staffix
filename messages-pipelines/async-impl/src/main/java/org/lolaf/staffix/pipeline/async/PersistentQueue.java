@@ -39,19 +39,14 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
- * The queue between the FIX thread and the consumer doing the real write, backed by Chronicle Queue so it
- * survives a restart.
- *
- * <p>Durable rather than in-memory because the point of an asynchronous store is to move the write off the
- * message path, not to make it optional - an event already queued must still be written after a crash.
+ * A session's queue, between its thread and the readers writing to its store and its logger, backed by Chronicle Queue
+ * so it survives a restart: a record queued is still written after a crash.
  *
  * <p>Each {@link QueueReader} gets every event, at its own pace. A file goes once all of them are past it, so the
  * slowest one decides how much is kept on disk.
  */
 @Slf4j
 class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
-
-    private static final String SINGLE_READER = "";
 
     private final AtomicLong offers;
     private final FixSessionId fixSessionId;
@@ -85,17 +80,10 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
     private long pretouchMissedPagesAtStart;
 
     /**
-     * A queue with one reader, see {@link #getReader()}.
-     */
-    public PersistentQueue(FixSessionId fixSessionId) {
-        this(fixSessionId, List.of(SINGLE_READER));
-    }
-
-    /**
      * A queue with one reader per name. A name is what a reader's position is stored under: one added to an existing
      * queue reads it from its oldest file, and one no longer given no longer keeps a file from being deleted.
      */
-    public PersistentQueue(FixSessionId fixSessionId, Collection<String> readerNames) {
+    PersistentQueue(FixSessionId fixSessionId, Collection<String> readerNames) {
         this.offers = new AtomicLong();
         this.fixSessionId = fixSessionId;
         this.started = new AtomicBoolean();
@@ -109,14 +97,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         this.readers = readersByName.values().toArray(new QueueReader[0]);
     }
 
-    /**
-     * The reader of a queue made with a single one.
-     */
-    public QueueReader<T> getReader() {
-        return getReader(SINGLE_READER);
-    }
-
-    public QueueReader<T> getReader(String name) {
+    QueueReader<T> getReader(String name) {
         QueueReader<T> reader = readersByName.get(name);
         if (reader == null) {
             throw new IllegalArgumentException("No reader " + name + ", this queue has " + readersByName.keySet());
@@ -124,7 +105,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
         return reader;
     }
 
-    public void start(AsyncQueueSettings settings, String type) {
+    void start(AsyncQueueSettings settings, String type) {
         if (queue != null) {
             return;
         }
@@ -154,9 +135,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 settings.getPretouchMinAheadBytes(), pretouchMissedPages);
         long oldestBacklog = 0;
         for (QueueReader<T> reader : readers) {
-            // a single reader's position has always been stored under the queue's own name
-            String positionName = reader.getName().isEmpty() ? name : name + "-" + reader.getName();
-            oldestBacklog = Math.max(oldestBacklog, reader.open(queue, positionName));
+            oldestBacklog = Math.max(oldestBacklog, reader.open(queue, name + "-" + reader.getName()));
         }
         offers.set(oldestBacklog);
         for (QueueReader<T> reader : readers) {
@@ -168,11 +147,11 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 type, fixSessionId, unprocessedElements(), oldestConfirmedCycle());
     }
 
-    public boolean isStarted() {
+    boolean isStarted() {
         return started.get();
     }
 
-    public void stop() {
+    void stop() {
         if (queue == null) {
             return;
         }
@@ -188,14 +167,14 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
                 fixSessionId, unprocessedElements(), pretouchMissedPages.get() - pretouchMissedPagesAtStart);
     }
 
-    public long offersCount() {
+    long offersCount() {
         return offers.get();
     }
 
     /**
      * Appends an event. One that fails to serialize leaves nothing behind for the readers.
      */
-    public void offer(AsyncEventSerde<T> asyncEventSerde, T toSerialize) {
+    void offer(AsyncEventSerde<T> asyncEventSerde, T toSerialize) {
         ExcerptAppender appender = ThreadLocalAppender.acquireThreadLocalAppender(queue);
         try (DocumentContext dc = appender.writingDocument()) {
             try {
@@ -223,7 +202,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
      * Pages the writer reached before the pretouch thread, each a page fault on the writer's thread, since this queue
      * was created: it never goes down, a restart included. The stop log line gives the run's own share.
      */
-    public long pretouchMissedPages() {
+    long pretouchMissedPages() {
         return pretouchMissedPages.get();
     }
 
@@ -255,7 +234,7 @@ class PersistentQueue<T extends AsyncEvent> implements Pretouchable {
 
     private String unprocessedElements() {
         return Arrays.stream(readers)
-                .map(reader -> reader.getName().isEmpty() ? String.valueOf(reader.getSize()) : reader.getName() + "=" + reader.getSize())
+                .map(reader -> reader.getName() + "=" + reader.getSize())
                 .collect(Collectors.joining(", "));
     }
 

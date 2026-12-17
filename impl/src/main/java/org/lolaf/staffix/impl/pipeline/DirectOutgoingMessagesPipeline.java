@@ -91,8 +91,8 @@ class DirectOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
         int limit = message.limit();
         try {
             logger.logOutgoing(clock.now(), messageType, message);
-        } catch (Exception ex) {
-            log.warn("Failed to log message", ex);
+        } catch (FixMessagesLogger.LoggingException ex) {
+            log.warn("Failed to log a sent message", ex);
         }
         message.limit(limit).position(position);
     }

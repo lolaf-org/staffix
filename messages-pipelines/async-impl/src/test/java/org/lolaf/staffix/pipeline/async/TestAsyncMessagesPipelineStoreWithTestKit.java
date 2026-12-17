@@ -44,7 +44,7 @@ class TestAsyncMessagesPipelineStoreWithTestKit
         fixture = new PipelineFixture();
         // a find waits for the whole backlog the test's unthrottled writer builds, longer on a slow machine
         fixture.create(fixture.settings().storeReader(StoreReaderSettings.builder()
-                .findWaitForEmptyQueueTimeout(Duration.ofSeconds(30)).build()).build());
+                .findWaitTimeout(Duration.ofSeconds(30)).build()).build());
         fixture.pipeline = null;
     }
 

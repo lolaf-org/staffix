@@ -41,7 +41,6 @@ final class StoreTarget extends QueueTarget {
     private final FixSessionMessagesStore store;
     @Nullable
     private final BatchingFixSessionMessagesStore batchingStore;
-    private final TargetBacklog backlog;
     private final StoreReaderSettings settings;
     private final AtomicLong lostMessages;
     /**
@@ -50,7 +49,7 @@ final class StoreTarget extends QueueTarget {
     @Nullable
     private final SentFixMessage[] batchMessages;
 
-    StoreTarget(FixSessionId fixSessionId, SessionQueue queue, AsyncStoreThreads<PipelineRecord> threads, StoreReaderSettings settings,
+    StoreTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads<PipelineRecord> threads, StoreReaderSettings settings,
                 FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
         super(fixSessionId, "store", queue.getStoreReader(), new RecordSerde.ForStore(), queue.getStoreBacklog(), threads, settings,
                 store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,
@@ -65,7 +64,6 @@ final class StoreTarget extends QueueTarget {
         this.store = store;
         this.batchingStore = batching ? (BatchingFixSessionMessagesStore) store : null;
         this.batchMessages = batching ? new SentFixMessage[settings.getEventsBatching()] : null;
-        this.backlog = queue.getStoreBacklog();
         this.settings = settings;
         this.lostMessages = new AtomicLong();
     }
@@ -88,7 +86,7 @@ final class StoreTarget extends QueueTarget {
         startReading();
         Duration flushDelay = settings.getFlushPendingMessagesOnStartupDelay();
         flush(flushDelay == null ? null : Deadline.of(flushDelay));
-        long pending = backlog.getPending();
+        long pending = getBacklog().getPending();
         if (pending > 0) {
             stopMe(Deadline.immediate());
             throw new StartStopException("The store of FIX session " + fixSessionId + " still has " + pending
@@ -117,7 +115,8 @@ final class StoreTarget extends QueueTarget {
      */
     private void awaitWhatWasSentBefore() {
         failFindIfWaitingForResource();
-        Duration timeout = settings.getFindWaitForEmptyQueueTimeout();
+        TargetBacklog backlog = getBacklog();
+        Duration timeout = settings.getFindWaitTimeout();
         long offeredBefore = backlog.getOffered();
         if (timeout == null || backlog.isProcessedUpTo(offeredBefore)) {
             return;

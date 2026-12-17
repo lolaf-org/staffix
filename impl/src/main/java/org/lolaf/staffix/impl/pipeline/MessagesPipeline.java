@@ -56,7 +56,7 @@ public class MessagesPipeline {
     public static MessagesPipeline directAsyncReplicated(FixSessionMessagesStore store, SessionReplication replication,
                                                          FixMessagesLogger.Logger logger, Clock clock) {
         ReplicatedStore replicated = new ReplicatedStore(store, replication);
-        return direct(new AsyncReplicatedDirectOutgoingMessagesPipeline(replicated, logger, clock), replicated, logger);
+        return direct(new ReplicatedDirectOutgoingMessagesPipeline(replicated, logger, clock), replicated, logger);
     }
 
     /**

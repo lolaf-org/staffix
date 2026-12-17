@@ -27,11 +27,11 @@ import java.util.function.BiPredicate;
 /**
  * Queues the sequence number expected next, then replicates it.
  */
-final class AsyncReplicatedIncomingMessagesPipeline extends AsyncIncomingMessagesPipeline {
+final class ReplicatedIncomingMessagesPipeline extends AsyncIncomingMessagesPipeline {
 
     private final SessionReplication replication;
 
-    AsyncReplicatedIncomingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+    ReplicatedIncomingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
                                             BiPredicate<MessageType, LogEventType> loggerFilter, SessionReplication replication) {
         super(store, queue, logger, loggerFilter);
         this.replication = replication;

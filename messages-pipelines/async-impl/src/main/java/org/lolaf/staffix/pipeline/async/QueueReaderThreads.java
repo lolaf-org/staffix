@@ -33,36 +33,36 @@ import java.util.function.ToLongFunction;
  * The consumer threads draining the queues into the stores or loggers.
  */
 @Slf4j
-class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<AsyncStoreThreads<T>> {
+class QueueReaderThreads<T extends AsyncEvent> extends Startable.SimpleStartable<QueueReaderThreads<T>> {
 
-    private final AsyncStoreThread<T>[] asyncStoreThreads;
+    private final QueueReaderThread<T>[] readerThreads;
     private final AsyncReaderSettings readerSettings;
     private int nextRegisterIndex;
 
     /**
-     * Creates {@code readerThreadsCount} reader threads, named after {@code instanceId}, which run only once started.
+     * Creates {@code readerThreadsCount} reader threads, named after {@code threadNamePrefix}, which run only once started.
      */
-    AsyncStoreThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String instanceId,
+    QueueReaderThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String threadNamePrefix,
                       AsyncEventInstanceProvider<T> asyncEventInstanceProvider) {
         this.readerSettings = readerSettings;
-        this.asyncStoreThreads = new AsyncStoreThread[readerSettings.getReaderThreadsCount()];
+        this.readerThreads = new QueueReaderThread[readerSettings.getReaderThreadsCount()];
         for (int i = 0; i < readerSettings.getReaderThreadsCount(); i++) {
-            asyncStoreThreads[i] = new AsyncStoreThread<>(instanceId, i, readerSettings.getReaderThreadsIdleStrategy().get(),
-                    readerSettings.getReaderThreadMaxEventsProcessingPerStore(), asyncEventInstanceProvider, threadFactory);
+            readerThreads[i] = new QueueReaderThread<>(threadNamePrefix, i, readerSettings.getReaderThreadsIdleStrategy().get(),
+                    readerSettings.getReaderThreadMaxEventsPerSession(), asyncEventInstanceProvider, threadFactory);
         }
     }
 
     @Override
     protected void startMe() throws StartStopException {
-        for (AsyncStoreThread<T> asyncStoreThread : asyncStoreThreads) {
-            asyncStoreThread.start();
+        for (QueueReaderThread<T> readerThread : readerThreads) {
+            readerThread.start();
         }
     }
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        for (AsyncStoreThread<T> asyncStoreThread : asyncStoreThreads) {
-            asyncStoreThread.stop(stopDeadline);
+        for (QueueReaderThread<T> readerThread : readerThreads) {
+            readerThread.stop(stopDeadline);
         }
     }
 
@@ -72,19 +72,19 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
      * waiting or the flush interval has passed. It must release each event, which returns it to the pool. What it does
      * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    public synchronized void registerBatching(QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
+    synchronized void registerBatching(QueueReader<T> queueReader, Consumer<T[]> eventsConsumer,
                                               AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
-        if (nextRegisterIndex >= asyncStoreThreads.length) {
+        if (nextRegisterIndex >= readerThreads.length) {
             nextRegisterIndex = 0;
         }
-        asyncStoreThreads[nextRegisterIndex++].registerBatching(readerSettings, queueReader, eventsConsumer, asyncEventSerde, eventClass);
+        readerThreads[nextRegisterIndex++].registerBatching(readerSettings, queueReader, eventsConsumer, asyncEventSerde, eventClass);
     }
 
     /**
      * Returns false when the reader thread is still inside {@code eventsConsumer} once {@code deadline} expires (waiting
      * at least a second): the caller must then expect a late call into it.
      */
-    public boolean unregisterBatching(Consumer<T[]> eventsConsumer, Deadline deadline) {
+    boolean unregisterBatching(Consumer<T[]> eventsConsumer, Deadline deadline) {
         return removeAndAwait(eventsConsumer, t -> t.unRegisterBatching(eventsConsumer), deadline);
     }
 
@@ -93,30 +93,30 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
      * The event handed to the consumer is reused once it returns, so it must not be kept. What it does not return to
      * the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    public synchronized void register(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
+    synchronized void register(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
                                       AsyncEventSerde<T> asyncEventSerde) {
-        if (nextRegisterIndex >= asyncStoreThreads.length) {
+        if (nextRegisterIndex >= readerThreads.length) {
             nextRegisterIndex = 0;
         }
-        asyncStoreThreads[nextRegisterIndex++].register(queueReader, eventsConsumer, asyncEventSerde);
+        readerThreads[nextRegisterIndex++].register(queueReader, eventsConsumer, asyncEventSerde);
     }
 
     /**
      * Returns false when the reader thread is still inside {@code eventsConsumer} once {@code deadline} expires (waiting
      * at least a second): the caller must then expect a late call into it.
      */
-    public boolean unregister(Consumer<T> eventsConsumer, Deadline deadline) {
+    boolean unregister(Consumer<T> eventsConsumer, Deadline deadline) {
         return removeAndAwait(eventsConsumer, t -> t.unRegister(eventsConsumer), deadline);
     }
 
-    private boolean removeAndAwait(Object eventsConsumer, ToLongFunction<AsyncStoreThread<T>> unRegister, Deadline deadline) {
-        AsyncStoreThread<T> owner = null;
+    private boolean removeAndAwait(Object eventsConsumer, ToLongFunction<QueueReaderThread<T>> unRegister, Deadline deadline) {
+        QueueReaderThread<T> owner = null;
         long operationsCountAtRemoval = NOT_REGISTERED;
         synchronized (this) {
-            for (AsyncStoreThread<T> asyncStoreThread : asyncStoreThreads) {
-                operationsCountAtRemoval = unRegister.applyAsLong(asyncStoreThread);
+            for (QueueReaderThread<T> readerThread : readerThreads) {
+                operationsCountAtRemoval = unRegister.applyAsLong(readerThread);
                 if (operationsCountAtRemoval != NOT_REGISTERED) {
-                    owner = asyncStoreThread;
+                    owner = readerThread;
                     break;
                 }
             }
@@ -127,11 +127,11 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
     private static final long NOT_REGISTERED = -1;
     private static final Duration MIN_UNREGISTRATION_WAIT = Duration.ofSeconds(1);
 
-    private static class AsyncStoreThread<T extends AsyncEvent> implements Runnable {
+    private static class QueueReaderThread<T extends AsyncEvent> implements Runnable {
 
         private final Map<Consumer<T>, Registration<T>> registrations;
         private final Map<Consumer<T[]>, BatchingRegistration<T>> batchingRegistrations;
-        private final int maxEventsProcessingPerStore;
+        private final int maxEventsPerSession;
         private final AsyncEventInstanceProvider<T> asyncEventInstanceProvider;
         private final AtomicLong threadOperationsCounter;
         private final IdleStrategy idleStrategy;
@@ -139,17 +139,17 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
         private volatile Registration<T>[] registrationsArray;
         private volatile BatchingRegistration<T>[] batchingRegistrationsArray;
 
-        public AsyncStoreThread(String instanceId, int instance, IdleStrategy idleStrategy,
-                                int maxEventsProcessingPerStore, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
+        QueueReaderThread(String threadNamePrefix, int instance, IdleStrategy idleStrategy,
+                                int maxEventsPerSession, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
                                 ThreadFactory threadFactory) {
             this.registrations = new HashMap<>();
             this.batchingRegistrations = new HashMap<>();
             this.batchingRegistrationsArray = new BatchingRegistration[0];
             this.registrationsArray = new Registration[0];
-            this.maxEventsProcessingPerStore = maxEventsProcessingPerStore;
+            this.maxEventsPerSession = maxEventsPerSession;
             this.asyncEventInstanceProvider = asyncEventInstanceProvider;
             this.idleStrategy = idleStrategy;
-            this.thread = new StoppableThread("Staffix-async-queue-reader-" + instanceId + "-" + instance, threadFactory,
+            this.thread = new StoppableThread("Staffix-async-queue-reader-" + threadNamePrefix + "-" + instance, threadFactory,
                     this);
             this.threadOperationsCounter = new AtomicLong();
         }
@@ -219,7 +219,7 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
                 long now = System.currentTimeMillis();
                 Registration<T>[] localRegistrationsArray = registrationsArray;
                 for (Registration<T> r : localRegistrationsArray) {
-                    readOperations += r.readAndNotifyEvent(maxEventsProcessingPerStore);
+                    readOperations += r.readAndNotifyEvent(maxEventsPerSession);
                 }
                 BatchingRegistration<T>[] localBatchingRegistrationsArray = batchingRegistrationsArray;
                 for (BatchingRegistration<T> r : localBatchingRegistrationsArray) {
@@ -234,7 +234,7 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
             final QueueReader<T> queueReader;
             private final AtomicBoolean activeRegistration;
 
-            public AbstractRegistration(QueueReader<T> queueReader) {
+            AbstractRegistration(QueueReader<T> queueReader) {
                 this.queueReader = queueReader;
                 this.activeRegistration = new AtomicBoolean(true);
             }
@@ -262,7 +262,7 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
             private final AsyncEventSerde<T> asyncEventSerde;
             private final T asyncEvent;
 
-            public Registration(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
+            Registration(QueueReader<T> queueReader, Consumer<T> eventsConsumer,
                                 T asyncEvent, AsyncEventSerde<T> asyncEventSerde) {
                 super(queueReader);
                 this.eventsConsumer = eventsConsumer;
@@ -291,7 +291,7 @@ class AsyncStoreThreads<T extends AsyncEvent> extends Startable.SimpleStartable<
             private final AsyncEventSerde<T> asyncEventSerde;
             private long lastFlushTimeStamp;
 
-            public BatchingRegistration(AsyncReaderSettings readerSettings,
+            BatchingRegistration(AsyncReaderSettings readerSettings,
                                         QueueReader<T> queueReader, Consumer<T[]> eventsConsumer, AsyncEventInstanceProvider<T> asyncEventInstanceProvider,
                                         AsyncEventSerde<T> asyncEventSerde, Class<T> eventClass) {
                 super(queueReader);

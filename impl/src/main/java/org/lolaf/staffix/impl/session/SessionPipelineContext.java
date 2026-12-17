@@ -70,8 +70,8 @@ final class SessionPipelineContext implements MessagesPipelineContext {
     }
 
     @Override
-    public FixSessionMessagesStore guard(FixSessionMessagesStore guarded) {
-        GuardedFixSessionMessagesStore guard = new GuardedFixSessionMessagesStore(guarded, fixSessionId, storeSettings, underlyingResourceChecker);
+    public FixSessionMessagesStore guard(FixSessionMessagesStore store) {
+        GuardedFixSessionMessagesStore guard = new GuardedFixSessionMessagesStore(store, fixSessionId, storeSettings, underlyingResourceChecker);
         probes.add(guard.getProbe());
         probes.add(guard.getLostWritesProbe());
         return guard;
@@ -81,11 +81,11 @@ final class SessionPipelineContext implements MessagesPipelineContext {
      * The logger of a session configured with none is left as it is: it has nothing to fail at.
      */
     @Override
-    public FixMessagesLogger.Logger guard(FixMessagesLogger.Logger guarded) {
+    public FixMessagesLogger.Logger guard(FixMessagesLogger.Logger logger) {
         if (loggerSettings == null) {
-            return guarded;
+            return logger;
         }
-        FailSafeFixMessagesLogger guard = new FailSafeFixMessagesLogger(guarded, fixSessionId, loggerSettings, underlyingResourceChecker);
+        FailSafeFixMessagesLogger guard = new FailSafeFixMessagesLogger(logger, fixSessionId, loggerSettings, underlyingResourceChecker);
         probes.add(guard.getProbe());
         return guard;
     }
@@ -96,7 +96,7 @@ final class SessionPipelineContext implements MessagesPipelineContext {
     }
 
     @Override
-    public SessionReplication replication(FixSessionMessagesStore replicated) {
-        return fixEngineHa.replication(fixSessionSettings, replicated, probes);
+    public SessionReplication replication(FixSessionMessagesStore store) {
+        return fixEngineHa.replication(fixSessionSettings, store, probes);
     }
 }

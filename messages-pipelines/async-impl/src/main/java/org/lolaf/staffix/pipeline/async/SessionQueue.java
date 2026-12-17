@@ -46,7 +46,6 @@ final class SessionQueue {
     private final AsyncQueueSettings settings;
     private final PretouchThread pretouchThread;
     private final PersistentQueue<PipelineRecord> queue;
-    private final RecordSerde serde;
     private final PipelineRecord pipelineRecord;
     @Getter
     private final TargetBacklog storeBacklog;
@@ -66,7 +65,6 @@ final class SessionQueue {
         this.settings = settings;
         this.pretouchThread = pretouchThread;
         this.queue = new PersistentQueue<>(fixSessionId, List.of(STORE_READER, LOGGER_READER));
-        this.serde = new RecordSerde.ForStore();
         this.pipelineRecord = new PipelineRecord();
         this.storeBacklog = new TargetBacklog();
         this.loggerBacklog = new TargetBacklog();
@@ -105,17 +103,17 @@ final class SessionQueue {
      */
     void sent(MessageType messageType, long seqNum, boolean kept, ByteBuffer message, @Nullable UTCTime loggedAt) {
         if (kept) {
-            pipelineRecord.of(RecordKind.SENT_MESSAGE, true, loggedAt != null);
-            pipelineRecord.withSequenceNumber(seqNum);
+            pipelineRecord.setHeader(RecordKind.SENT_MESSAGE, true, loggedAt != null);
+            pipelineRecord.setSequenceNumber(seqNum);
         } else {
-            pipelineRecord.of(loggedAt != null ? RecordKind.SENT_MESSAGE_NOT_KEPT : RecordKind.OUTGOING_SEQ_NUM, true, loggedAt != null);
-            pipelineRecord.withSequenceNumber(seqNum + 1);
+            pipelineRecord.setHeader(loggedAt != null ? RecordKind.SENT_MESSAGE_NOT_KEPT : RecordKind.OUTGOING_SEQ_NUM, true, loggedAt != null);
+            pipelineRecord.setSequenceNumber(seqNum + 1);
         }
         if (loggedAt != null) {
-            pipelineRecord.withLogTime(loggedAt);
+            pipelineRecord.setLogTime(loggedAt);
         }
         if (kept || loggedAt != null) {
-            pipelineRecord.withMessage(messageType, message);
+            pipelineRecord.setMessage(messageType, message);
         }
         append();
     }
@@ -124,10 +122,10 @@ final class SessionQueue {
      * An application message received and handled.
      */
     void received(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
-        pipelineRecord.of(RecordKind.RECEIVED_MESSAGE, true, true);
-        pipelineRecord.withSequenceNumber(nextIncomingSeqNum);
-        pipelineRecord.withLogTime(receivedAt);
-        pipelineRecord.withMessage(messageType, message);
+        pipelineRecord.setHeader(RecordKind.RECEIVED_MESSAGE, true, true);
+        pipelineRecord.setSequenceNumber(nextIncomingSeqNum);
+        pipelineRecord.setLogTime(receivedAt);
+        pipelineRecord.setMessage(messageType, message);
         append();
     }
 
@@ -137,28 +135,28 @@ final class SessionQueue {
      * @param kind {@link RecordKind#SENT_MESSAGE} or {@link RecordKind#RECEIVED_MESSAGE}
      */
     void logged(RecordKind kind, MessageType messageType, UTCTime time, ByteBuffer message) {
-        pipelineRecord.of(kind, false, true);
-        pipelineRecord.withLogTime(time);
-        pipelineRecord.withMessage(messageType, message);
+        pipelineRecord.setHeader(kind, false, true);
+        pipelineRecord.setLogTime(time);
+        pipelineRecord.setMessage(messageType, message);
         append();
     }
 
     void nextIncomingSeqNum(long nextIncomingSeqNum) {
-        pipelineRecord.of(RecordKind.INCOMING_SEQ_NUM, true, false);
-        pipelineRecord.withSequenceNumber(nextIncomingSeqNum);
+        pipelineRecord.setHeader(RecordKind.INCOMING_SEQ_NUM, true, false);
+        pipelineRecord.setSequenceNumber(nextIncomingSeqNum);
         append();
     }
 
     void nextOutgoingSeqNum(long nextOutgoingSeqNum) {
-        pipelineRecord.of(RecordKind.OUTGOING_SEQ_NUM, true, false);
-        pipelineRecord.withSequenceNumber(nextOutgoingSeqNum);
+        pipelineRecord.setHeader(RecordKind.OUTGOING_SEQ_NUM, true, false);
+        pipelineRecord.setSequenceNumber(nextOutgoingSeqNum);
         append();
     }
 
     void reset() {
         lostMessages = 0;
-        pipelineRecord.of(RecordKind.RESET_SEQ_NUMS, true, false);
-        pipelineRecord.withSequenceNumber(1);
+        pipelineRecord.setHeader(RecordKind.RESET_SEQ_NUMS, true, false);
+        pipelineRecord.setSequenceNumber(1);
         append();
     }
 
@@ -166,15 +164,15 @@ final class SessionQueue {
      * @param params what the event's format refers to; null when it is the event itself
      */
     void event(UTCTime eventTime, String event, @Nullable Object[] params) {
-        pipelineRecord.of(params == null ? RecordKind.EVENT : RecordKind.EVENT_WITH_PARAMS, false, true);
-        pipelineRecord.withLogTime(eventTime);
-        pipelineRecord.withEvent(event, params);
+        pipelineRecord.setHeader(params == null ? RecordKind.EVENT : RecordKind.EVENT_WITH_PARAMS, false, true);
+        pipelineRecord.setLogTime(eventTime);
+        pipelineRecord.setEvent(event, params);
         append();
     }
 
     private void append() {
         try {
-            queue.offer(serde, pipelineRecord);
+            queue.offer(RecordSerde.WRITER, pipelineRecord);
         } catch (Exception ex) {
             lost(ex);
             return;

@@ -41,5 +41,5 @@ public class ReaderProps {
     /**
      * Without batching, the most messages a thread reads from one session before moving to the next. 1024 by default.
      */
-    private Integer readerThreadMaxEventsProcessingPerStore;
+    private Integer readerThreadMaxEventsPerSession;
 }

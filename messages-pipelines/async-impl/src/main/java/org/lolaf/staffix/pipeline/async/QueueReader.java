@@ -103,22 +103,11 @@ final class QueueReader<T extends AsyncEvent> {
         confirmedTailer = null;
     }
 
-    /**
-     * How many of the queue's {@link PersistentQueue#offersCount()} this reader is past.
-     */
-    public long pollsCount() {
-        return polls.get();
-    }
-
-    public int getSize() {
+    int getSize() {
         return (int) (queue.offersCount() - polls.get());
     }
 
-    public boolean isEmpty() {
-        return getSize() == 0;
-    }
-
-    public boolean poll(AsyncEventSerde<T> asyncEventSerde, T target) {
+    boolean poll(AsyncEventSerde<T> asyncEventSerde, T target) {
         ExcerptTailer localTailer = tailer;
         if (localTailer == null) {
             // the queue has been stopped while a reader thread was still polling it
@@ -141,7 +130,7 @@ final class QueueReader<T extends AsyncEvent> {
      * The events polled since the last confirmation are stored: this reader will not be given them again, and files
      * holding nothing else may go once every other reader is past them too.
      */
-    public void confirmPolled() {
+    void confirmPolled() {
         ExcerptTailer localTailer = confirmedTailer;
         if (unconfirmedPolls == 0 || localTailer == null) {
             return;
@@ -164,7 +153,7 @@ final class QueueReader<T extends AsyncEvent> {
      *
      * @return false when the queue is stopped: they are read again at its next start
      */
-    public boolean returnPolled() {
+    boolean returnPolled() {
         ExcerptTailer localTailer = tailer;
         if (localTailer == null) {
             return false;

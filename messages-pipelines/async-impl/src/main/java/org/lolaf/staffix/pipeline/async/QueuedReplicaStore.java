@@ -31,16 +31,16 @@ final class QueuedReplicaStore implements FixSessionMessagesStore {
 
     @Delegate(types = FixSessionMessagesStore.class, excludes = Lifecycle.class)
     private final QueuedStore store;
-    private final AsyncSessionPipeline queue;
+    private final AsyncSessionPipeline pipeline;
     private final TargetBacklog loggerBacklog;
     private final FixSessionId fixSessionId;
 
     /**
-     * @param queue its start and stop, which drop the log records
+     * @param pipeline its start and stop, which drop the log records
      */
-    QueuedReplicaStore(QueuedStore store, AsyncSessionPipeline queue, TargetBacklog loggerBacklog, FixSessionId fixSessionId) {
+    QueuedReplicaStore(QueuedStore store, AsyncSessionPipeline pipeline, TargetBacklog loggerBacklog, FixSessionId fixSessionId) {
         this.store = store;
-        this.queue = queue;
+        this.pipeline = pipeline;
         this.loggerBacklog = loggerBacklog;
         this.fixSessionId = fixSessionId;
     }
@@ -50,7 +50,7 @@ final class QueuedReplicaStore implements FixSessionMessagesStore {
      */
     @Override
     public FixSessionMessagesStore start() {
-        queue.start();
+        pipeline.start();
         long dropped = loggerBacklog.getOffered();
         if (dropped > 0) {
             log.warn("{} log records of FIX session {} were still queued from when this node led it; they are dropped, as its"
@@ -61,7 +61,7 @@ final class QueuedReplicaStore implements FixSessionMessagesStore {
 
     @Override
     public FixSessionMessagesStore stop(Deadline stopDeadline) {
-        queue.stop(stopDeadline);
+        pipeline.stop(stopDeadline);
         return this;
     }
 

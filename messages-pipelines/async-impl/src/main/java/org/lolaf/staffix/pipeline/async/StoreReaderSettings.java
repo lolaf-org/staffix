@@ -44,5 +44,5 @@ public class StoreReaderSettings extends AsyncReaderSettings {
      */
     @Builder.Default
     @Nullable
-    private Duration findWaitForEmptyQueueTimeout = Duration.ofSeconds(5);
+    private Duration findWaitTimeout = Duration.ofSeconds(5);
 }

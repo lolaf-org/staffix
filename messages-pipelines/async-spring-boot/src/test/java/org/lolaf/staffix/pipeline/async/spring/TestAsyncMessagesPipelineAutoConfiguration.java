@@ -56,9 +56,9 @@ class TestAsyncMessagesPipelineAutoConfiguration {
                         MAIN + "store-reader.events-batching=50",
                         MAIN + "store-reader.batching-flush-interval=20ms",
                         MAIN + "store-reader.reader-threads-count=3",
-                        MAIN + "store-reader.reader-thread-max-events-processing-per-store=64",
+                        MAIN + "store-reader.reader-thread-max-events-per-session=64",
                         MAIN + "store-reader.flush-pending-messages-on-startup-delay=10s",
-                        MAIN + "store-reader.find-wait-for-empty-queue-timeout=2s",
+                        MAIN + "store-reader.find-wait-timeout=2s",
                         MAIN + "logger-reader.reader-threads-count=2",
                         MAIN + "logger-reader.flush-pending-messages-on-startup-delay=5s",
                         MAIN + "message-byte-buffer-size=4096",
@@ -77,9 +77,9 @@ class TestAsyncMessagesPipelineAutoConfiguration {
                     assertThat(store.getEventsBatching()).isEqualTo(50);
                     assertThat(store.getBatchingFlushInterval()).isEqualTo(Duration.ofMillis(20));
                     assertThat(store.getReaderThreadsCount()).isEqualTo(3);
-                    assertThat(store.getReaderThreadMaxEventsProcessingPerStore()).isEqualTo(64);
+                    assertThat(store.getReaderThreadMaxEventsPerSession()).isEqualTo(64);
                     assertThat(store.getFlushPendingMessagesOnStartupDelay()).isEqualTo(Duration.ofSeconds(10));
-                    assertThat(store.getFindWaitForEmptyQueueTimeout()).isEqualTo(Duration.ofSeconds(2));
+                    assertThat(store.getFindWaitTimeout()).isEqualTo(Duration.ofSeconds(2));
                     LoggerReaderSettings logger = settings.getLoggerReader();
                     assertThat(logger.getReaderThreadsCount()).isEqualTo(2);
                     assertThat(logger.getFlushPendingMessagesOnStartupDelay()).isEqualTo(Duration.ofSeconds(5));

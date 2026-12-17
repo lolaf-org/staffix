@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -41,8 +42,9 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     private final String name;
     private final QueueReader<PipelineRecord> reader;
     private final RecordSerde serde;
+    @Getter(AccessLevel.PACKAGE)
     private final TargetBacklog backlog;
-    private final AsyncStoreThreads<PipelineRecord> threads;
+    private final QueueReaderThreads<PipelineRecord> threads;
     private final BooleanSupplier resourceAvailable;
     private final Supplier<String> resourceDescription;
     private final Consumer<PipelineRecord> recordConsumer;
@@ -52,7 +54,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      */
     @Nullable
     private final PipelineRecord[] batch;
-    private final UnderlyingResourceWatchContext<PipelineRecord> resourceWatch;
+    private final ResourceWatch resourceWatch;
     @Getter
     private final Probe backlogProbe;
     @Getter
@@ -74,7 +76,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * @param alertClearDelay     how long it must stay up before its alert clears
      */
     QueueTarget(FixSessionId fixSessionId, String name, QueueReader<PipelineRecord> reader, RecordSerde serde, TargetBacklog backlog,
-                AsyncStoreThreads<PipelineRecord> threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
+                QueueReaderThreads<PipelineRecord> threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
                 Supplier<String> resourceDescription, Duration checkInterval, Duration alertClearDelay) {
         this.fixSessionId = fixSessionId;
         this.name = name;
@@ -87,14 +89,14 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         this.recordConsumer = this::onRecord;
         this.batchConsumer = this::onBatch;
         this.batch = settings.getEventsBatching() > 0 ? new PipelineRecord[settings.getEventsBatching()] : null;
-        this.resourceWatch = new UnderlyingResourceWatchContext<>(resourceAvailable, "async " + name, checkInterval,
+        this.resourceWatch = new ResourceWatch(resourceAvailable, "async " + name, checkInterval,
                 () -> unregister(Deadline.immediate()), this::onResourceBack, "async-" + name + "-resource",
                 "Availability of what the async pipeline's " + name + " writes to");
         Probe watched = resourceWatch.getResourceDownProbe();
         this.resourceProbe = Probe.builder().name(watched.getName()).description(watched.getDescription())
                 .evaluator(watched.getEvaluator().withClearDelay(alertClearDelay)).onlyWhileActive(false).build();
         this.backlogProbe = QueueSizeEvaluator.probe("async-" + name + "-queue", "Records of the async pipeline waiting for the " + name,
-                () -> (int) Math.min(Integer.MAX_VALUE, backlog.getPending()), settings.getQueueSizeThresholdsSettings());
+                () -> (int) Math.min(Integer.MAX_VALUE, backlog.getPending()), settings.getQueueSizeThresholds());
         this.readingLock = new Object();
         this.run = NO_RUN;
     }
@@ -225,11 +227,15 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
             return;
         }
         int writingRun = run;
-        if (isWritten(pipelineRecord)) {
+        if (tryWrite(pipelineRecord)) {
             retryingFailedWrite = false;
             confirm(writingRun, 1);
         } else if (failsWithTheResourceUp()) {
-            logAlreadyWritten(giveUpOn(pipelineRecord) ? 1 : 0);
+            if (isAlreadyWritten(pipelineRecord)) {
+                logAlreadyWritten(1);
+            } else {
+                onLost(pipelineRecord, lastWriteFailure);
+            }
             confirm(writingRun, 1);
         } else {
             retryLater(writingRun);
@@ -251,7 +257,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
             if (count == 0) {
                 return;
             }
-            if (isWritten(batch, count)) {
+            if (tryWrite(batch, count)) {
                 retryingFailedWrite = false;
                 confirm(writingRun, count);
             } else if (failsWithTheResourceUp()) {
@@ -274,7 +280,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         }
     }
 
-    private boolean isWritten(PipelineRecord pipelineRecord) {
+    private boolean tryWrite(PipelineRecord pipelineRecord) {
         try {
             write(pipelineRecord);
             return true;
@@ -284,7 +290,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         }
     }
 
-    private boolean isWritten(PipelineRecord[] records, int count) {
+    private boolean tryWrite(PipelineRecord[] records, int count) {
         try {
             write(records, count);
             return true;
@@ -320,23 +326,16 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         int alreadyWritten = 0;
         for (int i = 0; i < count; i++) {
             batch[i].rewindMessage();
-            if (!isWritten(batch[i]) && giveUpOn(batch[i])) {
+            if (tryWrite(batch[i])) {
+                continue;
+            }
+            if (isAlreadyWritten(batch[i])) {
                 alreadyWritten++;
+            } else {
+                onLost(batch[i], lastWriteFailure);
             }
         }
         logAlreadyWritten(alreadyWritten);
-    }
-
-    /**
-     * @return whether the record was written already, rather than lost
-     */
-    private boolean giveUpOn(PipelineRecord pipelineRecord) {
-        Exception failure = lastWriteFailure;
-        if (isAlreadyWritten(pipelineRecord)) {
-            return true;
-        }
-        onLost(pipelineRecord, failure);
-        return false;
     }
 
     private void logAlreadyWritten(int count) {
@@ -364,6 +363,6 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     private void waitForResource() {
-        resourceWatch.startWatchDog(getResourceDescription());
+        resourceWatch.watch(getResourceDescription());
     }
 }

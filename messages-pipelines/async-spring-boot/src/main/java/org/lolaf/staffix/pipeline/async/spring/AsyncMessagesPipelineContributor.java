@@ -75,7 +75,7 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
         StoreReaderSettings.StoreReaderSettingsBuilder<?, ?> b = reader(StoreReaderSettings.builder(), p);
         if (p.getFlushPendingMessagesOnStartupDelay() != null)
             b.flushPendingMessagesOnStartupDelay(p.getFlushPendingMessagesOnStartupDelay());
-        if (p.getFindWaitForEmptyQueueTimeout() != null) b.findWaitForEmptyQueueTimeout(p.getFindWaitForEmptyQueueTimeout());
+        if (p.getFindWaitTimeout() != null) b.findWaitTimeout(p.getFindWaitTimeout());
         return b.build();
     }
 
@@ -90,8 +90,8 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
         if (p.getEventsBatching() != null) b.eventsBatching(p.getEventsBatching());
         if (p.getBatchingFlushInterval() != null) b.batchingFlushInterval(p.getBatchingFlushInterval());
         if (p.getReaderThreadsCount() != null) b.readerThreadsCount(p.getReaderThreadsCount());
-        if (p.getReaderThreadMaxEventsProcessingPerStore() != null)
-            b.readerThreadMaxEventsProcessingPerStore(p.getReaderThreadMaxEventsProcessingPerStore());
+        if (p.getReaderThreadMaxEventsPerSession() != null)
+            b.readerThreadMaxEventsPerSession(p.getReaderThreadMaxEventsPerSession());
         return b;
     }
 }

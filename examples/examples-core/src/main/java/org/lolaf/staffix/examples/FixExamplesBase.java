@@ -513,11 +513,11 @@ class FixExamplesBase {
                 .queue(AsyncQueueSettings.builder().asyncQueueDirectory("./target/async-queue/").build())
                 .storeReader(StoreReaderSettings.builder()
                         .readerThreadsCount(options.getClientsCount())
-                        .queueSizeThresholdsSettings(thresholds)
+                        .queueSizeThresholds(thresholds)
                         .build())
                 .loggerReader(LoggerReaderSettings.builder()
                         .readerThreadsCount(options.getClientsCount())
-                        .queueSizeThresholdsSettings(thresholds)
+                        .queueSizeThresholds(thresholds)
                         .build())
                 .build();
     }

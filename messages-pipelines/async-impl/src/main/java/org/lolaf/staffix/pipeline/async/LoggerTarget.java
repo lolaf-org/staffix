@@ -47,7 +47,7 @@ final class LoggerTarget extends QueueTarget {
     /**
      * @param loggerSettings null for a session without a logger: its queue is still read, so that its files go
      */
-    LoggerTarget(FixSessionId fixSessionId, SessionQueue queue, AsyncStoreThreads<PipelineRecord> threads, LoggerReaderSettings settings,
+    LoggerTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads<PipelineRecord> threads, LoggerReaderSettings settings,
                  Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
         super(fixSessionId, "logger", queue.getLoggerReader(), new RecordSerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
                 settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
@@ -107,10 +107,17 @@ final class LoggerTarget extends QueueTarget {
     }
 
     /**
-     * The messages go in batches, cut at each event: an event is logged on its own, and in its place.
+     * The messages go in batches, cut at each event: an event is logged on its own, and in its place. A session without
+     * a logger drops them one by one, its logger taking no batches.
      */
     @Override
     void write(PipelineRecord[] records, int count) throws LoggingException {
+        if (batchingLogger == null) {
+            for (int i = 0; i < count; i++) {
+                write(records[i]);
+            }
+            return;
+        }
         int messages = 0;
         for (int i = 0; i < count; i++) {
             if (records[i].getLogEventType().isMessageEvent()) {

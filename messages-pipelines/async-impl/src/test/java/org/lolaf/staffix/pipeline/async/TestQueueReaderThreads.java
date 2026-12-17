@@ -45,13 +45,15 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-class TestAsyncStoreThreads {
+class TestQueueReaderThreads {
+
+    private static final String READER = "reader";
 
     private static final String READER_THREADS = "Staffix-async-queue-reader-";
     private static final String PRETOUCH_THREAD = "Staffix-async-queue-pretoucher-test";
 
     FixSessionId fixSessionId;
-    AsyncStoreThreads<TestAsyncEvent> asyncStoreThreads;
+    QueueReaderThreads<TestAsyncEvent> readerThreads;
     AsyncQueueSettings queueSettings;
     AsyncReaderSettings readerSettings;
     PersistentQueue<TestAsyncEvent> persistentQueue;
@@ -71,8 +73,8 @@ class TestAsyncStoreThreads {
                 .collect(java.util.stream.Collectors.toList());
     }
 
-    private AsyncStoreThreads<TestAsyncEvent> asyncStoreThreads(AsyncReaderSettings settings) {
-        return new AsyncStoreThreads<>(settings, Thread::new, "test", new AsyncEventInstanceProvider<>() {
+    private QueueReaderThreads<TestAsyncEvent> readerThreads(AsyncReaderSettings settings) {
+        return new QueueReaderThreads<>(settings, Thread::new, "test", new AsyncEventInstanceProvider<>() {
             @Override
             public TestAsyncEvent instanciateAsyncEvent(Consumer<TestAsyncEvent> releaseCallback) {
                 return new TestAsyncEvent(releaseCallback, null);
@@ -87,12 +89,12 @@ class TestAsyncStoreThreads {
                 .asyncQueueDirectory("./target/chronicle-" + System.currentTimeMillis())
                 .build();
         readerSettings = AsyncReaderSettings.builder()
-                .readerThreadMaxEventsProcessingPerStore(10)
+                .readerThreadMaxEventsPerSession(10)
                 .build();
 
-        persistentQueue = new PersistentQueue<>(fixSessionId);
+        persistentQueue = new PersistentQueue<>(fixSessionId, List.of(READER));
 
-        asyncStoreThreads = asyncStoreThreads(readerSettings);
+        readerThreads = readerThreads(readerSettings);
         asyncEventSerde = new AsyncEventSerde<>() {
             @Override
             public void deserialize(DocumentContext documentContext, TestAsyncEvent deserializeTarget) {
@@ -109,7 +111,7 @@ class TestAsyncStoreThreads {
     @AfterEach
     void shutdown() {
         // reader threads must be stopped before the queue they are polling
-        asyncStoreThreads.stop(Deadline.of(Duration.ofSeconds(5)));
+        readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
         if (pretouchThread != null) {
             pretouchThread.stop(Deadline.of(Duration.ofSeconds(5)));
         }
@@ -119,16 +121,16 @@ class TestAsyncStoreThreads {
     @Test
     void aRegisteredQueueIsDrainedIntoItsConsumer() {
         persistentQueue.start(queueSettings, "test");
-        asyncStoreThreads.start();
+        readerThreads.start();
         AtomicInteger consumed = new AtomicInteger();
-        asyncStoreThreads.register(persistentQueue.getReader(), event -> consumed.incrementAndGet(), asyncEventSerde);
+        readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), asyncEventSerde);
 
         for (int i = 0; i < 1000; i++) {
             persistentQueue.offer(asyncEventSerde, new TestAsyncEvent(null, "test"));
         }
 
         await().untilAsserted(() -> assertThat(consumed).hasValue(1000));
-        assertThat(persistentQueue.getReader().isEmpty()).isTrue();
+        assertThat(persistentQueue.getReader(READER).getSize()).isZero();
     }
 
     @Test
@@ -140,8 +142,8 @@ class TestAsyncStoreThreads {
         // reference is dropped, and the still raised flag makes the next start() a no-op so the following stop()
         // throws on a null thread. Either way this loop fails without the fix rather than passing quietly.
         for (int i = 0; i < 200; i++) {
-            asyncStoreThreads.start();
-            asyncStoreThreads.stop(Deadline.of(Duration.ofSeconds(5)));
+            readerThreads.start();
+            readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
         }
 
         await().untilAsserted(() -> assertThat(readerThreadsStillAlive())
@@ -155,10 +157,10 @@ class TestAsyncStoreThreads {
     @Test
     void stopDoesNotInterruptAReaderThread() {
         persistentQueue.start(queueSettings, "test");
-        asyncStoreThreads.start();
+        readerThreads.start();
         AtomicBoolean consuming = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
-        asyncStoreThreads.register(persistentQueue.getReader(), event -> {
+        readerThreads.register(persistentQueue.getReader(READER), event -> {
             consuming.set(true);
             long end = System.nanoTime() + Duration.ofMillis(200).toNanos();
             while (System.nanoTime() < end) {
@@ -170,7 +172,7 @@ class TestAsyncStoreThreads {
         persistentQueue.offer(asyncEventSerde, new TestAsyncEvent(null, "test"));
         await().atMost(Duration.ofSeconds(5)).untilTrue(consuming);
 
-        asyncStoreThreads.stop(Deadline.of(Duration.ofSeconds(5)));
+        readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
 
         assertThat(readerThreadsStillAlive()).isEmpty();
         assertThat(interrupted).isFalse();
@@ -179,15 +181,15 @@ class TestAsyncStoreThreads {
     @Test
     void stopWakesAReaderThreadParkedForLong() {
         long tenSeconds = TimeUnit.SECONDS.toNanos(10);
-        asyncStoreThreads = asyncStoreThreads(readerSettings.toBuilder()
+        readerThreads = readerThreads(readerSettings.toBuilder()
                 .readerThreadsIdleStrategy(() -> new BackoffIdleStrategy(0, 0, tenSeconds, tenSeconds))
                 .build());
-        asyncStoreThreads.start();
+        readerThreads.start();
         await().atMost(Duration.ofSeconds(5)).until(() -> Thread.getAllStackTraces().keySet().stream()
                 .anyMatch(t -> t.getName().startsWith(READER_THREADS) && t.getState() == Thread.State.TIMED_WAITING));
 
         long stopStart = System.nanoTime();
-        asyncStoreThreads.stop(Deadline.of(Duration.ofSeconds(30)));
+        readerThreads.stop(Deadline.of(Duration.ofSeconds(30)));
 
         assertThat(Duration.ofNanos(System.nanoTime() - stopStart)).isLessThan(Duration.ofSeconds(5));
         assertThat(readerThreadsStillAlive()).isEmpty();
@@ -205,9 +207,9 @@ class TestAsyncStoreThreads {
         pretouchThread = new PretouchThread("test", Thread::new, queueSettings.getPretouchInterval());
         pretouchThread.add(this, persistentQueue);
         pretouchThread.start();
-        asyncStoreThreads.start();
+        readerThreads.start();
         List<String> consumed = Collections.synchronizedList(new ArrayList<>());
-        asyncStoreThreads.register(persistentQueue.getReader(), event -> consumed.add(event.testString), asyncEventSerde);
+        readerThreads.register(persistentQueue.getReader(READER), event -> consumed.add(event.testString), asyncEventSerde);
         await().untilAsserted(() -> assertThat(threadsStillAlive(PRETOUCH_THREAD)).hasSize(1));
 
         List<String> offered = new ArrayList<>();
@@ -226,7 +228,7 @@ class TestAsyncStoreThreads {
         assertThat(cycleFiles).as("cycle files written").hasSizeGreaterThanOrEqualTo(4);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(consumed).hasSameSizeAs(offered));
         assertThat(consumed).containsExactlyElementsOf(offered);
-        assertThat(persistentQueue.getReader().isEmpty()).isTrue();
+        assertThat(persistentQueue.getReader(READER).getSize()).isZero();
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             BackgroundResourceReleaser.releasePendingResources();
             assertThat(cycleFiles(queueDir)).as("cycle files left once all is consumed").hasSize(1);

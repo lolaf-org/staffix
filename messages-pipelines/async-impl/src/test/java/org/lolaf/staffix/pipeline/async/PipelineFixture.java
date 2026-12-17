@@ -25,12 +25,14 @@ import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.time.Clock;
+import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
@@ -45,6 +47,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -77,8 +81,20 @@ class PipelineFixture implements AutoCloseable {
         this.providers = new CopyOnWriteArrayList<>();
     }
 
+    static final MessageType ORDER = MessageType.of("D", false);
+    static final MessageType HEARTBEAT = MessageType.of("0", true);
+    static final UTCTime RECEIVED_AT = new UTCTime.TimeImpl().from(1_700_000_000L, 123_456_789).asImmutable();
+
     static ByteBuffer message(String text) {
         return ByteBuffer.wrap(text.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    void assertStored(String... writes) {
+        await().untilAsserted(() -> assertThat(store.resource.writes).containsExactly(writes));
+    }
+
+    void assertLogged(String... writes) {
+        await().untilAsserted(() -> assertThat(logger.resource.writes).containsExactly(writes));
     }
 
     AsyncMessagesPipelineSettings.AsyncMessagesPipelineSettingsBuilder<?, ?> settings() {

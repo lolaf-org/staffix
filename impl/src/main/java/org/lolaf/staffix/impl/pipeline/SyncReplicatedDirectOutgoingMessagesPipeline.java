@@ -27,7 +27,7 @@ import java.nio.ByteBuffer;
  *
  * <p>A message with no connection is not waited for: the peer cannot get it before a Logon, whose own wait covers it.
  */
-class SyncReplicatedDirectOutgoingMessagesPipeline extends AsyncReplicatedDirectOutgoingMessagesPipeline {
+class SyncReplicatedDirectOutgoingMessagesPipeline extends ReplicatedDirectOutgoingMessagesPipeline {
 
     SyncReplicatedDirectOutgoingMessagesPipeline(ReplicatedStore store, FixMessagesLogger.Logger logger, Clock clock) {
         super(store, logger, clock);

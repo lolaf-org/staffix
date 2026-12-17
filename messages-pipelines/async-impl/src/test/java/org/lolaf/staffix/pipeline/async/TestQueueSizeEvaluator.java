@@ -67,7 +67,7 @@ class TestQueueSizeEvaluator {
         QueueSizeThresholdsSettings thresholds = QueueSizeThresholdsSettings.builder()
                 .evaluationInterval(Duration.ofSeconds(5)).build();
 
-        assertThat(QueueSizeEvaluator.probe("queue", "d", new PersistentQueue<>(null).getReader(), thresholds).getEvaluationInterval())
+        assertThat(QueueSizeEvaluator.probe("queue", "d", () -> 0, thresholds).getEvaluationInterval())
                 .isEqualTo(Duration.ofSeconds(5));
     }
 

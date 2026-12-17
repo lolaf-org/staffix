@@ -21,7 +21,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.slf4j.event.Level;
 
@@ -31,11 +30,11 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 
 class TestAsyncReplicaStore {
 
-    private static final MessageType ORDER = MessageType.of("D", false);
 
     private final TestLogger replicaLog = TestLoggerFactory.getTestLogger(QueuedReplicaStore.class);
     private PipelineFixture fixture;
@@ -62,10 +61,6 @@ class TestAsyncReplicaStore {
         return replica;
     }
 
-    private void assertStored(String... writes) {
-        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).containsExactly(writes));
-    }
-
     @Test
     void theCopyReachesTheStoreThroughTheQueueAndIsReadBack() {
         fixture.create(fixture.settings().build());
@@ -78,7 +73,7 @@ class TestAsyncReplicaStore {
         store.find(1, 1, (seqNum, message) -> found.add(seqNum + ":" + RecordingStore.text(message)));
 
         assertThat(found).containsExactly("1:order");
-        assertStored("1:order", "in=5", "out=3");
+        fixture.assertStored("1:order", "in=5", "out=3");
         assertThat(store.getIncomingSeqNum()).isEqualTo(5);
         assertThat(store.getOutgoingSeqNum()).isEqualTo(3);
         assertThat(fixture.probes).containsOnlyKeys("async-queue", "async-store-queue", "async-store-resource");
@@ -99,11 +94,31 @@ class TestAsyncReplicaStore {
         FixSessionMessagesStore store = openReplica().start();
         store.storeMessageSent(2, message("copy"));
 
-        assertStored("1:leader", "2:copy");
+        fixture.assertStored("1:leader", "2:copy");
         assertThat(replicaLog.getAllLoggingEvents()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage()).startsWith("2 log records of FIX session");
         });
+        assertThat(fixture.logger.resource.writes).isEmpty();
+    }
+
+    @Test
+    void theLogsTheLeaderLeftAreDroppedAsWellWhenTheLoggerBatches() {
+        TestLogger targetLog = TestLoggerFactory.getTestLogger(QueueTarget.class);
+        targetLog.clearAll();
+        fixture.start(PipelineFixture.batching(fixture.settings(), 10).build());
+        fixture.logger.resource.available = false;
+        fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("leader"));
+        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "leader event");
+        fixture.stop(Deadline.immediate());
+        fixture.logger.resource.available = true;
+
+        openReplica().start().storeMessageSent(2, message("copy"));
+
+        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).contains("1:leader", "2:copy"));
+        assertThat(replicaLog.getAllLoggingEvents()).singleElement().satisfies(event ->
+                assertThat(event.getFormattedMessage()).startsWith("2 log records of FIX session"));
+        assertThat(targetLog.getAllLoggingEvents()).noneMatch(event -> event.getLevel() == Level.WARN || event.getLevel() == Level.ERROR);
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
 }

@@ -20,10 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
-import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 import org.mockito.InOrder;
 
@@ -32,7 +30,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.HEARTBEAT;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.RECEIVED_AT;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -48,9 +48,6 @@ import static org.mockito.Mockito.when;
 
 class TestAsyncReplicatedMessagesPipeline {
 
-    private static final MessageType ORDER = MessageType.of("D", false);
-    private static final MessageType HEARTBEAT = MessageType.of("0", true);
-    private static final UTCTime RECEIVED_AT = new UTCTime.TimeImpl().from(1_700_000_000L, 123_456_789).asImmutable();
 
     private PipelineFixture fixture;
     private SessionReplication replication;
@@ -75,14 +72,6 @@ class TestAsyncReplicatedMessagesPipeline {
         return fixture.pipeline.getOutgoing();
     }
 
-    private void assertStored(String... writes) {
-        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).containsExactly(writes));
-    }
-
-    private void assertLogged(String... writes) {
-        await().untilAsserted(() -> assertThat(fixture.logger.resource.writes).containsExactly(writes));
-    }
-
     @Test
     void asyncReplicationQueuesThenReplicatesOnceTheMessageIsOnTheSocket() {
         OutgoingMessagesPipeline outgoing = start(ReplicationMode.ASYNC);
@@ -98,8 +87,8 @@ class TestAsyncReplicatedMessagesPipeline {
         verify(replication).messageStored(ORDER, 1, message("order"));
         verifyNoMoreInteractions(replication);
         assertThat(queuedWhenReplicated).containsExactly(true);
-        assertStored("1:order");
-        assertLogged("OUT order");
+        fixture.assertStored("1:order");
+        fixture.assertLogged("OUT order");
     }
 
     @Test
@@ -109,7 +98,7 @@ class TestAsyncReplicatedMessagesPipeline {
         outgoing.beforeWrite(ORDER, 1, message("first"));
         outgoing.beforeWrite(ORDER, 2, message("second"));
         outgoing.awaitReplicated();
-        assertLogged("OUT first", "OUT second");
+        fixture.assertLogged("OUT first", "OUT second");
         outgoing.afterWrite(ORDER, 1, message("first"));
         outgoing.afterWrite(ORDER, 2, message("second"));
 
@@ -118,8 +107,8 @@ class TestAsyncReplicatedMessagesPipeline {
         inOrder.verify(replication).messageStored(ORDER, 2, message("second"));
         inOrder.verify(replication).awaitReplicated();
         verifyNoMoreInteractions(replication);
-        assertStored("1:first", "2:second");
-        assertLogged("OUT first", "OUT second");
+        fixture.assertStored("1:first", "2:second");
+        fixture.assertLogged("OUT first", "OUT second");
     }
 
     @Test
@@ -132,8 +121,8 @@ class TestAsyncReplicatedMessagesPipeline {
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "write failed");
 
         verify(replication).messageStored(ORDER, 1, message("order"));
-        assertStored("1:order");
-        assertLogged("OUT order", "EVENT write failed");
+        fixture.assertStored("1:order");
+        fixture.assertLogged("OUT order", "EVENT write failed");
     }
 
     @Test
@@ -144,8 +133,8 @@ class TestAsyncReplicatedMessagesPipeline {
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "write failed");
 
         verify(replication).messageStored(ORDER, 1, message("order"));
-        assertStored("1:order");
-        assertLogged("EVENT write failed");
+        fixture.assertStored("1:order");
+        fixture.assertLogged("EVENT write failed");
     }
 
     @Test
@@ -161,7 +150,7 @@ class TestAsyncReplicatedMessagesPipeline {
 
             verify(replication).messageStored(ORDER, 1, message("offline"));
             verify(replication, never()).awaitReplicated();
-            assertStored("1:offline");
+            fixture.assertStored("1:offline");
             assertThat(fixture.logger.resource.writes).isEmpty();
         }
     }
@@ -175,8 +164,8 @@ class TestAsyncReplicatedMessagesPipeline {
         InOrder inOrder = inOrder(replication);
         inOrder.verify(replication).messageStored(ORDER, 1, message("test request"));
         inOrder.verify(replication).awaitReplicated();
-        assertStored("1:test request");
-        assertLogged("OUT test request");
+        fixture.assertStored("1:test request");
+        fixture.assertLogged("OUT test request");
     }
 
     @Test
@@ -191,7 +180,7 @@ class TestAsyncReplicatedMessagesPipeline {
         inOrder.verify(replication).nextOutgoingSeqNumStored(2);
         inOrder.verify(replication).nextOutgoingSeqNumStored(3);
         verifyNoMoreInteractions(replication);
-        assertStored("out=2", "out=3");
+        fixture.assertStored("out=2", "out=3");
     }
 
     @Test
@@ -218,8 +207,8 @@ class TestAsyncReplicatedMessagesPipeline {
         inOrder.verify(replication).nextIncomingSeqNumStored(8);
         inOrder.verify(replication).nextIncomingSeqNumStored(9);
         verifyNoMoreInteractions(replication);
-        assertStored("in=8", "in=9");
-        assertLogged("IN order", "IN garbled");
+        fixture.assertStored("in=8", "in=9");
+        fixture.assertLogged("IN order", "IN garbled");
     }
 
     @Test
@@ -232,7 +221,7 @@ class TestAsyncReplicatedMessagesPipeline {
         InOrder inOrder = inOrder(replication);
         inOrder.verify(replication).nextOutgoingSeqNumStored(5);
         inOrder.verify(replication).resetStored();
-        assertStored("out=5", "reset");
+        fixture.assertStored("out=5", "reset");
     }
 
     @Test
@@ -278,7 +267,7 @@ class TestAsyncReplicatedMessagesPipeline {
 
         assertThat(outgoingSeqNumWhenStarted).containsExactly(7L);
         verify(replication).nextOutgoingSeqNumStored(100);
-        assertStored("out=7", "out=100");
+        fixture.assertStored("out=7", "out=100");
         assertThat(fixture.pipeline.getSession().getOutgoingSeqNum()).isEqualTo(100);
     }
 

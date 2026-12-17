@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable;
@@ -25,6 +26,7 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -46,8 +48,8 @@ import java.util.function.BiPredicate;
 final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPipelines> implements MessagesPipelines {
 
     private final AsyncMessagesPipelineSettings settings;
-    private final AsyncStoreThreads<PipelineRecord> storeThreads;
-    private final AsyncStoreThreads<PipelineRecord> loggerThreads;
+    private final QueueReaderThreads<PipelineRecord> storeThreads;
+    private final QueueReaderThreads<PipelineRecord> loggerThreads;
     private final PretouchThread pretouchThread;
 
     AsyncMessagesPipelines(AsyncMessagesPipelineSettings settings) {
@@ -61,12 +63,12 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         this.pretouchThread = new PretouchThread(settings.getInstanceId(), settings.getThreadFactory(), settings.getQueue().getPretouchInterval());
     }
 
-    private AsyncStoreThreads<PipelineRecord> threads(String target, AsyncReaderSettings readerSettings) {
+    private QueueReaderThreads<PipelineRecord> threads(String target, AsyncReaderSettings readerSettings) {
         int bufferSize = settings.getMessageByteBufferSize();
         AsyncEventInstanceProvider<PipelineRecord> records = settings.isUseDirectByteBuffer()
                 ? released -> new PipelineRecord(ByteBuffer.allocateDirect(bufferSize), released)
                 : released -> new PipelineRecord(ByteBuffer.allocate(bufferSize), released);
-        return new AsyncStoreThreads<>(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, records);
+        return new QueueReaderThreads<>(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, records);
     }
 
     @Override
@@ -76,17 +78,12 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
 
     @Override
     public MessagesPipeline newPipeline(MessagesPipelineContext context) {
-        FixSessionId fixSessionId = context.getFixSessionId();
-        FixSessionMessagesStore store = context.getStore();
         FixMessagesLogger.Logger logger = context.getLogger();
         FixMessagesLoggerSettings loggerSettings = context.getLoggerSettings();
-        SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), context.getStoreSettings().getAlertClearDelay(), pretouchThread);
-        StoreTarget storeTarget = new StoreTarget(fixSessionId, queue, storeThreads, settings.getStoreReader(), store, context.getStoreSettings());
-        LoggerTarget loggerTarget = new LoggerTarget(fixSessionId, queue, loggerThreads, settings.getLoggerReader(), logger, loggerSettings,
-                context.getMessageTypeRegistry());
-        addProbes(context.getProbes(), queue, storeTarget, loggerTarget, loggerSettings);
-
-        QueuedStore queuedStore = new QueuedStore(store, storeTarget, queue);
+        Queueing queueing = queueing(context.getFixSessionId(), context.getStore(), context.getStoreSettings(), logger, loggerSettings,
+                context.getMessageTypeRegistry(), context.getProbes());
+        SessionQueue queue = queueing.getQueue();
+        QueuedStore queuedStore = queueing.getStore();
         FixSessionMessagesStore guarded = context.guard(queuedStore);
         BiPredicate<MessageType, LogEventType> loggerFilter = loggerSettings == null ? (messageType, eventType) -> true
                 : loggerSettings.getMessageFilter();
@@ -94,27 +91,38 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         if (replicationMode == ReplicationMode.NONE) {
             return new MessagesPipeline(new AsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock()),
                     new AsyncIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter),
-                    new AsyncSessionPipeline(queue, guarded, logger, loggerTarget));
+                    new AsyncSessionPipeline(queue, guarded, logger, queueing.getLoggerTarget()));
         }
         SessionReplication replication = context.replication(guarded);
         OutgoingMessagesPipeline outgoing = replicationMode.isSync()
                 ? new SyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication)
-                : new AsyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
-        return new MessagesPipeline(outgoing, new AsyncReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
-                new AsyncSessionPipeline(queue, new ReplicatedStore(guarded, replication), logger, loggerTarget));
+                : new ReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
+        return new MessagesPipeline(outgoing, new ReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
+                new AsyncSessionPipeline(queue, new ReplicatedStore(guarded, replication), logger, queueing.getLoggerTarget()));
     }
 
     @Override
     public FixSessionMessagesStore replicaStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
                                                 FixMessagesStoreSettings storeSettings, Probes probes) {
+        Queueing queueing = queueing(fixSessionId, store, storeSettings, VoidMessageLogger.getInstance(), null, NoMessageTypes.INSTANCE,
+                probes);
+        AsyncSessionPipeline dropsTheLogs = new AsyncSessionPipeline(queueing.getQueue(), queueing.getStore(),
+                VoidMessageLogger.getInstance(), queueing.getLoggerTarget());
+        return new QueuedReplicaStore(queueing.getStore(), dropsTheLogs, queueing.getQueue().getLoggerBacklog(), fixSessionId);
+    }
+
+    /**
+     * @param loggerSettings null for a session without a logger, whose queue is still read for it
+     */
+    private Queueing queueing(FixSessionId fixSessionId, FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings,
+                              FixMessagesLogger.Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings,
+                              MessageTypeRegistry messageTypeRegistry, Probes probes) {
         SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), storeSettings.getAlertClearDelay(), pretouchThread);
         StoreTarget storeTarget = new StoreTarget(fixSessionId, queue, storeThreads, settings.getStoreReader(), store, storeSettings);
-        LoggerTarget dropping = new LoggerTarget(fixSessionId, queue, loggerThreads, settings.getLoggerReader(), VoidMessageLogger.getInstance(),
-                null, NoMessageTypes.INSTANCE);
-        addProbes(probes, queue, storeTarget, dropping, null);
-        QueuedStore queuedStore = new QueuedStore(store, storeTarget, queue);
-        return new QueuedReplicaStore(queuedStore, new AsyncSessionPipeline(queue, queuedStore, VoidMessageLogger.getInstance(), dropping),
-                queue.getLoggerBacklog(), fixSessionId);
+        LoggerTarget loggerTarget = new LoggerTarget(fixSessionId, queue, loggerThreads, settings.getLoggerReader(), logger, loggerSettings,
+                messageTypeRegistry);
+        addProbes(probes, queue, storeTarget, loggerTarget, loggerSettings);
+        return new Queueing(queue, new QueuedStore(store, storeTarget, queue), loggerTarget);
     }
 
     private static void addProbes(Probes probes, SessionQueue queue, StoreTarget storeTarget, LoggerTarget loggerTarget,
@@ -142,6 +150,16 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         pretouchThread.stop(stopDeadline);
         storeThreads.stop(stopDeadline);
         loggerThreads.stop(stopDeadline);
+    }
+
+    /**
+     * A session's queue, the store writing through it and what reads it for the logger.
+     */
+    @Value
+    private static class Queueing {
+        SessionQueue queue;
+        QueuedStore store;
+        LoggerTarget loggerTarget;
     }
 
     public static final class AsyncMessagesPipelinesFactoryImpl implements MessagesPipelinesFactory<AsyncMessagesPipelineSettings> {

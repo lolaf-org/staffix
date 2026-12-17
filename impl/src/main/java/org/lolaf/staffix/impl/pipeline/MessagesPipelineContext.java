@@ -32,6 +32,9 @@ import org.lolaf.staffix.api.time.Clock;
  */
 public interface MessagesPipelineContext {
 
+    /**
+     * The session the pipeline is made for.
+     */
     FixSessionId getFixSessionId();
 
     /**
@@ -54,6 +57,9 @@ public interface MessagesPipelineContext {
      */
     FixSessionMessagesStore getStore();
 
+    /**
+     * The settings of {@link #getStore()}, whose resource check and alert delay a pipeline that writes to it applies.
+     */
     FixMessagesStoreSettings getStoreSettings();
 
     /**
@@ -82,6 +88,9 @@ public interface MessagesPipelineContext {
      */
     FixMessagesLogger.Logger guard(FixMessagesLogger.Logger logger);
 
+    /**
+     * How the session is replicated; {@link ReplicationMode#NONE} for not at all.
+     */
     ReplicationMode getReplicationMode();
 
     /**

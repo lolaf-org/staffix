@@ -71,30 +71,33 @@ final class PipelineRecord implements AsyncEvent, SentFixMessage, LogEvent {
         this.logTime = new UTCTime.TimeImpl();
     }
 
-    void of(RecordKind newKind, boolean store, boolean logger) {
-        this.kind = newKind;
-        this.forStore = store;
-        this.forLogger = logger;
+    /**
+     * Starts a record over, the message of the previous one forgotten.
+     */
+    void setHeader(RecordKind kind, boolean forStore, boolean forLogger) {
+        this.kind = kind;
+        this.forStore = forStore;
+        this.forLogger = forLogger;
         this.message = null;
     }
 
-    void withSequenceNumber(long newSequenceNumber) {
-        this.sequenceNumber = newSequenceNumber;
+    void setSequenceNumber(long sequenceNumber) {
+        this.sequenceNumber = sequenceNumber;
     }
 
-    void withLogTime(UTCTime time) {
+    void setLogTime(UTCTime time) {
         logTime.from(time.getEpochSeconds(), time.getNanosOfSecond());
     }
 
-    void withMessage(@Nullable MessageType newMessageType, ByteBuffer newMessage) {
-        this.messageType = newMessageType;
-        this.message = newMessage;
-        this.messageLength = newMessage.remaining();
+    void setMessage(@Nullable MessageType messageType, ByteBuffer message) {
+        this.messageType = messageType;
+        this.message = message;
+        this.messageLength = message.remaining();
     }
 
-    void withEvent(String newEvent, @Nullable Object[] params) {
-        this.event = newEvent;
-        this.eventParams = params;
+    void setEvent(String event, @Nullable Object[] eventParams) {
+        this.event = event;
+        this.eventParams = eventParams;
     }
 
     /**

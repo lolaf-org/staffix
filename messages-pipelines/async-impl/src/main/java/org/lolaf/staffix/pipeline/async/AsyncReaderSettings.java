@@ -63,11 +63,11 @@ public class AsyncReaderSettings {
      * The most events a thread reads from one session before it moves to the next, when they are not batched.
      */
     @Builder.Default
-    private int readerThreadMaxEventsProcessingPerStore = 1024;
+    private int readerThreadMaxEventsPerSession = 1024;
 
     /**
      * The depths at which the session's alert is raised and cleared.
      */
     @Builder.Default
-    private QueueSizeThresholdsSettings queueSizeThresholdsSettings = QueueSizeThresholdsSettings.builder().build();
+    private QueueSizeThresholdsSettings queueSizeThresholds = QueueSizeThresholdsSettings.builder().build();
 }

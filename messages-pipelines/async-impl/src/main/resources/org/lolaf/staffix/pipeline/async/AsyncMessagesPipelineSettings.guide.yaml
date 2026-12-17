@@ -20,7 +20,7 @@ failures:
   - symptom: >-
       The session logs out on a resend request.
     fix: >-
-      The pending writes did not reach the store within findWaitForEmptyQueueTimeout, or it is down: fix the store; the
+      The pending writes did not reach the store within findWaitTimeout, or it is down: fix the store; the
       peer asks again on its next logon.
 behaviour:
   - >-

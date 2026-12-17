@@ -126,7 +126,7 @@ under `storeReader` and `loggerReader`:
 | `batchingFlushInterval`                   | 100 ms              | the longest a message waits for a batch to fill                                             |
 | `readerThreadsCount`                      | 1                   | threads reading the queues and calling the stores or loggers; sessions are spread over them |
 | `readerThreadsIdleStrategy`               | backoff, up to 5 ms | what a reader thread does when its queues are empty                                         |
-| `readerThreadMaxEventsProcessingPerStore` | 1024                | the most messages a thread takes from one queue before moving to the next, without batching |
+| `readerThreadMaxEventsPerSession` | 1024                | the most messages a thread takes from one queue before moving to the next, without batching |
 
 The threads are named `Staffix-async-queue-reader-<instanceId>-store-<n>` and `...-logger-<n>`.
 
@@ -137,7 +137,7 @@ Batching needs a store or logger that takes writes in batches: the file and JDBC
 loggers. Any other fails the session's start with `eventsBatching` above zero.
 
 **One reader thread is enough while the store keeps up.** Add threads when several sessions write to a slow store and
-the queue depth keeps rising: the probe raises an alert at the depths set in `queueSizeThresholdsSettings`, by default
+the queue depth keeps rising: the probe raises an alert at the depths set in `queueSizeThresholds`, by default
 `WARNING` from 250 messages, `MAJOR` from 1,000 and `CRITICAL` from 5,000, checked every 10 seconds; see
 [Alerting](alerting.md#built-in-probes). Each reader counts only what it has left to read, so a slow logger does not
 raise the store's alert.
@@ -161,8 +161,8 @@ The directory must not be shared with another pipeline or engine.
 `staffix.messages-pipelines-async.instances.<instance id>`: `queue.` followed by `async-queue-directory`,
 `pretouch-interval`, `pretouch-ahead-time`, `pretouch-min-ahead-bytes` and `roll-cycle`, a `RollCycles` name applied to
 every session; `store-reader.` and `logger-reader.` followed by `events-batching`, `batching-flush-interval`,
-`reader-threads-count`, `reader-thread-max-events-processing-per-store` and `flush-pending-messages-on-startup-delay`,
-plus `store-reader.find-wait-for-empty-queue-timeout`; and `message-byte-buffer-size` and `use-direct-byte-buffer`.
+`reader-threads-count`, `reader-thread-max-events-per-session` and `flush-pending-messages-on-startup-delay`,
+plus `store-reader.find-wait-timeout`; and `message-byte-buffer-size` and `use-direct-byte-buffer`.
 
 ```yaml
 staffix:
@@ -176,7 +176,7 @@ staffix:
           events-batching: 100
 ```
 
-`builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholdsSettings` are set in Java
+`builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholds` are set in Java
 only:
 
 ```java
@@ -185,7 +185,7 @@ AsyncMessagesPipelineSettings.builder()
                 .asyncQueueDirectory("/var/lib/my-app/queues")
                 .build())
         .storeReader(StoreReaderSettings.builder()
-                .queueSizeThresholdsSettings(QueueSizeThresholdsSettings.builder()
+                .queueSizeThresholds(QueueSizeThresholdsSettings.builder()
                         .thresholds(Map.of(AlertLevel.WARNING, 100, AlertLevel.CRITICAL, 1000))
                         .evaluationInterval(Duration.ofSeconds(5))
                         .build())

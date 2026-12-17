@@ -75,7 +75,7 @@ final class DirectSessionPipeline implements SessionPipeline {
         try {
             logger.logEvent(eventTime, event);
         } catch (FixMessagesLogger.LoggingException ex) {
-            log.error("Failed to log event", ex);
+            log.warn("Failed to log an event", ex);
         }
     }
 
@@ -84,7 +84,7 @@ final class DirectSessionPipeline implements SessionPipeline {
         try {
             logger.logEvent(eventTime, event, params);
         } catch (FixMessagesLogger.LoggingException ex) {
-            log.error("Failed to log event", ex);
+            log.warn("Failed to log an event", ex);
         }
     }
 

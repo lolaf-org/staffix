@@ -37,5 +37,5 @@ public class StoreReaderProps extends ReaderProps {
      * How long reading messages back, to answer a ResendRequest, waits for those sent before to be stored. Past it the
      * read fails rather than miss messages. 5 seconds by default.
      */
-    private Duration findWaitForEmptyQueueTimeout;
+    private Duration findWaitTimeout;
 }

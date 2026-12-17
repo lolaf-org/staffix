@@ -303,9 +303,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         FixMessagesStore fixMessagesStore = findMatchAmongstMessagesStores(fixSessionSettings);
         FixMessagesLogger fixMessagesLogger = findMatchAmongstMessagesLoggers(fixSessionSettings);
         return new FixSessionRuntimeDependencies(getInstanceId(), fixMessagesStore,
-                fixEngineBuilder.getFixMessagesStores().get(fixMessagesStores.indexOf(fixMessagesStore)),
+                settingsOf(fixMessagesStore),
                 fixMessagesLogger,
-                fixMessagesLogger == null ? null : fixEngineBuilder.getFixMessagesLoggers().get(fixMessagesLoggers.indexOf(fixMessagesLogger)),
+                fixMessagesLogger == null ? null : settingsOf(fixMessagesLogger),
                 findMatchAmongstMessagesPipelines(fixSessionSettings),
                 findMatchAmongstAlertsPublishers(fixSessionSettings.getFixAlertsPublisherInstanceId()),
                 findMatchAmongstFixApplicationFactories(fixSessionSettings),
@@ -888,6 +888,14 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 fixApplicationFactories.stream().map(FixApplicationFactory::getInstanceId).collect(Collectors.joining(","))));
     }
 
+    private FixMessagesStoreSettings settingsOf(FixMessagesStore fixMessagesStore) {
+        return fixEngineBuilder.getFixMessagesStores().get(fixMessagesStores.indexOf(fixMessagesStore));
+    }
+
+    private FixMessagesLoggerSettings settingsOf(FixMessagesLogger fixMessagesLogger) {
+        return fixEngineBuilder.getFixMessagesLoggers().get(fixMessagesLoggers.indexOf(fixMessagesLogger));
+    }
+
     private FixMessagesStore findMatchAmongstMessagesStores(FixSessionSettings fixSessionSettings) {
         for (FixMessagesStore fms : fixMessagesStores) {
             if (fms.getInstanceId().equals(fixSessionSettings.getFixMessageStoreInstanceId())) {
@@ -1011,9 +1019,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             ProbesImpl probes = new ProbesImpl(FixSessionProbeScope.of(settings.getFixSessionId()));
             FixAlertsPublisher alertsPublisher = findMatchAmongstAlertsPublishers(settings.getFixAlertsPublisherInstanceId());
             FixMessagesStore stores = findMatchAmongstMessagesStores(settings);
-            FixMessagesStoreSettings storeSettings = fixEngineBuilder.getFixMessagesStores().get(fixMessagesStores.indexOf(stores));
             FixMessagesStore.FixSessionMessagesStore store = findMatchAmongstMessagesPipelines(settings).replicaStore(settings.getFixSessionId(),
-                    stores.getStore(settings.getFixSessionId(), probes), storeSettings, probes);
+                    stores.getStore(settings.getFixSessionId(), probes), settingsOf(stores), probes);
             return ReplicaStore.of(store, () -> probesManager.register(probes, alertsPublisher, () -> true), () -> probesManager.unregister(probes));
         }
 

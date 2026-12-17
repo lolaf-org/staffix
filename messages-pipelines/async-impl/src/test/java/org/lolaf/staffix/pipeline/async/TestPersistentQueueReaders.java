@@ -154,8 +154,8 @@ class TestPersistentQueueReaders {
 
         assertThat(pollAll(LOGGER)).containsExactly("a", "b", "c");
         assertThat(pollAll(STORE)).containsExactly("c");
-        assertThat(queue.getReader(STORE).isEmpty()).isTrue();
-        assertThat(queue.getReader(LOGGER).isEmpty()).isTrue();
+        assertThat(size(STORE)).isZero();
+        assertThat(size(LOGGER)).isZero();
     }
 
     @Test

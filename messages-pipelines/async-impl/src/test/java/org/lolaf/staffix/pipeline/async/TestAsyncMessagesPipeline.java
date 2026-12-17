@@ -29,7 +29,6 @@ import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
-import org.lolaf.staffix.api.time.UTCTime;
 
 import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
@@ -38,6 +37,9 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.batching;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.HEARTBEAT;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.RECEIVED_AT;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 import static org.mockito.Mockito.when;
 
@@ -47,9 +49,6 @@ import static org.mockito.Mockito.when;
 class TestAsyncMessagesPipeline {
 
     private static final com.sun.management.ThreadMXBean THREADS = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-    private static final MessageType ORDER = MessageType.of("D", false);
-    private static final MessageType HEARTBEAT = MessageType.of("0", true);
-    private static final UTCTime RECEIVED_AT = new UTCTime.TimeImpl().from(1_700_000_000L, 123_456_789).asImmutable();
 
     private PipelineFixture fixture;
 
@@ -65,14 +64,6 @@ class TestAsyncMessagesPipeline {
         fixture.close();
     }
 
-    private void assertStored(String... writes) {
-        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).containsExactly(writes));
-    }
-
-    private void assertLogged(String... writes) {
-        await().untilAsserted(() -> assertThat(fixture.logger.resource.writes).containsExactly(writes));
-    }
-
     @Test
     void aSentMessageIsStoredAndLoggedFromOneRecord() {
         fixture.start();
@@ -82,8 +73,8 @@ class TestAsyncMessagesPipeline {
         assertThat(fixture.pendingStoreWrites()).isZero();
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("order"));
 
-        assertStored("1:order");
-        assertLogged("OUT order");
+        fixture.assertStored("1:order");
+        fixture.assertLogged("OUT order");
         assertThat(fixture.logger.messageTypes).containsExactly(ORDER);
         assertThat(fixture.pipeline.getSession().getOutgoingSeqNum()).isEqualTo(2);
     }
@@ -94,8 +85,8 @@ class TestAsyncMessagesPipeline {
 
         fixture.pipeline.getIncoming().onHandled(ORDER, 8, RECEIVED_AT, message("order"));
 
-        assertStored("in=8");
-        assertLogged("IN order");
+        fixture.assertStored("in=8");
+        fixture.assertLogged("IN order");
         assertThat(fixture.logger.times).singleElement().satisfies(time -> {
             assertThat(time.getEpochSeconds()).isEqualTo(RECEIVED_AT.getEpochSeconds());
             assertThat(time.getNanosOfSecond()).isEqualTo(RECEIVED_AT.getNanosOfSecond());
@@ -112,8 +103,8 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getOutgoing().withoutConnection(HEARTBEAT, 3, message("heartbeat"));
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "after them");
 
-        assertStored("1:failed", "2:offline", "out=4");
-        assertLogged("EVENT after them");
+        fixture.assertStored("1:failed", "2:offline", "out=4");
+        fixture.assertLogged("EVENT after them");
     }
 
     @Test
@@ -122,8 +113,8 @@ class TestAsyncMessagesPipeline {
 
         fixture.pipeline.getOutgoing().beforeTimedWrite(HEARTBEAT, 1, message("test request"));
 
-        assertStored("out=2");
-        assertLogged("OUT test request");
+        fixture.assertStored("out=2");
+        fixture.assertLogged("OUT test request");
     }
 
     @Test
@@ -134,8 +125,8 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getIncoming().log(HEARTBEAT, RECEIVED_AT, message("heartbeat"));
         fixture.pipeline.getIncoming().storeNextIncomingSeqNum(5);
 
-        assertLogged("OUT again", "IN heartbeat");
-        assertStored("in=5");
+        fixture.assertLogged("OUT again", "IN heartbeat");
+        fixture.assertStored("in=5");
     }
 
     @Test
@@ -180,8 +171,8 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getSession().resetSequenceNumbers();
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("after reset"));
 
-        assertStored("1:first", "in=2", "out=10", "out=11", "reset", "1:after reset");
-        assertLogged("OUT first", "EVENT between", "IN received", "OUT heartbeat", "OUT after reset");
+        fixture.assertStored("1:first", "in=2", "out=10", "out=11", "reset", "1:after reset");
+        fixture.assertLogged("OUT first", "EVENT between", "IN received", "OUT heartbeat", "OUT after reset");
     }
 
     @Test
@@ -192,8 +183,8 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("secret"));
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 2, message("kept"));
 
-        assertStored("out=2", "2:kept");
-        assertLogged("OUT secret", "OUT kept");
+        fixture.assertStored("out=2", "2:kept");
+        fixture.assertLogged("OUT secret", "OUT kept");
     }
 
     @Test
@@ -205,8 +196,8 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("sent"));
         fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
 
-        assertStored("1:sent", "in=2");
-        assertLogged("IN received");
+        fixture.assertStored("1:sent", "in=2");
+        fixture.assertLogged("IN received");
     }
 
     @Test
@@ -219,7 +210,7 @@ class TestAsyncMessagesPipeline {
 
         assertThat(fixture.pipeline.getSession().isLoggingEvents()).isFalse();
         assertThat(fixture.pipeline.getOutgoing().isLoggingOutgoing()).isFalse();
-        assertStored("1:sent", "in=2");
+        fixture.assertStored("1:sent", "in=2");
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
 
@@ -236,8 +227,8 @@ class TestAsyncMessagesPipeline {
 
         assertThat(message.position()).isEqualTo(3);
         assertThat(message.limit()).isEqualTo(12);
-        assertStored("1:a message", "in=2");
-        assertLogged("OUT a message", "IN a message");
+        fixture.assertStored("1:a message", "in=2");
+        fixture.assertLogged("OUT a message", "IN a message");
     }
 
     @Test
@@ -249,8 +240,8 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, direct);
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 2, message("small"));
 
-        assertStored("1:" + large, "2:small");
-        assertLogged("OUT " + large, "OUT small");
+        fixture.assertStored("1:" + large, "2:small");
+        fixture.assertLogged("OUT " + large, "OUT small");
     }
 
     @Test
@@ -259,8 +250,8 @@ class TestAsyncMessagesPipeline {
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("order"));
 
-        assertStored("1:order");
-        assertLogged("OUT order");
+        fixture.assertStored("1:order");
+        fixture.assertLogged("OUT order");
     }
 
     @Test
@@ -270,7 +261,7 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "%d of %s, %.1f, %s, %d", 3, "four", 2.5, null, 7L);
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "100% as is");
 
-        assertLogged("EVENT 3 of four, 2.5, null, 7", "EVENT 100% as is");
+        fixture.assertLogged("EVENT 3 of four, 2.5, null, 7", "EVENT 100% as is");
     }
 
     @Test
@@ -279,7 +270,7 @@ class TestAsyncMessagesPipeline {
 
         fixture.pipeline.getIncoming().log(MessageType.of("U99", false), RECEIVED_AT, message("custom"));
 
-        assertLogged("IN custom");
+        fixture.assertLogged("IN custom");
         assertThat(fixture.logger.messageTypes).singleElement().satisfies(type -> assertThat(type.code()).isEqualTo("U99"));
     }
 
@@ -292,7 +283,7 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "between");
         fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
 
-        assertLogged("OUT first", "OUT second", "EVENT between", "IN received");
+        fixture.assertLogged("OUT first", "OUT second", "EVENT between", "IN received");
         await().untilAsserted(() -> assertThat(fixture.store.messages).containsOnlyKeys(1L, 2L));
         await().untilAsserted(() -> assertThat(fixture.pendingStoreWrites()).isZero());
         assertThat(fixture.store.getIncomingSeqNum()).isEqualTo(2);

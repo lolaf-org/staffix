@@ -51,8 +51,8 @@ final class DirectIncomingMessagesPipeline implements IncomingMessagesPipeline {
         int limit = message.limit();
         try {
             logger.logIncoming(receivedAt, messageType, message);
-        } catch (Exception ex) {
-            log.warn("Failed to log incoming FIX message", ex);
+        } catch (FixMessagesLogger.LoggingException ex) {
+            log.warn("Failed to log a received message", ex);
         }
         message.limit(limit).position(position);
     }

@@ -228,7 +228,7 @@ are in [Tuning the async queue](async-queue-tuning.md).
 | `useDirectByteBuffer`                             | `true`      | off-heap buffers                                                         |
 | `storeReader.flushPendingMessagesOnStartupDelay`  | 120 seconds | how long a start waits for writes left by a previous run before failing  |
 | `loggerReader.flushPendingMessagesOnStartupDelay` | 60 seconds  | how long a start waits for logs left by a previous run before going on   |
-| `storeReader.findWaitForEmptyQueueTimeout`        | 5 seconds   | how long a resend waits for pending writes before failing                |
+| `storeReader.findWaitTimeout`        | 5 seconds   | how long a resend waits for pending writes before failing                |
 
 **The guarantee to understand:** through the async pipeline, a slow database costs you queue depth, not round-trip
 time. While the store or the logger is down, the pipeline keeps queueing and replays once it is back, instead of
@@ -236,7 +236,7 @@ pushing the failure back onto the session. Probes on the session raise an alert 
 of the queue grows too deep; see [Alerting](alerting.md#built-in-probes).
 
 **And the cost:** a store answers resend requests, so a message still in the queue is a message not yet in the
-database. A resend first waits, up to `findWaitForEmptyQueueTimeout`, for every pending write to land. If they have not
+database. A resend first waits, up to `findWaitTimeout`, for every pending write to land. If they have not
 landed by then, or the database is down, the read fails and the session logs out instead of answering: a resend from
 an incomplete store would gap fill the missing messages, and the peer would never see them. It asks again on its next
 logon. If a message must be in the database before it goes on the wire, the async pipeline is not what you want: a
