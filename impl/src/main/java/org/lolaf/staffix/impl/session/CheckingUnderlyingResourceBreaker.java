@@ -86,6 +86,9 @@ final class CheckingUnderlyingResourceBreaker implements UnderlyingResourceBreak
     }
 
     private void check() {
+        if (state.get() == CLOSED) {
+            return;
+        }
         boolean available = isResourceAvailable();
         if (available && state.compareAndSet(OPEN, CLOSED)) {
             log.info("{}: '{}' is back, {} calls were skipped while it was down", name, resourceDescription.get(),

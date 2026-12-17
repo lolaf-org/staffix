@@ -104,6 +104,8 @@ could mean.
   alongside a `startMe` still running, so the stop could fail, as with a `NullPointerException` from a store's
   resource check, and leave a thread running. A stop during a start now waits for it to end, past its deadline if need
   be.
+- **A stopped store or logger no longer checks its resource once more.** A store or logger stopped just as it found its
+  resource down could still check it once after the stop, as a database query on a stopped JDBC store.
 - **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
   its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
 - **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,

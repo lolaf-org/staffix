@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -130,8 +131,23 @@ class TestUnderlyingResourceBreaker {
         assertThat(breaker.isOpen()).isFalse();
         int checksWhenStopped = checks.get();
         await().pollDelay(CHECK_INTERVAL.multipliedBy(3)).until(() -> true);
-        assertThat(checks.get()).isLessThanOrEqualTo(checksWhenStopped + 1);
+        assertThat(checks).hasValue(checksWhenStopped);
         assertThat(breaker.isOpen()).isFalse();
+    }
+
+    @Test
+    void aStopWhileItOpensEndsTheChecks() {
+        AtomicReference<UnderlyingResourceBreaker> breaker = new AtomicReference<>();
+        breaker.set(UnderlyingResourceBreaker.of("Test store", () -> {
+            checks.incrementAndGet();
+            return false;
+        }, () -> "test resource", CHECK_INTERVAL, checker, () -> breaker.get().stop()));
+
+        breaker.get().callFailed();
+
+        await().until(() -> checks.get() == 1);
+        await().pollDelay(CHECK_INTERVAL.multipliedBy(3)).until(() -> true);
+        assertThat(checks).hasValue(1);
     }
 
     @Test
