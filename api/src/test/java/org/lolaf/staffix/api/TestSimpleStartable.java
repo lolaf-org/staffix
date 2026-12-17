@@ -19,23 +19,32 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable.State;
 
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 class TestSimpleStartable {
 
     private static final class Recording extends Startable.SimpleStartable<Recording> {
 
-        final List<String> seen = new ArrayList<>();
-        RuntimeException failStart;
-        RuntimeException failStop;
+        final List<String> seen = new CopyOnWriteArrayList<>();
+        volatile RuntimeException failStart;
+        volatile RuntimeException failStop;
+        volatile Runnable duringStart = () -> { };
+        volatile Runnable duringStop = () -> { };
 
         @Override
         protected void startMe() {
             seen.add("startMe " + getState() + " started=" + isStarted());
+            duringStart.run();
+            seen.add("startMe returns");
             if (failStart != null) {
                 throw failStart;
             }
@@ -44,6 +53,7 @@ class TestSimpleStartable {
         @Override
         protected void stopMe(Deadline stopDeadline) {
             seen.add("stopMe " + getState() + " started=" + isStarted());
+            duringStop.run();
             if (failStop != null) {
                 throw failStop;
             }
@@ -62,7 +72,7 @@ class TestSimpleStartable {
 
         component.stop(Deadline.unlimited());
         assertThat(component.getState()).isEqualTo(State.STOPPED);
-        assertThat(component.seen).containsExactly("startMe STARTING started=false", "stopMe STOPPING started=false");
+        assertThat(component.seen).containsExactly("startMe STARTING started=false", "startMe returns", "stopMe STOPPING started=false");
     }
 
     @Test
@@ -73,7 +83,7 @@ class TestSimpleStartable {
         component.stop(Deadline.unlimited());
         component.stop(Deadline.unlimited());
 
-        assertThat(component.seen).hasSize(2);
+        assertThat(component.seen).hasSize(3);
     }
 
     @Test
@@ -95,5 +105,90 @@ class TestSimpleStartable {
 
         assertThatThrownBy(() -> component.stop(Deadline.unlimited())).hasMessage("flush failed");
         assertThat(component.getState()).isEqualTo(State.STOPPED);
+    }
+
+    @Test
+    void aStopDuringStartMeWaitsForItThenStopsIt() throws Exception {
+        CountDownLatch release = blockStart();
+        CompletableFuture<Recording> started = CompletableFuture.supplyAsync(component::start);
+        awaitState(State.STARTING);
+
+        CompletableFuture<Recording> stopped = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
+        Thread.sleep(50);
+        assertThat(stopped).isNotDone();
+        release.countDown();
+
+        stopped.get(5, TimeUnit.SECONDS);
+        assertThat(started.get(5, TimeUnit.SECONDS).getState()).isEqualTo(State.STOPPED);
+        assertThat(component.seen).containsExactly("startMe STARTING started=false", "startMe returns", "stopMe STOPPING started=false");
+    }
+
+    @Test
+    void aStopWaitingForAStartMeThatFailsReturnsStopped() throws Exception {
+        CountDownLatch release = blockStart();
+        component.failStart = new IllegalStateException("no disk");
+        CompletableFuture<Recording> started = CompletableFuture.supplyAsync(component::start);
+        awaitState(State.STARTING);
+        CompletableFuture<Recording> stopped = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
+        Thread.sleep(50);
+        release.countDown();
+
+        assertThat(started).failsWithin(Duration.ofSeconds(5)).withThrowableThat().withMessageContaining("no disk");
+        assertThat(stopped.get(5, TimeUnit.SECONDS).getState()).isEqualTo(State.STOPPED);
+        assertThat(component.seen).noneMatch(seen -> seen.startsWith("stopMe"));
+    }
+
+    @Test
+    void aStartDuringStopMeWaitsForItThenStarts() throws Exception {
+        component.start();
+        CountDownLatch release = new CountDownLatch(1);
+        component.duringStop = () -> awaitQuietly(release);
+        CompletableFuture<Recording> stopped = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
+        awaitState(State.STOPPING);
+
+        CompletableFuture<Recording> started = CompletableFuture.supplyAsync(component::start);
+        Thread.sleep(50);
+        assertThat(started).isNotDone();
+        release.countDown();
+
+        stopped.get(5, TimeUnit.SECONDS);
+        assertThat(started.get(5, TimeUnit.SECONDS).getState()).isEqualTo(State.STARTED);
+        assertThat(component.seen).endsWith("stopMe STOPPING started=false", "startMe STARTING started=false", "startMe returns");
+    }
+
+    @Test
+    void aSecondStopWaitsForTheFirst() throws Exception {
+        component.start();
+        CountDownLatch release = new CountDownLatch(1);
+        component.duringStop = () -> awaitQuietly(release);
+        CompletableFuture<Recording> first = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
+        awaitState(State.STOPPING);
+
+        CompletableFuture<Recording> second = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
+        Thread.sleep(50);
+        assertThat(second).isNotDone();
+        release.countDown();
+
+        assertThat(second.get(5, TimeUnit.SECONDS).getState()).isEqualTo(State.STOPPED);
+        first.get(5, TimeUnit.SECONDS);
+        assertThat(component.seen).filteredOn(seen -> seen.startsWith("stopMe")).hasSize(1);
+    }
+
+    private CountDownLatch blockStart() {
+        CountDownLatch release = new CountDownLatch(1);
+        component.duringStart = () -> awaitQuietly(release);
+        return release;
+    }
+
+    private void awaitState(State state) {
+        await().atMost(Duration.ofSeconds(5)).until(component::getState, state::equals);
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
     }
 }
