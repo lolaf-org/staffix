@@ -63,7 +63,7 @@ class TestAsyncMessagesPipelines {
     @Test
     void aZeroPretouchIntervalStartsNoPretouchThread() {
         fixture.start(fixture.settings().instanceId(INSTANCE_ID)
-                .queue(AsyncQueueSettings.builder().asyncQueueDirectory(fixture.queueDirectory).pretouchInterval(Duration.ZERO).build())
+                .queue(AsyncQueueSettings.builder().directory(fixture.queueDirectory).pretouchInterval(Duration.ZERO).build())
                 .build());
 
         assertThat(threadsNamed("Staffix-async-queue-reader-" + INSTANCE_ID)).isNotEmpty();

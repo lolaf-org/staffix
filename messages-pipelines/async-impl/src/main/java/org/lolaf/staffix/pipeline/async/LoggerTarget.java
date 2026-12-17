@@ -51,8 +51,7 @@ final class LoggerTarget extends QueueTarget {
                  Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
         super(fixSessionId, "logger", queue.getLoggerReader(), new RecordSerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
                 settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
-                loggerSettings == null || loggerSettings.getResourceCheckInterval().isZero()
-                        ? FixMessagesLoggerSettings.DEFAULT_RESOURCE_CHECK_INTERVAL : loggerSettings.getResourceCheckInterval(),
+                loggerSettings == null ? Duration.ZERO : loggerSettings.getResourceCheckInterval(),
                 loggerSettings == null ? FixMessagesLoggerSettings.DEFAULT_ALERT_CLEAR_DELAY : loggerSettings.getAlertClearDelay());
         boolean batching = settings.getEventsBatching() > 0;
         if (batching && loggerSettings != null && !(logger instanceof BatchingLogger)) {
@@ -77,13 +76,11 @@ final class LoggerTarget extends QueueTarget {
             return;
         }
         startReading();
-        Duration flushDelay = settings.getFlushPendingMessagesOnStartupDelay();
-        flush(flushDelay == null ? null : Deadline.of(flushDelay));
+        flushPreviousRun(settings.getFlushPendingMessagesOnStartupDelay());
     }
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        flush(stopDeadline);
         stopReading(stopDeadline);
         logger.stop(stopDeadline);
     }

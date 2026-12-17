@@ -32,7 +32,7 @@ final class ReplicatedIncomingMessagesPipeline extends AsyncIncomingMessagesPipe
     private final SessionReplication replication;
 
     ReplicatedIncomingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                            BiPredicate<MessageType, LogEventType> loggerFilter, SessionReplication replication) {
+                                       BiPredicate<MessageType, LogEventType> loggerFilter, SessionReplication replication) {
         super(store, queue, logger, loggerFilter);
         this.replication = replication;
     }

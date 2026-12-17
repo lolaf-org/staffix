@@ -48,7 +48,7 @@ class TestAsyncMessagesPipelineAutoConfiguration {
 
     @Test
     void bindsEverySetting() {
-        runner.withPropertyValues(MAIN + "queue.async-queue-directory=target/queues",
+        runner.withPropertyValues(MAIN + "queue.directory=target/queues",
                         MAIN + "queue.roll-cycle=five-minutely",
                         MAIN + "queue.pretouch-interval=0",
                         MAIN + "queue.pretouch-ahead-time=80ms",
@@ -68,7 +68,7 @@ class TestAsyncMessagesPipelineAutoConfiguration {
 
                     assertThat(settings.getInstanceId()).isEqualTo("main");
                     AsyncQueueSettings queue = settings.getQueue();
-                    assertThat(queue.getAsyncQueueDirectory()).isEqualTo("target/queues");
+                    assertThat(queue.getDirectory()).isEqualTo("target/queues");
                     assertThat(queue.getRollCycleProvider().apply(FIX_SESSION_ID)).isEqualTo(RollCycles.FIVE_MINUTELY);
                     assertThat(queue.getPretouchInterval()).isZero();
                     assertThat(queue.getPretouchAheadTime()).isEqualTo(Duration.ofMillis(80));
@@ -90,14 +90,14 @@ class TestAsyncMessagesPipelineAutoConfiguration {
 
     @Test
     void keepsTheDefaultsOfWhatIsNotSet() {
-        runner.withPropertyValues(MAIN + "queue.async-queue-directory=target/queues")
+        runner.withPropertyValues(MAIN + "queue.directory=target/queues")
                 .run(context -> {
                     AsyncMessagesPipelineSettings settings = contribute(context.getBean(AsyncMessagesPipelineContributor.class));
 
                     assertThat(settings).usingRecursiveComparison()
                             .ignoringFieldsOfTypes(Function.class, BiConsumer.class, Supplier.class, ThreadFactory.class)
                             .isEqualTo(AsyncMessagesPipelineSettings.builder().instanceId("main")
-                                    .queue(AsyncQueueSettings.builder().asyncQueueDirectory("target/queues").build())
+                                    .queue(AsyncQueueSettings.builder().directory("target/queues").build())
                                     .build());
                     assertThat(settings.getQueue().getRollCycleProvider().apply(FIX_SESSION_ID)).isEqualTo(RollCycles.FAST_HOURLY);
                 });
@@ -107,12 +107,12 @@ class TestAsyncMessagesPipelineAutoConfiguration {
     void refusesAPipelineWithoutItsQueueDirectory() {
         runner.withPropertyValues(MAIN + "store-reader.reader-threads-count=2")
                 .run(context -> assertThatThrownBy(() -> contribute(context.getBean(AsyncMessagesPipelineContributor.class)))
-                        .hasMessage(MAIN + "queue.async-queue-directory is required"));
+                        .hasMessage(MAIN + "queue.directory is required"));
     }
 
     @Test
     void refusesAnInstanceIdAnotherModuleContributed() {
-        runner.withPropertyValues(MAIN + "queue.async-queue-directory=target/queues")
+        runner.withPropertyValues(MAIN + "queue.directory=target/queues")
                 .run(context -> {
                     Map<String, MessagesPipelineSettings> registry = new LinkedHashMap<>();
                     registry.put("main", AsyncMessagesPipelineSettings.builder().instanceId("main").build());

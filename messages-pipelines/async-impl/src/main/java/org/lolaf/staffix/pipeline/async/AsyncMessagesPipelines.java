@@ -54,9 +54,9 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     private final PretouchThread pretouchThread;
 
     AsyncMessagesPipelines(AsyncMessagesPipelineSettings settings) {
-        if (settings.getQueue() == null || settings.getQueue().getAsyncQueueDirectory() == null) {
-            throw new IllegalArgumentException("Async messages pipeline " + settings.getInstanceId() + ": queue with an "
-                    + "asyncQueueDirectory is required, the directory of the sessions' queues");
+        if (settings.getQueue() == null || settings.getQueue().getDirectory() == null) {
+            throw new IllegalArgumentException("Async messages pipeline " + settings.getInstanceId() + ": queue with a "
+                    + "directory is required, the directory of the sessions' queues");
         }
         this.settings = settings;
         this.storeThreads = threads("store", settings.getStoreReader());

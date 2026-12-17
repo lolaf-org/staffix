@@ -21,6 +21,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.Probe;
+import org.lolaf.staffix.api.alerting.ProbeEvaluator;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -42,7 +43,7 @@ final class ResourceWatch extends Startable.SimpleStartable<ResourceWatch> {
     private final Runnable onStart;
     private final Runnable onResourceBack;
     @Getter
-    private final Probe resourceDownProbe;
+    private final Probe probe;
     private volatile Optional<Alert> resourceDownAlert;
     private ScheduledExecutorService checker;
     private String resourceDescription;
@@ -51,19 +52,21 @@ final class ResourceWatch extends Startable.SimpleStartable<ResourceWatch> {
      * @param name           what the logs and the thread say
      * @param onStart        run as the watch starts
      * @param onResourceBack run once the resource is back, the watch stopped
+     * @param alertClearDelay how long the resource must stay up before the alert clears
      */
     ResourceWatch(BooleanSupplier resourceAvailable, String name, Duration checkInterval, Runnable onStart, Runnable onResourceBack,
-                  String probeName, String probeDescription) {
+                  String probeName, String probeDescription, Duration alertClearDelay) {
         this.resourceAvailable = resourceAvailable;
         this.name = name;
         this.checkInterval = checkInterval;
         this.onStart = onStart;
         this.onResourceBack = onResourceBack;
         this.resourceDownAlert = Optional.empty();
-        this.resourceDownProbe = Probe.builder()
+        ProbeEvaluator resourceDown = () -> resourceDownAlert;
+        this.probe = Probe.builder()
                 .name(probeName)
                 .description(probeDescription)
-                .evaluator(() -> resourceDownAlert)
+                .evaluator(resourceDown.withClearDelay(alertClearDelay))
                 .onlyWhileActive(false)
                 .build();
     }

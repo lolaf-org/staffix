@@ -6,7 +6,7 @@ production:
     Registered under the default instance id, it takes every session that names no pipeline. Give it another id to choose
     the sessions, which then name it in fixMessagesPipelineInstanceId.
   - >-
-    Put asyncQueueDirectory under the application's data directory: the queue keeps pending writes across a restart, and
+    Put the queue directory under the application's data directory: the queue keeps pending writes across a restart, and
     start waits for those of the store.
 proving:
   - >-

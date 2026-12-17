@@ -79,17 +79,17 @@ could mean.
 
 ### Removed
 
-- **The async store and the async logger, replaced by the async messages pipeline.** `staffix-messages-store-async-impl`,
-  `staffix-messages-logger-async-impl`, their Spring Boot modules with the `staffix.messages-stores-async` and
-  `staffix.messages-loggers-async` properties, and `staffix-messages-core-async` are gone. A session that named an async
-  store or logger now names the store or logger it wrapped, and an async messages pipeline registered under `default`
-  takes both off the session's thread; the queue size thresholds are set on its readers, with
-  `QueueSizeThresholdsSettings`. Three settings are renamed: `queueSizeThresholdsSettings` is `queueSizeThresholds`,
-  `findWaitForEmptyQueueTimeout` is `findWaitTimeout` and `readerThreadMaxEventsProcessingPerStore` is
-  `readerThreadMaxEventsPerSession`. **Breaking**: the pipeline does not read the old queues, so what is left in them is
-  never stored or logged. Before upgrading, stop the engine with a deadline long enough to empty them, and check that
-  each queue's stop log line reports no unprocessed elements. See [Taking I/O off the session
-  thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
+- **The async store and the async logger, replaced by the async messages pipeline.**
+  `staffix-messages-store-async-impl`, `staffix-messages-logger-async-impl`, their Spring Boot modules with the
+  `staffix.messages-stores-async` and `staffix.messages-loggers-async` properties, and `staffix-messages-core-async` are
+  gone. A session that named an async store or logger now names the store or logger it wrapped, and an async messages
+  pipeline registered under `default` takes both off the session's thread; the queue size thresholds are set on its
+  readers, with `QueueSizeThresholdsSettings`. Four settings are renamed: `asyncQueueDirectory` is `queue.directory`,
+  `queueSizeThresholdsSettings` is `queueSizeThresholds`, `findWaitForEmptyQueueTimeout` is `findWaitTimeout` and
+  `readerThreadMaxEventsProcessingPerStore` is `readerThreadMaxEventsPerSession`. **Breaking**: the pipeline does not
+  read the old queues, so what is left in them is never stored or logged. Before upgrading, stop the engine with a
+  deadline long enough to empty them, and check that each queue's stop log line reports no unprocessed elements. See
+  [Taking I/O off the session thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
 
 ### Fixed
 

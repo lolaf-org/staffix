@@ -116,7 +116,7 @@ class PipelineFixture implements AutoCloseable {
     }
 
     AsyncMessagesPipelineSettings.AsyncMessagesPipelineSettingsBuilder<?, ?> settings() {
-        return AsyncMessagesPipelineSettings.builder().queue(AsyncQueueSettings.builder().asyncQueueDirectory(queueDirectory).build());
+        return AsyncMessagesPipelineSettings.builder().queue(AsyncQueueSettings.builder().directory(queueDirectory).build());
     }
 
     static AsyncMessagesPipelineSettings.AsyncMessagesPipelineSettingsBuilder<?, ?> batching(

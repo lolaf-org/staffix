@@ -43,8 +43,8 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
     @Override
     public void contribute(Map<String, MessagesPipelineSettings> registry) {
         props.getInstances().forEach((instanceId, p) -> {
-            if (p.getQueue() == null || p.getQueue().getAsyncQueueDirectory() == null) {
-                throw new IllegalArgumentException(INSTANCES + instanceId + ".queue.async-queue-directory is required");
+            if (p.getQueue() == null || p.getQueue().getDirectory() == null) {
+                throw new IllegalArgumentException(INSTANCES + instanceId + ".queue.directory is required");
             }
             if (registry.containsKey(instanceId)) {
                 throw new IllegalArgumentException("Two messages pipelines are configured under the instance id '" + instanceId + "'");
@@ -62,7 +62,7 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
 
     private static AsyncQueueSettings queue(AsyncQueueProps p) {
         AsyncQueueSettings.AsyncQueueSettingsBuilder<?, ?> b = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(p.getAsyncQueueDirectory());
+                .directory(p.getDirectory());
         RollCycle rollCycle = p.getRollCycle();
         if (rollCycle != null) b.rollCycleProvider(sid -> rollCycle);
         if (p.getPretouchInterval() != null) b.pretouchInterval(p.getPretouchInterval());

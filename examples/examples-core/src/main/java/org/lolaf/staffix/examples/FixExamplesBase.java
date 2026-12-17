@@ -510,7 +510,7 @@ class FixExamplesBase {
                 .thresholds(Map.of(AlertLevel.WARNING, 2000, AlertLevel.CRITICAL, 4000))
                 .build();
         return AsyncMessagesPipelineSettings.builder()
-                .queue(AsyncQueueSettings.builder().asyncQueueDirectory("./target/async-queue/").build())
+                .queue(AsyncQueueSettings.builder().directory("./target/async-queue/").build())
                 .storeReader(StoreReaderSettings.builder()
                         .readerThreadsCount(options.getClientsCount())
                         .queueSizeThresholds(thresholds)

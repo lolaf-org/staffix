@@ -142,7 +142,7 @@ class TestSwitchover {
     }
 
     private FixSessionSettings sessionSettings(FixSessionId id, FixSession.FixSessionType type, ReplicationMode mode,
-                                                      String applicationId) {
+                                               String applicationId) {
         return FixSessionSettings.builder()
                 .fixSessionId(id)
                 .fixSessionType(type)
@@ -245,7 +245,7 @@ class TestSwitchover {
         FixEngineBuilder.FixEngineBuilderBuilder builder = engine(nodeId, new TestingLogger(nodeId), echo, settings[0], storeOf(nodeId));
         if (asyncPipeline) {
             builder.messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                    .queue(AsyncQueueSettings.builder().asyncQueueDirectory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
+                    .queue(AsyncQueueSettings.builder().directory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
                     .build());
         }
         FixEngine engine = start(builder

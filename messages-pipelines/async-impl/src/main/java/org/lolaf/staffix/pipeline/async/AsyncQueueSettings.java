@@ -39,21 +39,14 @@ public class AsyncQueueSettings {
     /**
      * Directory holding each session's Chronicle queue, which keeps queued work across a restart.
      */
-    private String asyncQueueDirectory;
+    private String directory;
     /**
-     * A configurable {@link Function} that determines the {@link RollCycle} to be used
-     * for a given {@link FixSessionId}. The roll cycle defines how data should roll over
-     * (e.g., based on time or size) in the underlying queue or store.
-     * <p>
-     * This variable is initialized with a default implementation that maps each session ID
-     * to {@link RollCycles#FAST_HOURLY}, which rolls data hourly for high-throughput scenarios.
-     * <p>
-     * Can be customized to provide different roll cycle behavior per session as needed.
+     * How often each session's queue starts a new file; a file goes once every reader is past it. Hourly by default.
      */
     @Builder.Default
     private Function<FixSessionId, RollCycle> rollCycleProvider = sid -> RollCycles.FAST_HOURLY;
     /**
-     * Consumer to allow custom chronicle queue builder tuning for a given fix session, called when its queue is started
+     * Tunes a session's Chronicle queue further, as its queue starts.
      */
     @Builder.Default
     private BiConsumer<FixSessionId, SingleChronicleQueueBuilder> builderConfigurer = (sid, builder) -> {

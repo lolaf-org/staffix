@@ -59,7 +59,7 @@ class TestPersistentQueue {
     void setup() {
         fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "sender", "target");
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory("./target/chronicle-" + System.currentTimeMillis())
+                .directory("./target/chronicle-" + System.currentTimeMillis())
                 .build();
 
         persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
@@ -80,7 +80,7 @@ class TestPersistentQueue {
         File fixSessionDir = new File(chronicleDir, "test-" + fixSessionId.forFileName(""));
 
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
 
@@ -136,7 +136,7 @@ class TestPersistentQueue {
 
         // the default roll cycle is hourly, so every event below lands in the live cycle and no roll can occur
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .build();
 
         persistentQueue.start(queueSettings, "test");
@@ -367,7 +367,7 @@ class TestPersistentQueue {
     @Test
     void theConfirmedPositionCrossesFiles() {
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory("./target/chronicle-" + System.nanoTime())
+                .directory("./target/chronicle-" + System.nanoTime())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
         persistentQueue.start(queueSettings, "test");
@@ -392,7 +392,7 @@ class TestPersistentQueue {
         File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
         File fixSessionDir = new File(chronicleDir, "test-" + fixSessionId.forFileName(""));
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
         persistentQueue.start(queueSettings, "test");
@@ -424,7 +424,7 @@ class TestPersistentQueue {
         File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
         File fixSessionDir = new File(chronicleDir, "test-" + fixSessionId.forFileName(""));
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
         persistentQueue.start(queueSettings, "test");
@@ -468,7 +468,7 @@ class TestPersistentQueue {
     void aPolledFileReleasedDuringTheStartIsDeleted() throws IOException {
         File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .build();
         persistentQueue.start(queueSettings, "test");
         offer("a");
@@ -477,7 +477,7 @@ class TestPersistentQueue {
         assertThat(polledFile.createNewFile()).isTrue();
 
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .builderConfigurer((sid, builder) -> builder.storeFileListener().onReleased(1, polledFile))
                 .build();
         persistentQueue.start(queueSettings, "test");

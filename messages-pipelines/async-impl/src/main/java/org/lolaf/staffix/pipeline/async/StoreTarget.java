@@ -53,9 +53,7 @@ final class StoreTarget extends QueueTarget {
                 FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
         super(fixSessionId, "store", queue.getStoreReader(), new RecordSerde.ForStore(), queue.getStoreBacklog(), threads, settings,
                 store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,
-                storeSettings.getResourceCheckInterval().isZero() ? FixMessagesStoreSettings.DEFAULT_RESOURCE_CHECK_INTERVAL
-                        : storeSettings.getResourceCheckInterval(),
-                storeSettings.getAlertClearDelay());
+                storeSettings.getResourceCheckInterval(), storeSettings.getAlertClearDelay());
         boolean batching = settings.getEventsBatching() > 0;
         if (batching && !(store instanceof BatchingFixSessionMessagesStore)) {
             throw new IllegalArgumentException("The async pipeline of FIX session " + fixSessionId + " writes to its store in batches, but "
@@ -84,8 +82,7 @@ final class StoreTarget extends QueueTarget {
         }
         store.start();
         startReading();
-        Duration flushDelay = settings.getFlushPendingMessagesOnStartupDelay();
-        flush(flushDelay == null ? null : Deadline.of(flushDelay));
+        flushPreviousRun(settings.getFlushPendingMessagesOnStartupDelay());
         long pending = getBacklog().getPending();
         if (pending > 0) {
             stopMe(Deadline.immediate());
@@ -96,7 +93,6 @@ final class StoreTarget extends QueueTarget {
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        flush(stopDeadline);
         stopReading(stopDeadline);
         store.stop(stopDeadline);
     }

@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
  * A session's queue, between its thread and the readers writing to its store and its logger, backed by Chronicle Queue
  * so it survives a restart: a record queued is still written after a crash.
  *
- * <p>Each {@link QueueReader} gets every event, at its own pace. A file goes once all of them are past it, so the
+ * <p>Each {@link QueueReader} gets every record, at its own pace. A file goes once all of them are past it, so the
  * slowest one decides how much is kept on disk.
  */
 @Slf4j
@@ -110,7 +110,7 @@ class PersistentQueue implements Pretouchable {
             return;
         }
 
-        String queueDir = settings.getAsyncQueueDirectory();
+        String queueDir = settings.getDirectory();
         // some configured queues may start in parallel and use the same directory
         synchronized (PersistentQueue.class) {
             File chronicleDir = new File(queueDir);
@@ -213,7 +213,7 @@ class PersistentQueue implements Pretouchable {
     void onConfirmed() {
         StoreFilesCleaner cleaner = pendingDeletions;
         // sweeping is worth its monitor only once every reader has rolled past the oldest pending cycle, otherwise
-        // every event of a backlog would take the cleaner lock for nothing
+        // every record of a backlog would take the cleaner lock for nothing
         if (cleaner != null && cleaner.hasDeletableCycle(oldestConfirmedCycle())) {
             pendingDeletionSweeps.getAndIncrement();
             cleaner.deleteConfirmedCycles();
@@ -246,6 +246,8 @@ class PersistentQueue implements Pretouchable {
     }
 
     private final class StoreFilesCleaner implements StoreFileListener {
+
+        private static final int MAX_DELETED_CYCLES = 32;
         private final int cleanerGeneration;
         /**
          * Cycles Chronicle has released but whose file cannot be deleted yet because a reader is not past them, or the
@@ -253,17 +255,23 @@ class PersistentQueue implements Pretouchable {
          * is still in it or has yet to open it. They are re-evaluated at the end of the start, on every subsequent
          * release and from {@link #onConfirmed()} once the slowest reader moves on.
          */
-        private final Map<Integer, File> pendingCycles = new HashMap<>();
-        private final Set<Integer> deletedCycles = new HashSet<>();
+        private final Map<Integer, File> pendingCycles;
+        /**
+         * The last cycles deleted, as Chronicle may report a release twice.
+         */
+        private final Set<Integer> deletedCycles;
         /**
          * Lowest cycle of {@link #pendingCycles}, {@link Integer#MAX_VALUE} when there is none. Read without the
          * monitor by {@link #hasDeletableCycle(int)} so a reader's thread can tell whether a sweep would delete
          * anything before paying for the lock.
          */
-        private volatile int minPendingCycle = Integer.MAX_VALUE;
+        private volatile int minPendingCycle;
 
         private StoreFilesCleaner(int cleanerGeneration) {
             this.cleanerGeneration = cleanerGeneration;
+            this.pendingCycles = new HashMap<>();
+            this.deletedCycles = new HashSet<>();
+            this.minPendingCycle = Integer.MAX_VALUE;
         }
 
         @Override
@@ -274,7 +282,6 @@ class PersistentQueue implements Pretouchable {
                 return;
             }
             synchronized (this) {
-                // for some reason chronicle can call 2 times release for the same cycle..
                 if (deletedCycles.contains(cycle)) {
                     return;
                 }
@@ -340,11 +347,10 @@ class PersistentQueue implements Pretouchable {
             try {
                 Files.deleteIfExists(file.toPath());
             } catch (IOException e) {
-                log.error("Failed to delete file", e);
+                log.error("Failed to delete queue file {} of FIX session {}", file, fixSessionId, e);
             }
             deletedCycles.add(cycle);
-            if (deletedCycles.size() > 32) {
-                // clean memory form times to times we don't want to end up with a OOME in a few thousands years :)
+            if (deletedCycles.size() > MAX_DELETED_CYCLES) {
                 deletedCycles.clear();
                 deletedCycles.add(cycle);
             }

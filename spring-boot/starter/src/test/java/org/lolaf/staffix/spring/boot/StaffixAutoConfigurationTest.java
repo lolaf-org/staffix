@@ -258,7 +258,7 @@ class StaffixAutoConfigurationTest {
         MessagesPipelineSettingsContributor asyncPipeline(AsyncQueues queues) {
             return registry -> registry.put("ASYNC", AsyncMessagesPipelineSettings.builder()
                     .instanceId("ASYNC")
-                    .queue(AsyncQueueSettings.builder().asyncQueueDirectory(queues.directory.toString()).build())
+                    .queue(AsyncQueueSettings.builder().directory(queues.directory.toString()).build())
                     .build());
         }
 

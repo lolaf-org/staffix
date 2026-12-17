@@ -24,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable.StartStopException;
+import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -518,6 +519,24 @@ class TestAsyncMessagesPipelineFailures {
     }
 
     @Test
+    void aTargetFallingBehindRaisesItsQueueAlertAtItsThresholds() {
+        QueueSizeThresholdsSettings thresholds = QueueSizeThresholdsSettings.builder()
+                .thresholds(Map.of(AlertLevel.WARNING, 10, AlertLevel.CRITICAL, 30))
+                .evaluationInterval(Duration.ofSeconds(5))
+                .build();
+        fixture.start(fixture.settings().loggerReader(LoggerReaderSettings.builder().queueSizeThresholds(thresholds).build()).build());
+        fixture.logger.resource.available = false;
+
+        for (int i = 0; i < 20; i++) {
+            fixture.pipeline.getIncoming().log(ORDER, NOW, message("logged only"));
+        }
+
+        await().untilAsserted(() -> assertThat(fixture.alert("async-logger-queue")).map(Alert::getMessage)
+                .contains("20 records queued, WARNING from 10"));
+        assertThat(fixture.probes.get("async-logger-queue").getEvaluationInterval()).isEqualTo(Duration.ofSeconds(5));
+    }
+
+    @Test
     void theBacklogProbesCountWhatIsForTheirOwnTarget() {
         start(0);
         fixture.logger.resource.available = false;
@@ -546,9 +565,9 @@ class TestAsyncMessagesPipelineFailures {
         AsyncMessagesPipelineSettings noQueue = AsyncMessagesPipelineSettings.builder().build();
         AsyncMessagesPipelineSettings noDirectory = AsyncMessagesPipelineSettings.builder().queue(AsyncQueueSettings.builder().build()).build();
         assertThatThrownBy(() -> new AsyncMessagesPipelines(noQueue)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("asyncQueueDirectory");
+                .hasMessageContaining("queue with a directory is required");
         assertThatThrownBy(() -> new AsyncMessagesPipelines(noDirectory)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("asyncQueueDirectory");
+                .hasMessageContaining("queue with a directory is required");
 
         fixture.create(batching(fixture.settings(), 10).build());
         fixture.context.setStore(mock(FixSessionMessagesStore.class));

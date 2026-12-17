@@ -96,7 +96,7 @@ public class RequestAndAnswerStorageBenchmark {
 
         private AsyncMessagesPipelineSettings pipeline() {
             return AsyncMessagesPipelineSettings.builder()
-                    .queue(AsyncQueueSettings.builder().asyncQueueDirectory(queuesDirectory().toString()).build())
+                    .queue(AsyncQueueSettings.builder().directory(queuesDirectory().toString()).build())
                     .build();
         }
 

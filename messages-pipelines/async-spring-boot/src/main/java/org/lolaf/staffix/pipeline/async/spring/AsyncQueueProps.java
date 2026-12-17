@@ -31,7 +31,7 @@ public class AsyncQueueProps {
      * Directory holding each session's queue, which keeps queued messages across a restart. It must not be shared with
      * another pipeline or engine.
      */
-    private String asyncQueueDirectory;
+    private String directory;
     /**
      * How often each queue starts a new file, for example five-minutely; a file is deleted once both readers are past
      * it. On tmpfs it bounds the memory a queue holds. Fast-hourly by default.

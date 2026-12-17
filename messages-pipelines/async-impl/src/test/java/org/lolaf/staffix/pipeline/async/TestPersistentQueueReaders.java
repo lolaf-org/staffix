@@ -84,7 +84,7 @@ class TestPersistentQueueReaders {
     private PersistentQueue startedQueue(Path queueDirectory, String... readerNames) {
         PersistentQueue created = new PersistentQueue(fixSessionId, List.of(readerNames));
         created.start(AsyncQueueSettings.builder()
-                .asyncQueueDirectory(queueDirectory.toString())
+                .directory(queueDirectory.toString())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .builderConfigurer((sid, builder) -> builder.timeProvider(time))
                 .build(), "test");

@@ -34,8 +34,8 @@ class ReplicatedOutgoingMessagesPipeline extends AsyncOutgoingMessagesPipeline {
     final SessionReplication replication;
 
     ReplicatedOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                            BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
-                                            SessionReplication replication) {
+                                       BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
+                                       SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock);
         this.replication = replication;
     }

@@ -5,7 +5,7 @@ each message once to a Chronicle Queue and returns. That append is all the sessi
 worth tuning. The queue's settings are under `queue` in `AsyncMessagesPipelineSettings`, and how it is read for the
 stores and for the loggers under `storeReader` and `loggerReader`.
 
-Each session gets its own queue, a subdirectory of `queue.asyncQueueDirectory`, written as one file per roll cycle. A
+Each session gets its own queue, a subdirectory of `queue.directory`, written as one file per roll cycle. A
 file is deleted once both the store's and the logger's threads have read past it and Chronicle has moved on to the next
 one, so a logger that is down keeps the files the store has done with.
 
@@ -150,7 +150,7 @@ The other settings of `AsyncMessagesPipelineSettings`, beyond the tables above a
 | setting                     | default                      | what it is for                                                                         |
 |-----------------------------|------------------------------|----------------------------------------------------------------------------------------|
 | `instanceId`                | `default`                    | what sessions name it by; `default` also takes those naming none                       |
-| `queue.asyncQueueDirectory` | none, required               | where each session's queue goes; see [Where to put the queue](#where-to-put-the-queue) |
+| `queue.directory`           | none, required               | where each session's queue goes; see [Where to put the queue](#where-to-put-the-queue) |
 | `queue.rollCycleProvider`   | `RollCycles.FAST_HOURLY`     | how long a queue file covers, per session                                              |
 | `queue.builderConfigurer`   | does nothing                 | any other Chronicle queue setting, per session, such as `blockSize`                    |
 | `threadFactory`             | `FastThreadLocalThread::new` | creates the reader and pretouch threads                                                |
@@ -158,7 +158,7 @@ The other settings of `AsyncMessagesPipelineSettings`, beyond the tables above a
 The directory must not be shared with another pipeline or engine.
 
 **In Spring Boot**, each pipeline takes these settings as properties, in kebab case, under
-`staffix.messages-pipelines-async.instances.<instance id>`: `queue.` followed by `async-queue-directory`,
+`staffix.messages-pipelines-async.instances.<instance id>`: `queue.` followed by `directory`,
 `pretouch-interval`, `pretouch-ahead-time`, `pretouch-min-ahead-bytes` and `roll-cycle`, a `RollCycles` name applied to
 every session; `store-reader.` and `logger-reader.` followed by `events-batching`, `batching-flush-interval`,
 `reader-threads-count`, `reader-thread-max-events-per-session` and `flush-pending-messages-on-startup-delay`,
@@ -170,7 +170,7 @@ staffix:
     instances:
       default:
         queue:
-          async-queue-directory: /var/lib/my-app/queues
+          directory: /var/lib/my-app/queues
           roll-cycle: five-minutely
         store-reader:
           events-batching: 100
@@ -182,7 +182,7 @@ only:
 ```java
 AsyncMessagesPipelineSettings.builder()
         .queue(AsyncQueueSettings.builder()
-                .asyncQueueDirectory("/var/lib/my-app/queues")
+                .directory("/var/lib/my-app/queues")
                 .build())
         .storeReader(StoreReaderSettings.builder()
                 .queueSizeThresholds(QueueSizeThresholdsSettings.builder()

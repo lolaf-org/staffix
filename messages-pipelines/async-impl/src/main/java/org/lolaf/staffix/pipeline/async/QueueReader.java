@@ -62,7 +62,7 @@ final class QueueReader {
     }
 
     /**
-     * Takes back the position stored under {@code positionName}, and returns how many events follow it.
+     * Takes back the position stored under {@code positionName}, and returns how many records follow it.
      */
     long open(SingleChronicleQueue chronicleQueue, String positionName) {
         confirmedTailer = chronicleQueue.createTailer(positionName);
@@ -127,7 +127,7 @@ final class QueueReader {
     }
 
     /**
-     * The events polled since the last confirmation are stored: this reader will not be given them again, and files
+     * The records polled since the last confirmation are stored: this reader will not be given them again, and files
      * holding nothing else may go once every other reader is past them too.
      */
     void confirmPolled() {
@@ -138,7 +138,7 @@ final class QueueReader {
         for (; unconfirmedPolls > 0; unconfirmedPolls--) {
             try (DocumentContext dc = localTailer.readingDocument()) {
                 if (!dc.isPresent()) {
-                    log.error("Unable to confirm a polled event of FIX session {}, abnormal situation", fixSessionId);
+                    log.error("Unable to confirm a polled record of FIX session {}, abnormal situation", fixSessionId);
                     break;
                 }
             }
@@ -149,7 +149,7 @@ final class QueueReader {
     }
 
     /**
-     * Puts back the events polled since the last confirmation, so the next poll reads them again.
+     * Puts back the records polled since the last confirmation, so the next poll reads them again.
      *
      * @return false when the queue is stopped: they are read again at its next start
      */

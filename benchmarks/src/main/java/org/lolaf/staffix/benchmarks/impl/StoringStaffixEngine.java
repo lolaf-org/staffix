@@ -71,7 +71,7 @@ public class StoringStaffixEngine extends StaffixEngine {
     @Override
     List<MessagesPipelineSettings> messagesPipelines() {
         return storage != Storage.ASYNC_PIPELINE ? List.of() : List.of(AsyncMessagesPipelineSettings.builder()
-                .queue(AsyncQueueSettings.builder().asyncQueueDirectory(QUEUES_DIRECTORY.toString()).build())
+                .queue(AsyncQueueSettings.builder().directory(QUEUES_DIRECTORY.toString()).build())
                 .build());
     }
 

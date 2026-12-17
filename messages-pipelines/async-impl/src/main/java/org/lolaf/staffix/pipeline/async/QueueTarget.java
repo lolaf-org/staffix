@@ -22,7 +22,9 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probe;
+import org.lolaf.staffix.api.alerting.ThresholdAlertEvaluator;
 import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
 import java.time.Duration;
 import java.util.function.BooleanSupplier;
@@ -37,6 +39,7 @@ import java.util.function.Supplier;
 abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
 
     private static final int NO_RUN = -1;
+    private static final Duration DEFAULT_CHECK_INTERVAL = FixMessagesStoreSettings.DEFAULT_RESOURCE_CHECK_INTERVAL;
 
     final FixSessionId fixSessionId;
     private final String name;
@@ -57,8 +60,6 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     private final ResourceWatch resourceWatch;
     @Getter
     private final Probe backlogProbe;
-    @Getter
-    private final Probe resourceProbe;
     private final Object readingLock;
     /**
      * The start being read for, {@link #NO_RUN} when none: a write outlasting its stop must not touch the next run.
@@ -72,7 +73,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * @param name                "store" or "logger", what the threads, the logs and the probes say
      * @param resourceAvailable   whether what it writes to is up
      * @param resourceDescription what it writes to
-     * @param checkInterval       how often that is checked once a write failed; zero for the engine's default
+     * @param checkInterval       how often that is checked once a write failed; zero for the stores' and loggers' default
      * @param alertClearDelay     how long it must stay up before its alert clears
      */
     QueueTarget(FixSessionId fixSessionId, String name, QueueReader reader, RecordSerde serde, TargetBacklog backlog,
@@ -89,14 +90,11 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         this.recordConsumer = this::onRecord;
         this.batchConsumer = this::onBatch;
         this.batch = settings.getEventsBatching() > 0 ? new PipelineRecord[settings.getEventsBatching()] : null;
-        this.resourceWatch = new ResourceWatch(resourceAvailable, "async " + name, checkInterval,
-                () -> unregister(Deadline.immediate()), this::onResourceBack, "async-" + name + "-resource",
-                "Availability of what the async pipeline's " + name + " writes to");
-        Probe watched = resourceWatch.getResourceDownProbe();
-        this.resourceProbe = Probe.builder().name(watched.getName()).description(watched.getDescription())
-                .evaluator(watched.getEvaluator().withClearDelay(alertClearDelay)).onlyWhileActive(false).build();
-        this.backlogProbe = QueueSizeEvaluator.probe("async-" + name + "-queue", "Records of the async pipeline waiting for the " + name,
-                () -> (int) Math.min(Integer.MAX_VALUE, backlog.getPending()), settings.getQueueSizeThresholds());
+        this.resourceWatch = new ResourceWatch(resourceAvailable, "async " + name,
+                checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, () -> unregister(Deadline.immediate()),
+                this::onResourceBack, "async-" + name + "-resource", "Availability of what the async pipeline's " + name + " writes to",
+                alertClearDelay);
+        this.backlogProbe = backlogProbe(name, backlog, settings.getQueueSizeThresholds());
         this.readingLock = new Object();
         this.run = NO_RUN;
     }
@@ -123,6 +121,24 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * Called for a record that failed alone with its resource up: it is not written again.
      */
     abstract void onLost(PipelineRecord pipelineRecord, Exception failure);
+
+    private static Probe backlogProbe(String name, TargetBacklog backlog, QueueSizeThresholdsSettings thresholds) {
+        return Probe.builder()
+                .name("async-" + name + "-queue")
+                .description("Records of the async pipeline waiting for the " + name)
+                .evaluator(ThresholdAlertEvaluator.builder()
+                        .value(backlog::getPending)
+                        .valueLabel("records queued")
+                        .aboveThresholds(thresholds.getThresholds())
+                        .build())
+                .evaluationInterval(thresholds.getEvaluationInterval())
+                .onlyWhileActive(false)
+                .build();
+    }
+
+    Probe getResourceProbe() {
+        return resourceWatch.getProbe();
+    }
 
     final boolean isResourceAvailable() {
         return resourceAvailable.getAsBoolean();
@@ -156,8 +172,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
 
     final void startReading() {
         synchronized (readingLock) {
-            retryingFailedWrite = false;
-            run = ++lastRun;
+            newRun();
             register();
         }
     }
@@ -167,13 +182,25 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      */
     final void startReadingOnceAvailable() {
         synchronized (readingLock) {
-            retryingFailedWrite = false;
-            run = ++lastRun;
+            newRun();
         }
         waitForResource();
     }
 
+    /**
+     * Writes what was left from a previous run, before the session starts.
+     *
+     * @param delay how long to wait for it; null not to wait
+     */
+    final void flushPreviousRun(@Nullable Duration delay) {
+        flush(delay == null ? null : Deadline.of(delay));
+    }
+
+    /**
+     * Waits for what is queued to be written, then stops reading.
+     */
     final void stopReading(Deadline stopDeadline) {
+        flush(stopDeadline);
         synchronized (readingLock) {
             run = NO_RUN;
         }
@@ -190,7 +217,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      *
      * @param deadline how long to wait; null or immediate not to wait
      */
-    final void flush(@Nullable Deadline deadline) {
+    private void flush(@Nullable Deadline deadline) {
         if (deadline == null || deadline.isImmediate() || backlog.getPending() == 0) {
             return;
         }
@@ -199,6 +226,11 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         if (!deadline.waitAsLongAs(() -> backlog.getPending() > 0)) {
             log.warn("{} records of FIX session {} did not reach its {} in time, they stay queued", backlog.getPending(), fixSessionId, name);
         }
+    }
+
+    private void newRun() {
+        retryingFailedWrite = false;
+        run = ++lastRun;
     }
 
     private void register() {
@@ -210,7 +242,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     private boolean unregister(Deadline deadline) {
-        return batch != null ? threads.unregisterBatching(batchConsumer, deadline) : threads.unregister(recordConsumer, deadline);
+        return threads.unregister(batch != null ? batchConsumer : recordConsumer, deadline);
     }
 
     private void onResourceBack() {
@@ -349,8 +381,12 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      */
     private void retryLater(int writingRun) {
         int currentRun = run;
-        boolean outlastedByAnotherRun = currentRun != NO_RUN && currentRun != writingRun;
-        if (outlastedByAnotherRun || !reader.returnPolled() || currentRun == NO_RUN) {
+        boolean stopped = currentRun == NO_RUN;
+        if (!stopped && currentRun != writingRun) {
+            return;
+        }
+        boolean putBack = reader.returnPolled();
+        if (stopped || !putBack) {
             return;
         }
         log.warn("Failed to write to the {} of FIX session {}, the write stays queued: {}", name, fixSessionId, lastWriteFailure.toString());

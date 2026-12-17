@@ -81,7 +81,7 @@ class TestQueueReaderThreads {
     void setup() {
         fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "sender", "target");
         queueSettings = AsyncQueueSettings.builder()
-                .asyncQueueDirectory("./target/chronicle-" + System.currentTimeMillis())
+                .directory("./target/chronicle-" + System.currentTimeMillis())
                 .build();
         readerSettings = AsyncReaderSettings.builder()
                 .readerThreadMaxEventsPerSession(10)
@@ -185,7 +185,7 @@ class TestQueueReaderThreads {
         File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
         File queueDir = new File(chronicleDir, "test-" + fixSessionId.forFileName(""));
         queueSettings = queueSettings.toBuilder()
-                .asyncQueueDirectory(chronicleDir.getPath())
+                .directory(chronicleDir.getPath())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
         persistentQueue.start(queueSettings, "test");

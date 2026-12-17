@@ -205,7 +205,7 @@ FixEngineBuilder.builder()
                 .build())
         .messagesPipeline(AsyncMessagesPipelineSettings.builder()
                 .queue(AsyncQueueSettings.builder()
-                        .asyncQueueDirectory("/var/lib/my-app/queues")
+                        .directory("/var/lib/my-app/queues")
                         .build())
                 .build())
 ```

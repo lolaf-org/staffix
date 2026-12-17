@@ -161,7 +161,7 @@ class TestAsyncMessagesPipelineInAnEngine {
                             .application(InstanceProvider.DEFAULT_INSTANCE_ID, application).build())
                     .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build())
                     .messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                            .queue(AsyncQueueSettings.builder().asyncQueueDirectory(directory + "/" + compId + "/queue").build())
+                            .queue(AsyncQueueSettings.builder().directory(directory + "/" + compId + "/queue").build())
                             .build())
                     .build().instance();
             engine.start();
