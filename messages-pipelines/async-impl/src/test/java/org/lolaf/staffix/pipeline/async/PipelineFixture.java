@@ -34,7 +34,6 @@ import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

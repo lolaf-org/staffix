@@ -46,9 +46,9 @@ the JVM flags then go in `MAVEN_OPTS`, and `-q` would hide the example's own log
   engine flat out.
 - [`TradingExampleWithSyncJDBCStore.sh`](../examples/staffix-api-examples/TradingExampleWithSyncJDBCStore.sh) and
   [`TradingExampleWithAsyncJDBCStore.sh`](../examples/staffix-api-examples/TradingExampleWithAsyncJDBCStore.sh): every message
-  stored in PostgreSQL, started by Testcontainers (Docker must be running), written on the session thread or behind the
-  [async store](stores-and-loggers.md#taking-io-off-the-session-thread). Compare the `Received N execution reports/s`
-  lines: the async store's is about twice the other's, since the session no longer waits for the database.
+  stored in PostgreSQL, started by Testcontainers (Docker must be running), written on the session thread or through
+  the [async messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread). Compare the
+  `Received N execution reports/s` lines: the async one's is higher, since the session no longer waits for the database.
 
 ## `alerting`
 

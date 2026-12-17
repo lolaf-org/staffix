@@ -5,8 +5,8 @@ production:
     Declare the instance in the profile file of each environment that uses it, not in application.properties, which
     every profile reads.
   - >-
-    Declare the DataSource as a bean and name it with data-source-bean; wrap the store with
-    staffix.messages-stores-async.
+    Declare the DataSource as a bean and name it with data-source-bean; send its sessions through
+    staffix.messages-pipelines-async.
 failures:
   - symptom: >-
       The start fails: staffix.messages-stores-jdbc.instances.<key>.data-source-bean is required.

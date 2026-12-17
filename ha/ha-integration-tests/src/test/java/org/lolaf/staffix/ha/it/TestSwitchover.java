@@ -59,7 +59,7 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessagesStore;

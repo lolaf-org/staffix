@@ -22,7 +22,6 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.serde.Hashing;
 import org.lolaf.staffix.api.serde.SerDe;
-import org.lolaf.staffix.stores.core.async.AsyncEventSerde;
 
 import java.nio.ByteBuffer;
 

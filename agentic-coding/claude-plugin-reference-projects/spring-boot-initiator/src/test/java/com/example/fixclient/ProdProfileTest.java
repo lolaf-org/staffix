@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * The prod components (file store, async file logger) are only proven by running them, and by what they wrote.
+ * The prod components (file store, file logger) are only proven by running them, and by what they wrote.
  */
 @ActiveProfiles("prod")
 class ProdProfileTest extends AbstractFixClientApplicationTest {

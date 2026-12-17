@@ -25,7 +25,6 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.LoggingException;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.stores.core.async.AsyncStoreThreads;
 
 import java.time.Duration;
 

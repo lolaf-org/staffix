@@ -43,10 +43,7 @@ import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
 import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.impl.session.ClockImpl;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
-import org.lolaf.staffix.stores.core.async.AsyncStoreSettings;
-import org.lolaf.staffix.stores.loggers.async.AsyncMessagesLoggerSettings;
-import org.lolaf.staffix.stores.messages.async.AsyncMessagesStoreSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.openjdk.jmh.annotations.*;
 
 import java.io.IOException;
@@ -88,43 +85,19 @@ public class RequestAndAnswerStorageBenchmark {
         /**
          * The store and the logger called directly: what the benchmark itself costs, as they do nothing.
          */
-        DIRECT(null, false),
-        /**
-         * The async store and the async logger, each with its queue.
-         */
-        ASYNC_WRAPPERS_SHM(FileSystem.SHM, false),
-        ASYNC_WRAPPERS_DISK(FileSystem.DISK, false),
+        DIRECT(null),
         /**
          * The async messages pipeline, one queue for both.
          */
-        ASYNC_PIPELINE_SHM(FileSystem.SHM, true),
-        ASYNC_PIPELINE_DISK(FileSystem.DISK, true);
+        ASYNC_PIPELINE_SHM(FileSystem.SHM),
+        ASYNC_PIPELINE_DISK(FileSystem.DISK);
 
         private final FileSystem queuesFileSystem;
-        private final boolean asyncPipeline;
-
-        private FixMessagesStoreSettings store() {
-            return this == DIRECT || asyncPipeline ? NoOpMessagesStore.Settings.INSTANCE : AsyncMessagesStoreSettings.builder()
-                    .asyncStoreSettings(queue())
-                    .wrappedFixMessagesStoreSettings(NoOpMessagesStore.Settings.INSTANCE)
-                    .build();
-        }
-
-        private FixMessagesLoggerSettings logger(NoOpMessagesLogger logger) {
-            return this == DIRECT || asyncPipeline ? logger.settings() : AsyncMessagesLoggerSettings.builder()
-                    .asyncStoreSettings(queue())
-                    .wrappedLoggerSettings(logger.settings())
-                    .build();
-        }
 
         private AsyncMessagesPipelineSettings pipeline() {
             return AsyncMessagesPipelineSettings.builder()
                     .queue(AsyncQueueSettings.builder().asyncQueueDirectory(queuesDirectory().toString()).build())
                     .build();
-        }
-
-        private AsyncStoreSettings queue() {
-            return AsyncStoreSettings.builder().asyncQueueDirectory(queuesDirectory().toString()).build();
         }
 
         private Path queuesDirectory() {
@@ -169,16 +142,16 @@ public class RequestAndAnswerStorageBenchmark {
         request = message();
         answer = message();
         droppingLogger = new NoOpMessagesLogger();
-        store = storage.store().instance();
+        store = NoOpMessagesStore.Settings.INSTANCE.instance();
         store.start();
-        logger = storage.logger(droppingLogger).instance();
+        logger = droppingLogger.settings().instance();
         logger.start();
         FixSessionId sessionId = FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
         Probes noProbes = new NoProbes();
         MessageTypeRegistry messageTypes = MessageTypeRegistry.Registry.getInstance(FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44));
         FixSessionMessagesStore sessionStore = store.getStore(sessionId, noProbes);
         FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes, noProbes);
-        if (storage.asyncPipeline) {
+        if (storage != Storage.DIRECT) {
             pipelines = MessagesPipelines.of(storage.pipeline());
             pipelines.start();
             pipeline = pipelines.newPipeline(new Context(sessionId, messageTypes, clock, noProbes, sessionStore,

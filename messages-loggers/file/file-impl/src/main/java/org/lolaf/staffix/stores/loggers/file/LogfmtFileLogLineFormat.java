@@ -51,8 +51,8 @@ public class LogfmtFileLogLineFormat implements FileLogLineFormat {
     /**
      * Replaces the SOH between the message's fields, which line tools and people cannot read; {@code '|'} by default,
      * how FIX tools render SOH. It is the one cost per byte of the message this format adds: {@code null} writes the
-     * message as is, as does putting the logger behind the async logger. A {@code '|'} inside a field's value makes
-     * the replacement ambiguous.
+     * message as is, and the async messages pipeline takes the cost off the session's thread. A {@code '|'} inside a
+     * field's value makes the replacement ambiguous.
      */
     @Builder.Default
     private final @Nullable Character fixMessageFieldsDelimiter = '|';

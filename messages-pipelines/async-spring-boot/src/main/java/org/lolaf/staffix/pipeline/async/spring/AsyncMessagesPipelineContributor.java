@@ -21,8 +21,8 @@ import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
 import org.lolaf.staffix.spring.boot.spi.MessagesPipelineSettingsContributor;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
-import org.lolaf.staffix.stores.core.async.AsyncReaderSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
+import org.lolaf.staffix.pipeline.async.AsyncReaderSettings;
 
 import java.util.Map;
 

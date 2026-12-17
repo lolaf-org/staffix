@@ -1,10 +1,10 @@
 summary: >-
   Keeps outgoing messages and sequence numbers in a database table. Pick it when persistence must be shared or
-  queryable, always behind the async store.
+  queryable, always through the async messages pipeline.
 production:
   - >-
-    Wrap it in the async store: used directly, every write puts a network round trip inside the FIX round trip, while
-    behind it a slow or down database costs queue depth, not latency.
+    Send its sessions through the async messages pipeline: used directly, every write puts a network round trip inside
+    the FIX round trip, while through it a slow or down database costs queue depth, not latency.
   - >-
     Generate the schema with staffix-jdbc-ddl-generator-maven-plugin (org.lolaf.staffix, goal generate-ddl, schema
     MESSAGES), one execution per dialect, with createDropStatements false for the script the user applies. Its
@@ -40,8 +40,8 @@ behaviour:
     While the database is down, the first failed call and every sequence number update wait for the pool's connection
     timeout on the session thread.
   - >-
-    Behind the async store, a message is on the wire before it is in the database: the queue survives a crash, but it is
-    not a committed transaction.
+    Through the async messages pipeline, a message is on the wire before it is in the database: the queue survives a
+    crash, but it is not a committed transaction.
   - >-
     The store never closes the DataSource it is given: in plain Java, close the pool after the engine stops; with
     Spring Boot, the context closes the bean.

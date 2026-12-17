@@ -77,30 +77,35 @@ could mean.
   received message in `onMessageReceived`, and each field that failed to process in `onFieldProcessingFailed`, to log
   them or not. **Breaking** for code building a parser itself.
 
+### Removed
+
+- **The async store and the async logger, replaced by the async messages pipeline.** `staffix-messages-store-async-impl`,
+  `staffix-messages-logger-async-impl`, their Spring Boot modules with the `staffix.messages-stores-async` and
+  `staffix.messages-loggers-async` properties, and `staffix-messages-core-async` are gone. A session that named an async
+  store or logger now names the store or logger it wrapped, and an async messages pipeline registered under `default`
+  takes both off the session's thread; the queue size thresholds are set on its readers, with
+  `QueueSizeThresholdsSettings`. **Breaking**: the pipeline does not read the old queues, so what is left in them is
+  never stored or logged. Before upgrading, stop the engine with a deadline long enough to empty them, and check that
+  each queue's stop log line reports no unprocessed elements. See [Taking I/O off the session
+  thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
+
 ### Fixed
 
 - **High availability: a follower catching up no longer misses a message sent meanwhile.** A follower connecting or
   reconnecting while a session was sending could be reported in sync without one of the messages sent, in any
   replication mode, most likely in the `SYNC` ones. After a failover that message was gap filled instead of sent again.
   A `SYNC` session now writes a message to its own store before sending it, as it replicates it, where it did after: a
-  store forcing its writes to disk, used without the async wrapper, adds that write to each send. A custom
+  store forcing its writes to disk, used without the async messages pipeline, adds that write to each send. A custom
   `ReplicatingStore` no longer has `replicateSent`. See
   [Replication modes](docs/high-availability.md#replication-modes).
 - **A store's `messageFilter` reading the message sees it again.** It was given the message already read to its end,
   so a filter looking at its content saw nothing, except in the `SYNC` replication modes.
-- **A message failing halfway into the async store's or logger's queue no longer stops it.** What had been written of
-  it stayed in the queue, and the background thread stopped there for good: nothing queued afterwards reached the
-  store or the logger. Such a message is now taken out of the queue whole.
 - **A component's stop no longer runs while its start is still running.** `Startable.SimpleStartable` ran `stopMe`
-  alongside a `startMe` still running, so the stop could fail, as with a `NullPointerException` from the async store's
+  alongside a `startMe` still running, so the stop could fail, as with a `NullPointerException` from a store's
   resource check, and leave a thread running. A stop during a start now waits for it to end, past its deadline if need
   be.
 - **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
   its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
-- **The async store no longer starts while one write of the previous run is still pending.** It waits for such writes, then
-  refuses to start rather than run on stale sequence numbers, but missed the case of exactly one left: the session could
-  then send a message under a sequence number already used. With batching on, that last write, or the last log of the
-  async logger, also waited for the next one.
 - **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
   `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the

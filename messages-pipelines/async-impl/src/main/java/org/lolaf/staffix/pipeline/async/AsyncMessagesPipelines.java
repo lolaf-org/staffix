@@ -34,10 +34,7 @@ import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
 import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.impl.pipeline.ReplicatedStore;
-import org.lolaf.staffix.stores.core.async.AsyncEventInstanceProvider;
-import org.lolaf.staffix.stores.core.async.AsyncReaderSettings;
-import org.lolaf.staffix.stores.core.async.AsyncStoreThreads;
-import org.lolaf.staffix.stores.core.async.pretoucher.PretouchThread;
+import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
 import java.nio.ByteBuffer;
 import java.util.function.BiPredicate;

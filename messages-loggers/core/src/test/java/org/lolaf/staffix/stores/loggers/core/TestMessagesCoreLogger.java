@@ -110,7 +110,7 @@ class TestMessagesCoreLogger {
     }
 
     /**
-     * What the session's fail-safe wrapper and the async logger check before skipping or holding log calls: answered
+     * What the session's fail-safe wrapper and the async pipeline check before skipping or holding log calls: answered
      * by the wrapper's own defaults, a logger whose endpoint is down was always taken as up.
      */
     @Test

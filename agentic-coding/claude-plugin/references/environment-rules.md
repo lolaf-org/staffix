@@ -23,9 +23,9 @@ the catalogue (`catalogue.md`).
 
 The flags in `staffix.jvm.args` of a reference `pom.xml` go on surefire's `argLine`, on `spring-boot-maven-plugin`'s
 `jvmArguments`, on `exec-maven-plugin`, and in the README's run command. Without them `@Contended` does not pad, staffix
-falls back to allocating paths, and Chronicle Queue, behind every async store, logger and messages pipeline, fails to
-start. On JDK 26 and later Chronicle also asks for `--enable-final-field-mutation=ALL-UNNAMED`, a flag older JDKs
-refuse: it stays out of the defaults, and the warning is harmless.
+falls back to allocating paths, and Chronicle Queue, behind the async messages pipeline, fails to start. On JDK 26 and
+later Chronicle also asks for `--enable-final-field-mutation=ALL-UNNAMED`, a flag older JDKs refuse: it stays out of
+the defaults, and the warning is harmless.
 
 ## Proving an environment
 

@@ -81,7 +81,7 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
     }
 
     /**
-     * Interface to be implemented by your FixSessionMessagesStore to process store messages in batch in conjunction with an async store
+     * Interface to be implemented by your FixSessionMessagesStore to process store messages in batch, as the async messages pipeline does
      */
     interface BatchingFixSessionMessagesStore extends FixSessionMessagesStore {
 

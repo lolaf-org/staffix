@@ -24,10 +24,7 @@ import org.lolaf.staffix.api.alerting.RaisedAlertEvaluator;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
-import org.lolaf.staffix.stores.core.async.PersistentQueue;
-import org.lolaf.staffix.stores.core.async.QueueReader;
-import org.lolaf.staffix.stores.core.async.pretoucher.PretouchThread;
+import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;

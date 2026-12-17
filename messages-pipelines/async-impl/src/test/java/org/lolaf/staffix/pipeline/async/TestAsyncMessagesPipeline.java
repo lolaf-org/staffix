@@ -19,6 +19,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
@@ -31,6 +33,7 @@ import org.lolaf.staffix.api.time.UTCTime;
 
 import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -136,6 +139,36 @@ class TestAsyncMessagesPipeline {
     }
 
     @Test
+    void aBatchHoldsNoMoreThanItsSize() throws InterruptedException {
+        fixture.start(batching(fixture.settings(), 10).build());
+        fixture.store.resource.holdNextWrite(false);
+        fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("m1"));
+        fixture.store.resource.awaitHeldWrite();
+
+        for (long seqNum = 2; seqNum <= 25; seqNum++) {
+            fixture.pipeline.getOutgoing().afterWrite(ORDER, seqNum, message("m" + seqNum));
+        }
+        fixture.store.resource.releaseHeldWrite();
+
+        await().untilAsserted(() -> assertThat(fixture.store.messages).hasSize(25));
+        assertThat(fixture.store.batchSizes).containsExactly(1, 10, 10, 4);
+    }
+
+    @Test
+    void aBatchEndingInAResetLeavesTheStoreReset() {
+        fixture.start(batching(fixture.settings(), 10).build());
+
+        fixture.pipeline.getOutgoing().afterWrite(ORDER, 7, message("seventh"));
+        fixture.pipeline.getIncoming().onHandled(ORDER, 50, RECEIVED_AT, message("received"));
+        fixture.pipeline.getSession().resetSequenceNumbers();
+
+        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).endsWith("reset"));
+        await().during(Duration.ofMillis(200)).untilAsserted(() -> assertThat(fixture.store.resource.writes).endsWith("reset"));
+        assertThat(fixture.store.getOutgoingSeqNum()).isEqualTo(1);
+        assertThat(fixture.store.getIncomingSeqNum()).isEqualTo(1);
+    }
+
+    @Test
     void everythingReachesBothInTheOrderTheSessionDidIt() {
         fixture.start();
 
@@ -190,11 +223,13 @@ class TestAsyncMessagesPipeline {
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
 
-    @Test
-    void theMessageIsLeftAsGiven() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theMessageIsLeftAsGiven(boolean direct) {
         fixture.store.filter = (messageType, message) -> RecordingStore.text(message).isEmpty();
         fixture.start();
-        ByteBuffer message = message("...a message...").position(3).limit(12);
+        ByteBuffer whole = message("...a message...");
+        ByteBuffer message = (direct ? ByteBuffer.allocateDirect(whole.remaining()).put(whole) : whole).position(3).limit(12);
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message);
         fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message);
@@ -262,7 +297,7 @@ class TestAsyncMessagesPipeline {
         await().untilAsserted(() -> assertThat(fixture.pendingStoreWrites()).isZero());
         assertThat(fixture.store.getIncomingSeqNum()).isEqualTo(2);
         assertThat(fixture.store.getOutgoingSeqNum()).isEqualTo(3);
-        assertThat(fixture.store.batches).isPositive();
+        assertThat(fixture.store.batchSizes).isNotEmpty();
         assertThat(fixture.logger.batches).isPositive();
     }
 

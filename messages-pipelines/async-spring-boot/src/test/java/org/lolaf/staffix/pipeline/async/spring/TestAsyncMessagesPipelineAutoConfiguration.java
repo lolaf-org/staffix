@@ -23,7 +23,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 

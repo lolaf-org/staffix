@@ -40,7 +40,7 @@ import org.lolaf.staffix.spring.boot.testfixtures.TestLoggerContributor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestSessionsSettingsStoreContributor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestStoreContributor;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;

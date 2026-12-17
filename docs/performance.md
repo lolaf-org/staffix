@@ -117,21 +117,22 @@ outlive the process.
 
 What it shows:
 
-- **At a typical call, memory, the unsynced file store and the async store sit within one order of magnitude of each
+- **At a typical call, memory, the unsynced file store and the async queue sit within one order of magnitude of each
   other**, and a synced write to disk four orders above them all. That gap is the choice that matters.
 - **An unsynced file store costs the same on disk as on tmpfs**: the write lands in the page cache. The messages
   survive the process crashing, not the machine losing power.
 - **A synced write to disk waits for the drive to flush**, twice per message: once for the message, once for the
   header. **Syncing on tmpfs protects nothing**, since tmpfs does not survive a reboot.
-- **The async store costs a few times the unsynced file store**, whatever it wraps, because the session only pays for
-  the queue append. In front of an unsynced file store it is a slowdown; **in front of a synced disk store it is
+- **The async queue costs a few times the unsynced file store**, whatever store is behind it, because the session only
+  pays for the queue append. In front of an unsynced file store it is a slowdown; **in front of a synced disk store it is
   thousands of times faster** on the session thread, the message reaching disk once the background write has happened.
   Behind a slow store it needs batching to keep up. Where to put its queue, and every other row:
   [Tuning the async queue](async-queue-tuning.md#measured).
 
 <sub>JMH sample mode at 20,000 messages per second, 300-byte messages, pacing outside the timed call; disk is ext4 on
-NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages a tmpfs mounted with `huge=within_size`. The async store is measured
-in front of a store that drops every write, so its rows show the queue alone, with pretouching at its defaults. Ratios are rounded: between
+NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages a tmpfs mounted with `huge=within_size`. The async queue is measured
+through the async store the async messages pipeline replaced, in front of a store that drops every write, so its rows
+show the queue alone, with pretouching at its defaults. Ratios are rounded: between
 two runs on the same machine every figure moved by up to 2×, but the stores kept their order. Raw results:
 [`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-11-15.json),
 [`Memory`](../benchmarks/results/jmh-result-MemoryMessagesStoreBenchmark-2026-11-15.json),

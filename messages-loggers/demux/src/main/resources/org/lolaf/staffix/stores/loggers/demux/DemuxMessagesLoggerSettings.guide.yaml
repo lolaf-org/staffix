@@ -5,5 +5,5 @@ production:
   - >-
     It takes logger instances, not their settings, so it is built in Java; it has no Spring Boot module.
   - >-
-    Put the demux behind the async logger rather than each logger behind its own: the loggers it feeds run in turn on
-    the calling thread.
+    The loggers it feeds run in turn on the calling thread: the session's own, unless its sessions go through the async
+    messages pipeline.

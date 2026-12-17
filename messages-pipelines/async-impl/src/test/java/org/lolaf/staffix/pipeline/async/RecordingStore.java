@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 
 /**
@@ -37,7 +38,7 @@ class RecordingStore implements BatchingFixSessionMessagesStore {
     final NavigableMap<Long, String> messages;
     final List<String> lifecycle;
     volatile BiPredicate<MessageType, ByteBuffer> filter;
-    volatile int batches;
+    final List<Integer> batchSizes;
     private volatile long incomingSeqNum;
     private volatile long outgoingSeqNum;
     private volatile boolean started;
@@ -45,6 +46,7 @@ class RecordingStore implements BatchingFixSessionMessagesStore {
     RecordingStore(List<String> lifecycle) {
         this.resource = new RecordingResource();
         this.messages = new ConcurrentSkipListMap<>();
+        this.batchSizes = new CopyOnWriteArrayList<>();
         this.lifecycle = lifecycle;
         this.filter = (messageType, message) -> false;
         this.incomingSeqNum = 1;
@@ -74,7 +76,7 @@ class RecordingStore implements BatchingFixSessionMessagesStore {
             writes.add(sentFixMessages[i].getSequenceNumber() + ":" + texts.get(i));
         }
         resource.write(writes);
-        batches++;
+        batchSizes.add(count);
         for (int i = 0; i < count; i++) {
             messages.put(sentFixMessages[i].getSequenceNumber(), texts.get(i));
         }

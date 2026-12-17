@@ -87,7 +87,7 @@ public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMess
     }
 
     /**
-     * Interface to be implemented by your logger to process logging messages in batch in conjunction with an async logger
+     * Interface to be implemented by your logger to process logging messages in batch, as the async messages pipeline does
      */
     interface BatchingLogger extends Logger {
 

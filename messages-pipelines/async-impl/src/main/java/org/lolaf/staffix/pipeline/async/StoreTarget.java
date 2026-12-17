@@ -25,7 +25,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreException;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreMessagesConsumer;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
-import org.lolaf.staffix.stores.core.async.AsyncStoreThreads;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;

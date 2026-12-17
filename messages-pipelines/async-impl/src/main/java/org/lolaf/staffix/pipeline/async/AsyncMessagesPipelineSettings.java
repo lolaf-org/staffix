@@ -24,7 +24,6 @@ import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.JvmFlagSet;
 import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
 
 import java.util.concurrent.ThreadFactory;
 

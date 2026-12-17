@@ -17,12 +17,8 @@ package org.lolaf.staffix.benchmarks.impl;
 
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
-import org.lolaf.staffix.stores.core.async.AsyncQueueSettings;
-import org.lolaf.staffix.stores.core.async.AsyncStoreSettings;
-import org.lolaf.staffix.stores.loggers.async.AsyncMessagesLoggerSettings;
-import org.lolaf.staffix.stores.messages.async.AsyncMessagesStoreSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Setup;
@@ -52,10 +48,6 @@ public class StoringStaffixEngine extends StaffixEngine {
          */
         DIRECT,
         /**
-         * The async store and the async logger, each with its queue.
-         */
-        ASYNC_WRAPPERS,
-        /**
          * The async messages pipeline, one queue for both.
          */
         ASYNC_PIPELINE
@@ -71,21 +63,9 @@ public class StoringStaffixEngine extends StaffixEngine {
     private long roundTrips;
 
     @Override
-    FixMessagesStoreSettings messagesStoreSettings() {
-        FixMessagesStoreSettings store = super.messagesStoreSettings();
-        return storage != Storage.ASYNC_WRAPPERS ? store : AsyncMessagesStoreSettings.builder()
-                .asyncStoreSettings(queue())
-                .wrappedFixMessagesStoreSettings(store)
-                .build();
-    }
-
-    @Override
     FixMessagesLoggerSettings messagesLoggerSettings() {
         droppingLogger = new NoOpMessagesLogger();
-        return storage != Storage.ASYNC_WRAPPERS ? droppingLogger.settings() : AsyncMessagesLoggerSettings.builder()
-                .asyncStoreSettings(queue())
-                .wrappedLoggerSettings(droppingLogger.settings())
-                .build();
+        return droppingLogger.settings();
     }
 
     @Override
@@ -93,10 +73,6 @@ public class StoringStaffixEngine extends StaffixEngine {
         return storage != Storage.ASYNC_PIPELINE ? List.of() : List.of(AsyncMessagesPipelineSettings.builder()
                 .queue(AsyncQueueSettings.builder().asyncQueueDirectory(QUEUES_DIRECTORY.toString()).build())
                 .build());
-    }
-
-    private static AsyncStoreSettings queue() {
-        return AsyncStoreSettings.builder().asyncQueueDirectory(QUEUES_DIRECTORY.toString()).build();
     }
 
     @Override

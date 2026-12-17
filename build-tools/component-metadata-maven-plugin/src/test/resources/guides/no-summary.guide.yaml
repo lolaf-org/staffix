@@ -1,2 +1,2 @@
 production:
-  - Wrap it in the async store.
+  - Send its sessions through the async messages pipeline.

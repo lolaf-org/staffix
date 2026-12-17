@@ -35,6 +35,10 @@ class RecordingResource {
     volatile CountDownLatch writeHeld;
     volatile CountDownLatch writeReleased;
     volatile boolean heldWriteFails;
+    /**
+     * Writes still to fail, each taking the resource down.
+     */
+    volatile int failuresTakingItDown;
 
     RecordingResource() {
         this.writes = new CopyOnWriteArrayList<>();
@@ -69,6 +73,11 @@ class RecordingResource {
             if (heldWriteFails) {
                 throw new IllegalStateException("held write failed");
             }
+        }
+        if (failuresTakingItDown > 0) {
+            failuresTakingItDown--;
+            available = false;
+            throw new IllegalStateException("resource went down");
         }
         if (!available) {
             throw new IllegalStateException("resource down");

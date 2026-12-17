@@ -40,7 +40,7 @@ class OrderGatewayTest {
     }
 
     /**
-     * The prod components (file store, async file logger) are only proven by running them, and by what they wrote.
+     * The prod components (file store, file logger) are only proven by running them, and by what they wrote.
      */
     @Test
     void newOrderSingleIsAcknowledgedInProd(@TempDir Path dataDirectory) throws IOException {
