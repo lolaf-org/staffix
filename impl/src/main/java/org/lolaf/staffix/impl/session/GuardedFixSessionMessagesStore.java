@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -76,7 +77,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
         this.underlyingResourceBreaker = UnderlyingResourceBreaker.of("Messages store of FIX session " + fixSessionId,
                 fixSessionMessagesStore::isUnderlyingStorageResourceAvailable,
                 fixSessionMessagesStore::getUnderlyingStorageResourceDescription, settings.getResourceCheckInterval(),
-                checker, this::raiseResourceDown);
+                checker, this::raiseResourceDown, this::succeeded);
         this.probe = Probe.builder().name(PROBE_NAME).description("Messages store")
                 .evaluator(alertEvaluator.withClearDelay(settings.getAlertClearDelay())).onlyWhileActive(false).build();
         this.lostWritesProbe = Probe.builder().name(LOST_WRITES_PROBE_NAME).description("Messages not stored")
@@ -218,10 +219,10 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
             fixSessionMessagesStore.find(startSequenceNumber, stopSequenceNumber, consumer);
             succeeded();
         } catch (StoreException ex) {
-            failed("find()", ex);
+            findFailed(ex);
             throw ex;
         } catch (Exception ex) {
-            failed("find()", ex);
+            findFailed(ex);
             throw new StoreException("Failed to call find() on FixSessionMessagesStore " + fixSessionMessagesStore.getClass().getSimpleName(), ex);
         }
     }
@@ -250,6 +251,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     public FixMessagesStore.FixSessionMessagesStore start() throws StartStopException {
         FixMessagesStore.FixSessionMessagesStore started = fixSessionMessagesStore.start();
         readable = true;
+        succeeded();
         return started;
     }
 
@@ -280,11 +282,33 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     }
 
     private void failed(String call, Exception ex) {
+        logFailure(call, ex);
+        if (underlyingResourceBreaker.isOpen()) {
+            raiseResourceDown();
+        } else {
+            raise(Alert.warning(lastFailure));
+        }
+        underlyingResourceBreaker.callFailed();
+    }
+
+    /**
+     * Its alert ends on its own: a store whose writes are queued may never be called again after a read. One raised by
+     * a write stays.
+     */
+    private void findFailed(Exception ex) {
+        logFailure("find()", ex);
+        synchronized (alertEvaluator) {
+            if (!alertEvaluator.isRaised()) {
+                alertEvaluator.raise(Alert.warning(lastFailure), Duration.ZERO);
+            }
+        }
+        underlyingResourceBreaker.callFailed();
+    }
+
+    private void logFailure(String call, Exception ex) {
         log.error("Failed to call {} on FixSessionMessagesStore {} for FIX session {}", call,
                 fixSessionMessagesStore.getClass().getSimpleName(), fixSessionId, ex);
         lastFailure = call + " failed: " + ex;
-        raise(Alert.warning(lastFailure));
-        underlyingResourceBreaker.callFailed();
     }
 
     /**
@@ -315,8 +339,8 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     }
 
     /**
-     * The only place an alert is raised, under the lock a successful call clears it with: the breaker raises from its
-     * own thread, and a clear checked before that raise must not drop it.
+     * Raised under the lock a successful call clears it with: the breaker raises from its own thread, and a clear
+     * checked before that raise must not drop it.
      */
     private void raise(Alert alert) {
         synchronized (alertEvaluator) {

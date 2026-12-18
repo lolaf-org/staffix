@@ -57,7 +57,7 @@ public class FailSafeFixMessagesLogger implements FixMessagesLogger.Logger {
         this.alertEvaluator = new RaisedAlertEvaluator();
         this.breaker = UnderlyingResourceBreaker.of("Messages logger of FIX session " + fixSessionId,
                 logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
-                settings.getResourceCheckInterval(), checker, this::raiseResourceDown);
+                settings.getResourceCheckInterval(), checker, this::raiseResourceDown, this::succeeded);
         this.probe = Probe.builder().name(PROBE_NAME).description("Messages logger")
                 .evaluator(alertEvaluator.withClearDelay(settings.getAlertClearDelay())).onlyWhileActive(false).build();
         this.alertLock = new Object();

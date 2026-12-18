@@ -50,11 +50,12 @@ interface UnderlyingResourceBreaker {
     /**
      * @param checkInterval zero disables the breaker, so every call reaches the resource
      * @param onOpen        run on the checker thread when the breaker opens
+     * @param onClose       run on the checker thread when the resource is found back
      */
     static UnderlyingResourceBreaker of(String name, BooleanSupplier resourceAvailable, Supplier<String> resourceDescription,
-                                        Duration checkInterval, UnderlyingResourceChecker checker, Runnable onOpen) {
+                                        Duration checkInterval, UnderlyingResourceChecker checker, Runnable onOpen, Runnable onClose) {
         return checkInterval.isZero() ? DISABLED
-                : new CheckingUnderlyingResourceBreaker(name, resourceAvailable, resourceDescription, checkInterval, checker, onOpen);
+                : new CheckingUnderlyingResourceBreaker(name, resourceAvailable, resourceDescription, checkInterval, checker, onOpen, onClose);
     }
 
     boolean isOpen();

@@ -248,11 +248,12 @@ under the session's scope, although the session does not run there.
 async pipeline, whatever the implementation. A failed call raises `WARNING`, carrying the call and the error, and has
 the engine check whether the store's or logger's resource is available. If it is not, the alert turns `MAJOR` and the
 calls are skipped until it is back; see [When a store or logger
-fails](stores-and-loggers.md#when-a-store-or-logger-fails). The alert clears once calls have kept succeeding for
-`alertClearDelay` (30 seconds by default). A database outage raises it on every session using that database, once each
-however many calls fail, with the same name, so Alertmanager groups them into one notification. Through the async
-pipeline, the async probes report the outage of the store or the logger, `messages-store` only a failed read, as for a
-resend request, and `async-queue` a message the queue itself refused, as on a full disk.
+fails](stores-and-loggers.md#when-a-store-or-logger-fails). The alert clears `alertClearDelay` (30 seconds by default)
+after calls succeed again, the resource is found back, or, when only a read failed, after that read. A database outage
+raises it on every session using that database, once each however many calls fail, with the same name, so Alertmanager
+groups them into one notification. Through the async pipeline, the async probes report the outage of the store or the
+logger, `messages-store` only a failed read, as for a resend request, and `async-queue` a message the queue itself
+refused, as on a full disk.
 
 `ha-replication` is on every replicated session. A late ack, a send that went out with fewer sync followers in sync
 than the session's `replicationQuorum`, or a message too long for the replication log keeps the alert raised for 5

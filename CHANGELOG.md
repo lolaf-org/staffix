@@ -111,6 +111,10 @@ could mean.
   resource down could still check it once after the stop, as a database query on a stopped JDBC store.
 - **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
   its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
+- **The alert of a store that is down stays `MAJOR` until it is back, and ends then.** The `messages-store` alert fell
+  back to `WARNING` at the next sequence number update that failed, though the store was still down. It and the
+  `messages-logger` alert also ended only at the session's next successful call, so stayed raised on a session that had
+  nothing more to store or log.
 - **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
   `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the

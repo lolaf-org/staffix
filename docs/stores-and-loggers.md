@@ -176,7 +176,7 @@ resource is back, and reports the outage with alerts of its own.
 | setting                 | default    | what it is for                                                                     |
 |-------------------------|------------|------------------------------------------------------------------------------------|
 | `resourceCheckInterval` | 5 seconds  | how often a resource found down is checked; zero turns it off and every call waits |
-| `alertClearDelay`       | 30 seconds | how long calls must keep succeeding before the alert clears                        |
+| `alertClearDelay`       | 30 seconds | how long a store or logger must work again before its alert clears                 |
 
 Both are on every store but the memory one, which cannot fail, and on every logger, with the Spring Boot properties
 `resource-check-interval` and `alert-clear-delay`. They apply through the async pipeline too, but for a zero

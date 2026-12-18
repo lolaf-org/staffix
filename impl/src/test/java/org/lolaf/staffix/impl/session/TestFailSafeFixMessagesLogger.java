@@ -168,6 +168,16 @@ class TestFailSafeFixMessagesLogger {
     }
 
     @Test
+    void theAlertEndsOnceTheResourceIsBackWithoutAnotherCall() throws Exception {
+        FailSafeFixMessagesLogger failSafe = failSafe(CHECK_INTERVAL);
+        loggerIsDown(failSafe);
+
+        available.set(true);
+
+        await().untilAsserted(() -> assertThat(alertLevel(failSafe)).isEmpty());
+    }
+
+    @Test
     void aZeroCheckIntervalSendsEveryCallToTheLogger() throws Exception {
         FailSafeFixMessagesLogger failSafe = failSafe(Duration.ZERO);
         doThrow(new FixMessagesLogger.LoggingException()).when(logger).logIncoming(any(), any(), any());
