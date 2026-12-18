@@ -107,7 +107,9 @@ final class SessionWiring {
                 settings.getFixSessionType().equals(FixSession.FixSessionType.ACCEPTOR),
                 desiredState, scheduleManager);
         this.components = new FixSessionLayerComponents();
-        this.pipeline = pipeline(fixInstanceId, settings, probes, runtimeDependencies);
+        MessagesPipelineContext pipelineContext = new SessionPipelineContext(fixInstanceId, settings, messageTypeRegistry, clock, probes,
+                runtimeDependencies);
+        this.pipeline = pipeline(pipelineContext, settings, runtimeDependencies);
         SessionPipeline sessionPipeline = pipeline.getSession();
         IncomingMessagesPipeline incomingPipeline = pipeline.getIncoming();
         this.adminMessagesCodec = adminMessagesCodec(fixSession, settings, fixDictionaryId, scheduler, state, plugins);
@@ -115,7 +117,7 @@ final class SessionWiring {
         this.disconnectedSessionsExecutor = runtimeDependencies.getDisconnectedSessionsExecutor();
 
         OutgoingMessagesComponent outgoingMessages = new OutgoingMessagesComponent(fixSession, components, fixApplication, sessionPipeline,
-                pipeline.getOutgoing(), fixSessionId, clock, sendingTimeAccuracy, ioSettings);
+                pipeline.getOutgoing(), pipelineContext.getLogger().isLoggingOutgoing(), fixSessionId, clock, sendingTimeAccuracy, ioSettings);
         IntFunction<ByteBuffer> encodersAllocator = settings.isMessageEncodersDirectByteBuffers()
                 ? ByteBuffer::allocateDirect : ByteBuffer::allocate;
         CodecsComponent codecs = new CodecsComponent(fixSession, settings, adminMessagesCodec, fixApplication, fieldsRegistry,
@@ -154,10 +156,8 @@ final class SessionWiring {
         components.register(plugins);
     }
 
-    private MessagesPipeline pipeline(String fixInstanceId, FixSessionSettings settings, ProbesImpl probes,
-                                      FixSessionRuntimeDependencies runtimeDependencies) {
-        MessagesPipelineContext context = new SessionPipelineContext(fixInstanceId, settings, messageTypeRegistry, clock, probes,
-                runtimeDependencies);
+    private static MessagesPipeline pipeline(MessagesPipelineContext context, FixSessionSettings settings,
+                                             FixSessionRuntimeDependencies runtimeDependencies) {
         if (context.getReplicationMode() == ReplicationMode.NONE) {
             runtimeDependencies.getFixEngineHa().onSessionNotReplicated(settings);
         }

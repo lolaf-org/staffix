@@ -64,11 +64,6 @@ class DirectOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
         log(messageType, message);
     }
 
-    @Override
-    public boolean isLoggingOutgoing() {
-        return logger.isLoggingOutgoing();
-    }
-
     final void store(MessageType messageType, long seqNum, ByteBuffer message) {
         int position = message.position();
         int limit = message.limit();

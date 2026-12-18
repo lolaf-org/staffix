@@ -69,6 +69,8 @@ could mean.
 - **High availability: a message a `SYNC` session sends while it has no connection no longer waits for the follower.**
   A leader failing before the follower received it loses it, though the counterparty never had it, and the next Logon
   waits for everything sent before it. See [Replication modes](docs/high-availability.md#replication-modes).
+- **A message that fails to be sent is logged as an event even when outgoing messages are not logged.** The event then
+  leaves the message's content out. Nothing was logged before in that case.
 - **A custom high availability implementation replicates through `FixEngineHa.SessionReplication`.**
   `FixEngineHa.replication` returns one in place of a `ReplicatingStore`. The engine writes a session's sequence
   numbers through its `getStore()`, which replicates them, and stores each message itself, then passes it to

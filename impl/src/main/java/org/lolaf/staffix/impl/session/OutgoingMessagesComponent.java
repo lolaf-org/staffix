@@ -59,6 +59,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final FixApplication fixApplication;
     private final OutgoingMessagesPipeline outgoingPipeline;
+    private final boolean loggingOutgoing;
     private final LongSupplier nextOutgoingSeqNumSupplier;
     private final FixSessionId fixSessionId;
     private final Clock clock;
@@ -75,7 +76,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
 
     OutgoingMessagesComponent(FixSessionImpl fixSession, FixSessionLayerComponents fixSessionLayerComponents,
                               FixApplication fixApplication, SessionPipeline sessionPipeline,
-                              OutgoingMessagesPipeline outgoingPipeline,
+                              OutgoingMessagesPipeline outgoingPipeline, boolean loggingOutgoing,
                               FixSessionId fixSessionId, Clock clock, TimeUnit sendingTimeAccuracy, IOSettings ioSettings) {
         this.pollBlockingIdleStrategy = new BackoffIdleStrategy();
         this.messageSentCallback = this::messageSentCallback;
@@ -86,6 +87,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         this.fixSessionLayerComponents = fixSessionLayerComponents;
         this.fixApplication = fixApplication;
         this.outgoingPipeline = outgoingPipeline;
+        this.loggingOutgoing = loggingOutgoing;
         this.nextOutgoingSeqNumSupplier = sessionPipeline::takeNextOutgoingSeqNum;
         this.fixSessionId = fixSessionId;
         this.clock = clock;
@@ -211,8 +213,8 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
             return;
         }
         FixSessionFixMessageContext ctx = takeMessageSendingContext(ioSession);
-        ctx.setup(byteBufferBorrower, encoder, sendingTime, messageSendOperationCallback, param1, param2);
-        ctx.timeAnswer(rightBeforeWrite);
+        ctx.setup(byteBufferBorrower, encoder, sendingTime, messageSendOperationCallback, param1, param2)
+                .timeAnswer(rightBeforeWrite);
         ioSession.send(ctx, ctx, timedMessageSentCallback);
     }
 
@@ -364,13 +366,19 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         }
     }
 
+    /**
+     * Leaves the message out for a session that does not log what it sends, as its content is then not to be logged.
+     */
     private void logSendingFailure(ByteBuffer message, Exception sendingError) {
-        if (outgoingPipeline.isLoggingOutgoing()) {
-            byte[] dst = new byte[message.limit()];
-            message.position(0).get(dst);
-            fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection: %s",
-                    sendingError.getMessage(), new String(dst, SerDe.CHARSET));
+        if (!loggingOutgoing) {
+            fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection",
+                    sendingError.getMessage());
+            return;
         }
+        byte[] dst = new byte[message.limit()];
+        message.position(0).get(dst);
+        fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection: %s",
+                sendingError.getMessage(), new String(dst, SerDe.CHARSET));
     }
 
     @Value

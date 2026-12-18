@@ -93,8 +93,4 @@ public interface OutgoingMessagesPipeline {
      */
     void afterResend(MessageType messageType, ByteBuffer message);
 
-    /**
-     * Whether sent messages are logged, so whether the event of a failed write may show the message.
-     */
-    boolean isLoggingOutgoing();
 }

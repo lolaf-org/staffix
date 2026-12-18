@@ -73,11 +73,6 @@ class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
         }
     }
 
-    @Override
-    public boolean isLoggingOutgoing() {
-        return logger.isLoggingOutgoing();
-    }
-
     /**
      * @param loggedAt the time to log the message with; null not to log it
      */

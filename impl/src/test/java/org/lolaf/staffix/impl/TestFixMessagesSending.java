@@ -631,6 +631,35 @@ class TestFixMessagesSending extends AbstractFixTests {
         assertMessageReceived(decodedAcceptorMessages, Subject.get(), "sent-after-reconnect");
     }
 
+    @Test
+    void aFailedSendIsLoggedWithItsMessage() {
+        sendWhileDisconnected("kept-in-the-log");
+
+        await().untilAsserted(() -> assertThat(initiatorLogger.getEvents())
+                .anyMatch(event -> event.startsWith("Failed to send message") && event.contains("kept-in-the-log")));
+    }
+
+    @Test
+    void aFailedSendIsLoggedWithoutItsMessageWhenOutgoingMessagesAreNotLogged() {
+        initiatorLogger.setLoggingOutgoing(false);
+
+        sendWhileDisconnected("not-to-be-logged");
+
+        await().untilAsserted(() -> assertThat(initiatorLogger.getEvents())
+                .anyMatch(event -> event.startsWith("Failed to send message")));
+        assertThat(initiatorLogger.getEvents()).noneMatch(event -> event.contains("not-to-be-logged"));
+        assertThat(initiatorLogger.getOutgoingMessages()).isEmpty();
+    }
+
+    private void sendWhileDisconnected(String subject) {
+        logonClient();
+        fixInitiatorSession.logoutPermanently("sending while down");
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
+        encoder.begin().setSubject(subject);
+        fixInitiatorSession.send(encoder, null);
+    }
+
     /**
      * A send while disconnected is handed to the session's owner, in an encoder the session owns: the caller's reusable
      * encoder is free when {@code send} returns, and each message is stored with its own content.

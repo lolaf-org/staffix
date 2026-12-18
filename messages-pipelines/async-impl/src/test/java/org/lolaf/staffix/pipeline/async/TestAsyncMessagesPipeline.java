@@ -214,7 +214,6 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
 
         assertThat(fixture.pipeline.getSession().isLoggingEvents()).isFalse();
-        assertThat(fixture.pipeline.getOutgoing().isLoggingOutgoing()).isFalse();
         fixture.assertStored("1:sent", "in=2");
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
