@@ -45,6 +45,20 @@ abstract class QueueEntrySerde {
             throw new UnsupportedOperationException();
         }
     };
+    /**
+     * Takes the logger's entries without reading what they log, for a logger that drops them.
+     */
+    static final QueueEntrySerde DROPPING_LOGS = new QueueEntrySerde() {
+        @Override
+        boolean isForTarget(QueueEntry queueEntry) {
+            return queueEntry.getTarget().isForLogger();
+        }
+
+        @Override
+        void readBody(Bytes<?> bytes, QueueEntry queueEntry) {
+            // left unread, as nothing logs it
+        }
+    };
     private static final int LOG_TIME_LENGTH = Long.BYTES + Integer.BYTES;
     private static final byte NULL_PARAM = 0;
     private static final byte LONG_PARAM = 1;

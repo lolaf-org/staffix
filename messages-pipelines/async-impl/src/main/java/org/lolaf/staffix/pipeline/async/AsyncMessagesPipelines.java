@@ -26,7 +26,6 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
-import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
@@ -92,7 +91,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         FixMessagesLogger.Logger logger = context.getLogger();
         FixMessagesLoggerSettings loggerSettings = context.getLoggerSettings();
         Queueing queueing = queueing(context.getFixSessionId(), context.getStore(), context.getStoreSettings(), logger, loggerSettings,
-                context.getMessageTypeRegistry(), context.getProbes());
+                new QueueEntrySerde.ForLogger(context.getMessageTypeRegistry()), context.getProbes());
         SessionQueue queue = queueing.getQueue();
         AsyncSessionStore sessionStore = queueing.getStore();
         FixSessionMessagesStore guarded = context.guard(sessionStore);
@@ -115,8 +114,8 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     @Override
     public FixSessionMessagesStore newStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
                                             FixMessagesStoreSettings storeSettings, Probes probes) {
-        Queueing queueing = queueing(fixSessionId, store, storeSettings, VoidMessageLogger.getInstance(), null, NoMessageTypes.INSTANCE,
-                probes);
+        Queueing queueing = queueing(fixSessionId, store, storeSettings, VoidMessageLogger.getInstance(), null,
+                QueueEntrySerde.DROPPING_LOGS, probes);
         AsyncSessionPipeline dropsTheLogs = new AsyncSessionPipeline(queueing.getQueue(), queueing.getStore(),
                 VoidMessageLogger.getInstance(), queueing.getLoggerWriter());
         return new StandaloneAsyncSessionStore(queueing.getStore(), dropsTheLogs, queueing.getQueue().getLoggerBacklog(), fixSessionId);
@@ -127,11 +126,11 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
      */
     private Queueing queueing(FixSessionId fixSessionId, FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings,
                               FixMessagesLogger.Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings,
-                              MessageTypeRegistry messageTypeRegistry, Probes probes) {
+                              QueueEntrySerde loggerSerde, Probes probes) {
         SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), storeSettings.getAlertClearDelay(), pretouchThread);
         QueueToStoreWriter storeWriter = new QueueToStoreWriter(fixSessionId, queue, storeThreads, settings.getStoreReader(), store, storeSettings);
         QueueToLoggerWriter loggerWriter = new QueueToLoggerWriter(fixSessionId, queue, loggerThreads, settings.getLoggerReader(),
-                logger, loggerSettings, messageTypeRegistry);
+                logger, loggerSettings, loggerSerde);
         addProbes(probes, queue, storeWriter, loggerWriter, loggerSettings);
         return new Queueing(queue, new AsyncSessionStore(store, storeWriter, queue), loggerWriter);
     }

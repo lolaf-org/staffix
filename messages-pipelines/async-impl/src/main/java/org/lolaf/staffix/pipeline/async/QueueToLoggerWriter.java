@@ -22,7 +22,6 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.Logger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LoggingException;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
-import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
 
 import java.time.Duration;
@@ -46,8 +45,8 @@ final class QueueToLoggerWriter extends QueueToResourceWriter {
      * @param loggerSettings null for a session without a logger: its queue is still read, so that its files go
      */
     QueueToLoggerWriter(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, LoggerReaderSettings settings,
-                        Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
-        super(fixSessionId, "logger", queue.getLoggerReader(), new QueueEntrySerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
+                        Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, QueueEntrySerde serde) {
+        super(fixSessionId, "logger", queue.getLoggerReader(), serde, queue.getLoggerBacklog(), threads,
                 settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
                 loggerSettings == null ? Duration.ZERO : loggerSettings.getResourceCheckInterval(),
                 loggerSettings == null ? FixMessagesLoggerSettings.DEFAULT_ALERT_CLEAR_DELAY : loggerSettings.getAlertClearDelay());

@@ -86,6 +86,7 @@ class TestStandaloneAsyncSessionStore {
         fixture.logger.resource.available = false;
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("session"));
         fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "session event");
+        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "session event %s", "with a parameter");
         fixture.stop(Deadline.immediate());
         fixture.store.resource.available = true;
         fixture.logger.resource.available = true;
@@ -96,7 +97,7 @@ class TestStandaloneAsyncSessionStore {
         fixture.assertStored("1:session", "2:standalone");
         assertThat(storeLog.getAllLoggingEvents()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
-            assertThat(event.getFormattedMessage()).startsWith("2 log entries of FIX session");
+            assertThat(event.getFormattedMessage()).startsWith("3 log entries of FIX session");
         });
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
@@ -109,6 +110,7 @@ class TestStandaloneAsyncSessionStore {
         fixture.logger.resource.available = false;
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("session"));
         fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "session event");
+        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "session event %s", "with a parameter");
         fixture.stop(Deadline.immediate());
         fixture.logger.resource.available = true;
 
@@ -116,7 +118,7 @@ class TestStandaloneAsyncSessionStore {
 
         await().untilAsserted(() -> assertThat(fixture.store.resource.writes).contains("1:session", "2:standalone"));
         assertThat(storeLog.getAllLoggingEvents()).singleElement().satisfies(event ->
-                assertThat(event.getFormattedMessage()).startsWith("2 log entries of FIX session"));
+                assertThat(event.getFormattedMessage()).startsWith("3 log entries of FIX session"));
         assertThat(writerLog.getAllLoggingEvents()).noneMatch(event -> event.getLevel() == Level.WARN || event.getLevel() == Level.ERROR);
         assertThat(fixture.logger.resource.writes).isEmpty();
     }

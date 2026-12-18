@@ -67,4 +67,9 @@ public final class VoidMessageLogger extends Startable.VoidStartable<FixMessages
     public void logEvent(UTCTime time, String event) {
         // nothing to do
     }
+
+    @Override
+    public void logEvent(UTCTime time, String event, Object... params) {
+        // nothing to do
+    }
 }
