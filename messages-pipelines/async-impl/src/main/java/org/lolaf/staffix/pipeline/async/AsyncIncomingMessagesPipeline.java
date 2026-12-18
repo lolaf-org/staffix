@@ -18,8 +18,8 @@ package org.lolaf.staffix.pipeline.async;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
 
 import java.nio.ByteBuffer;
 import java.util.function.BiPredicate;

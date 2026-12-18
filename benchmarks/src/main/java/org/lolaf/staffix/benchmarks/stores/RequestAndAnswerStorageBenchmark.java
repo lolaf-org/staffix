@@ -24,6 +24,11 @@ import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.MessagesPipeline;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
@@ -36,11 +41,7 @@ import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
 import org.lolaf.staffix.benchmarks.impl.CallPacer;
 import org.lolaf.staffix.benchmarks.impl.NoOpMessagesLogger;
 import org.lolaf.staffix.benchmarks.stores.AbstractMessagesStoreBenchmark.FileSystem;
-import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
-import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
-import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
+import org.lolaf.staffix.impl.pipeline.DirectMessagesPipeline;
 import org.lolaf.staffix.impl.session.ClockImpl;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
@@ -152,12 +153,12 @@ public class RequestAndAnswerStorageBenchmark {
         FixSessionMessagesStore sessionStore = store.getStore(sessionId, noProbes);
         FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes, noProbes);
         if (storage != Storage.DIRECT) {
-            pipelines = MessagesPipelines.of(storage.pipeline());
+            pipelines = storage.pipeline().instance();
             pipelines.start();
             pipeline = pipelines.newPipeline(new Context(sessionId, messageTypes, clock, noProbes, sessionStore,
                     sessionLogger, droppingLogger.settings()));
         } else {
-            pipeline = MessagesPipeline.direct(sessionStore, sessionLogger, clock);
+            pipeline = DirectMessagesPipeline.notReplicated(sessionStore, sessionLogger, clock);
         }
         outgoing = pipeline.getOutgoing();
         incoming = pipeline.getIncoming();
@@ -270,6 +271,11 @@ public class RequestAndAnswerStorageBenchmark {
 
         @Override
         public SessionReplication replication(FixSessionMessagesStore store) {
+            throw new UnsupportedOperationException("Not replicated");
+        }
+
+        @Override
+        public FixSessionMessagesStore replicated(FixSessionMessagesStore store, SessionReplication replication) {
             throw new UnsupportedOperationException("Not replicated");
         }
     }

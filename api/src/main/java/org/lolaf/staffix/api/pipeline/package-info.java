@@ -14,6 +14,9 @@
  * limitations under the License.
  */
 /**
- * Choosing how a session's messages reach its store and its logger.
+ * What a session hands its messages, sequence numbers and events to, once each: it stores, logs and replicates them.
+ *
+ * <p>Applications only choose a pipeline, by its {@link org.lolaf.staffix.api.pipeline.MessagesPipelineSettings}.
+ * The other types are implemented by staffix only, and can change in any release.
  */
 package org.lolaf.staffix.api.pipeline;

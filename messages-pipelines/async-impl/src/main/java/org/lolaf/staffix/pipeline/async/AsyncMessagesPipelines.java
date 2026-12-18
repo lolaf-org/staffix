@@ -18,6 +18,10 @@ package org.lolaf.staffix.pipeline.async;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.pipeline.MessagesPipeline;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
@@ -31,11 +35,6 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
-import org.lolaf.staffix.impl.pipeline.MessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.MessagesPipelineContext;
-import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
-import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.ReplicatedStore;
 import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
 import java.nio.ByteBuffer;
@@ -90,7 +89,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
                 : loggerSettings.getMessageFilter();
         ReplicationMode replicationMode = context.getReplicationMode();
         if (replicationMode == ReplicationMode.NONE) {
-            return new MessagesPipeline(new AsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock()),
+            return new AsyncMessagesPipeline(new AsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock()),
                     new AsyncIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter),
                     new AsyncSessionPipeline(queue, guarded, logger, queueing.getLoggerTarget()));
         }
@@ -98,8 +97,8 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         OutgoingMessagesPipeline outgoing = replicationMode.isSync()
                 ? new SyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication)
                 : new ReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
-        return new MessagesPipeline(outgoing, new ReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
-                new AsyncSessionPipeline(queue, new ReplicatedStore(guarded, replication), logger, queueing.getLoggerTarget()));
+        return new AsyncMessagesPipeline(outgoing, new ReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
+                new AsyncSessionPipeline(queue, context.replicated(guarded, replication), logger, queueing.getLoggerTarget()));
     }
 
     @Override

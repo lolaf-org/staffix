@@ -23,12 +23,12 @@ import org.lolaf.staffix.api.codec.WrongSeqNumException;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.codec.decoders.DecodedFixMessageDecoder;
-import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.*;
 
 import java.util.concurrent.Executor;

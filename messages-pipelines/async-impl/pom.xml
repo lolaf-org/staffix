@@ -21,7 +21,7 @@
     <dependencies>
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
-            <artifactId>staffix-impl</artifactId>
+            <artifactId>staffix-api</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -45,6 +45,12 @@
             <groupId>org.lolaf.ringos</groupId>
             <artifactId>ringos-lib-impl-all</artifactId>
             <version>${ringos.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-impl</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

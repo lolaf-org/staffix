@@ -17,9 +17,9 @@ package org.lolaf.staffix.pipeline.async;
 
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.stores.messages.testkit.AbstractFixSessionMessagesStoreTest;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 

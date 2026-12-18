@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 /**
- * What a session hands its messages, sequence numbers and events to, once each: it stores, logs and replicates them.
- * Internal to the engine, so it can change in any release.
+ * The messages pipelines that store and log on the session's own thread, what a session without pipeline settings uses.
  */
 package org.lolaf.staffix.impl.pipeline;

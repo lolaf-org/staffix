@@ -19,9 +19,9 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 
 import java.nio.ByteBuffer;
 import java.util.function.BiPredicate;

@@ -23,13 +23,13 @@ import org.lolaf.staffix.api.fields.FixField;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.serde.Hashing;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreException;
 import org.lolaf.staffix.codec.decoders.FixMessageResendTransformer;
 import org.lolaf.staffix.codec.encoders.GenericFixMessageEncoder;
 import org.lolaf.staffix.codec.serde.ByteArraySerde;
 import org.lolaf.staffix.codec.serde.LongSerde;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.codec.FixAdminMessagesCodec;
 import org.lolaf.staffix.impl.threading.ResendThread;
 

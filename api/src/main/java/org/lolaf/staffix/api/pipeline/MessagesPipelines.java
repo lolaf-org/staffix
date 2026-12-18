@@ -13,14 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.impl.pipeline;
+package org.lolaf.staffix.api.pipeline;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceIdSupplier;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
@@ -52,17 +50,6 @@ public interface MessagesPipelines extends Startable<MessagesPipelines>, Instanc
     default FixSessionMessagesStore newStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
                                              FixMessagesStoreSettings storeSettings, Probes probes) {
         return store;
-    }
-
-    /**
-     * Makes the pipelines these settings describe.
-     *
-     * @param settings the settings, whose module must be on the classpath
-     * @throws IllegalStateException if no module on the classpath serves these settings
-     */
-    @SuppressWarnings("unchecked")
-    static MessagesPipelines of(MessagesPipelineSettings settings) {
-        return (MessagesPipelines) InstanceProvider.getSpiInstance(settings, MessagesPipelinesFactory.class);
     }
 
     /**

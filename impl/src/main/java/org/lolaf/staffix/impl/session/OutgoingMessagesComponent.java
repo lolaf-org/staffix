@@ -27,6 +27,8 @@ import org.lolaf.ringos.rb.RingBufferFactory;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -34,8 +36,6 @@ import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.encoders.DetachedFixMessageEncoder;
 import org.lolaf.staffix.codec.encoders.FixMessageEncoderImpl;
-import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;

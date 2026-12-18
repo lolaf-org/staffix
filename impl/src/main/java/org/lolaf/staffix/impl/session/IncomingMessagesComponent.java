@@ -20,10 +20,10 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.codec.*;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.decoders.*;
-import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 
 import java.nio.ByteBuffer;
 import java.util.List;

@@ -24,11 +24,11 @@ import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

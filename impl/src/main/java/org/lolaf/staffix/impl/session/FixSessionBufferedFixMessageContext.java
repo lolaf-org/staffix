@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.lolaf.betty.api.io.IOWriter;
 import org.lolaf.betty.api.io.ReleasableMessageSendingContext;
 import org.lolaf.ringos.rb.RingBuffer;
-import org.lolaf.staffix.impl.pipeline.OutgoingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

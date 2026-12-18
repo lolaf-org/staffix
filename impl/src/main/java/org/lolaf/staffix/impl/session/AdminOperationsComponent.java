@@ -20,14 +20,14 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.codec.decoders.AdminFixMessageTransformer;
 import org.lolaf.staffix.codec.encoders.GenericFixMessageEncoder;
 import org.lolaf.staffix.codec.serde.ByteArraySerde;
-import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.codec.FixAdminMessagesCodec;
 import org.lolaf.staffix.impl.threading.ExternalThread;
 

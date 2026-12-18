@@ -18,10 +18,10 @@ package org.lolaf.staffix.impl.session;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.codec.SessionRejectReasonCodes;
 import org.lolaf.staffix.codec.decoders.MessageReject;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.lolaf.staffix.impl.session.codec.FixAdminMessagesCodec;
 
 import java.util.List;

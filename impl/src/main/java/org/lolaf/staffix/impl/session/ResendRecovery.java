@@ -17,9 +17,9 @@ package org.lolaf.staffix.impl.session;
 
 import lombok.Getter;
 import lombok.Value;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.ResendRequestRange;
-import org.lolaf.staffix.impl.pipeline.IncomingMessagesPipeline;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 
 import java.util.Map;
 import java.util.NavigableMap;

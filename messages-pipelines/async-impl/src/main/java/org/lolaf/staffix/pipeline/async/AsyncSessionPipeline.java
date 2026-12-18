@@ -18,10 +18,10 @@ package org.lolaf.staffix.pipeline.async;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreMessagesConsumer;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 
 import java.util.Map;
 

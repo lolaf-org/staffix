@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.impl.pipeline;
+package org.lolaf.staffix.api.pipeline;
 
 import org.lolaf.staffix.api.msg.MessageType;
 

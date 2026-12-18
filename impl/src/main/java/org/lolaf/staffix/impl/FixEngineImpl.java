@@ -34,6 +34,8 @@ import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
@@ -45,7 +47,6 @@ import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.alerting.ProbesListeners;
 import org.lolaf.staffix.impl.alerting.ProbesManager;
 import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
-import org.lolaf.staffix.impl.pipeline.MessagesPipelines;
 import org.lolaf.staffix.impl.session.*;
 
 import java.time.Clock;
@@ -133,7 +134,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixMessagesLoggers(), "FixMessagesLoggers");
         this.fixMessagesLoggers = fixEngineBuilder.getFixMessagesLoggers().stream().map(FixMessagesLoggerSettings::instance).collect(Collectors.toList());
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getMessagesPipelines(), "MessagesPipelines");
-        this.messagesPipelines = fixEngineBuilder.getMessagesPipelines().stream().map(MessagesPipelines::of).collect(Collectors.toList());
+        this.messagesPipelines = fixEngineBuilder.getMessagesPipelines().stream().map(MessagesPipelineSettings::instance).collect(Collectors.toList());
         this.directMessagesPipelines = new DirectMessagesPipelines();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixAlertsPublishers(), "FixAlertsPublishers");
         this.fixAlertsPublishers = fixEngineBuilder.getFixAlertsPublishers().stream().map(FixAlertsPublisherSettings::instance).collect(Collectors.toList());

@@ -16,6 +16,9 @@
 package org.lolaf.staffix.impl.pipeline;
 
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.pipeline.MessagesPipeline;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
@@ -38,10 +41,10 @@ public final class DirectMessagesPipelines extends Startable.VoidStartable<Messa
         FixMessagesLogger.Logger logger = context.guard(context.getLogger());
         ReplicationMode replicationMode = context.getReplicationMode();
         if (replicationMode == ReplicationMode.NONE) {
-            return MessagesPipeline.direct(store, logger, context.getClock());
+            return DirectMessagesPipeline.notReplicated(store, logger, context.getClock());
         }
         return replicationMode.isSync()
-                ? MessagesPipeline.directSyncReplicated(store, context.replication(store), logger, context.getClock())
-                : MessagesPipeline.directAsyncReplicated(store, context.replication(store), logger, context.getClock());
+                ? DirectMessagesPipeline.syncReplicated(store, context.replication(store), logger, context.getClock())
+                : DirectMessagesPipeline.asyncReplicated(store, context.replication(store), logger, context.getClock());
     }
 }

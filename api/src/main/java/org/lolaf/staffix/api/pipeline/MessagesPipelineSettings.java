@@ -15,7 +15,7 @@
  */
 package org.lolaf.staffix.api.pipeline;
 
-import org.lolaf.staffix.api.InstanceIdSupplier;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -23,12 +23,17 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
  * How the sessions naming it store and log their messages, such as on a thread of its own. A session whose pipeline has
  * no settings does both on its own thread.
  *
- * <p>Implemented by staffix only: what a pipeline is made of is internal to the engine. To keep or log messages some
+ * <p>Implemented by staffix only: what a pipeline is made of can change in any release. To keep or log messages some
  * other way, write a {@link org.lolaf.staffix.api.stores.FixMessagesStore} or a
  * {@link org.lolaf.staffix.api.logging.FixMessagesLogger}.
  */
 @ComponentKind("messages-pipeline")
 @SelectedBy(setting = "fixMessagesPipelineInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE_IF_REGISTERED,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED)
-public interface MessagesPipelineSettings extends InstanceIdSupplier {
+public interface MessagesPipelineSettings extends InstanceProvider<MessagesPipelines> {
+
+    @Override
+    default MessagesPipelines instance() {
+        return (MessagesPipelines) InstanceProvider.getSpiInstance(this, MessagesPipelines.MessagesPipelinesFactory.class);
+    }
 }

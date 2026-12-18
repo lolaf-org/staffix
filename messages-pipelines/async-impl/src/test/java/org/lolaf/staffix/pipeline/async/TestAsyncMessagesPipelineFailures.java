@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.Startable.StartStopException;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLevel;
@@ -34,7 +35,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.Sto
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
-import org.lolaf.staffix.impl.pipeline.SessionPipeline;
 import org.slf4j.event.Level;
 
 import java.time.Duration;
