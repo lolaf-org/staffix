@@ -16,11 +16,9 @@
 package org.lolaf.staffix.ha;
 
 import lombok.experimental.Delegate;
-import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
-import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -28,15 +26,18 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import java.nio.ByteBuffer;
 
 /**
- * A replicated session's store as its direct pipeline drives it: each write stored, then handed to the replication.
+ * A replicated session's store, with what its pipeline does itself for each message: store it, then tell the
+ * replication its type.
  */
 final class ReplicatingTestStore implements FixSessionMessagesStore {
 
-    @Delegate(excludes = Writes.class)
+    @Delegate
+    private final FixSessionMessagesStore replicatedStore;
     private final FixSessionMessagesStore store;
     private final SessionReplication replication;
 
-    ReplicatingTestStore(FixSessionMessagesStore store, SessionReplication replication) {
+    private ReplicatingTestStore(FixSessionMessagesStore store, SessionReplication replication) {
+        this.replicatedStore = replication.getStore();
         this.store = store;
         this.replication = replication;
     }
@@ -46,76 +47,11 @@ final class ReplicatingTestStore implements FixSessionMessagesStore {
     }
 
     void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {
-        int position = message.position();
-        int limit = message.limit();
-        store.storeMessageSent(outgoingSeqNum, message);
-        replication.messageStored(messageType, outgoingSeqNum, message.limit(limit).position(position));
-    }
-
-    @Override
-    public void storeMessageSent(long outgoingSeqNum, ByteBuffer message) {
-        int position = message.position();
-        int limit = message.limit();
-        store.storeMessageSent(outgoingSeqNum, message);
-        replication.messageStored(null, outgoingSeqNum, message.limit(limit).position(position));
+        store.storeMessageSent(outgoingSeqNum, message.duplicate());
+        replication.messageStored(messageType, outgoingSeqNum, message);
     }
 
     void awaitReplicated() {
         replication.awaitReplicated();
-    }
-
-    @Override
-    public void storeNextIncomingSeqNum(long nextIncomingSeqNum) {
-        store.storeNextIncomingSeqNum(nextIncomingSeqNum);
-        replication.nextIncomingSeqNumStored(nextIncomingSeqNum);
-    }
-
-    @Override
-    public void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
-        store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
-        replication.nextOutgoingSeqNumStored(nextOutgoingSeqNum);
-    }
-
-    @Override
-    public void resetSequenceNumbers() {
-        store.resetSequenceNumbers();
-        replication.resetStored();
-    }
-
-    @Override
-    public void onSessionMeters(FixSessionsMonitoringContext meters) {
-        store.onSessionMeters(meters);
-        replication.onSessionMeters(meters);
-    }
-
-    @Override
-    public FixSessionMessagesStore start() {
-        store.start();
-        replication.onStarted(this);
-        return this;
-    }
-
-    @Override
-    public FixSessionMessagesStore stop(Deadline stopDeadline) {
-        replication.stop();
-        store.stop(stopDeadline);
-        return this;
-    }
-
-    private interface Writes {
-
-        void storeMessageSent(long outgoingSeqNum, ByteBuffer message);
-
-        void storeNextIncomingSeqNum(long nextIncomingSeqNum);
-
-        void storeNextOutgoingSeqNum(long nextOutgoingSeqNum);
-
-        void resetSequenceNumbers();
-
-        void onSessionMeters(FixSessionsMonitoringContext meters);
-
-        FixSessionMessagesStore start();
-
-        FixSessionMessagesStore stop(Deadline stopDeadline);
     }
 }

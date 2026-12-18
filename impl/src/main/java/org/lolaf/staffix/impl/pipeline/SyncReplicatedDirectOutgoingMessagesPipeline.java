@@ -15,8 +15,10 @@
  */
 package org.lolaf.staffix.impl.pipeline;
 
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 
 import java.nio.ByteBuffer;
@@ -29,8 +31,9 @@ import java.nio.ByteBuffer;
  */
 class SyncReplicatedDirectOutgoingMessagesPipeline extends ReplicatedDirectOutgoingMessagesPipeline {
 
-    SyncReplicatedDirectOutgoingMessagesPipeline(ReplicatedStore store, FixMessagesLogger.Logger logger, Clock clock) {
-        super(store, logger, clock);
+    SyncReplicatedDirectOutgoingMessagesPipeline(FixSessionMessagesStore store, SessionReplication replication,
+                                                 FixMessagesLogger.Logger logger, Clock clock) {
+        super(store, replication, logger, clock);
     }
 
     @Override
@@ -40,7 +43,7 @@ class SyncReplicatedDirectOutgoingMessagesPipeline extends ReplicatedDirectOutgo
 
     @Override
     public void awaitReplicated() {
-        replicatedStore.awaitReplicated();
+        replication.awaitReplicated();
     }
 
     @Override

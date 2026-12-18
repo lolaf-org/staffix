@@ -29,11 +29,11 @@ import java.util.function.BiPredicate;
  * it. Logging it then costs nothing, its entry being written for the store anyway; its log time is earlier than its
  * departure by the wait.
  */
-final class SyncReplicatedOutgoingMessagesPipeline extends ReplicatedOutgoingMessagesPipeline {
+final class SyncReplicatedAsyncOutgoingMessagesPipeline extends ReplicatedAsyncOutgoingMessagesPipeline {
 
-    SyncReplicatedOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                           BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
-                                           SessionReplication replication) {
+    SyncReplicatedAsyncOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+                                                BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
+                                                SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock, replication);
     }
 

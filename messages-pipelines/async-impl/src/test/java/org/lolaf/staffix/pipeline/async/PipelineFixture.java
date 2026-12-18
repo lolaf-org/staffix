@@ -36,7 +36,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
-import org.lolaf.staffix.impl.pipeline.ReplicatedStore;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -218,11 +217,6 @@ class PipelineFixture implements AutoCloseable {
         public SessionReplication replication(FixSessionMessagesStore store) {
             readByReplication = store;
             return sessionReplication;
-        }
-
-        @Override
-        public FixSessionMessagesStore replicated(FixSessionMessagesStore store, SessionReplication replication) {
-            return new ReplicatedStore(store, replication);
         }
     }
 }

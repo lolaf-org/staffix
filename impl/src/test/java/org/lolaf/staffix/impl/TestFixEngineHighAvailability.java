@@ -69,6 +69,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.notNull;
@@ -504,7 +505,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
                 .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "monitoring").build());
         logonClient();
 
-        assertThat(replications.get(0).sessionMeters).containsExactly(sessionMeters);
+        verify(replications.get(0).getStore()).onSessionMeters(sessionMeters);
     }
 
     @Test
@@ -655,13 +656,13 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     private static final class RecordingReplication implements SessionReplication {
 
         private final FixSessionMessagesStore store;
+        private final FixSessionMessagesStore replicatedStore;
         private final List<String> outgoingWrites;
-        private final List<FixSessionsMonitoringContext> sessionMeters;
 
         private RecordingReplication(FixSessionMessagesStore store) {
             this.store = store;
             this.outgoingWrites = new CopyOnWriteArrayList<>();
-            this.sessionMeters = new CopyOnWriteArrayList<>();
+            this.replicatedStore = mock(FixSessionMessagesStore.class, delegatesTo(store));
         }
 
         private boolean isStoreStarted() {
@@ -669,8 +670,8 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         }
 
         @Override
-        public void onStarted(FixSessionMessagesStore startedStore) {
-            // nothing to record
+        public FixSessionMessagesStore getStore() {
+            return replicatedStore;
         }
 
         @Override
@@ -689,23 +690,8 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         }
 
         @Override
-        public void resetStored() {
-            // nothing to record
-        }
-
-        @Override
         public void awaitReplicated() {
             outgoingWrites.add("await");
-        }
-
-        @Override
-        public void onSessionMeters(FixSessionsMonitoringContext meters) {
-            sessionMeters.add(meters);
-        }
-
-        @Override
-        public void stop() {
-            // nothing to record
         }
     }
 }

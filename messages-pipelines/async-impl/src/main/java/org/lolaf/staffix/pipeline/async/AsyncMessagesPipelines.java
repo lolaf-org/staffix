@@ -18,10 +18,6 @@ package org.lolaf.staffix.pipeline.async;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.pipeline.MessagesPipeline;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
-import org.lolaf.staffix.api.pipeline.MessagesPipelines;
-import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
@@ -31,6 +27,10 @@ import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.MessagesPipeline;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -61,6 +61,17 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         this.storeThreads = threads("store", settings.getStoreReader());
         this.loggerThreads = threads("logger", settings.getLoggerReader());
         this.pretouchThread = new PretouchThread(settings.getInstanceId(), settings.getThreadFactory(), settings.getQueue().getPretouchInterval());
+    }
+
+    private static void addProbes(Probes probes, SessionQueue queue, StoreTarget storeTarget, LoggerTarget loggerTarget,
+                                  @Nullable FixMessagesLoggerSettings loggerSettings) {
+        probes.add(queue.getProbe());
+        probes.add(storeTarget.getBacklogProbe());
+        probes.add(storeTarget.getResourceProbe());
+        if (loggerSettings != null) {
+            probes.add(loggerTarget.getBacklogProbe());
+            probes.add(loggerTarget.getResourceProbe());
+        }
     }
 
     private QueueReaderThreads threads(String target, AsyncReaderSettings readerSettings) {
@@ -95,10 +106,10 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         }
         SessionReplication replication = context.replication(guarded);
         OutgoingMessagesPipeline outgoing = replicationMode.isSync()
-                ? new SyncReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication)
-                : new ReplicatedOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
-        return new AsyncMessagesPipeline(outgoing, new ReplicatedIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
-                new AsyncSessionPipeline(queue, context.replicated(guarded, replication), logger, queueing.getLoggerTarget()));
+                ? new SyncReplicatedAsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication)
+                : new ReplicatedAsyncOutgoingMessagesPipeline(queuedStore, queue, logger, loggerFilter, context.getClock(), replication);
+        return new AsyncMessagesPipeline(outgoing, new ReplicatedAsyncIncomingMessagesPipeline(queuedStore, queue, logger, loggerFilter, replication),
+                new AsyncSessionPipeline(queue, replication.getStore(), logger, queueing.getLoggerTarget()));
     }
 
     @Override
@@ -123,17 +134,6 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
                 messageTypeRegistry);
         addProbes(probes, queue, storeTarget, loggerTarget, loggerSettings);
         return new Queueing(queue, new QueuedStore(store, storeTarget, queue), loggerTarget);
-    }
-
-    private static void addProbes(Probes probes, SessionQueue queue, StoreTarget storeTarget, LoggerTarget loggerTarget,
-                                  @Nullable FixMessagesLoggerSettings loggerSettings) {
-        probes.add(queue.getProbe());
-        probes.add(storeTarget.getBacklogProbe());
-        probes.add(storeTarget.getResourceProbe());
-        if (loggerSettings != null) {
-            probes.add(loggerTarget.getBacklogProbe());
-            probes.add(loggerTarget.getResourceProbe());
-        }
     }
 
     @Override

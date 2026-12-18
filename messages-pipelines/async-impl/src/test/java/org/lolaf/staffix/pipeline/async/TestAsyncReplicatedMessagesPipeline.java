@@ -34,6 +34,7 @@ import static org.lolaf.staffix.pipeline.async.PipelineFixture.HEARTBEAT;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.RECEIVED_AT;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
@@ -48,15 +49,19 @@ import static org.mockito.Mockito.when;
 
 class TestAsyncReplicatedMessagesPipeline {
 
-
     private PipelineFixture fixture;
     private SessionReplication replication;
+    private FixSessionMessagesStore replicatedStore;
 
     @BeforeEach
     void setup() {
         fixture = new PipelineFixture();
         when(fixture.context.getMessageTypeRegistry().find(ORDER.codeHash())).thenReturn(ORDER);
         replication = mock(SessionReplication.class);
+        when(replication.getStore()).thenAnswer(made -> {
+            replicatedStore = mock(FixSessionMessagesStore.class, delegatesTo(fixture.context.getReadByReplication()));
+            return replicatedStore;
+        });
         fixture.context.setSessionReplication(replication);
     }
 
@@ -212,16 +217,19 @@ class TestAsyncReplicatedMessagesPipeline {
     }
 
     @Test
-    void theSessionsSeqNumWritesAreReplicated() {
+    void theSessionGoesThroughTheReplicationsStore() {
         start(ReplicationMode.ASYNC);
 
         fixture.pipeline.getSession().storeNextOutgoingSeqNum(5);
         fixture.pipeline.getSession().resetSequenceNumbers();
-
-        InOrder inOrder = inOrder(replication);
-        inOrder.verify(replication).nextOutgoingSeqNumStored(5);
-        inOrder.verify(replication).resetStored();
         fixture.assertStored("out=5", "reset");
+        fixture.stop(Deadline.immediate());
+
+        InOrder inOrder = inOrder(replicatedStore);
+        inOrder.verify(replicatedStore).start();
+        inOrder.verify(replicatedStore).storeNextOutgoingSeqNum(5);
+        inOrder.verify(replicatedStore).resetSequenceNumbers();
+        inOrder.verify(replicatedStore).stop(any());
     }
 
     @Test
@@ -252,33 +260,23 @@ class TestAsyncReplicatedMessagesPipeline {
     }
 
     @Test
-    void aSeqNumTheReplicationMovesOnStartIsQueuedAndReplicated() {
+    void aSeqNumTheReplicationMovesOnStartIsQueued() {
         fixture.context.setReplicationMode(ReplicationMode.ASYNC);
         fixture.store.storeNextOutgoingSeqNum(7);
         List<Long> outgoingSeqNumWhenStarted = new ArrayList<>();
-        doAnswer(started -> {
-            FixSessionMessagesStore store = started.getArgument(0);
+        fixture.create(fixture.settings().build());
+        FixSessionMessagesStore store = fixture.context.getReadByReplication();
+        doAnswer(start -> {
+            store.start();
             outgoingSeqNumWhenStarted.add(store.getOutgoingSeqNum());
             store.storeNextOutgoingSeqNum(100);
-            return null;
-        }).when(replication).onStarted(any());
+            return replicatedStore;
+        }).when(replicatedStore).start();
 
-        fixture.start();
+        fixture.pipeline.getSession().start();
 
         assertThat(outgoingSeqNumWhenStarted).containsExactly(7L);
-        verify(replication).nextOutgoingSeqNumStored(100);
         fixture.assertStored("out=7", "out=100");
         assertThat(fixture.pipeline.getSession().getOutgoingSeqNum()).isEqualTo(100);
-    }
-
-    @Test
-    void theReplicationStopsBeforeTheStore() {
-        start(ReplicationMode.SYNC_RECEIVED);
-        doAnswer(stopped -> fixture.lifecycle.add("replication stopped")).when(replication).stop();
-
-        fixture.stop(Deadline.immediate());
-
-        assertThat(fixture.lifecycle).containsSubsequence("replication stopped", "store stopped");
-        verify(replication).stop();
     }
 }

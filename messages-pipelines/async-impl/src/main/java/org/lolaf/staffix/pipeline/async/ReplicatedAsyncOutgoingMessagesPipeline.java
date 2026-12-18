@@ -29,13 +29,13 @@ import java.util.function.BiPredicate;
 /**
  * Queues each message once it is on the socket, then replicates it without waiting for the follower.
  */
-class ReplicatedOutgoingMessagesPipeline extends AsyncOutgoingMessagesPipeline {
+class ReplicatedAsyncOutgoingMessagesPipeline extends AsyncOutgoingMessagesPipeline {
 
     final SessionReplication replication;
 
-    ReplicatedOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                       BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
-                                       SessionReplication replication) {
+    ReplicatedAsyncOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+                                            BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
+                                            SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock);
         this.replication = replication;
     }

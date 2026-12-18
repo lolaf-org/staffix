@@ -32,7 +32,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.impl.FixSessionRuntimeDependencies;
-import org.lolaf.staffix.impl.pipeline.ReplicatedStore;
 
 /**
  * What one session gives its pipeline, with the guards and the replication the engine puts around its store and logger.
@@ -99,10 +98,5 @@ final class SessionPipelineContext implements MessagesPipelineContext {
     @Override
     public SessionReplication replication(FixSessionMessagesStore store) {
         return fixEngineHa.replication(fixSessionSettings, store, probes);
-    }
-
-    @Override
-    public FixSessionMessagesStore replicated(FixSessionMessagesStore store, SessionReplication replication) {
-        return new ReplicatedStore(store, replication);
     }
 }

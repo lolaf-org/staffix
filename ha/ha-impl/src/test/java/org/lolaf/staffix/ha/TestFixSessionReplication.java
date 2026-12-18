@@ -109,11 +109,11 @@ class TestFixSessionReplication {
 
     @Test
     void theStartedStoreIsHandedOnBeforeTheSessionWrites() {
-        FixSessionMessagesStore sessionStore = mock(FixSessionMessagesStore.class);
+        FixSessionReplication replication = replication(session("main", FixSessionType.INITIATOR), new RecordingProbes());
 
-        replication(session("main", FixSessionType.INITIATOR), new RecordingProbes()).onStarted(sessionStore);
+        replication.getStore().start();
 
-        assertThat(started).containsExactly(sessionStore);
+        assertThat(started).containsExactly(replication.getStore());
         assertThat(nextEvent()).isEqualTo("none");
     }
 

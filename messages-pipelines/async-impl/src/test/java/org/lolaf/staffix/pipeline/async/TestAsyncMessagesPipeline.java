@@ -25,7 +25,6 @@ import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
-import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -36,11 +35,7 @@ import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.batching;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.HEARTBEAT;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.RECEIVED_AT;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.*;
 import static org.mockito.Mockito.when;
 
 /**
@@ -51,6 +46,16 @@ class TestAsyncMessagesPipeline {
     private static final com.sun.management.ThreadMXBean THREADS = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
 
     private PipelineFixture fixture;
+
+    private static void repeat(Runnable task, int times) {
+        for (int i = 0; i < times; i++) {
+            task.run();
+        }
+    }
+
+    private static long allocatedByThisThread() {
+        return THREADS.getThreadAllocatedBytes(Thread.currentThread().getId());
+    }
 
     @BeforeEach
     void setup() {
@@ -332,7 +337,7 @@ class TestAsyncMessagesPipeline {
     @Test
     void aSyncReplicatedSessionsThreadAllocatesNothingPerMessage() {
         fixture.context.setReplicationMode(ReplicationMode.SYNC_RECEIVED);
-        fixture.context.setSessionReplication(new IgnoringReplication());
+        fixture.context.setSessionReplication(new IgnoringReplication(fixture));
         fixture.start();
 
         assertNothingAllocatedPerMessage();
@@ -360,21 +365,17 @@ class TestAsyncMessagesPipeline {
         assertThat(fewest).isZero();
     }
 
-    private static void repeat(Runnable task, int times) {
-        for (int i = 0; i < times; i++) {
-            task.run();
-        }
-    }
-
-    private static long allocatedByThisThread() {
-        return THREADS.getThreadAllocatedBytes(Thread.currentThread().getId());
-    }
-
     private static final class IgnoringReplication implements SessionReplication {
 
+        private final PipelineFixture fixture;
+
+        private IgnoringReplication(PipelineFixture fixture) {
+            this.fixture = fixture;
+        }
+
         @Override
-        public void onStarted(FixSessionMessagesStore store) {
-            // nothing replicated
+        public FixSessionMessagesStore getStore() {
+            return fixture.context.getReadByReplication();
         }
 
         @Override
@@ -393,23 +394,8 @@ class TestAsyncMessagesPipeline {
         }
 
         @Override
-        public void resetStored() {
-            // nothing replicated
-        }
-
-        @Override
         public void awaitReplicated() {
             // nothing to wait for
-        }
-
-        @Override
-        public void onSessionMeters(FixSessionsMonitoringContext meters) {
-            // no meters
-        }
-
-        @Override
-        public void stop() {
-            // nothing to stop
         }
     }
 }

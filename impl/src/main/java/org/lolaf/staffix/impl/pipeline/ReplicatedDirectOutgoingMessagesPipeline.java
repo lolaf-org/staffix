@@ -15,26 +15,41 @@
  */
 package org.lolaf.staffix.impl.pipeline;
 
+import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 
 import java.nio.ByteBuffer;
 
 /**
- * As {@link DirectOutgoingMessagesPipeline}, the store also replicating the message, which needs its type.
+ * As {@link DirectOutgoingMessagesPipeline}, each write replicated once stored.
  */
 class ReplicatedDirectOutgoingMessagesPipeline extends DirectOutgoingMessagesPipeline {
 
-    final ReplicatedStore replicatedStore;
+    final SessionReplication replication;
 
-    ReplicatedDirectOutgoingMessagesPipeline(ReplicatedStore store, FixMessagesLogger.Logger logger, Clock clock) {
+    ReplicatedDirectOutgoingMessagesPipeline(FixSessionMessagesStore store, SessionReplication replication,
+                                             FixMessagesLogger.Logger logger, Clock clock) {
         super(store, logger, clock);
-        this.replicatedStore = store;
+        this.replication = replication;
+    }
+
+    /**
+     * The store may consume the message; the replication is handed it as it came.
+     */
+    @Override
+    void storeMessage(MessageType messageType, long seqNum, ByteBuffer message) {
+        int position = message.position();
+        int limit = message.limit();
+        super.storeMessage(messageType, seqNum, message);
+        replication.messageStored(messageType, seqNum, message.limit(limit).position(position));
     }
 
     @Override
-    void storeMessage(MessageType messageType, long seqNum, ByteBuffer message) {
-        replicatedStore.storeMessageSent(messageType, seqNum, message);
+    void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
+        super.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
+        replication.nextOutgoingSeqNumStored(nextOutgoingSeqNum);
     }
 }

@@ -54,28 +54,26 @@ public class DirectMessagesPipeline implements MessagesPipeline {
      * As {@link #notReplicated}, for a session replicated without waiting for its follower.
      *
      * @param store       the session's store, guarded
-     * @param replication what replicates what the store has
+     * @param replication the replication made for that store
      * @param logger      the session's logger
      * @param clock       the session's clock, which dates the sent messages in the log
      */
     public static DirectMessagesPipeline asyncReplicated(FixSessionMessagesStore store, SessionReplication replication,
                                                          FixMessagesLogger.Logger logger, Clock clock) {
-        ReplicatedStore replicated = new ReplicatedStore(store, replication);
-        return direct(new ReplicatedDirectOutgoingMessagesPipeline(replicated, logger, clock), replicated, logger);
+        return direct(new ReplicatedDirectOutgoingMessagesPipeline(store, replication, logger, clock), replication.getStore(), logger);
     }
 
     /**
      * As {@link #notReplicated}, for a session whose messages only go out once its follower has them.
      *
      * @param store       the session's store, guarded
-     * @param replication what replicates what the store has
+     * @param replication the replication made for that store
      * @param logger      the session's logger
      * @param clock       the session's clock, which dates the sent messages in the log
      */
     public static DirectMessagesPipeline syncReplicated(FixSessionMessagesStore store, SessionReplication replication,
                                                         FixMessagesLogger.Logger logger, Clock clock) {
-        ReplicatedStore replicated = new ReplicatedStore(store, replication);
-        return direct(new SyncReplicatedDirectOutgoingMessagesPipeline(replicated, logger, clock), replicated, logger);
+        return direct(new SyncReplicatedDirectOutgoingMessagesPipeline(store, replication, logger, clock), replication.getStore(), logger);
     }
 
     private static DirectMessagesPipeline direct(OutgoingMessagesPipeline outgoing, FixSessionMessagesStore store,

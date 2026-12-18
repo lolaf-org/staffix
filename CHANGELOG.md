@@ -70,9 +70,9 @@ could mean.
   A leader failing before the follower received it loses it, though the counterparty never had it, and the next Logon
   waits for everything sent before it. See [Replication modes](docs/high-availability.md#replication-modes).
 - **A custom high availability implementation replicates through `FixEngineHa.SessionReplication`.**
-  `FixEngineHa.replication` returns one, told of each write once the engine has stored it, in place of a
-  `ReplicatingStore` wrapping the session's store, which it now only reads for snapshots. **Breaking** for an
-  implementation of `FixEngineHa` other than staffix's own.
+  `FixEngineHa.replication` returns one in place of a `ReplicatingStore`. The engine writes a session's sequence
+  numbers through its `getStore()`, which replicates them, and stores each message itself, then passes it to
+  `messageStored`. **Breaking** for an implementation of `FixEngineHa` other than staffix's own.
 - **`FixMessageParser` takes a `FixMessageParserEventsListener` in place of a messages logger.** The listener gets each
   received message in `onMessageReceived`, and each field that failed to process in `onFieldProcessingFailed`, to log
   them or not. **Breaking** for code building a parser itself.

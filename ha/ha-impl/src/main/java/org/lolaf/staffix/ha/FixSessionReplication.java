@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.ha;
 
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
@@ -48,13 +49,15 @@ final class FixSessionReplication implements SessionReplication {
     private final Timer syncReceivedAckLatency;
     private final Timer syncAppliedAckLatency;
     private final Consumer<FixSessionMessagesStore> onStarted;
+    @Getter
+    private final FixSessionMessagesStore store;
     private Timer sessionSyncAckLatency;
     private long lastAppendedOffset;
 
     /**
      * @param syncReceivedAckLatency records how long a {@code SYNC_RECEIVED} send waited for the follower's ack, when
      *                               it came; {@code syncAppliedAckLatency} the same for {@code SYNC_APPLIED}
-     * @param onStarted              given the session's store once started, before the session writes
+     * @param onStarted              given {@link #getStore()} once started, before the session writes
      */
     FixSessionReplication(StreamWriter writer, ReplicatedSession session, Timer syncReceivedAckLatency, Timer syncAppliedAckLatency,
                           Consumer<FixSessionMessagesStore> onStarted) {
@@ -66,10 +69,10 @@ final class FixSessionReplication implements SessionReplication {
         this.syncAppliedAckLatency = syncAppliedAckLatency;
         this.sessionSyncAckLatency = Timer.VoidTimer.getInstance();
         this.onStarted = onStarted;
+        this.store = new ReplicatedStore(snapshotStore.getStore(), this);
     }
 
-    @Override
-    public void onStarted(FixSessionMessagesStore store) {
+    void onStoreStarted() {
         snapshotStore.onStarted();
         onStarted.accept(store);
     }
@@ -92,21 +95,18 @@ final class FixSessionReplication implements SessionReplication {
         }
     }
 
-    @Override
-    public void onSessionMeters(FixSessionsMonitoringContext meters) {
+    void onSessionMeters(FixSessionsMonitoringContext meters) {
         ReplicatedSession.Config config = session.getConfig();
         if (config.getReplicationMode().isSync() && config.isSyncAckLatencyEnabled()) {
             sessionSyncAckLatency = HaMeters.sessionSyncAckLatency(meters);
         }
     }
 
-    @Override
-    public void stop() {
+    void stop() {
         writer.close();
     }
 
-    @Override
-    public void resetStored() {
+    void resetStored() {
         snapshotStore.onReset();
         append(StoreEventType.RESET_SEQ_NUM, 0, UnencryptedMessageTypes.NO_MESSAGE_TYPE, null);
     }

@@ -99,13 +99,4 @@ public interface MessagesPipelineContext {
      * @param store the session's store, guarded, which the replication reads for the snapshots of its followers
      */
     SessionReplication replication(FixSessionMessagesStore store);
-
-    /**
-     * Wraps a store so that each of its writes is replicated once stored, and that the replication starts and stops
-     * with it.
-     *
-     * @param store       the session's store, guarded: the replication goes on while its storage is down
-     * @param replication what {@link #replication} returned for that store
-     */
-    FixSessionMessagesStore replicated(FixSessionMessagesStore store, SessionReplication replication);
 }

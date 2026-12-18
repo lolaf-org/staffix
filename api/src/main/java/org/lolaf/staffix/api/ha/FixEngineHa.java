@@ -22,7 +22,6 @@ import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
-import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -40,14 +39,15 @@ import java.util.function.Consumer;
 public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
 
     /**
-     * The replication of a session, which its pipeline hands each write once stored. Called each time the session is
+     * Makes the replication of a session, which its pipeline writes through. Called each time the session is
      * built, which a restart repeats, and only for a session whose
      * {@link FixSessionSettings.HaSessionSettings#getReplicationMode()} is not
      * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE}: replication costs the others nothing.
      *
      * @param settings the session's settings
-     * @param store    the session's store, which the replication only reads, for its followers' snapshots; it reports a
-     *                 storage failure rather than throwing it, so the replication goes on while the storage is down
+     * @param store    the session's store, which {@link SessionReplication#getStore()} wraps and the followers'
+     *                 snapshots read; it reports a storage failure rather than throwing it, so the replication goes on
+     *                 while the storage is down
      * @param probes   the session's probes, which the replication adds its own to
      */
     SessionReplication replication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
@@ -170,17 +170,17 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
     }
 
     /**
-     * One session's replication. Its writes come from the session's thread, one at a time, each once the session's
-     * store has it, so that a snapshot reading the store covers what the replication has not sent yet.
+     * One session's replication, called from the session's thread. A write must be replicated after it is stored, so
+     * that a snapshot reading the store covers what the replication has not sent yet. {@link #getStore()} does both; a
+     * pipeline that stores a write some other way then calls the method here that replicates it.
      */
     interface SessionReplication {
 
         /**
-         * The session's store started, before the session writes.
-         *
-         * @param store the store as the session writes to it, so that a sequence number moved here is replicated too
+         * The store given to {@link FixEngineHa#replication}, which also replicates what is written to it. The session
+         * starts and stops this one, and the replication with it. Always the same one.
          */
-        void onStarted(FixSessionMessagesStore store);
+        FixSessionMessagesStore getStore();
 
         /**
          * A message sent, once stored.
@@ -207,29 +207,12 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
         void nextOutgoingSeqNumStored(long nextOutgoingSeqNum);
 
         /**
-         * Both sequence numbers set back to 1, once stored.
-         */
-        void resetStored();
-
-        /**
          * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session before a
          * message goes out. Returns when the follower has every write replicated so far, when
          * {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or at once while no follower
          * is in sync, so that a lost follower never stops the session sending.
          */
         void awaitReplicated();
-
-        /**
-         * Called each time the session starts, unless it has no monitoring.
-         *
-         * @param meters the session's meters, tagged with it
-         */
-        void onSessionMeters(FixSessionsMonitoringContext meters);
-
-        /**
-         * The session stops: nothing is replicated after, until it is built again.
-         */
-        void stop();
     }
 
     /**

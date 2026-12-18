@@ -51,6 +51,7 @@ class TestDirectMessagesPipeline {
 
     private FixSessionMessagesStore store;
     private SessionReplication replication;
+    private FixSessionMessagesStore replicatedStore;
     private FixMessagesLogger.Logger logger;
     private Clock clock;
     private UTCTime now;
@@ -60,7 +61,9 @@ class TestDirectMessagesPipeline {
     @BeforeEach
     void setup() {
         store = mock(FixSessionMessagesStore.class);
+        replicatedStore = mock(FixSessionMessagesStore.class);
         replication = mock(SessionReplication.class);
+        when(replication.getStore()).thenReturn(replicatedStore);
         logger = mock(FixMessagesLogger.Logger.class);
         when(logger.isLoggingOutgoing()).thenReturn(true);
         when(logger.isLoggingIncoming()).thenReturn(true);
@@ -92,7 +95,8 @@ class TestDirectMessagesPipeline {
 
         outgoing.beforeWrite(messageType, SEQ_NUM, message);
         outgoing.awaitReplicated();
-        verifyNoInteractions(store, replication, logger);
+        verifyNoInteractions(store, logger);
+        verify(replication, only()).getStore();
 
         outgoing.afterWrite(messageType, SEQ_NUM, message);
         InOrder inOrder = inOrder(store, replication, logger);
@@ -132,7 +136,8 @@ class TestDirectMessagesPipeline {
 
         clearInvocations(store, replication);
         DirectMessagesPipeline.syncReplicated(store, replication, logger, clock).getOutgoing().afterFailedWrite(messageType, SEQ_NUM, message);
-        verifyNoInteractions(store, replication);
+        verifyNoInteractions(store);
+        verify(replication, only()).getStore();
         verify(logger, never()).logOutgoing(any(), any(), any());
     }
 
@@ -168,9 +173,10 @@ class TestDirectMessagesPipeline {
     }
 
     @Test
-    void aReplicatedSessionReplicatesEachWriteOnceStored() {
-        SessionPipeline session = DirectMessagesPipeline.asyncReplicated(store, replication, logger, clock).getSession();
-        IncomingMessagesPipeline incoming = DirectMessagesPipeline.asyncReplicated(store, replication, logger, clock).getIncoming();
+    void whatAReplicatedSessionWritesBesidesItsMessagesGoesThroughTheReplicationsStore() {
+        MessagesPipeline pipeline = DirectMessagesPipeline.asyncReplicated(store, replication, logger, clock);
+        SessionPipeline session = pipeline.getSession();
+        IncomingMessagesPipeline incoming = pipeline.getIncoming();
 
         session.start();
         incoming.onHandled(messageType, SEQ_NUM, now, message);
@@ -178,17 +184,25 @@ class TestDirectMessagesPipeline {
         session.resetSequenceNumbers();
         session.stop(Deadline.of(Duration.ofSeconds(1)));
 
+        InOrder inOrder = inOrder(replicatedStore);
+        inOrder.verify(replicatedStore).start();
+        inOrder.verify(replicatedStore).storeNextIncomingSeqNum(SEQ_NUM);
+        inOrder.verify(replicatedStore).storeNextOutgoingSeqNum(SEQ_NUM);
+        inOrder.verify(replicatedStore).resetSequenceNumbers();
+        inOrder.verify(replicatedStore).stop(any());
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void aReplicatedMessageThatIsNotStoredMovesTheOutgoingSeqNumThenReplicatesIt() {
+        when(messageType.isStorable()).thenReturn(false);
+
+        DirectMessagesPipeline.asyncReplicated(store, replication, logger, clock).getOutgoing().afterWrite(messageType, SEQ_NUM, message);
+
         InOrder inOrder = inOrder(store, replication);
-        inOrder.verify(store).start();
-        inOrder.verify(replication).onStarted(any());
-        inOrder.verify(store).storeNextIncomingSeqNum(SEQ_NUM);
-        inOrder.verify(replication).nextIncomingSeqNumStored(SEQ_NUM);
-        inOrder.verify(store).storeNextOutgoingSeqNum(SEQ_NUM);
-        inOrder.verify(replication).nextOutgoingSeqNumStored(SEQ_NUM);
-        inOrder.verify(store).resetSequenceNumbers();
-        inOrder.verify(replication).resetStored();
-        inOrder.verify(replication).stop();
-        inOrder.verify(store).stop(any());
+        inOrder.verify(store).storeNextOutgoingSeqNum(SEQ_NUM + 1);
+        inOrder.verify(replication).nextOutgoingSeqNumStored(SEQ_NUM + 1);
+        verify(replication, never()).messageStored(any(), anyLong(), any());
     }
 
     @Test

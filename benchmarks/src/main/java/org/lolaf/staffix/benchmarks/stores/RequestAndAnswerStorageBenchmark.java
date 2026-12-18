@@ -273,11 +273,6 @@ public class RequestAndAnswerStorageBenchmark {
         public SessionReplication replication(FixSessionMessagesStore store) {
             throw new UnsupportedOperationException("Not replicated");
         }
-
-        @Override
-        public FixSessionMessagesStore replicated(FixSessionMessagesStore store, SessionReplication replication) {
-            throw new UnsupportedOperationException("Not replicated");
-        }
     }
 
     private static class NoProbes implements Probes {
