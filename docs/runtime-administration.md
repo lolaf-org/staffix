@@ -138,7 +138,7 @@ has every request and response body.
 | `GET session-settings-stores` | the stores, each saying whether a change survives a restart (`persistent`) |
 | `POST session-settings-stores/{id}/reload?restart=` | rereads a store; `restart` as for `PUT settings` |
 | `POST session-settings-stores/{id}/sessions` | adds a session, a settings document, which starts it; `201` with its `Location` |
-| `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, plugins and the plugin types they serve |
+| `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, messages pipelines, alerts publishers, plugins and the plugin types they serve |
 
 **Alerts and meters**
 
