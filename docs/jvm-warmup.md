@@ -57,7 +57,7 @@ a default.
 
 | option | default | what it is for |
 |--------|---------|----------------|
-| `fixEngineBuilder` | none | your engine builder, so your store, logger and plugins are warmed too; see below |
+| `fixEngineBuilder` | none | your engine builder, so your store, logger, messages pipelines and plugins are warmed too; see below |
 | `warmupDuration` | 5 minutes | how long messages flow |
 | `throttling` | 10 ms | the interval between messages, about 100 a second. `Duration.ZERO` sends as fast as the session writes |
 | `lowLatency` | `false` | `false` idles with wait/notify, so the warmup does not hold a core; `true` warms the busy-spin path |
@@ -70,7 +70,9 @@ a default.
 that logs nothing: it warms the engine, not the store and logger your sessions write to. With it, the warmup builds a
 separate engine from a copy of your builder, with its own applications and sessions and no admin API, and runs as many
 session pairs as you have stores, loggers or plugins, whichever is most. Each store and logger carries a pair, and
-every plugin sees every pair.
+every plugin sees every pair. These pairs go through the [messages
+pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) registered under `default`, if any. One under another
+id gets a pair of its own, whose store and logger drop everything.
 
 **Set `lowLatency` as your engine runs.** If production idles by busy spinning, set `lowLatency(true)`: otherwise the
 warmup compiles a path production does not take.
