@@ -26,13 +26,13 @@ import org.lolaf.staffix.api.serde.SerDe;
 import java.nio.ByteBuffer;
 
 /**
- * An entry in the queue: who it is for, its type, the store's part then the logger's, each only when it is for them,
+ * An entry in the queue: its type, who it is for, the store's part then the logger's, each only when it is for them,
  * and the message last, as it has no length. Reading takes one target's part and leaves the rest.
  */
 abstract class QueueEntrySerde {
 
     /**
-     * Reads who an entry is for and nothing else, being for no target.
+     * Reads an entry's type and who it is for, and nothing else, being for no target.
      */
     static final QueueEntrySerde HEADER_ONLY = new QueueEntrySerde() {
         @Override
@@ -53,8 +53,8 @@ abstract class QueueEntrySerde {
 
     static void serialize(DocumentContext documentContext, QueueEntry queueEntry) {
         Bytes<?> bytes = documentContext.wire().bytes();
-        bytes.writeByte(queueEntry.getTarget().getCode());
         bytes.writeByte(queueEntry.getType().getCode());
+        bytes.writeByte(queueEntry.getTarget().getCode());
         if (queueEntry.getTarget().isForStore()) {
             bytes.writeLong(queueEntry.getSequenceNumber());
         }
@@ -104,11 +104,6 @@ abstract class QueueEntrySerde {
         }
     }
 
-    private static void readHeader(Bytes<?> bytes, QueueEntry queueEntry) {
-        QueueEntryTarget target = QueueEntryTarget.from(bytes.readByte());
-        queueEntry.setHeader(QueueEntryType.from(bytes.readByte()), target);
-    }
-
     private static ByteBuffer readMessage(Bytes<?> bytes, QueueEntry queueEntry) {
         ByteBuffer message = queueEntry.ownBufferFor((int) bytes.readRemaining());
         bytes.read(message);
@@ -120,7 +115,7 @@ abstract class QueueEntrySerde {
      */
     final void deserialize(DocumentContext documentContext, QueueEntry queueEntry) {
         Bytes<?> bytes = documentContext.wire().bytes();
-        readHeader(bytes, queueEntry);
+        queueEntry.setHeader(QueueEntryType.from(bytes.readByte()), QueueEntryTarget.from(bytes.readByte()));
         if (isForTarget(queueEntry)) {
             readBody(bytes, queueEntry);
         }

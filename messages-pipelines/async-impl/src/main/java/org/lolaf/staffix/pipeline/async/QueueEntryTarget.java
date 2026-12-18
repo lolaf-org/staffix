@@ -23,11 +23,11 @@ import lombok.Getter;
 @Getter
 enum QueueEntryTarget {
 
-    STORE(1),
-    LOGGER(2),
-    STORE_AND_LOGGER(3);
+    STORE(0),
+    LOGGER(1),
+    STORE_AND_LOGGER(2);
 
-    private static final QueueEntryTarget[] TARGETS = values();
+    private static final QueueEntryTarget[] BY_CODE = values();
 
     /**
      * What the queue's files hold: never changed, only added to.
@@ -39,10 +39,10 @@ enum QueueEntryTarget {
     }
 
     static QueueEntryTarget from(byte code) {
-        if (code < 1 || code > TARGETS.length) {
+        if (code < 0 || code >= BY_CODE.length) {
             throw new IllegalStateException("Unknown entry target " + code);
         }
-        return TARGETS[code - 1];
+        return BY_CODE[code];
     }
 
     boolean isForStore() {

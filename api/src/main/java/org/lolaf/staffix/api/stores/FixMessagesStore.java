@@ -51,32 +51,27 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
     @Getter
     enum StoreEventType {
 
-        STORE_MESSAGE((byte) 0),
-        STORE_INCOMING_SEQ_NUM((byte) 1),
-        STORE_OUTGOING_SEQ_NUM((byte) 2),
-        RESET_SEQ_NUM((byte) 3);
+        STORE_MESSAGE(0),
+        STORE_INCOMING_SEQ_NUM(1),
+        STORE_OUTGOING_SEQ_NUM(2),
+        RESET_SEQ_NUM(3);
+
+        private static final StoreEventType[] BY_CODE = values();
 
         private final byte code;
 
-        StoreEventType(byte code) {
-            this.code = code;
+        StoreEventType(int code) {
+            this.code = (byte) code;
         }
 
         /**
          * @throws IllegalStateException for a byte that is not one of the codes
          */
         public static StoreEventType from(byte code) {
-            // keep it like that, using Enum.values[] creates an array instance each call
-            if (code == STORE_MESSAGE.getCode()) {
-                return STORE_MESSAGE;
-            } else if (code == STORE_INCOMING_SEQ_NUM.getCode()) {
-                return STORE_INCOMING_SEQ_NUM;
-            } else if (code == STORE_OUTGOING_SEQ_NUM.getCode()) {
-                return STORE_OUTGOING_SEQ_NUM;
-            } else if (code == RESET_SEQ_NUM.getCode()) {
-                return RESET_SEQ_NUM;
+            if (code < 0 || code >= BY_CODE.length) {
+                throw new IllegalStateException("Unknown store event type " + code);
             }
-            throw new IllegalStateException("Unknown code " + code);
+            return BY_CODE[code];
         }
     }
 

@@ -55,34 +55,29 @@ public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMess
      */
     @Getter
     enum LogEventType {
-        INCOMING_MSG(true, (byte) 0),
-        OUTGOING_MSG(true, (byte) 1),
-        EVENT(false, (byte) 2),
-        EVENT_WITH_PARAMS(false, (byte) 3);
+        INCOMING_MSG(true, 0),
+        OUTGOING_MSG(true, 1),
+        EVENT(false, 2),
+        EVENT_WITH_PARAMS(false, 3);
+
+        private static final LogEventType[] BY_CODE = values();
 
         private final boolean messageEvent;
         private final byte code;
 
-        LogEventType(boolean messageEvent, byte code) {
+        LogEventType(boolean messageEvent, int code) {
             this.messageEvent = messageEvent;
-            this.code = code;
+            this.code = (byte) code;
         }
 
         /**
          * @throws IllegalStateException for a byte that is not one of the codes
          */
         public static LogEventType from(byte code) {
-            // keep it like that, using Enum.values[] creates an array instance each call
-            if (code == INCOMING_MSG.getCode()) {
-                return INCOMING_MSG;
-            } else if (code == OUTGOING_MSG.getCode()) {
-                return OUTGOING_MSG;
-            } else if (code == EVENT.getCode()) {
-                return EVENT;
-            } else if (code == EVENT_WITH_PARAMS.getCode()) {
-                return EVENT_WITH_PARAMS;
+            if (code < 0 || code >= BY_CODE.length) {
+                throw new IllegalStateException("Unknown log event type " + code);
             }
-            throw new IllegalStateException("Unknown code " + code);
+            return BY_CODE[code];
         }
     }
 
