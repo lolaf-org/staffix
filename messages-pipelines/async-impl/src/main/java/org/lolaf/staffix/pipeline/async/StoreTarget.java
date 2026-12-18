@@ -44,14 +44,14 @@ final class StoreTarget extends QueueTarget {
     private final StoreReaderSettings settings;
     private final AtomicLong lostMessages;
     /**
-     * The messages of the batch being written; null when records are written one by one.
+     * The messages of the batch being written; null when entries are written one by one.
      */
     @Nullable
     private final SentFixMessage[] batchMessages;
 
     StoreTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, StoreReaderSettings settings,
                 FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
-        super(fixSessionId, "store", queue.getStoreReader(), new RecordSerde.ForStore(), queue.getStoreBacklog(), threads, settings,
+        super(fixSessionId, "store", queue.getStoreReader(), new QueueEntrySerde.ForStore(), queue.getStoreBacklog(), threads, settings,
                 store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,
                 storeSettings.getResourceCheckInterval(), storeSettings.getAlertClearDelay());
         boolean batching = settings.getEventsBatching() > 0;
@@ -133,16 +133,16 @@ final class StoreTarget extends QueueTarget {
     }
 
     @Override
-    void write(PipelineRecord pipelineRecord) {
-        switch (pipelineRecord.getKind().getStoreEventType()) {
+    void write(QueueEntry queueEntry) {
+        switch (queueEntry.getStoreEventType()) {
             case STORE_MESSAGE:
-                store.storeMessageSent(pipelineRecord.getSequenceNumber(), pipelineRecord.getMessage());
+                store.storeMessageSent(queueEntry.getSequenceNumber(), queueEntry.getMessage());
                 break;
             case STORE_INCOMING_SEQ_NUM:
-                store.storeNextIncomingSeqNum(pipelineRecord.getSequenceNumber());
+                store.storeNextIncomingSeqNum(queueEntry.getSequenceNumber());
                 break;
             case STORE_OUTGOING_SEQ_NUM:
-                store.storeNextOutgoingSeqNum(pipelineRecord.getSequenceNumber());
+                store.storeNextOutgoingSeqNum(queueEntry.getSequenceNumber());
                 break;
             case RESET_SEQ_NUM:
                 reset();
@@ -155,22 +155,22 @@ final class StoreTarget extends QueueTarget {
      * what came before it, which written after would collide with the next messages.
      */
     @Override
-    void write(PipelineRecord[] records, int count) {
+    void write(QueueEntry[] entries, int count) {
         int messages = 0;
         long nextIncomingSeqNum = UNCHANGED;
         long nextOutgoingSeqNum = UNCHANGED;
         for (int i = 0; i < count; i++) {
-            PipelineRecord pipelineRecord = records[i];
-            switch (pipelineRecord.getKind().getStoreEventType()) {
+            QueueEntry queueEntry = entries[i];
+            switch (queueEntry.getStoreEventType()) {
                 case STORE_MESSAGE:
-                    batchMessages[messages++] = pipelineRecord;
-                    nextOutgoingSeqNum = pipelineRecord.getSequenceNumber() + 1;
+                    batchMessages[messages++] = queueEntry;
+                    nextOutgoingSeqNum = queueEntry.getSequenceNumber() + 1;
                     break;
                 case STORE_INCOMING_SEQ_NUM:
-                    nextIncomingSeqNum = pipelineRecord.getSequenceNumber();
+                    nextIncomingSeqNum = queueEntry.getSequenceNumber();
                     break;
                 case STORE_OUTGOING_SEQ_NUM:
-                    nextOutgoingSeqNum = pipelineRecord.getSequenceNumber();
+                    nextOutgoingSeqNum = queueEntry.getSequenceNumber();
                     break;
                 case RESET_SEQ_NUM:
                     messages = 0;
@@ -191,24 +191,24 @@ final class StoreTarget extends QueueTarget {
     }
 
     @Override
-    boolean isAlreadyWritten(PipelineRecord pipelineRecord) {
-        if (pipelineRecord.getKind() != RecordKind.SENT_MESSAGE) {
+    boolean isAlreadyWritten(QueueEntry queueEntry) {
+        if (queueEntry.getType() != QueueEntryType.SENT_MESSAGE) {
             return false;
         }
         AtomicBoolean found = new AtomicBoolean();
         try {
-            store.find(pipelineRecord.getSequenceNumber(), pipelineRecord.getSequenceNumber(), (seqNum, message) -> {
+            store.find(queueEntry.getSequenceNumber(), queueEntry.getSequenceNumber(), (seqNum, message) -> {
                 found.set(true);
                 return false;
             });
         } catch (Exception ex) {
-            log.warn("Unable to tell whether the store of FIX session {} holds message {}", fixSessionId, pipelineRecord.getSequenceNumber(), ex);
+            log.warn("Unable to tell whether the store of FIX session {} holds message {}", fixSessionId, queueEntry.getSequenceNumber(), ex);
         }
         return found.get();
     }
 
     @Override
-    void onLost(PipelineRecord pipelineRecord) {
+    void onLost(QueueEntry queueEntry) {
         lostMessages.incrementAndGet();
     }
 }

@@ -193,7 +193,7 @@ In production, `ha.follower.ack.latency` times the follower's part (a batch sent
   `storeReader.flushPendingMessagesOnStartupDelay` a session fails to start. So set `storeReader.eventsBatching` in
   front of a database: on one machine with Postgres, a snapshot of about 58,000 messages took 126 s to store one at a
   time and under 3 s with `eventsBatching` 1000, and a leader killed during it left no leader for 123 s, against 2 s. A
-  follower logs nothing: the log records its node left queued when it last led the session are dropped, with a warning.
+  follower logs nothing: the log entries its node left queued when it last led the session are dropped, with a warning.
 - **A store can lose a write and the node stay in sync.** A write failing with its resource up, a bug or a message the
   store refuses, is given up rather than stopping the session or the replication of the others, on either node.
   `lostWrites` in `GET v1/ha/sessions` counts them, per node, and a resend gap fills them. Clearing `messages-lost` on

@@ -23,22 +23,22 @@ import org.lolaf.ringos.unsafe.UnsafeOperationsApi;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.BatchingFixSessionMessagesStore.SentFixMessage;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
 
 /**
- * One record of the queue, reused: the session fills it with what it hands over, and a reader with what it reads, which
+ * One entry of the queue, reused: the session fills it with what it hands over, and a reader with what it reads, which
  * is only its own target's part.
  */
 @Getter
-final class PipelineRecord implements SentFixMessage, LogEvent {
+final class QueueEntry implements SentFixMessage, LogEvent {
 
     private final UTCTime.TimeImpl logTime;
-    private RecordKind kind;
-    private boolean forStore;
-    private boolean forLogger;
+    private QueueEntryType type;
+    private QueueEntryTarget target;
     private long sequenceNumber;
     private MessageType messageType;
     private ByteBuffer message;
@@ -52,7 +52,7 @@ final class PipelineRecord implements SentFixMessage, LogEvent {
     /**
      * One to write from, pointing to the messages it is given.
      */
-    PipelineRecord() {
+    QueueEntry() {
         this(null);
     }
 
@@ -61,18 +61,17 @@ final class PipelineRecord implements SentFixMessage, LogEvent {
      *
      * @param ownBuffer what messages are read into, replaced by a larger one when a message does not fit
      */
-    PipelineRecord(@Nullable ByteBuffer ownBuffer) {
+    QueueEntry(@Nullable ByteBuffer ownBuffer) {
         this.ownBuffer = ownBuffer;
         this.logTime = new UTCTime.TimeImpl();
     }
 
     /**
-     * Starts a record over, the message of the previous one forgotten.
+     * Starts an entry over, the message of the previous one forgotten.
      */
-    void setHeader(RecordKind kind, boolean forStore, boolean forLogger) {
-        this.kind = kind;
-        this.forStore = forStore;
-        this.forLogger = forLogger;
+    void setHeader(QueueEntryType type, QueueEntryTarget target) {
+        this.type = type;
+        this.target = target;
         this.message = null;
     }
 
@@ -123,9 +122,13 @@ final class PipelineRecord implements SentFixMessage, LogEvent {
         eventParams = null;
     }
 
+    public FixMessagesStore.StoreEventType getStoreEventType() {
+        return type.getStoreEventType();
+    }
+
     @Override
     public LogEventType getLogEventType() {
-        return kind.getLogEventType();
+        return type.getLogEventType();
     }
 
     @Override

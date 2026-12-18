@@ -90,21 +90,21 @@ class PipelineFixture implements AutoCloseable {
     }
 
     /**
-     * A record for the store only, holding {@code text} as its message.
+     * An entry for the store only, holding {@code text} as its message.
      */
-    static PipelineRecord record(String text) {
-        PipelineRecord pipelineRecord = new PipelineRecord();
-        pipelineRecord.setHeader(RecordKind.SENT_MESSAGE, true, false);
-        pipelineRecord.setMessage(null, message(text));
-        return pipelineRecord;
+    static QueueEntry entry(String text) {
+        QueueEntry queueEntry = new QueueEntry();
+        queueEntry.setHeader(QueueEntryType.SENT_MESSAGE, QueueEntryTarget.STORE);
+        queueEntry.setMessage(null, message(text));
+        return queueEntry;
     }
 
-    static PipelineRecord recordToReadInto() {
-        return new PipelineRecord(ByteBuffer.allocate(64));
+    static QueueEntry entryToReadInto() {
+        return new QueueEntry(ByteBuffer.allocate(64));
     }
 
-    static String text(PipelineRecord pipelineRecord) {
-        return StandardCharsets.US_ASCII.decode(pipelineRecord.getMessage().duplicate()).toString();
+    static String text(QueueEntry queueEntry) {
+        return StandardCharsets.US_ASCII.decode(queueEntry.getMessage().duplicate()).toString();
     }
 
     void assertStored(String... writes) {

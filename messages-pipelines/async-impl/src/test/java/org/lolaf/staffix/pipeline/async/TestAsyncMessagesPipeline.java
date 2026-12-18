@@ -65,7 +65,7 @@ class TestAsyncMessagesPipeline {
     }
 
     @Test
-    void aSentMessageIsStoredAndLoggedFromOneRecord() {
+    void aSentMessageIsStoredAndLoggedFromOneEntry() {
         fixture.start();
 
         fixture.pipeline.getOutgoing().beforeWrite(ORDER, 1, message("order"));
@@ -293,7 +293,7 @@ class TestAsyncMessagesPipeline {
     }
 
     @Test
-    void aLoggedMessageMadeImmutableOutlivesItsRecord() {
+    void aLoggedMessageMadeImmutableOutlivesItsEntry() {
         fixture.start(batching(fixture.settings(), 2).build());
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("first"));

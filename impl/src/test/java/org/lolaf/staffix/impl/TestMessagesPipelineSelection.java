@@ -155,7 +155,7 @@ class TestMessagesPipelineSelection {
         FixEngineHa.EngineAccess engine = haEngine.get();
         engine.openStore(engine.getFixSessionsSettings().get(0));
 
-        assertThat(calls).containsExactly("other opened a replica store for SENDER");
+        assertThat(calls).containsExactly("other opened the store of SENDER");
     }
 
     @Test
@@ -196,9 +196,9 @@ class TestMessagesPipelineSelection {
         }
 
         @Override
-        public FixSessionMessagesStore replicaStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
-                                                    FixMessagesStoreSettings storeSettings, Probes probes) {
-            settings.getCalls().add(getInstanceId() + " opened a replica store for " + fixSessionId.getSenderCompID().getValue());
+        public FixSessionMessagesStore newStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
+                                                FixMessagesStoreSettings storeSettings, Probes probes) {
+            settings.getCalls().add(getInstanceId() + " opened the store of " + fixSessionId.getSenderCompID().getValue());
             return store;
         }
 

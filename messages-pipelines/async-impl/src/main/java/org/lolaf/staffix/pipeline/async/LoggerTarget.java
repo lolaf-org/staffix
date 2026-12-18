@@ -37,7 +37,7 @@ final class LoggerTarget extends QueueTarget {
     private final BatchingLogger batchingLogger;
     private final LoggerReaderSettings settings;
     /**
-     * The messages of the batch being written; null when records are written one by one.
+     * The messages of the batch being written; null when entries are written one by one.
      */
     @Nullable
     private final LogEvent[] batchMessages;
@@ -47,7 +47,7 @@ final class LoggerTarget extends QueueTarget {
      */
     LoggerTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, LoggerReaderSettings settings,
                  Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
-        super(fixSessionId, "logger", queue.getLoggerReader(), new RecordSerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
+        super(fixSessionId, "logger", queue.getLoggerReader(), new QueueEntrySerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
                 settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
                 loggerSettings == null ? Duration.ZERO : loggerSettings.getResourceCheckInterval(),
                 loggerSettings == null ? FixMessagesLoggerSettings.DEFAULT_ALERT_CLEAR_DELAY : loggerSettings.getAlertClearDelay());
@@ -84,19 +84,19 @@ final class LoggerTarget extends QueueTarget {
     }
 
     @Override
-    void write(PipelineRecord pipelineRecord) throws LoggingException {
-        switch (pipelineRecord.getLogEventType()) {
+    void write(QueueEntry queueEntry) throws LoggingException {
+        switch (queueEntry.getLogEventType()) {
             case INCOMING_MSG:
-                logger.logIncoming(pipelineRecord.getLogTime(), pipelineRecord.getMessageType(), pipelineRecord.getMessage());
+                logger.logIncoming(queueEntry.getLogTime(), queueEntry.getMessageType(), queueEntry.getMessage());
                 break;
             case OUTGOING_MSG:
-                logger.logOutgoing(pipelineRecord.getLogTime(), pipelineRecord.getMessageType(), pipelineRecord.getMessage());
+                logger.logOutgoing(queueEntry.getLogTime(), queueEntry.getMessageType(), queueEntry.getMessage());
                 break;
             case EVENT:
-                logger.logEvent(pipelineRecord.getLogTime(), pipelineRecord.getEvent());
+                logger.logEvent(queueEntry.getLogTime(), queueEntry.getEvent());
                 break;
             case EVENT_WITH_PARAMS:
-                logger.logEvent(pipelineRecord.getLogTime(), pipelineRecord.getEvent(), pipelineRecord.getEventParams());
+                logger.logEvent(queueEntry.getLogTime(), queueEntry.getEvent(), queueEntry.getEventParams());
                 break;
         }
     }
@@ -106,21 +106,21 @@ final class LoggerTarget extends QueueTarget {
      * a logger drops them one by one, its logger taking no batches.
      */
     @Override
-    void write(PipelineRecord[] records, int count) throws LoggingException {
+    void write(QueueEntry[] entries, int count) throws LoggingException {
         if (batchingLogger == null) {
             for (int i = 0; i < count; i++) {
-                write(records[i]);
+                write(entries[i]);
             }
             return;
         }
         int messages = 0;
         for (int i = 0; i < count; i++) {
-            if (records[i].getLogEventType().isMessageEvent()) {
-                batchMessages[messages++] = records[i];
+            if (entries[i].getLogEventType().isMessageEvent()) {
+                batchMessages[messages++] = entries[i];
             } else {
                 writeBatch(messages);
                 messages = 0;
-                write(records[i]);
+                write(entries[i]);
             }
         }
         writeBatch(messages);

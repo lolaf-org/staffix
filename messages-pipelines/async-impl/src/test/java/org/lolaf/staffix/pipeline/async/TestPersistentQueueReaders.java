@@ -46,8 +46,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.RECEIVED_AT;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.record;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.recordToReadInto;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.entry;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.entryToReadInto;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -63,7 +63,7 @@ class TestPersistentQueueReaders {
     private Path directory;
     private SetTimeProvider time;
     private FixSessionId fixSessionId;
-    private RecordSerde serde;
+    private QueueEntrySerde serde;
     private PersistentQueue queue;
 
     @BeforeEach
@@ -71,7 +71,7 @@ class TestPersistentQueueReaders {
         directory = Paths.get("target", "chronicle-readers-" + System.nanoTime());
         time = new SetTimeProvider(System.currentTimeMillis() * 1_000_000);
         fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "sender", "target");
-        serde = new RecordSerde.ForStore();
+        serde = new QueueEntrySerde.ForStore();
         queue = startedQueue(directory, STORE, LOGGER);
     }
 
@@ -98,7 +98,7 @@ class TestPersistentQueueReaders {
 
     private void offer(String... values) {
         for (String value : values) {
-            queue.offer(record(value));
+            queue.offer(entry(value));
         }
     }
 
@@ -115,7 +115,7 @@ class TestPersistentQueueReaders {
     private List<String> poll(String readerName, int count) {
         QueueReader reader = queue.getReader(readerName);
         List<String> polled = new ArrayList<>();
-        PipelineRecord event = recordToReadInto();
+        QueueEntry event = entryToReadInto();
         while (polled.size() < count && reader.poll(serde, event)) {
             polled.add(text(event));
         }
@@ -158,8 +158,8 @@ class TestPersistentQueueReaders {
     void anEventThatFailsToSerializeLeavesNothingForTheReaders() {
         MessageType failsToSerialize = mock(MessageType.class);
         when(failsToSerialize.serialized()).thenThrow(new IllegalStateException("test exception"));
-        PipelineRecord failingHalfway = new PipelineRecord();
-        failingHalfway.setHeader(RecordKind.SENT_MESSAGE, true, true);
+        QueueEntry failingHalfway = new QueueEntry();
+        failingHalfway.setHeader(QueueEntryType.SENT_MESSAGE, QueueEntryTarget.STORE_AND_LOGGER);
         failingHalfway.setLogTime(RECEIVED_AT);
         failingHalfway.setMessage(failsToSerialize, message("b"));
         offer("a");

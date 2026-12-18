@@ -18,7 +18,7 @@ package org.lolaf.staffix.pipeline.async;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * How many of the queue's records are for one target, and how many of them it is done with. The queue's own counts
+ * How many of the queue's entries are for one target, and how many of them it is done with. The queue's own counts
  * cannot tell: they include the other target's.
  */
 final class TargetBacklog {
@@ -56,7 +56,7 @@ final class TargetBacklog {
     }
 
     /**
-     * Never negative, though a record can be processed just before its offer is counted.
+     * Never negative, though an entry can be processed just before its offer is counted.
      */
     long getPending() {
         return Math.max(0, offered.get() - processed.get());

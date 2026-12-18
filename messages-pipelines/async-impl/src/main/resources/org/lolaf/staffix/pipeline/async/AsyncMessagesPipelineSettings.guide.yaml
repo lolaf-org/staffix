@@ -33,5 +33,5 @@ behaviour:
     wait for the follower.
   - >-
     A follower writes its copy of a session through the session's queue on its node, so its acknowledgements, SYNC_APPLIED
-    included, wait for the queue and not for the store. Log records the node left queued when it last led the session are
+    included, wait for the queue and not for the store. Log entries the node left queued when it last led the session are
     then dropped, with a warning.

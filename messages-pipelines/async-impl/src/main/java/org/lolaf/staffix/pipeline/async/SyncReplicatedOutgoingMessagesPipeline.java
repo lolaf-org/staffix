@@ -26,7 +26,7 @@ import java.util.function.BiPredicate;
 
 /**
  * Queues, logs included, and replicates each message before the socket write, which waits for the follower to have
- * it. Logging it then costs nothing, its record being written for the store anyway; its log time is earlier than its
+ * it. Logging it then costs nothing, its entry being written for the store anyway; its log time is earlier than its
  * departure by the wait.
  */
 final class SyncReplicatedOutgoingMessagesPipeline extends ReplicatedOutgoingMessagesPipeline {

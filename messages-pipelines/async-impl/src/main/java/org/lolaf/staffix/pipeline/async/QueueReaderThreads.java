@@ -42,18 +42,18 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
     private final QueueReaderThread[] readerThreads;
     private final AsyncReaderSettings readerSettings;
-    private final Supplier<ByteBuffer> recordBuffers;
+    private final Supplier<ByteBuffer> entryBuffers;
     private int nextRegisterIndex;
 
     /**
      * Creates {@code readerThreadsCount} reader threads, named after {@code threadNamePrefix}, which run only once started.
      *
-     * @param recordBuffers what each record read into gets as its buffer
+     * @param entryBuffers what each entry read into gets as its buffer
      */
     QueueReaderThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String threadNamePrefix,
-                       Supplier<ByteBuffer> recordBuffers) {
+                       Supplier<ByteBuffer> entryBuffers) {
         this.readerSettings = readerSettings;
-        this.recordBuffers = recordBuffers;
+        this.entryBuffers = entryBuffers;
         this.readerThreads = new QueueReaderThread[readerSettings.getReaderThreadsCount()];
         for (int i = 0; i < readerThreads.length; i++) {
             readerThreads[i] = new QueueReaderThread(threadNamePrefix + "-" + i, readerSettings.getReaderThreadsIdleStrategy().get(),
@@ -77,22 +77,22 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
     /**
      * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The consumer gets the records for the serde's target among up to {@code eventsBatching} read, once that many are
+     * The consumer gets the entries for the serde's target among up to {@code eventsBatching} read, once that many are
      * waiting or the flush interval has passed. What it does not return to the queue is confirmed once it returns, unless
      * unregistered meanwhile: then it is read again.
      */
-    synchronized void registerBatching(QueueReader queueReader, BatchConsumer consumer, RecordSerde serde) {
-        nextThread().register(consumer, () -> new BatchingRegistration(queueReader, serde, consumer, readerSettings, recordBuffers));
+    synchronized void registerBatching(QueueReader queueReader, BatchConsumer consumer, QueueEntrySerde serde) {
+        nextThread().register(consumer, () -> new BatchingRegistration(queueReader, serde, consumer, readerSettings, entryBuffers));
     }
 
     /**
      * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The consumer gets each record for the serde's target, reused once it returns, so it must not be kept. What it does
+     * The consumer gets each entry for the serde's target, reused once it returns, so it must not be kept. What it does
      * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
      */
-    synchronized void register(QueueReader queueReader, Consumer<PipelineRecord> consumer, RecordSerde serde) {
+    synchronized void register(QueueReader queueReader, Consumer<QueueEntry> consumer, QueueEntrySerde serde) {
         nextThread().register(consumer, () -> new OneByOneRegistration(queueReader, serde, consumer,
-                new PipelineRecord(recordBuffers.get()), readerSettings.getReaderThreadMaxEventsPerSession()));
+                new QueueEntry(entryBuffers.get()), readerSettings.getReaderThreadMaxEventsPerSession()));
     }
 
     /**
@@ -190,10 +190,10 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
     private abstract static class Registration {
         final QueueReader queueReader;
-        final RecordSerde serde;
+        final QueueEntrySerde serde;
         private final AtomicBoolean active;
 
-        Registration(QueueReader queueReader, RecordSerde serde) {
+        Registration(QueueReader queueReader, QueueEntrySerde serde) {
             this.queueReader = queueReader;
             this.serde = serde;
             this.active = new AtomicBoolean(true);
@@ -226,24 +226,24 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
     }
 
     private static final class OneByOneRegistration extends Registration {
-        private final Consumer<PipelineRecord> consumer;
-        private final PipelineRecord pipelineRecord;
-        private final int maxRecords;
+        private final Consumer<QueueEntry> consumer;
+        private final QueueEntry queueEntry;
+        private final int maxEntries;
 
-        OneByOneRegistration(QueueReader queueReader, RecordSerde serde, Consumer<PipelineRecord> consumer,
-                             PipelineRecord pipelineRecord, int maxRecords) {
+        OneByOneRegistration(QueueReader queueReader, QueueEntrySerde serde, Consumer<QueueEntry> consumer,
+                             QueueEntry queueEntry, int maxEntries) {
             super(queueReader, serde);
             this.consumer = consumer;
-            this.pipelineRecord = pipelineRecord;
-            this.maxRecords = maxRecords;
+            this.queueEntry = queueEntry;
+            this.maxEntries = maxEntries;
         }
 
         @Override
         int read(long now) {
             int reads = 0;
-            while (isActive() && reads++ < maxRecords && queueReader.poll(serde, pipelineRecord)) {
-                if (serde.isForTarget(pipelineRecord)) {
-                    consumer.accept(pipelineRecord);
+            while (isActive() && reads++ < maxEntries && queueReader.poll(serde, queueEntry)) {
+                if (serde.isForTarget(queueEntry)) {
+                    consumer.accept(queueEntry);
                 }
                 confirmPolled();
             }
@@ -255,19 +255,19 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
         private final BatchConsumer consumer;
         private final int batchSize;
         private final long flushIntervalMillis;
-        private final PipelineRecord[] records;
+        private final QueueEntry[] entries;
         private long lastFlushTime;
 
-        BatchingRegistration(QueueReader queueReader, RecordSerde serde, BatchConsumer consumer,
-                             AsyncReaderSettings readerSettings, Supplier<ByteBuffer> recordBuffers) {
+        BatchingRegistration(QueueReader queueReader, QueueEntrySerde serde, BatchConsumer consumer,
+                             AsyncReaderSettings readerSettings, Supplier<ByteBuffer> entryBuffers) {
             super(queueReader, serde);
             this.consumer = consumer;
             this.batchSize = readerSettings.getEventsBatching();
             this.flushIntervalMillis = readerSettings.getBatchingFlushInterval().toMillis();
-            this.records = new PipelineRecord[batchSize];
+            this.entries = new QueueEntry[batchSize];
             this.lastFlushTime = System.currentTimeMillis();
             for (int i = 0; i < batchSize; i++) {
-                records[i] = new PipelineRecord(recordBuffers.get());
+                entries[i] = new QueueEntry(entryBuffers.get());
             }
         }
 
@@ -285,9 +285,9 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             }
             if (toRead > 0) {
                 lastFlushTime = now;
-                int count = readRecords(toRead);
+                int count = readEntries(toRead);
                 if (count > 0) {
-                    consumer.accept(records, count);
+                    consumer.accept(entries, count);
                 }
                 confirmPolled();
             }
@@ -295,16 +295,16 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
         }
 
         /**
-         * @return how many of them are for the serde's target, at the start of {@link #records}
+         * @return how many of them are for the serde's target, at the start of {@link #entries}
          */
-        private int readRecords(int toRead) {
+        private int readEntries(int toRead) {
             int count = 0;
             for (int i = 0; i < toRead && isActive(); i++) {
-                if (!queueReader.poll(serde, records[count])) {
-                    log.error("Unable to read a record from the queue, abnormal situation");
+                if (!queueReader.poll(serde, entries[count])) {
+                    log.error("Unable to read an entry from the queue, abnormal situation");
                     break;
                 }
-                if (serde.isForTarget(records[count])) {
+                if (serde.isForTarget(entries[count])) {
                     count++;
                 }
             }
@@ -313,15 +313,15 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
     }
 
     /**
-     * What a batching reader hands its records to.
+     * What a batching reader hands its entries to.
      */
     @FunctionalInterface
     interface BatchConsumer {
 
         /**
-         * @param records the records, reused once the call returns
+         * @param entries the entries, reused once the call returns
          * @param count   how many there are, from the first
          */
-        void accept(PipelineRecord[] records, int count);
+        void accept(QueueEntry[] entries, int count);
     }
 }

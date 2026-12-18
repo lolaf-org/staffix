@@ -1019,7 +1019,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             ProbesImpl probes = new ProbesImpl(FixSessionProbeScope.of(settings.getFixSessionId()));
             FixAlertsPublisher alertsPublisher = findMatchAmongstAlertsPublishers(settings.getFixAlertsPublisherInstanceId());
             FixMessagesStore stores = findMatchAmongstMessagesStores(settings);
-            FixMessagesStore.FixSessionMessagesStore store = findMatchAmongstMessagesPipelines(settings).replicaStore(settings.getFixSessionId(),
+            FixMessagesStore.FixSessionMessagesStore store = findMatchAmongstMessagesPipelines(settings).newStore(settings.getFixSessionId(),
                     stores.getStore(settings.getFixSessionId(), probes), settingsOf(stores), probes);
             return ReplicaStore.of(store, () -> probesManager.register(probes, alertsPublisher, () -> true), () -> probesManager.unregister(probes));
         }

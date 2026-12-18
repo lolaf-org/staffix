@@ -36,8 +36,8 @@ import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.record;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.recordToReadInto;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.entry;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.entryToReadInto;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
 
 class TestPersistentQueue {
@@ -47,9 +47,9 @@ class TestPersistentQueue {
     FixSessionId fixSessionId;
     AsyncQueueSettings queueSettings;
     PersistentQueue persistentQueue;
-    PipelineRecord written;
-    PipelineRecord read;
-    RecordSerde serde;
+    QueueEntry written;
+    QueueEntry read;
+    QueueEntrySerde serde;
 
     private static File[] queueFiles(File fixSessionDir) {
         return fixSessionDir.listFiles(f -> !f.getName().contains("metadata"));
@@ -64,9 +64,9 @@ class TestPersistentQueue {
 
         persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
 
-        written = record("test");
-        read = recordToReadInto();
-        serde = new RecordSerde.ForStore();
+        written = entry("test");
+        read = entryToReadInto();
+        serde = new QueueEntrySerde.ForStore();
     }
 
     @AfterEach
@@ -88,7 +88,7 @@ class TestPersistentQueue {
 
         // one event per roll cycle, so each one ends up in its own queue file
         for (int i = 0; i < 5; i++) {
-            persistentQueue.offer(record("test-" + i));
+            persistentQueue.offer(entry("test-" + i));
             LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
         }
 
@@ -101,7 +101,7 @@ class TestPersistentQueue {
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(5);
 
         // no cycle file may be deleted before the tailer polled it, every offered event must still be readable
-        PipelineRecord testingRead = recordToReadInto();
+        QueueEntry testingRead = entryToReadInto();
         List<String> polled = new ArrayList<>();
         while (persistentQueue.getReader(READER).poll(serde, testingRead)) {
             polled.add(text(testingRead));
@@ -141,7 +141,7 @@ class TestPersistentQueue {
 
         persistentQueue.start(queueSettings);
         for (int i = 0; i < 500; i++) {
-            persistentQueue.offer(record("test-" + i));
+            persistentQueue.offer(entry("test-" + i));
         }
         persistentQueue.stop();
 
@@ -152,7 +152,7 @@ class TestPersistentQueue {
         // deliver the release of the live cycle the start-up size probe queued, as Chronicle does asynchronously
         BackgroundResourceReleaser.releasePendingResources();
 
-        PipelineRecord testingRead = recordToReadInto();
+        QueueEntry testingRead = entryToReadInto();
         int polled = 0;
         while (persistentQueue.getReader(READER).poll(serde, testingRead)) {
             assertThat(text(testingRead)).isEqualTo("test-" + polled++);
@@ -170,8 +170,8 @@ class TestPersistentQueue {
 
         persistentQueue.start(queueSettings);
 
-        PipelineRecord testingWrite = record("test1");
-        PipelineRecord testingRead = recordToReadInto();
+        QueueEntry testingWrite = entry("test1");
+        QueueEntry testingRead = entryToReadInto();
 
         persistentQueue.offer(testingWrite);
 
@@ -275,7 +275,7 @@ class TestPersistentQueue {
     }
 
     private List<String> pollAll() {
-        PipelineRecord read = recordToReadInto();
+        QueueEntry read = entryToReadInto();
         List<String> polled = new ArrayList<>();
         while (persistentQueue.getReader(READER).poll(serde, read)) {
             polled.add(text(read));
@@ -285,7 +285,7 @@ class TestPersistentQueue {
 
     private void offer(String... values) {
         for (String value : values) {
-            persistentQueue.offer(record(value));
+            persistentQueue.offer(entry(value));
         }
     }
 

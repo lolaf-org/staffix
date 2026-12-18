@@ -499,7 +499,7 @@ class TestAsyncMessagesPipelineFailures {
     }
 
     @Test
-    void aRecordTheQueueRefusesIsReportedAndNeverReachesTheSession() {
+    void anEntryTheQueueRefusesIsReportedAndNeverReachesTheSession() {
         start(0);
         MessageType broken = mock(MessageType.class);
         when(broken.isStorable()).thenReturn(true);
@@ -532,7 +532,7 @@ class TestAsyncMessagesPipelineFailures {
         }
 
         await().untilAsserted(() -> assertThat(fixture.alert("async-logger-queue")).map(Alert::getMessage)
-                .contains("20 records queued, WARNING from 10"));
+                .contains("20 entries queued, WARNING from 10"));
         assertThat(fixture.probes.get("async-logger-queue").getEvaluationInterval()).isEqualTo(Duration.ofSeconds(5));
     }
 

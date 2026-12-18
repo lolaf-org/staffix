@@ -21,10 +21,10 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.stores.FixMessagesStore.StoreEventType;
 
 /**
- * What a record of the queue holds, and what it means to the store and to the logger; null when nothing.
+ * What an entry of the queue holds, and what it means to the store and to the logger; null when nothing.
  */
 @Getter
-enum RecordKind {
+enum QueueEntryType {
 
     SENT_MESSAGE(0, StoreEventType.STORE_MESSAGE, LogEventType.OUTGOING_MSG),
     /**
@@ -38,7 +38,7 @@ enum RecordKind {
     EVENT(6, null, LogEventType.EVENT),
     EVENT_WITH_PARAMS(7, null, LogEventType.EVENT_WITH_PARAMS);
 
-    private static final RecordKind[] BY_CODE = values();
+    private static final QueueEntryType[] BY_CODE = values();
 
     /**
      * What the queue's files hold: never changed, only added to.
@@ -49,15 +49,15 @@ enum RecordKind {
     @Nullable
     private final LogEventType logEventType;
 
-    RecordKind(int code, @Nullable StoreEventType storeEventType, @Nullable LogEventType logEventType) {
+    QueueEntryType(int code, @Nullable StoreEventType storeEventType, @Nullable LogEventType logEventType) {
         this.code = (byte) code;
         this.storeEventType = storeEventType;
         this.logEventType = logEventType;
     }
 
-    static RecordKind from(byte code) {
+    static QueueEntryType from(byte code) {
         if (code < 0 || code >= BY_CODE.length) {
-            throw new IllegalStateException("Unknown record kind " + code);
+            throw new IllegalStateException("Unknown entry type " + code);
         }
         return BY_CODE[code];
     }

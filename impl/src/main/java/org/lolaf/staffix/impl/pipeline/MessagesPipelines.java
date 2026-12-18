@@ -40,16 +40,17 @@ public interface MessagesPipelines extends Startable<MessagesPipelines>, Instanc
     MessagesPipeline newPipeline(MessagesPipelineContext context);
 
     /**
-     * The store a follower writes its copy of a session to, not started. It goes through the same queue as the
-     * session's writes, if any, so that those this node left pending as a leader reach the store before the copy's.
+     * Makes a session's store on its own, not started, for writing to it while the session does not run. It goes through
+     * the same queue as the session's writes, if any, so that those still pending reach the store first. Nothing is
+     * logged.
      *
-     * @param fixSessionId  the replicated session
+     * @param fixSessionId  the session
      * @param store         the session's store as its module made it
      * @param storeSettings the settings of that store
      * @param probes        the probes of that store, where this adds its own
      */
-    default FixSessionMessagesStore replicaStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
-                                                 FixMessagesStoreSettings storeSettings, Probes probes) {
+    default FixSessionMessagesStore newStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
+                                             FixMessagesStoreSettings storeSettings, Probes probes) {
         return store;
     }
 

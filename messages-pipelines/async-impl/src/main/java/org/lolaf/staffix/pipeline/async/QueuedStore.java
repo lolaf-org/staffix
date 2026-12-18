@@ -47,7 +47,7 @@ final class QueuedStore implements FixSessionMessagesStore {
     }
 
     /**
-     * Queues a sent message for the store and, in the same record, for the logger.
+     * Queues a sent message for the store and, in the same entry, for the logger.
      *
      * @param kept     whether the store keeps the message, or only its sequence number
      * @param loggedAt the time to log it with; null not to log it
@@ -58,7 +58,7 @@ final class QueuedStore implements FixSessionMessagesStore {
     }
 
     /**
-     * Queues the sequence number expected next for the store and, in the same record, the message for the logger.
+     * Queues the sequence number expected next for the store and, in the same entry, the message for the logger.
      */
     void storeReceived(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
         incomingSeqNum.set(nextIncomingSeqNum);

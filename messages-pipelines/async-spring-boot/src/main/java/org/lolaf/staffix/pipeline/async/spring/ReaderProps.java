@@ -23,7 +23,7 @@ import java.time.Duration;
  * How the queues are read for one target, the stores or the loggers.
  */
 @Data
-public class ReaderProps {
+public abstract class ReaderProps {
     /**
      * Maximum messages handed over in one write, to a store or a logger that takes batches. Zero, the default, hands
      * them over one by one.

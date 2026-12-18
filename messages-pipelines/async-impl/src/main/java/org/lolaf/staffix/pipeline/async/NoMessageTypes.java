@@ -23,7 +23,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * For log records read outside a session, so without its dictionary: their types are kept as their codes.
+ * For log entries read outside a session, so without its dictionary: their types are kept as their codes.
  */
 final class NoMessageTypes implements MessageTypeRegistry {
 

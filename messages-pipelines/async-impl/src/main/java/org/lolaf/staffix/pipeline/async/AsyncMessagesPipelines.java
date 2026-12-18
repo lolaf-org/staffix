@@ -66,10 +66,10 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
 
     private QueueReaderThreads threads(String target, AsyncReaderSettings readerSettings) {
         int bufferSize = settings.getMessageByteBufferSize();
-        Supplier<ByteBuffer> recordBuffers = settings.isUseDirectByteBuffer()
+        Supplier<ByteBuffer> entryBuffers = settings.isUseDirectByteBuffer()
                 ? () -> ByteBuffer.allocateDirect(bufferSize)
                 : () -> ByteBuffer.allocate(bufferSize);
-        return new QueueReaderThreads(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, recordBuffers);
+        return new QueueReaderThreads(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, entryBuffers);
     }
 
     @Override
@@ -103,13 +103,13 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     }
 
     @Override
-    public FixSessionMessagesStore replicaStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
-                                                FixMessagesStoreSettings storeSettings, Probes probes) {
+    public FixSessionMessagesStore newStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
+                                            FixMessagesStoreSettings storeSettings, Probes probes) {
         Queueing queueing = queueing(fixSessionId, store, storeSettings, VoidMessageLogger.getInstance(), null, NoMessageTypes.INSTANCE,
                 probes);
         AsyncSessionPipeline dropsTheLogs = new AsyncSessionPipeline(queueing.getQueue(), queueing.getStore(),
                 VoidMessageLogger.getInstance(), queueing.getLoggerTarget());
-        return new QueuedReplicaStore(queueing.getStore(), dropsTheLogs, queueing.getQueue().getLoggerBacklog(), fixSessionId);
+        return new StandaloneQueuedStore(queueing.getStore(), dropsTheLogs, queueing.getQueue().getLoggerBacklog(), fixSessionId);
     }
 
     /**

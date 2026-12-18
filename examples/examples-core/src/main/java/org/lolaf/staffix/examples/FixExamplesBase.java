@@ -33,8 +33,8 @@ import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.ringos.timer.WheelTimer;
 import org.lolaf.staffix.admin.jmx.JmxAdminApiSettings;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
-import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
@@ -55,13 +55,9 @@ import org.lolaf.staffix.http.jetty.JettyGrpcSender;
 import org.lolaf.staffix.http.jetty.JettyHttpSender;
 import org.lolaf.staffix.impl.FixEngineVersion;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.pipeline.async.*;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.throttling.ThrottlingFixSessionsPluginSettings;
-import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
-import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
-import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
-import org.lolaf.staffix.pipeline.async.QueueSizeThresholdsSettings;
-import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.file.LogfmtFileLogLineFormat;
 import org.lolaf.staffix.stores.loggers.file.PlainFileLogLineFormat;
@@ -333,7 +329,7 @@ class FixExamplesBase {
                 .fixSessionsSettingsStore(initiatorSessionsSettingsBuilder.build());
 
         if (options.isAsyncMessagesPipeline()) {
-            fixEngineBuilder.messagesPipeline(getMessagesPipelineSettings(options));
+            fixEngineBuilder.messagesPipeline(getAsyncMessagesPipelineSettings(options));
         }
         if (options.isEnableMonitoring()) {
             fixEngineBuilder.fixSessionsPlugin(getMonitoringSettings(ACCEPTOR, options));
@@ -505,7 +501,7 @@ class FixExamplesBase {
     /**
      * Registered under the default instance id, so every session goes through it.
      */
-    private AsyncMessagesPipelineSettings getMessagesPipelineSettings(ExampleOptions options) {
+    private AsyncMessagesPipelineSettings getAsyncMessagesPipelineSettings(ExampleOptions options) {
         QueueSizeThresholdsSettings thresholds = QueueSizeThresholdsSettings.builder()
                 .thresholds(Map.of(AlertLevel.WARNING, 2000, AlertLevel.CRITICAL, 4000))
                 .build();

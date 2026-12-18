@@ -69,7 +69,7 @@ class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
     @Override
     public void afterResend(MessageType messageType, ByteBuffer message) {
         if (isLogged(messageType)) {
-            queue.logged(RecordKind.SENT_MESSAGE, messageType, clock.now(), message);
+            queue.logged(QueueEntryType.SENT_MESSAGE, messageType, clock.now(), message);
         }
     }
 

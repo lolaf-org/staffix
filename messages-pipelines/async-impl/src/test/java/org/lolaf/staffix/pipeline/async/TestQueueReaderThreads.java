@@ -42,7 +42,7 @@ import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.lolaf.staffix.pipeline.async.PipelineFixture.record;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.entry;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
 
 class TestQueueReaderThreads {
@@ -55,9 +55,9 @@ class TestQueueReaderThreads {
     FixSessionId fixSessionId;
     QueueReaderThreads readerThreads;
     AsyncQueueSettings queueSettings;
-    AsyncReaderSettings readerSettings;
+    LoggerReaderSettings readerSettings;
     PersistentQueue persistentQueue;
-    RecordSerde serde;
+    QueueEntrySerde serde;
     @Nullable
     PretouchThread pretouchThread;
 
@@ -83,14 +83,14 @@ class TestQueueReaderThreads {
         queueSettings = AsyncQueueSettings.builder()
                 .directory("./target/chronicle-" + System.currentTimeMillis())
                 .build();
-        readerSettings = AsyncReaderSettings.builder()
+        readerSettings = LoggerReaderSettings.builder()
                 .readerThreadMaxEventsPerSession(10)
                 .build();
 
         persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
 
         readerThreads = readerThreads(readerSettings);
-        serde = new RecordSerde.ForStore();
+        serde = new QueueEntrySerde.ForStore();
     }
 
     @AfterEach
@@ -111,7 +111,7 @@ class TestQueueReaderThreads {
         readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), serde);
 
         for (int i = 0; i < 1000; i++) {
-            persistentQueue.offer(record("test"));
+            persistentQueue.offer(entry("test"));
         }
 
         await().untilAsserted(() -> assertThat(consumed).hasValue(1000));
@@ -154,7 +154,7 @@ class TestQueueReaderThreads {
                 }
             }
         }, serde);
-        persistentQueue.offer(record("test"));
+        persistentQueue.offer(entry("test"));
         await().atMost(Duration.ofSeconds(5)).untilTrue(consuming);
 
         readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
@@ -202,7 +202,7 @@ class TestQueueReaderThreads {
         long giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (cycleFiles.size() < 4 && System.nanoTime() < giveUpAt) {
             String value = "event-" + offered.size();
-            persistentQueue.offer(record(value));
+            persistentQueue.offer(entry(value));
             offered.add(value);
             if (offered.size() % 100 == 0) {
                 cycleFiles.addAll(List.of(cycleFiles(queueDir)));

@@ -54,7 +54,7 @@ class AsyncIncomingMessagesPipeline implements IncomingMessagesPipeline {
     @Override
     public void log(MessageType messageType, UTCTime receivedAt, ByteBuffer message) {
         if (isLogged(messageType)) {
-            queue.logged(RecordKind.RECEIVED_MESSAGE, messageType, receivedAt, message);
+            queue.logged(QueueEntryType.RECEIVED_MESSAGE, messageType, receivedAt, message);
         }
     }
 

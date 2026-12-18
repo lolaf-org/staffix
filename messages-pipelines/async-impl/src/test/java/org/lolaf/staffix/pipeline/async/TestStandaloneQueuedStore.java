@@ -33,38 +33,37 @@ import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 
-class TestAsyncReplicaStore {
+class TestStandaloneQueuedStore {
 
-
-    private final TestLogger replicaLog = TestLoggerFactory.getTestLogger(QueuedReplicaStore.class);
+    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(StandaloneQueuedStore.class);
     private PipelineFixture fixture;
-    private FixSessionMessagesStore replica;
+    private FixSessionMessagesStore standaloneStore;
 
     @BeforeEach
     void setup() {
-        replicaLog.clearAll();
+        storeLog.clearAll();
         fixture = new PipelineFixture();
     }
 
     @AfterEach
     void shutdown() {
-        if (replica != null) {
-            replica.stop(Deadline.of(Duration.ofSeconds(5)));
+        if (standaloneStore != null) {
+            standaloneStore.stop(Deadline.of(Duration.ofSeconds(5)));
         }
         fixture.close();
     }
 
-    private FixSessionMessagesStore openReplica() {
+    private FixSessionMessagesStore openStore() {
         fixture.probes.clear();
-        replica = fixture.pipelines.replicaStore(fixture.context.getFixSessionId(), fixture.store, fixture.context.getStoreSettings(),
+        standaloneStore = fixture.pipelines.newStore(fixture.context.getFixSessionId(), fixture.store, fixture.context.getStoreSettings(),
                 fixture.context.getProbes());
-        return replica;
+        return standaloneStore;
     }
 
     @Test
-    void theCopyReachesTheStoreThroughTheQueueAndIsReadBack() {
+    void itsWritesReachTheStoreThroughTheQueueAndAreReadBack() {
         fixture.create(fixture.settings().build());
-        FixSessionMessagesStore store = openReplica().start();
+        FixSessionMessagesStore store = openStore().start();
 
         store.storeMessageSent(1, message("order"));
         store.storeNextIncomingSeqNum(5);
@@ -77,47 +76,47 @@ class TestAsyncReplicaStore {
         assertThat(store.getIncomingSeqNum()).isEqualTo(5);
         assertThat(store.getOutgoingSeqNum()).isEqualTo(3);
         assertThat(fixture.probes).containsOnlyKeys("async-queue", "async-store-queue", "async-store-resource");
-        assertThat(replicaLog.getAllLoggingEvents()).isEmpty();
+        assertThat(storeLog.getAllLoggingEvents()).isEmpty();
     }
 
     @Test
-    void whatTheLeaderLeftIsStoredBeforeTheCopyAndItsLogsAreDropped() {
+    void whatTheSessionLeftIsStoredFirstAndItsLogsAreDropped() {
         fixture.start();
         fixture.store.resource.available = false;
         fixture.logger.resource.available = false;
-        fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("leader"));
-        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "leader event");
+        fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("session"));
+        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "session event");
         fixture.stop(Deadline.immediate());
         fixture.store.resource.available = true;
         fixture.logger.resource.available = true;
 
-        FixSessionMessagesStore store = openReplica().start();
-        store.storeMessageSent(2, message("copy"));
+        FixSessionMessagesStore store = openStore().start();
+        store.storeMessageSent(2, message("standalone"));
 
-        fixture.assertStored("1:leader", "2:copy");
-        assertThat(replicaLog.getAllLoggingEvents()).singleElement().satisfies(event -> {
+        fixture.assertStored("1:session", "2:standalone");
+        assertThat(storeLog.getAllLoggingEvents()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
-            assertThat(event.getFormattedMessage()).startsWith("2 log records of FIX session");
+            assertThat(event.getFormattedMessage()).startsWith("2 log entries of FIX session");
         });
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
 
     @Test
-    void theLogsTheLeaderLeftAreDroppedAsWellWhenTheLoggerBatches() {
+    void theLogsTheSessionLeftAreDroppedAsWellWhenTheLoggerBatches() {
         TestLogger targetLog = TestLoggerFactory.getTestLogger(QueueTarget.class);
         targetLog.clearAll();
         fixture.start(PipelineFixture.batching(fixture.settings(), 10).build());
         fixture.logger.resource.available = false;
-        fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("leader"));
-        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "leader event");
+        fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("session"));
+        fixture.pipeline.getSession().logEvent(fixture.context.getClock().now(), "session event");
         fixture.stop(Deadline.immediate());
         fixture.logger.resource.available = true;
 
-        openReplica().start().storeMessageSent(2, message("copy"));
+        openStore().start().storeMessageSent(2, message("standalone"));
 
-        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).contains("1:leader", "2:copy"));
-        assertThat(replicaLog.getAllLoggingEvents()).singleElement().satisfies(event ->
-                assertThat(event.getFormattedMessage()).startsWith("2 log records of FIX session"));
+        await().untilAsserted(() -> assertThat(fixture.store.resource.writes).contains("1:session", "2:standalone"));
+        assertThat(storeLog.getAllLoggingEvents()).singleElement().satisfies(event ->
+                assertThat(event.getFormattedMessage()).startsWith("2 log entries of FIX session"));
         assertThat(targetLog.getAllLoggingEvents()).noneMatch(event -> event.getLevel() == Level.WARN || event.getLevel() == Level.ERROR);
         assertThat(fixture.logger.resource.writes).isEmpty();
     }

@@ -33,7 +33,7 @@ import java.util.function.Supplier;
 
 /**
  * What one of the queue's readers writes to. What fails stays in the queue, on disk, and is written again once the
- * resource is back. What fails again with its resource up is written one record at a time, and only given up on alone.
+ * resource is back. What fails again with its resource up is written one entry at a time, and only given up on alone.
  */
 @Slf4j
 abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
@@ -44,14 +44,14 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     final FixSessionId fixSessionId;
     private final String name;
     private final QueueReader reader;
-    private final RecordSerde serde;
+    private final QueueEntrySerde serde;
     @Getter(AccessLevel.PACKAGE)
     private final TargetBacklog backlog;
     private final QueueReaderThreads threads;
     private final BooleanSupplier resourceAvailable;
     private final Supplier<String> resourceDescription;
     private final boolean batching;
-    private final Consumer<PipelineRecord> recordConsumer;
+    private final Consumer<QueueEntry> entryConsumer;
     private final QueueReaderThreads.BatchConsumer batchConsumer;
     private final ResourceWatch resourceWatch;
     @Getter
@@ -71,7 +71,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * @param checkInterval       how often that is checked once a write failed; zero for the stores' and loggers' default
      * @param alertClearDelay     how long it must stay up before its alert clears
      */
-    QueueTarget(FixSessionId fixSessionId, String name, QueueReader reader, RecordSerde serde, TargetBacklog backlog,
+    QueueTarget(FixSessionId fixSessionId, String name, QueueReader reader, QueueEntrySerde serde, TargetBacklog backlog,
                 QueueReaderThreads threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
                 Supplier<String> resourceDescription, Duration checkInterval, Duration alertClearDelay) {
         this.fixSessionId = fixSessionId;
@@ -83,7 +83,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         this.resourceAvailable = resourceAvailable;
         this.resourceDescription = resourceDescription;
         this.batching = settings.getEventsBatching() > 0;
-        this.recordConsumer = this::onRecord;
+        this.entryConsumer = this::onEntry;
         this.batchConsumer = this::onBatch;
         this.resourceWatch = new ResourceWatch(name, resourceAvailable, resourceDescription,
                 checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, alertClearDelay, () -> unregister(Deadline.immediate()),
@@ -94,39 +94,39 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
     }
 
     /**
-     * Writes one record.
+     * Writes one entry.
      */
-    abstract void write(PipelineRecord pipelineRecord) throws Exception;
+    abstract void write(QueueEntry queueEntry) throws Exception;
 
     /**
-     * Writes records in one go, as far as what it writes to can.
+     * Writes entries in one go, as far as what it writes to can.
      *
-     * @param records the records, reused once the call returns
+     * @param entries the entries, reused once the call returns
      * @param count   how many there are
      */
-    abstract void write(PipelineRecord[] records, int count) throws Exception;
+    abstract void write(QueueEntry[] entries, int count) throws Exception;
 
     /**
-     * Whether a record that failed alone is one a previous run had written already, read again after a crash. False
+     * Whether an entry that failed alone is one a previous run had written already, read again after a crash. False
      * when the target cannot tell, so what a crash left unconfirmed may be written twice.
      */
-    boolean isAlreadyWritten(PipelineRecord pipelineRecord) {
+    boolean isAlreadyWritten(QueueEntry queueEntry) {
         return false;
     }
 
     /**
-     * Called for a record that failed alone with its resource up: it is not written again.
+     * Called for an entry that failed alone with its resource up: it is not written again.
      */
-    void onLost(PipelineRecord pipelineRecord) {
+    void onLost(QueueEntry queueEntry) {
     }
 
     private static Probe backlogProbe(String name, TargetBacklog backlog, QueueSizeThresholdsSettings thresholds) {
         return Probe.builder()
                 .name("async-" + name + "-queue")
-                .description("Records of the async pipeline waiting for the " + name)
+                .description("Entries of the async pipeline waiting for the " + name)
                 .evaluator(ThresholdAlertEvaluator.builder()
                         .value(backlog::getPending)
-                        .valueLabel("records queued")
+                        .valueLabel("entries queued")
                         .aboveThresholds(thresholds.getThresholds())
                         .build())
                 .evaluationInterval(thresholds.getEvaluationInterval())
@@ -158,8 +158,8 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      */
     final void countBacklog() {
         long pending = 0;
-        PipelineRecord header = new PipelineRecord();
-        while (reader.poll(RecordSerde.HEADER_ONLY, header)) {
+        QueueEntry header = new QueueEntry();
+        while (reader.poll(QueueEntrySerde.HEADER_ONLY, header)) {
             if (serde.isForTarget(header)) {
                 pending++;
             }
@@ -219,10 +219,10 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         if (deadline == null || deadline.isImmediate() || backlog.getPending() == 0) {
             return;
         }
-        log.info("Waiting up to {} for {} records of FIX session {} to reach its {}", deadline.getRemainingTime(), backlog.getPending(),
+        log.info("Waiting up to {} for {} entries of FIX session {} to reach its {}", deadline.getRemainingTime(), backlog.getPending(),
                 fixSessionId, name);
         if (!deadline.waitAsLongAs(() -> backlog.getPending() > 0)) {
-            log.warn("{} records of FIX session {} did not reach its {} in time, they stay queued", backlog.getPending(), fixSessionId, name);
+            log.warn("{} entries of FIX session {} did not reach its {} in time, they stay queued", backlog.getPending(), fixSessionId, name);
         }
     }
 
@@ -235,12 +235,12 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         if (batching) {
             threads.registerBatching(reader, batchConsumer, serde);
         } else {
-            threads.register(reader, recordConsumer, serde);
+            threads.register(reader, entryConsumer, serde);
         }
     }
 
     private boolean unregister(Deadline deadline) {
-        return threads.unregister(batching ? batchConsumer : recordConsumer, deadline);
+        return threads.unregister(batching ? batchConsumer : entryConsumer, deadline);
     }
 
     private void onResourceBack() {
@@ -251,30 +251,30 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         }
     }
 
-    private void onRecord(PipelineRecord pipelineRecord) {
+    private void onEntry(QueueEntry queueEntry) {
         int writingRun = run;
         try {
-            write(pipelineRecord);
+            write(queueEntry);
         } catch (Exception failure) {
             if (!failsWithTheResourceUp()) {
                 retryLater(writingRun, failure);
                 return;
             }
-            giveUp(pipelineRecord, failure);
+            giveUp(queueEntry, failure);
         }
         done(writingRun, 1);
     }
 
-    private void onBatch(PipelineRecord[] records, int count) {
+    private void onBatch(QueueEntry[] entries, int count) {
         int writingRun = run;
         try {
-            write(records, count);
+            write(entries, count);
         } catch (Exception failure) {
             if (!failsWithTheResourceUp()) {
                 retryLater(writingRun, failure);
                 return;
             }
-            writeOneByOne(records, count);
+            writeOneByOne(entries, count);
         }
         done(writingRun, count);
     }
@@ -298,23 +298,23 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
         return retryingFailedWrite && isResourceAvailable();
     }
 
-    private void writeOneByOne(PipelineRecord[] records, int count) {
+    private void writeOneByOne(QueueEntry[] entries, int count) {
         for (int i = 0; i < count; i++) {
-            records[i].rewindMessage();
+            entries[i].rewindMessage();
             try {
-                write(records[i]);
+                write(entries[i]);
             } catch (Exception failure) {
-                giveUp(records[i], failure);
+                giveUp(entries[i], failure);
             }
         }
     }
 
-    private void giveUp(PipelineRecord pipelineRecord, Exception failure) {
-        if (isAlreadyWritten(pipelineRecord)) {
-            log.info("A {} record read again for FIX session {} had already reached its {}", pipelineRecord.getKind(), fixSessionId, name);
+    private void giveUp(QueueEntry queueEntry, Exception failure) {
+        if (isAlreadyWritten(queueEntry)) {
+            log.info("A {} entry read again for FIX session {} had already reached its {}", queueEntry.getType(), fixSessionId, name);
         } else {
-            onLost(pipelineRecord);
-            log.error("A {} record of FIX session {} did not reach its {}, it failed alone with the resource up", pipelineRecord.getKind(),
+            onLost(queueEntry);
+            log.error("A {} entry of FIX session {} did not reach its {}, it failed alone with the resource up", queueEntry.getType(),
                     fixSessionId, name, failure);
         }
     }

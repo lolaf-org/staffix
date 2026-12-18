@@ -33,7 +33,7 @@ import java.util.function.Supplier;
 @NullMarked
 @Getter
 @SuperBuilder(toBuilder = true)
-public class AsyncReaderSettings {
+public abstract class AsyncReaderSettings {
 
     /**
      * How many events are handed over in one write, to a store or a logger that takes batches. Zero, the default, hands

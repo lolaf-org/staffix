@@ -40,9 +40,9 @@ import java.util.stream.Collectors;
 
 /**
  * A session's queue, between its thread and the readers writing to its store and its logger, backed by Chronicle Queue
- * so it survives a restart: a record queued is still written after a crash.
+ * so it survives a restart: an entry queued is still written after a crash.
  *
- * <p>Each {@link QueueReader} gets every record, at its own pace. A file goes once all of them are past it, so the
+ * <p>Each {@link QueueReader} gets every entry, at its own pace. A file goes once all of them are past it, so the
  * slowest one decides how much is kept on disk.
  */
 @Slf4j
@@ -168,13 +168,13 @@ class PersistentQueue implements Pretouchable {
     }
 
     /**
-     * Appends a record. One that fails to serialize leaves nothing behind for the readers.
+     * Appends an entry. One that fails to serialize leaves nothing behind for the readers.
      */
-    void offer(PipelineRecord pipelineRecord) {
+    void offer(QueueEntry queueEntry) {
         ExcerptAppender appender = ThreadLocalAppender.acquireThreadLocalAppender(queue);
         try (DocumentContext dc = appender.writingDocument()) {
             try {
-                RecordSerde.serialize(dc, pipelineRecord);
+                QueueEntrySerde.serialize(dc, queueEntry);
             } catch (RuntimeException | Error e) {
                 dc.rollbackOnClose();
                 throw e;
@@ -209,7 +209,7 @@ class PersistentQueue implements Pretouchable {
     void onConfirmed() {
         StoreFilesCleaner cleaner = pendingDeletions;
         // sweeping is worth its monitor only once every reader has rolled past the oldest pending cycle, otherwise
-        // every record of a backlog would take the cleaner lock for nothing
+        // every entry of a backlog would take the cleaner lock for nothing
         if (cleaner != null && cleaner.hasDeletableCycle(oldestConfirmedCycle())) {
             pendingDeletionSweeps.getAndIncrement();
             cleaner.deleteConfirmedCycles();

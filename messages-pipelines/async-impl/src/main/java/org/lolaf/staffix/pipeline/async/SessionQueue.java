@@ -31,7 +31,7 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * A session's queue as the session writes it: one record per message, for the store, the logger or both. A record the
+ * A session's queue as the session writes it: one entry per message, for the store, the logger or both. An entry the
  * queue refuses, such as on a full disk, is lost and raises an alert; it never reaches the session.
  */
 @Slf4j
@@ -45,7 +45,7 @@ final class SessionQueue {
     private final AsyncQueueSettings settings;
     private final PretouchThread pretouchThread;
     private final PersistentQueue queue;
-    private final PipelineRecord pipelineRecord;
+    private final QueueEntry queueEntry;
     @Getter
     private final TargetBacklog storeBacklog;
     @Getter
@@ -64,7 +64,7 @@ final class SessionQueue {
         this.settings = settings;
         this.pretouchThread = pretouchThread;
         this.queue = new PersistentQueue(fixSessionId, List.of(STORE_READER, LOGGER_READER));
-        this.pipelineRecord = new PipelineRecord();
+        this.queueEntry = new QueueEntry();
         this.storeBacklog = new TargetBacklog();
         this.loggerBacklog = new TargetBacklog();
         this.appendFailure = new RaisedAlertEvaluator();
@@ -101,18 +101,19 @@ final class SessionQueue {
      * @param loggedAt the time to log it with; null not to log it
      */
     void sent(MessageType messageType, long seqNum, boolean kept, ByteBuffer message, @Nullable UTCTime loggedAt) {
+        QueueEntryTarget target = loggedAt != null ? QueueEntryTarget.STORE_AND_LOGGER : QueueEntryTarget.STORE;
         if (kept) {
-            pipelineRecord.setHeader(RecordKind.SENT_MESSAGE, true, loggedAt != null);
-            pipelineRecord.setSequenceNumber(seqNum);
+            queueEntry.setHeader(QueueEntryType.SENT_MESSAGE, target);
+            queueEntry.setSequenceNumber(seqNum);
         } else {
-            pipelineRecord.setHeader(loggedAt != null ? RecordKind.SENT_MESSAGE_NOT_KEPT : RecordKind.OUTGOING_SEQ_NUM, true, loggedAt != null);
-            pipelineRecord.setSequenceNumber(seqNum + 1);
+            queueEntry.setHeader(loggedAt != null ? QueueEntryType.SENT_MESSAGE_NOT_KEPT : QueueEntryType.OUTGOING_SEQ_NUM, target);
+            queueEntry.setSequenceNumber(seqNum + 1);
         }
         if (loggedAt != null) {
-            pipelineRecord.setLogTime(loggedAt);
+            queueEntry.setLogTime(loggedAt);
         }
         if (kept || loggedAt != null) {
-            pipelineRecord.setMessage(messageType, message);
+            queueEntry.setMessage(messageType, message);
         }
         append();
     }
@@ -121,41 +122,41 @@ final class SessionQueue {
      * An application message received and handled.
      */
     void received(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
-        pipelineRecord.setHeader(RecordKind.RECEIVED_MESSAGE, true, true);
-        pipelineRecord.setSequenceNumber(nextIncomingSeqNum);
-        pipelineRecord.setLogTime(receivedAt);
-        pipelineRecord.setMessage(messageType, message);
+        queueEntry.setHeader(QueueEntryType.RECEIVED_MESSAGE, QueueEntryTarget.STORE_AND_LOGGER);
+        queueEntry.setSequenceNumber(nextIncomingSeqNum);
+        queueEntry.setLogTime(receivedAt);
+        queueEntry.setMessage(messageType, message);
         append();
     }
 
     /**
      * A message to log and nothing else.
      *
-     * @param kind {@link RecordKind#SENT_MESSAGE} or {@link RecordKind#RECEIVED_MESSAGE}
+     * @param type {@link QueueEntryType#SENT_MESSAGE} or {@link QueueEntryType#RECEIVED_MESSAGE}
      */
-    void logged(RecordKind kind, MessageType messageType, UTCTime time, ByteBuffer message) {
-        pipelineRecord.setHeader(kind, false, true);
-        pipelineRecord.setLogTime(time);
-        pipelineRecord.setMessage(messageType, message);
+    void logged(QueueEntryType type, MessageType messageType, UTCTime time, ByteBuffer message) {
+        queueEntry.setHeader(type, QueueEntryTarget.LOGGER);
+        queueEntry.setLogTime(time);
+        queueEntry.setMessage(messageType, message);
         append();
     }
 
     void nextIncomingSeqNum(long nextIncomingSeqNum) {
-        pipelineRecord.setHeader(RecordKind.INCOMING_SEQ_NUM, true, false);
-        pipelineRecord.setSequenceNumber(nextIncomingSeqNum);
+        queueEntry.setHeader(QueueEntryType.INCOMING_SEQ_NUM, QueueEntryTarget.STORE);
+        queueEntry.setSequenceNumber(nextIncomingSeqNum);
         append();
     }
 
     void nextOutgoingSeqNum(long nextOutgoingSeqNum) {
-        pipelineRecord.setHeader(RecordKind.OUTGOING_SEQ_NUM, true, false);
-        pipelineRecord.setSequenceNumber(nextOutgoingSeqNum);
+        queueEntry.setHeader(QueueEntryType.OUTGOING_SEQ_NUM, QueueEntryTarget.STORE);
+        queueEntry.setSequenceNumber(nextOutgoingSeqNum);
         append();
     }
 
     void reset() {
         lostMessages = 0;
-        pipelineRecord.setHeader(RecordKind.RESET_SEQ_NUMS, true, false);
-        pipelineRecord.setSequenceNumber(1);
+        queueEntry.setHeader(QueueEntryType.RESET_SEQ_NUMS, QueueEntryTarget.STORE);
+        queueEntry.setSequenceNumber(1);
         append();
     }
 
@@ -163,25 +164,25 @@ final class SessionQueue {
      * @param params what the event's format refers to; null when it is the event itself
      */
     void event(UTCTime eventTime, String event, @Nullable Object[] params) {
-        pipelineRecord.setHeader(params == null ? RecordKind.EVENT : RecordKind.EVENT_WITH_PARAMS, false, true);
-        pipelineRecord.setLogTime(eventTime);
-        pipelineRecord.setEvent(event, params);
+        queueEntry.setHeader(params == null ? QueueEntryType.EVENT : QueueEntryType.EVENT_WITH_PARAMS, QueueEntryTarget.LOGGER);
+        queueEntry.setLogTime(eventTime);
+        queueEntry.setEvent(event, params);
         append();
     }
 
     private void append() {
         try {
-            queue.offer(pipelineRecord);
+            queue.offer(queueEntry);
         } catch (Exception ex) {
             lost(ex);
             return;
         } finally {
-            pipelineRecord.forget();
+            queueEntry.forget();
         }
-        if (pipelineRecord.isForStore()) {
+        if (queueEntry.getTarget().isForStore()) {
             storeBacklog.onOffered();
         }
-        if (pipelineRecord.isForLogger()) {
+        if (queueEntry.getTarget().isForLogger()) {
             loggerBacklog.onOffered();
         }
         if (appendFailure.isRaised()) {
@@ -190,10 +191,10 @@ final class SessionQueue {
     }
 
     private void lost(Exception ex) {
-        if (pipelineRecord.isForStore() && pipelineRecord.getKind() == RecordKind.SENT_MESSAGE) {
+        if (queueEntry.getTarget().isForStore() && queueEntry.getType() == QueueEntryType.SENT_MESSAGE) {
             lostMessages++;
         }
-        log.error("Failed to queue a {} record of FIX session {}, it is neither stored nor logged", pipelineRecord.getKind(), fixSessionId, ex);
+        log.error("Failed to queue a {} entry of FIX session {}, it is neither stored nor logged", queueEntry.getType(), fixSessionId, ex);
         appendFailure.raise(Alert.major("Messages cannot be queued, they are neither stored nor logged: " + ex));
     }
 }

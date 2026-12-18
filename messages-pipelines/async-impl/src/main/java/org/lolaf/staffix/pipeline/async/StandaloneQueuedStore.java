@@ -22,12 +22,11 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 
 /**
- * The store a follower writes its copy of a session to: through the session's queue, so that what this node left
- * pending there as a leader reaches the store first, and its acks wait for the queue only. Nothing is logged: what the
- * leader left for the logger is dropped, with a warning.
+ * A session's store, written through its queue while the session does not run, so that what it left pending there
+ * reaches the store first. Nothing is logged: what the session left for its logger is dropped, with a warning.
  */
 @Slf4j
-final class QueuedReplicaStore implements FixSessionMessagesStore {
+final class StandaloneQueuedStore implements FixSessionMessagesStore {
 
     @Delegate(types = FixSessionMessagesStore.class, excludes = Lifecycle.class)
     private final QueuedStore store;
@@ -36,9 +35,9 @@ final class QueuedReplicaStore implements FixSessionMessagesStore {
     private final FixSessionId fixSessionId;
 
     /**
-     * @param pipeline its start and stop, which drop the log records
+     * @param pipeline its start and stop, which drop the log entries
      */
-    QueuedReplicaStore(QueuedStore store, AsyncSessionPipeline pipeline, TargetBacklog loggerBacklog, FixSessionId fixSessionId) {
+    StandaloneQueuedStore(QueuedStore store, AsyncSessionPipeline pipeline, TargetBacklog loggerBacklog, FixSessionId fixSessionId) {
         this.store = store;
         this.pipeline = pipeline;
         this.loggerBacklog = loggerBacklog;
@@ -46,15 +45,15 @@ final class QueuedReplicaStore implements FixSessionMessagesStore {
     }
 
     /**
-     * The records counted for the logger at start are all the leader's, the copy writing none.
+     * The entries counted for the logger at start are all the session's, this store writing none.
      */
     @Override
     public FixSessionMessagesStore start() {
         pipeline.start();
         long dropped = loggerBacklog.getOffered();
         if (dropped > 0) {
-            log.warn("{} log records of FIX session {} were still queued from when this node led it; they are dropped, as its"
-                    + " replica logs nothing", dropped, fixSessionId);
+            log.warn("{} log entries of FIX session {} were still queued from its last run; they are dropped, as only its"
+                    + " store is opened", dropped, fixSessionId);
         }
         return this;
     }
