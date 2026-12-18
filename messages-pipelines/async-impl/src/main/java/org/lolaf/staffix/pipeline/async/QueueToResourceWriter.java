@@ -32,11 +32,12 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * What one of the queue's readers writes to. What fails stays in the queue, on disk, and is written again once the
- * resource is back. What fails again with its resource up is written one entry at a time, and only given up on alone.
+ * Writes the entries of one of the queue's readers to the session's store or logger. What fails stays in the queue, on
+ * disk, and is written again once the resource is back. What fails again with its resource up is written one entry at a
+ * time, and only given up on alone.
  */
 @Slf4j
-abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
+abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToResourceWriter> {
 
     private static final int NO_RUN = -1;
     private static final Duration DEFAULT_CHECK_INTERVAL = FixMessagesStoreSettings.DEFAULT_RESOURCE_CHECK_INTERVAL;
@@ -71,9 +72,9 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
      * @param checkInterval       how often that is checked once a write failed; zero for the stores' and loggers' default
      * @param alertClearDelay     how long it must stay up before its alert clears
      */
-    QueueTarget(FixSessionId fixSessionId, String name, QueueReader reader, QueueEntrySerde serde, TargetBacklog backlog,
-                QueueReaderThreads threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
-                Supplier<String> resourceDescription, Duration checkInterval, Duration alertClearDelay) {
+    QueueToResourceWriter(FixSessionId fixSessionId, String name, QueueReader reader, QueueEntrySerde serde, TargetBacklog backlog,
+                          QueueReaderThreads threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
+                          Supplier<String> resourceDescription, Duration checkInterval, Duration alertClearDelay) {
         this.fixSessionId = fixSessionId;
         this.name = name;
         this.reader = reader;
@@ -108,7 +109,7 @@ abstract class QueueTarget extends Startable.SimpleStartable<QueueTarget> {
 
     /**
      * Whether an entry that failed alone is one a previous run had written already, read again after a crash. False
-     * when the target cannot tell, so what a crash left unconfirmed may be written twice.
+     * when there is no telling, so what a crash left unconfirmed may be written twice.
      */
     boolean isAlreadyWritten(QueueEntry queueEntry) {
         return false;

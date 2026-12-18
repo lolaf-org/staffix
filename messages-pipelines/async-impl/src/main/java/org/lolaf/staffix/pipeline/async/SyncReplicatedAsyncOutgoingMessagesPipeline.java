@@ -31,7 +31,7 @@ import java.util.function.BiPredicate;
  */
 final class SyncReplicatedAsyncOutgoingMessagesPipeline extends ReplicatedAsyncOutgoingMessagesPipeline {
 
-    SyncReplicatedAsyncOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+    SyncReplicatedAsyncOutgoingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
                                                 BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
                                                 SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock, replication);

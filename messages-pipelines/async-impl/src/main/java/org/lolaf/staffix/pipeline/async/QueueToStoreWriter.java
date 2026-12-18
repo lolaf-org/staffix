@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Writes the queue to the session's store.
  */
 @Slf4j
-final class StoreTarget extends QueueTarget {
+final class QueueToStoreWriter extends QueueToResourceWriter {
 
     private static final long UNCHANGED = -1;
 
@@ -49,8 +49,8 @@ final class StoreTarget extends QueueTarget {
     @Nullable
     private final SentFixMessage[] batchMessages;
 
-    StoreTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, StoreReaderSettings settings,
-                FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
+    QueueToStoreWriter(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, StoreReaderSettings settings,
+                       FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
         super(fixSessionId, "store", queue.getStoreReader(), new QueueEntrySerde.ForStore(), queue.getStoreBacklog(), threads, settings,
                 store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,
                 storeSettings.getResourceCheckInterval(), storeSettings.getAlertClearDelay());

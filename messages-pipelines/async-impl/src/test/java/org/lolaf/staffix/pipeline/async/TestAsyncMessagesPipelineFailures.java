@@ -63,15 +63,15 @@ class TestAsyncMessagesPipelineFailures {
 
     private static final UTCTime NOW = Clock.VoidClock.getInstance().now();
 
-    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(StoreTarget.class);
-    private final TestLogger targetLog = TestLoggerFactory.getTestLogger(QueueTarget.class);
+    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(QueueToStoreWriter.class);
+    private final TestLogger writerLog = TestLoggerFactory.getTestLogger(QueueToResourceWriter.class);
 
     private PipelineFixture fixture;
 
     @BeforeEach
     void setup() {
         storeLog.clearAll();
-        targetLog.clearAll();
+        writerLog.clearAll();
         fixture = new PipelineFixture();
         when(fixture.context.getMessageTypeRegistry().find(ORDER.codeHash())).thenReturn(ORDER);
     }
@@ -212,7 +212,7 @@ class TestAsyncMessagesPipelineFailures {
         awaitAllStored();
         assertThat(fixture.store.messages).containsExactly(Map.entry(1L, "m1"), Map.entry(2L, "m2"), Map.entry(4L, "m4"), Map.entry(5L, "m5"));
         assertThat(fixture.lostStoreWrites()).isEqualTo(1);
-        assertThat(targetLog.getAllLoggingEvents()).filteredOn(e -> e.getLevel() == Level.ERROR)
+        assertThat(writerLog.getAllLoggingEvents()).filteredOn(e -> e.getLevel() == Level.ERROR)
                 .singleElement().satisfies(e -> assertThat(e.getThrowable()).isPresent());
 
         fixture.pipeline.getSession().resetSequenceNumbers();
@@ -245,8 +245,8 @@ class TestAsyncMessagesPipelineFailures {
         awaitAllStored();
         assertThat(fixture.store.messages).containsOnlyKeys(1L, 2L, 3L);
         assertThat(fixture.lostStoreWrites()).isZero();
-        assertThat(targetLog.getAllLoggingEvents()).noneMatch(e -> e.getLevel() == Level.ERROR);
-        assertThat(targetLog.getAllLoggingEvents()).anySatisfy(e -> assertThat(e.getFormattedMessage()).contains("had already reached its store"))
+        assertThat(writerLog.getAllLoggingEvents()).noneMatch(e -> e.getLevel() == Level.ERROR);
+        assertThat(writerLog.getAllLoggingEvents()).anySatisfy(e -> assertThat(e.getFormattedMessage()).contains("had already reached its store"))
                 .allMatch(e -> e.getThrowable().isEmpty());
         assertThat(storeLog.getAllLoggingEvents()).allMatch(e -> e.getThrowable().isEmpty());
     }
@@ -315,7 +315,7 @@ class TestAsyncMessagesPipelineFailures {
 
         fixture.stop(Deadline.of(Duration.ofMillis(100)));
         fixture.store.resource.releaseHeldWrite();
-        assertThat(targetLog.getAllLoggingEvents()).anySatisfy(e -> assertThat(e.getFormattedMessage()).contains("did not reach its store in time"));
+        assertThat(writerLog.getAllLoggingEvents()).anySatisfy(e -> assertThat(e.getFormattedMessage()).contains("did not reach its store in time"));
         fixture.pipeline.getSession().start();
 
         awaitAllStored();

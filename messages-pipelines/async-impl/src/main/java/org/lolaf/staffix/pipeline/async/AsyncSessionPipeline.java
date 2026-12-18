@@ -36,17 +36,17 @@ final class AsyncSessionPipeline implements SessionPipeline {
     private final SessionQueue queue;
     private final FixSessionMessagesStore store;
     private final FixMessagesLogger.Logger logger;
-    private final LoggerTarget loggerTarget;
+    private final QueueToLoggerWriter loggerWriter;
 
     /**
      * @param store  the queued store, guarded
      * @param logger what the events finally go to, only asked what it logs
      */
-    AsyncSessionPipeline(SessionQueue queue, FixSessionMessagesStore store, FixMessagesLogger.Logger logger, LoggerTarget loggerTarget) {
+    AsyncSessionPipeline(SessionQueue queue, FixSessionMessagesStore store, FixMessagesLogger.Logger logger, QueueToLoggerWriter loggerWriter) {
         this.queue = queue;
         this.store = store;
         this.logger = logger;
-        this.loggerTarget = loggerTarget;
+        this.loggerWriter = loggerWriter;
     }
 
     @Override
@@ -107,10 +107,10 @@ final class AsyncSessionPipeline implements SessionPipeline {
     public SessionPipeline start() {
         queue.start();
         try {
-            loggerTarget.start();
+            loggerWriter.start();
             store.start();
         } catch (RuntimeException ex) {
-            loggerTarget.stop(Deadline.immediate());
+            loggerWriter.stop(Deadline.immediate());
             queue.stop();
             throw ex;
         }
@@ -127,7 +127,7 @@ final class AsyncSessionPipeline implements SessionPipeline {
             store.stop(stopDeadline);
         } finally {
             try {
-                loggerTarget.stop(stopDeadline);
+                loggerWriter.stop(stopDeadline);
             } finally {
                 queue.stop();
             }

@@ -31,13 +31,13 @@ import java.util.function.BiPredicate;
  */
 class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
 
-    final QueuedStore store;
+    final AsyncSessionStore store;
     private final SessionQueue queue;
     private final FixMessagesLogger.Logger logger;
     private final BiPredicate<MessageType, LogEventType> loggerFilter;
     private final Clock clock;
 
-    AsyncOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+    AsyncOutgoingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
                                   BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock) {
         this.store = store;
         this.queue = queue;

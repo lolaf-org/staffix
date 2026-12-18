@@ -31,7 +31,7 @@ final class ReplicatedAsyncIncomingMessagesPipeline extends AsyncIncomingMessage
 
     private final SessionReplication replication;
 
-    ReplicatedAsyncIncomingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+    ReplicatedAsyncIncomingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
                                             BiPredicate<MessageType, LogEventType> loggerFilter, SessionReplication replication) {
         super(store, queue, logger, loggerFilter);
         this.replication = replication;

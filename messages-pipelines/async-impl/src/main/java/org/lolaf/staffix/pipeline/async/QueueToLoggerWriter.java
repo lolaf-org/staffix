@@ -30,7 +30,7 @@ import java.time.Duration;
 /**
  * Writes the queue to the session's logger.
  */
-final class LoggerTarget extends QueueTarget {
+final class QueueToLoggerWriter extends QueueToResourceWriter {
 
     private final Logger logger;
     @Nullable
@@ -45,8 +45,8 @@ final class LoggerTarget extends QueueTarget {
     /**
      * @param loggerSettings null for a session without a logger: its queue is still read, so that its files go
      */
-    LoggerTarget(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, LoggerReaderSettings settings,
-                 Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
+    QueueToLoggerWriter(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, LoggerReaderSettings settings,
+                        Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, MessageTypeRegistry messageTypeRegistry) {
         super(fixSessionId, "logger", queue.getLoggerReader(), new QueueEntrySerde.ForLogger(messageTypeRegistry), queue.getLoggerBacklog(), threads,
                 settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
                 loggerSettings == null ? Duration.ZERO : loggerSettings.getResourceCheckInterval(),

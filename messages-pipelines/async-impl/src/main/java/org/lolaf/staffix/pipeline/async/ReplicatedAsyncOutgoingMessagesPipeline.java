@@ -33,7 +33,7 @@ class ReplicatedAsyncOutgoingMessagesPipeline extends AsyncOutgoingMessagesPipel
 
     final SessionReplication replication;
 
-    ReplicatedAsyncOutgoingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+    ReplicatedAsyncOutgoingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
                                             BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
                                             SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock);

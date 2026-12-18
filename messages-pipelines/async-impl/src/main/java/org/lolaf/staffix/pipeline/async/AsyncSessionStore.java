@@ -30,17 +30,17 @@ import java.util.concurrent.atomic.AtomicLong;
  * The session's store as the session sees it: writes are queued, the sequence numbers are kept in memory, which the
  * store is behind of, and reads wait for the store to have what was written before them.
  */
-final class QueuedStore implements FixSessionMessagesStore {
+final class AsyncSessionStore implements FixSessionMessagesStore {
 
     private final FixSessionMessagesStore store;
-    private final StoreTarget target;
+    private final QueueToStoreWriter writer;
     private final SessionQueue queue;
     private final AtomicLong incomingSeqNum;
     private final AtomicLong outgoingSeqNum;
 
-    QueuedStore(FixSessionMessagesStore store, StoreTarget target, SessionQueue queue) {
+    AsyncSessionStore(FixSessionMessagesStore store, QueueToStoreWriter writer, SessionQueue queue) {
         this.store = store;
-        this.target = target;
+        this.writer = writer;
         this.queue = queue;
         this.incomingSeqNum = new AtomicLong(1);
         this.outgoingSeqNum = new AtomicLong(1);
@@ -106,7 +106,7 @@ final class QueuedStore implements FixSessionMessagesStore {
 
     @Override
     public void find(long startSequenceNumber, long stopSequenceNumber, StoreMessagesConsumer consumer) {
-        target.find(startSequenceNumber, stopSequenceNumber, consumer);
+        writer.find(startSequenceNumber, stopSequenceNumber, consumer);
     }
 
     @Override
@@ -121,7 +121,7 @@ final class QueuedStore implements FixSessionMessagesStore {
 
     @Override
     public long getLostWrites() {
-        return queue.getLostMessages() + target.getLostMessages();
+        return queue.getLostMessages() + writer.getLostMessages();
     }
 
     @Override
@@ -146,7 +146,7 @@ final class QueuedStore implements FixSessionMessagesStore {
 
     @Override
     public FixSessionMessagesStore start() {
-        target.start();
+        writer.start();
         incomingSeqNum.set(store.getIncomingSeqNum());
         outgoingSeqNum.set(store.getOutgoingSeqNum());
         return this;
@@ -154,12 +154,12 @@ final class QueuedStore implements FixSessionMessagesStore {
 
     @Override
     public FixSessionMessagesStore stop(Deadline stopDeadline) {
-        target.stop(stopDeadline);
+        writer.stop(stopDeadline);
         return this;
     }
 
     @Override
     public boolean isStarted() {
-        return target.isStarted();
+        return writer.isStarted();
     }
 }

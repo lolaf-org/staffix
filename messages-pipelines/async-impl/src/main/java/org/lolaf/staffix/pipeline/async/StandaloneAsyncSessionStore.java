@@ -26,10 +26,10 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
  * reaches the store first. Nothing is logged: what the session left for its logger is dropped, with a warning.
  */
 @Slf4j
-final class StandaloneQueuedStore implements FixSessionMessagesStore {
+final class StandaloneAsyncSessionStore implements FixSessionMessagesStore {
 
     @Delegate(types = FixSessionMessagesStore.class, excludes = Lifecycle.class)
-    private final QueuedStore store;
+    private final AsyncSessionStore store;
     private final AsyncSessionPipeline pipeline;
     private final TargetBacklog loggerBacklog;
     private final FixSessionId fixSessionId;
@@ -37,7 +37,7 @@ final class StandaloneQueuedStore implements FixSessionMessagesStore {
     /**
      * @param pipeline its start and stop, which drop the log entries
      */
-    StandaloneQueuedStore(QueuedStore store, AsyncSessionPipeline pipeline, TargetBacklog loggerBacklog, FixSessionId fixSessionId) {
+    StandaloneAsyncSessionStore(AsyncSessionStore store, AsyncSessionPipeline pipeline, TargetBacklog loggerBacklog, FixSessionId fixSessionId) {
         this.store = store;
         this.pipeline = pipeline;
         this.loggerBacklog = loggerBacklog;

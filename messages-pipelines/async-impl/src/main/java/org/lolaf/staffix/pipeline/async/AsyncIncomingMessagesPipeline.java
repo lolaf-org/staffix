@@ -29,12 +29,12 @@ import java.util.function.BiPredicate;
  */
 class AsyncIncomingMessagesPipeline implements IncomingMessagesPipeline {
 
-    private final QueuedStore store;
+    private final AsyncSessionStore store;
     private final SessionQueue queue;
     private final FixMessagesLogger.Logger logger;
     private final BiPredicate<MessageType, LogEventType> loggerFilter;
 
-    AsyncIncomingMessagesPipeline(QueuedStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
+    AsyncIncomingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
                                   BiPredicate<MessageType, LogEventType> loggerFilter) {
         this.store = store;
         this.queue = queue;

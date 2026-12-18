@@ -33,9 +33,9 @@ import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.ORDER;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 
-class TestStandaloneQueuedStore {
+class TestStandaloneAsyncSessionStore {
 
-    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(StandaloneQueuedStore.class);
+    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(StandaloneAsyncSessionStore.class);
     private PipelineFixture fixture;
     private FixSessionMessagesStore standaloneStore;
 
@@ -103,8 +103,8 @@ class TestStandaloneQueuedStore {
 
     @Test
     void theLogsTheSessionLeftAreDroppedAsWellWhenTheLoggerBatches() {
-        TestLogger targetLog = TestLoggerFactory.getTestLogger(QueueTarget.class);
-        targetLog.clearAll();
+        TestLogger writerLog = TestLoggerFactory.getTestLogger(QueueToResourceWriter.class);
+        writerLog.clearAll();
         fixture.start(PipelineFixture.batching(fixture.settings(), 10).build());
         fixture.logger.resource.available = false;
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("session"));
@@ -117,7 +117,7 @@ class TestStandaloneQueuedStore {
         await().untilAsserted(() -> assertThat(fixture.store.resource.writes).contains("1:session", "2:standalone"));
         assertThat(storeLog.getAllLoggingEvents()).singleElement().satisfies(event ->
                 assertThat(event.getFormattedMessage()).startsWith("2 log entries of FIX session"));
-        assertThat(targetLog.getAllLoggingEvents()).noneMatch(event -> event.getLevel() == Level.WARN || event.getLevel() == Level.ERROR);
+        assertThat(writerLog.getAllLoggingEvents()).noneMatch(event -> event.getLevel() == Level.WARN || event.getLevel() == Level.ERROR);
         assertThat(fixture.logger.resource.writes).isEmpty();
     }
 }
