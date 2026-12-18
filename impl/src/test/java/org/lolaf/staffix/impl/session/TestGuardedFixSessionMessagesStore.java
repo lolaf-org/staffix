@@ -215,6 +215,24 @@ class TestGuardedFixSessionMessagesStore {
         verify(store, never()).find(anyLong(), anyLong(), any());
     }
 
+    /**
+     * A store that queues its writes, as behind the async pipeline, still stores them later when a read finds it down.
+     */
+    @Test
+    void theAlertOfAReadFindingTheResourceDownDoesNotSayMessagesAreLost() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        doThrow(new FixSessionMessagesStore.StoreException("refusing to read")).when(store).find(anyLong(), anyLong(), any());
+        available.set(false);
+
+        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
+                .isInstanceOf(FixSessionMessagesStore.StoreException.class);
+
+        await().until(() -> alertLevel(guarded).equals(Optional.of(AlertLevel.MAJOR)));
+        assertThat(guarded.getProbe().getEvaluator().evaluate()).hasValueSatisfying(alert -> assertThat(alert.getMessage())
+                .startsWith("'test resource' is down, find() failed").contains("refusing to read").doesNotContain("not stored"));
+        assertThat(guarded.getLostWrites()).isZero();
+    }
+
     @Test
     void theResourceComingBackLetsWritesThroughAndClearsTheAlert() {
         GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);

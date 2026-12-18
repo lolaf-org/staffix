@@ -311,8 +311,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     }
 
     private void raiseResourceDown() {
-        raise(Alert.major("'" + getUnderlyingStorageResourceDescription() + "' is down, sent messages are not stored; "
-                + lastFailure));
+        raise(Alert.major("'" + getUnderlyingStorageResourceDescription() + "' is down, " + lastFailure));
     }
 
     /**
