@@ -83,6 +83,11 @@ public class Slf4jMessagesLogger extends MessagesCoreLogger {
         }
 
         @Override
+        public String getShortName() {
+            return "SLF4J";
+        }
+
+        @Override
         protected void stopMe(Deadline stopDeadline) throws StartStopException {
             // nothing to do
         }

@@ -78,7 +78,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
                 fixSessionMessagesStore::isUnderlyingStorageResourceAvailable,
                 fixSessionMessagesStore::getUnderlyingStorageResourceDescription, settings.getResourceCheckInterval(),
                 checker, this::raiseResourceDown, this::succeeded);
-        this.probe = Probe.builder().name(PROBE_NAME).description("Messages store")
+        this.probe = Probe.builder().name(PROBE_NAME).description(fixSessionMessagesStore.getShortName() + " messages store")
                 .evaluator(alertEvaluator.withClearDelay(settings.getAlertClearDelay())).onlyWhileActive(false).build();
         this.lostWritesProbe = Probe.builder().name(LOST_WRITES_PROBE_NAME).description("Messages not stored")
                 .evaluator(new LostWritesEvaluator()).onlyWhileActive(false).build();
@@ -88,6 +88,11 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     @Override
     public void onSessionMeters(FixSessionsMonitoringContext meters) {
         fixSessionMessagesStore.onSessionMeters(meters);
+    }
+
+    @Override
+    public String getShortName() {
+        return fixSessionMessagesStore.getShortName();
     }
 
     @Override
@@ -223,7 +228,7 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
             throw ex;
         } catch (Exception ex) {
             findFailed(ex);
-            throw new StoreException("Failed to call find() on FixSessionMessagesStore " + fixSessionMessagesStore.getClass().getSimpleName(), ex);
+            throw new StoreException("Failed to call find() on messages store '" + getShortName() + "' of FIX session " + fixSessionId, ex);
         }
     }
 
@@ -306,9 +311,26 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
     }
 
     private void logFailure(String call, Exception ex) {
-        log.error("Failed to call {} on FixSessionMessagesStore {} for FIX session {}", call,
-                fixSessionMessagesStore.getClass().getSimpleName(), fixSessionId, ex);
+        log.error("Failed to call {} on messages store '{}' of FIX session {}", call, getShortName(), fixSessionId, ex);
         lastFailure = call + " failed: " + ex;
+    }
+
+    private synchronized void acknowledgeLostWrites() {
+        acknowledgedLostWrites += getLostWrites();
+    }
+
+    private void raiseResourceDown() {
+        raise(Alert.major("'" + getUnderlyingStorageResourceDescription() + "' is down, " + lastFailure));
+    }
+
+    /**
+     * Raised under the lock a successful call clears it with: the breaker raises from its own thread, and a clear
+     * checked before that raise must not drop it.
+     */
+    private void raise(Alert alert) {
+        synchronized (alertEvaluator) {
+            alertEvaluator.raise(alert);
+        }
     }
 
     /**
@@ -327,24 +349,6 @@ public class GuardedFixSessionMessagesStore implements FixMessagesStore.FixSessi
         public boolean clear() {
             acknowledgeLostWrites();
             return true;
-        }
-    }
-
-    private synchronized void acknowledgeLostWrites() {
-        acknowledgedLostWrites += getLostWrites();
-    }
-
-    private void raiseResourceDown() {
-        raise(Alert.major("'" + getUnderlyingStorageResourceDescription() + "' is down, " + lastFailure));
-    }
-
-    /**
-     * Raised under the lock a successful call clears it with: the breaker raises from its own thread, and a clear
-     * checked before that raise must not drop it.
-     */
-    private void raise(Alert alert) {
-        synchronized (alertEvaluator) {
-            alertEvaluator.raise(alert);
         }
     }
 }

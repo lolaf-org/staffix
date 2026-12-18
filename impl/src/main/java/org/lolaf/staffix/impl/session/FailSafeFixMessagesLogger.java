@@ -58,7 +58,7 @@ public class FailSafeFixMessagesLogger implements FixMessagesLogger.Logger {
         this.breaker = UnderlyingResourceBreaker.of("Messages logger of FIX session " + fixSessionId,
                 logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
                 settings.getResourceCheckInterval(), checker, this::raiseResourceDown, this::succeeded);
-        this.probe = Probe.builder().name(PROBE_NAME).description("Messages logger")
+        this.probe = Probe.builder().name(PROBE_NAME).description(logger.getShortName() + " messages logger")
                 .evaluator(alertEvaluator.withClearDelay(settings.getAlertClearDelay())).onlyWhileActive(false).build();
         this.alertLock = new Object();
     }
@@ -66,6 +66,11 @@ public class FailSafeFixMessagesLogger implements FixMessagesLogger.Logger {
     @Override
     public void onSessionMeters(FixSessionsMonitoringContext meters) {
         logger.onSessionMeters(meters);
+    }
+
+    @Override
+    public String getShortName() {
+        return logger.getShortName();
     }
 
     @Override
@@ -181,7 +186,7 @@ public class FailSafeFixMessagesLogger implements FixMessagesLogger.Logger {
     }
 
     private void failed(String call, Exception ex) {
-        log.warn("Failed to call {} on Logger {} for FIX session {}", call, logger.getClass().getSimpleName(), fixSessionId, ex);
+        log.warn("Failed to call {} on messages logger '{}' of FIX session {}", call, getShortName(), fixSessionId, ex);
         lastFailure = call + " failed: " + ex;
         raise(Alert.warning(lastFailure));
         breaker.callFailed();

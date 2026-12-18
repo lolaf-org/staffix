@@ -220,6 +220,7 @@ class TestFileMessagesLogger {
     void aLogDirectoryThatCannotBeWrittenIsUnavailable() {
         assertThat(logger.isUnderlyingStorageResourceAvailable()).isTrue();
         assertThat(logger.getUnderlyingStorageResourceDescription()).contains(logsDir.getName());
+        assertThat(logger.getShortName()).isEqualTo("file");
 
         assertThat(logsDir.setWritable(false)).isTrue();
         try {

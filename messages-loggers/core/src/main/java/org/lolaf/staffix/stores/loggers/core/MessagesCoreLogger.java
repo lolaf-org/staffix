@@ -141,6 +141,11 @@ public abstract class MessagesCoreLogger extends Startable.SimpleStartable<FixMe
         }
 
         @Override
+        public String getShortName() {
+            return wrappedLogger.getShortName();
+        }
+
+        @Override
         public boolean isUnderlyingStorageResourceAvailable() {
             return wrappedLogger.isUnderlyingStorageResourceAvailable();
         }

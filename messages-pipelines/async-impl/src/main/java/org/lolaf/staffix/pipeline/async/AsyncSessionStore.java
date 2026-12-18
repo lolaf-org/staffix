@@ -125,6 +125,11 @@ final class AsyncSessionStore implements FixSessionMessagesStore {
     }
 
     @Override
+    public String getShortName() {
+        return store.getShortName();
+    }
+
+    @Override
     public boolean isUnderlyingStorageResourceAvailable() {
         return store.isUnderlyingStorageResourceAvailable();
     }

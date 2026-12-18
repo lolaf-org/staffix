@@ -143,6 +143,14 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
         }
 
         /**
+         * Returns a short name for the kind of store this is, such as {@code JDBC}, to name it in logs and alerts. The class
+         * name by default.
+         */
+        default String getShortName() {
+            return getClass().getSimpleName();
+        }
+
+        /**
          * Indicates if the underlying resource to store the messages is currently available or not,
          * this method should not throw an exception under any circumstances, can be called even if the store is not started
          */

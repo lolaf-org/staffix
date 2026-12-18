@@ -238,6 +238,11 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         }
 
         @Override
+        public String getShortName() {
+            return "OTLP";
+        }
+
+        @Override
         public String getUnderlyingStorageResourceDescription() {
             return transport.description();
         }

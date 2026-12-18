@@ -128,6 +128,11 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     }
 
     @Override
+    public String getShortName() {
+        return "file";
+    }
+
+    @Override
     public Optional<String> getStorageIdentity() {
         return Optional.ofNullable(storageIdentity);
     }

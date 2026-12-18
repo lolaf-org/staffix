@@ -59,6 +59,7 @@ class TestFailSafeFixMessagesLogger {
     @BeforeEach
     void stubTheLogger() {
         when(logger.isUnderlyingStorageResourceAvailable()).thenAnswer(invocation -> available.get());
+        when(logger.getShortName()).thenReturn("test logger");
         when(logger.getUnderlyingStorageResourceDescription()).thenReturn("test resource");
     }
 
@@ -165,6 +166,14 @@ class TestFailSafeFixMessagesLogger {
             verify(logger, times(3)).logIncoming(any(), any(), any());
         });
         assertThat(alertLevel(failSafe)).isEmpty();
+    }
+
+    @Test
+    void itIsNamedAfterTheLoggerItWraps() {
+        FailSafeFixMessagesLogger failSafe = failSafe(CHECK_INTERVAL);
+
+        assertThat(failSafe.getShortName()).isEqualTo("test logger");
+        assertThat(failSafe.getProbe().getDescription()).isEqualTo("test logger messages logger");
     }
 
     @Test

@@ -119,6 +119,11 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     }
 
     @Override
+    public String getShortName() {
+        return "JDBC";
+    }
+
+    @Override
     public boolean isUnderlyingStorageResourceAvailable() {
         try (Connection conn = dataSource.getConnection()) {
             return conn.isValid(5);

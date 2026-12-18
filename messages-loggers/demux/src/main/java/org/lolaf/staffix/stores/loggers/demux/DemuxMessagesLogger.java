@@ -116,6 +116,11 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         }
 
         @Override
+        public String getShortName() {
+            return Arrays.stream(loggers).map(Logger::getShortName).collect(Collectors.joining(", "));
+        }
+
+        @Override
         public boolean isUnderlyingStorageResourceAvailable() {
             return Arrays.stream(loggers).allMatch(Logger::isUnderlyingStorageResourceAvailable);
         }

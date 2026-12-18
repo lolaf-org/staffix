@@ -129,6 +129,7 @@ class OtlpMessagesLoggerGrpcTest {
     void describesItselfByTheMethodItCalls() {
         BatchingLogger logger = startLogger(grpcSettings().build());
 
+        assertThat(logger.getShortName()).isEqualTo("OTLP");
         assertThat(logger.getUnderlyingStorageResourceDescription())
                 .contains("grpc")
                 .contains("/opentelemetry.proto.collector.logs.v1.LogsService/Export");

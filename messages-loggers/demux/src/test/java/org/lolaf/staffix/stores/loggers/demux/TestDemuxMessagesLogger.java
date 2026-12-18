@@ -224,14 +224,17 @@ class TestDemuxMessagesLogger {
     }
 
     @Test
-    void testGetUnderlyingStorageResourceDescriptionIsJoined() {
+    void theShortNamesAndResourceDescriptionsAreJoined() {
         Logger first = mock(Logger.class);
         when(first.getUnderlyingStorageResourceDescription()).thenReturn("fileA");
+        when(first.getShortName()).thenReturn("file");
         Logger second = mock(Logger.class);
         when(second.getUnderlyingStorageResourceDescription()).thenReturn("fileB");
+        when(second.getShortName()).thenReturn("SLF4J");
 
         Logger composite = getCompositeLogger(demuxWith(first, second));
         assertThat(composite.getUnderlyingStorageResourceDescription()).isEqualTo("fileA, fileB");
+        assertThat(composite.getShortName()).isEqualTo("file, SLF4J");
     }
 
     @Test

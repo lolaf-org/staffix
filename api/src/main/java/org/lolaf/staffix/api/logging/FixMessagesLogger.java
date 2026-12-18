@@ -156,6 +156,14 @@ public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMess
         }
 
         /**
+         * Returns a short name for the kind of logger this is, such as {@code OTLP}, to name it in logs and alerts. The class
+         * name by default.
+         */
+        default String getShortName() {
+            return getClass().getSimpleName();
+        }
+
+        /**
          * Indicates if the underlying resource to store the logs is currently available or not, this method should not throw an exception under any circumstances
          */
         default boolean isUnderlyingStorageResourceAvailable() {

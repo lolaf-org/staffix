@@ -61,6 +61,7 @@ class TestGuardedFixSessionMessagesStore {
     @BeforeEach
     void stubTheStore() {
         when(store.isUnderlyingStorageResourceAvailable()).thenAnswer(invocation -> available.get());
+        when(store.getShortName()).thenReturn("test store");
         when(store.getUnderlyingStorageResourceDescription()).thenReturn("test resource");
     }
 
@@ -231,6 +232,18 @@ class TestGuardedFixSessionMessagesStore {
         assertThat(guarded.getProbe().getEvaluator().evaluate()).hasValueSatisfying(alert -> assertThat(alert.getMessage())
                 .startsWith("'test resource' is down, find() failed").contains("refusing to read").doesNotContain("not stored"));
         assertThat(guarded.getLostWrites()).isZero();
+    }
+
+    @Test
+    void theProbeAndAFailedReadNameTheStoreByItsShortName() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        doThrow(new IllegalStateException("corrupted")).when(store).find(anyLong(), anyLong(), any());
+
+        assertThat(guarded.getShortName()).isEqualTo("test store");
+        assertThat(guarded.getProbe().getDescription()).isEqualTo("test store messages store");
+        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
+                .isInstanceOf(FixSessionMessagesStore.StoreException.class)
+                .hasMessageStartingWith("Failed to call find() on messages store 'test store' of FIX session ");
     }
 
     private void readsFail() {

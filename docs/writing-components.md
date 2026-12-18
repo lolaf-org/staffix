@@ -112,6 +112,7 @@ Optional methods, all with defaults:
 
 | method | override it when |
 |---|---|
+| `getShortName` | the class name does not tell what the store is: a short name for the logs and alerts, such as `JDBC` |
 | `getUnderlyingStorageResourceDescription` | to name the resource in alerts and logs |
 | `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage |
 | `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
