@@ -43,6 +43,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -57,6 +58,7 @@ class AnnouncerTest {
     private final List<String> authorizations = new CopyOnWriteArrayList<>();
     private HttpServer console;
     private volatile int consoleStatus = 204;
+    private volatile String consoleAnswer = "";
     private HttpAdminApi exporter;
 
     @BeforeEach
@@ -70,7 +72,9 @@ class AnnouncerTest {
         console.createContext(Announcer.ANNOUNCE_PATH, exchange -> {
             announcements.add(MAPPER.readTree(exchange.getRequestBody()));
             authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
-            exchange.sendResponseHeaders(consoleStatus, -1);
+            byte[] answer = consoleAnswer.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(consoleStatus, answer.length == 0 ? -1 : answer.length);
+            exchange.getResponseBody().write(answer);
             exchange.close();
         });
         console.start();
@@ -101,13 +105,18 @@ class AnnouncerTest {
     }
 
     private void export(HttpAdminApiSettings.AnnouncementSettings.AnnouncementSettingsBuilder announcement, String instanceId) {
+        export(announcement.build(), instanceId);
+    }
+
+    private void export(HttpAdminApiSettings.AnnouncementSettings announcement, String instanceId) {
         AdminApi adminApi = mock(AdminApi.class);
         when(adminApi.getInstanceId()).thenReturn(instanceId);
         exporter = new HttpAdminApi(HttpAdminApiSettings.builder()
                 .bindAddress("127.0.0.1")
                 .port(0)
                 .apiToken("alpha-token")
-                .announcement(announcement.build())
+                .readOnlyApiToken("read-only-token")
+                .announcement(announcement)
                 .build());
         exporter.export(adminApi);
     }
@@ -174,6 +183,88 @@ class AnnouncerTest {
 
         await().atMost(Duration.ofSeconds(5)).until(() -> announcements.size() >= 3);
         assertThat(exporter.getAddress()).isNotNull();
+    }
+
+    private void theConsoleFindsTheEngineTooOld() {
+        consoleAnswer = "{\"type\": \"urn:staffix-admin:engine-too-old\", \"title\": \"Unprocessable Content\", \"status\": 422, "
+                + "\"detail\": \"Engine 'alpha-engine' runs staffix 0.9.3, this console needs 1.2.0 or later\", "
+                + "\"minimumStaffixVersion\": \"1.2.0\"}";
+        consoleStatus = 422;
+    }
+
+    private void theConsoleAcceptsTheEngine() {
+        consoleAnswer = "";
+        consoleStatus = 204;
+    }
+
+    private static List<String> tooOldWarnings() {
+        return TestLoggerFactory.getTestLogger(Announcer.class).getAllLoggingEvents().stream()
+                .map(LoggingEvent::getFormattedMessage)
+                .filter(message -> message.contains("needs 1.2.0 or later"))
+                .collect(Collectors.toList());
+    }
+
+    private int askToAnnounceAgain(String token) throws Exception {
+        URI uri = URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + "/engines/alpha-engine/v1/announce");
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(uri)
+                .header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    @Test
+    void anEngineTooOldForItsConsoleStopsAnnouncingItself() {
+        theConsoleFindsTheEngineTooOld();
+        export("alpha-engine");
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> !tooOldWarnings().isEmpty());
+        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> announcements.size() == 1);
+
+        assertThat(tooOldWarnings()).singleElement().asString().contains("/engines/alpha-engine/v1/announce");
+        assertThat(exporter.getAddress()).isNotNull();
+    }
+
+    @Test
+    void anUnprocessableAnswerOfAnotherKindIsRetried() {
+        consoleAnswer = "<html>422 Unprocessable Content</html>";
+        consoleStatus = 422;
+        export("alpha-engine");
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> announcements.size() >= 3);
+    }
+
+    @Test
+    void anEngineToldItWasTooOldAnnouncesItselfAgainWhenAsked() throws Exception {
+        theConsoleFindsTheEngineTooOld();
+        export("alpha-engine");
+        await().atMost(Duration.ofSeconds(5)).until(() -> tooOldWarnings().size() == 1);
+
+        assertThat(askToAnnounceAgain("alpha-token")).isEqualTo(202);
+        await().atMost(Duration.ofSeconds(5)).until(() -> tooOldWarnings().size() == 2);
+        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> announcements.size() == 2);
+
+        theConsoleAcceptsTheEngine();
+        assertThat(askToAnnounceAgain("alpha-token")).isEqualTo(202);
+        await().atMost(Duration.ofSeconds(5)).until(() -> announcements.size() >= 5);
+    }
+
+    @Test
+    void announcingAgainNeedsTheFullToken() throws Exception {
+        theConsoleFindsTheEngineTooOld();
+        export("alpha-engine");
+        await().atMost(Duration.ofSeconds(5)).until(() -> tooOldWarnings().size() == 1);
+
+        assertThat(askToAnnounceAgain("wrong-token")).isEqualTo(401);
+        assertThat(askToAnnounceAgain("read-only-token")).isEqualTo(403);
+
+        await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> announcements.size() == 1);
+    }
+
+    @Test
+    void anEngineWithoutAConsoleCannotAnnounceItself() throws Exception {
+        export((HttpAdminApiSettings.AnnouncementSettings) null, "alpha-engine");
+
+        assertThat(askToAnnounceAgain("alpha-token")).isEqualTo(409);
     }
 
     @Test

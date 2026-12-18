@@ -56,7 +56,7 @@ public class HttpAdminApi implements AdminApiExporter {
         apiToken = settings.getApiToken() != null ? settings.getApiToken() : randomToken();
         try {
             server = HttpAdminServer.acquire(address, settings.getSslContext());
-            AdminApiHandler handler = new AdminApiHandler(adminApi, apiToken, settings.getReadOnlyApiToken());
+            AdminApiHandler handler = new AdminApiHandler(adminApi, apiToken, settings.getReadOnlyApiToken(), this::announceAgain);
             server.mount(instanceId, handler);
             mountedInstanceId = instanceId;
             exportedAdminApi = adminApi;
@@ -81,6 +81,13 @@ public class HttpAdminApi implements AdminApiExporter {
             log.error("Failed to announce instance {} to {}; its admin API is served but the console will not know it",
                     instanceId, settings.getAnnouncement().getUrl(), e);
         }
+    }
+
+    private synchronized void announceAgain() {
+        if (announcer == null) {
+            throw new IllegalStateException("This engine is not set to announce itself to a console");
+        }
+        announcer.announceAgain();
     }
 
     /**

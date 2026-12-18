@@ -47,6 +47,9 @@ could mean.
   message, not stored it. The messages that node had left to log when it last led the session are then dropped, with a
   warning.
 - **The admin API lists the messages pipelines a session can name**, as `messagesPipelines` in `v1/session-components`.
+- **An engine too old for its staffix admin console stops announcing itself.** It logs once which version the console
+  needs, where it would retry for ever. `POST v1/announce` on the HTTP admin API, with the API's token, makes it announce
+  itself again without a restart, for instance once the console is back to an earlier version.
 - **A store or logger has a short name, `getShortName`**, such as `JDBC` or `OTLP`. The logs of a failed call use it,
   where they gave every logger the same class name whatever its type, and so does the description of the
   `messages-store` and `messages-logger` alerts, such as `JDBC messages store`. Your own store or logger is named after

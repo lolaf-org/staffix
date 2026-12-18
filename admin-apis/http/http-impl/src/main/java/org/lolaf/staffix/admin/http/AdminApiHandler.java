@@ -55,13 +55,13 @@ public class AdminApiHandler implements HttpHandler {
     private final JsonResponseBuffer json;
     private final Route[] routes;
 
-    AdminApiHandler(AdminApi adminApi, String apiToken, String readOnlyApiToken) {
+    AdminApiHandler(AdminApi adminApi, String apiToken, String readOnlyApiToken, Runnable announceAgain) {
         this.fullAuthorization = bearer(apiToken);
         this.readOnlyAuthorization = readOnlyApiToken == null ? null : bearer(readOnlyApiToken);
         ObjectMapper mapper = newObjectMapper();
         this.probesDocuments = new ProbesDocuments(adminApi, mapper);
         this.json = new JsonResponseBuffer(mapper);
-        this.routes = routes(adminApi, mapper, probesDocuments, json);
+        this.routes = routes(adminApi, mapper, probesDocuments, json, announceAgain);
     }
 
     static ObjectMapper newObjectMapper() {
@@ -76,7 +76,8 @@ public class AdminApiHandler implements HttpHandler {
         json.send(exchange, problem.getStatus(), "application/problem+json", new Problem(problem.getStatus(), problem.getMessage()));
     }
 
-    private static Route[] routes(AdminApi adminApi, ObjectMapper mapper, ProbesDocuments probes, JsonResponseBuffer json) {
+    private static Route[] routes(AdminApi adminApi, ObjectMapper mapper, ProbesDocuments probes, JsonResponseBuffer json,
+                                  Runnable announceAgain) {
         SessionLookup sessions = new SessionLookup(adminApi);
         ComponentLookup components = new ComponentLookup(adminApi);
         SessionsDocumentCache documents = new SessionsDocumentCache(adminApi, mapper);
@@ -116,7 +117,8 @@ public class AdminApiHandler implements HttpHandler {
                 new HaElectableRoute(adminApi, mapper),
                 new HaResyncRoute(adminApi),
                 new HaSessionResyncRoute(adminApi),
-                new HaSwitchoverRoute(adminApi, mapper)
+                new HaSwitchoverRoute(adminApi, mapper),
+                new AnnounceRoute(announceAgain)
         };
     }
 
