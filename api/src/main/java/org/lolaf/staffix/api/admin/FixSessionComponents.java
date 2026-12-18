@@ -40,10 +40,6 @@ public class FixSessionComponents {
     List<String> messagesStores;
     @Singular
     List<String> messagesLoggers;
-    /**
-     * The pipelines registered on the engine. A session may also name {@code default} when none is registered under
-     * it, to store and log on its own thread.
-     */
     @Singular
     List<String> messagesPipelines;
     @Singular

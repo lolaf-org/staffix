@@ -28,6 +28,7 @@ import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.ha.FixEngineHa;
@@ -133,7 +134,17 @@ class TestMessagesPipelineSelection {
     @Test
     void aSessionNamingAnUnknownOneIsRefused() {
         assertThatThrownBy(() -> startEngine("missing", "other")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Unable to find any messages pipeline for id 'missing' within: 'other'");
+                .hasMessage("Unable to find any messages pipeline for id 'missing' within: 'other,default'");
+    }
+
+    @Test
+    void theDefaultIdIsListedOnceWhetherOneIsRegisteredUnderItOrNot() {
+        startEngine(null, "other");
+        assertThat(((AdminApi) fixEngine).getFixSessionComponents().getMessagesPipelines()).containsExactly("other", DEFAULT);
+        fixEngine.stop(Deadline.unlimited());
+
+        startEngine(null, DEFAULT, "other");
+        assertThat(((AdminApi) fixEngine).getFixSessionComponents().getMessagesPipelines()).containsExactly(DEFAULT, "other");
     }
 
     @Test

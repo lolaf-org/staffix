@@ -1516,7 +1516,7 @@ components:
             type: string
         messagesPipelines:
           type: array
-          description: For fixMessagesPipelineInstanceId, which also takes default when none is listed under it.
+          description: For fixMessagesPipelineInstanceId. Always holds default, the session's own thread when no pipeline is registered under it.
           items:
             type: string
         alertsPublishers:

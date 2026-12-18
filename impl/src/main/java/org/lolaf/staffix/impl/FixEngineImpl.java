@@ -75,7 +75,6 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private final List<FixSessionsSettingsStore> fixSessionsSettingsStores;
     private final List<FixMessagesLogger> fixMessagesLoggers;
     private final List<MessagesPipelines> messagesPipelines;
-    private final MessagesPipelines directMessagesPipelines;
     private final List<FixAlertsPublisher> fixAlertsPublishers;
     private final ProbesManager probesManager;
     private final ProbesListeners probesListeners;
@@ -134,8 +133,10 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixMessagesLoggers(), "FixMessagesLoggers");
         this.fixMessagesLoggers = fixEngineBuilder.getFixMessagesLoggers().stream().map(FixMessagesLoggerSettings::instance).collect(Collectors.toList());
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getMessagesPipelines(), "MessagesPipelines");
-        this.messagesPipelines = fixEngineBuilder.getMessagesPipelines().stream().map(MessagesPipelineSettings::instance).collect(Collectors.toList());
-        this.directMessagesPipelines = new DirectMessagesPipelines();
+        this.messagesPipelines = fixEngineBuilder.getMessagesPipelines().stream().map(MessagesPipelineSettings::instance).collect(Collectors.toCollection(ArrayList::new));
+        if (messagesPipelines.stream().noneMatch(pipelines -> pipelines.getInstanceId().equals(InstanceProvider.DEFAULT_INSTANCE_ID))) {
+            messagesPipelines.add(new DirectMessagesPipelines());
+        }
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixAlertsPublishers(), "FixAlertsPublishers");
         this.fixAlertsPublishers = fixEngineBuilder.getFixAlertsPublishers().stream().map(FixAlertsPublisherSettings::instance).collect(Collectors.toList());
         this.probesListeners = new ProbesListeners();
@@ -927,9 +928,6 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             if (pipelines.getInstanceId().equals(instanceId)) {
                 return pipelines;
             }
-        }
-        if (directMessagesPipelines.getInstanceId().equals(instanceId)) {
-            return directMessagesPipelines;
         }
         throw new IllegalArgumentException(String.format("Unable to find any messages pipeline for id '%s' within: '%s'", instanceId,
                 messagesPipelines.stream().map(MessagesPipelines::getInstanceId).collect(Collectors.joining(","))));
