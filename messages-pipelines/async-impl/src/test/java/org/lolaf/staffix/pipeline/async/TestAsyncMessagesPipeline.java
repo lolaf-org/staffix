@@ -88,7 +88,7 @@ class TestAsyncMessagesPipeline {
     void aReceivedMessageMovesTheSeqNumAndIsLoggedWithTheTimeItCameAt() {
         fixture.start();
 
-        fixture.pipeline.getIncoming().onHandled(ORDER, 8, RECEIVED_AT, message("order"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 8, RECEIVED_AT, message("order"));
 
         fixture.assertStored("in=8");
         fixture.assertLogged("IN order");
@@ -155,7 +155,7 @@ class TestAsyncMessagesPipeline {
         fixture.start(batching(fixture.settings(), 10).build());
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 7, message("seventh"));
-        fixture.pipeline.getIncoming().onHandled(ORDER, 50, RECEIVED_AT, message("received"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 50, RECEIVED_AT, message("received"));
         fixture.pipeline.getSession().resetSequenceNumbers();
 
         await().untilAsserted(() -> assertThat(fixture.store.resource.writes).endsWith("reset"));
@@ -170,7 +170,7 @@ class TestAsyncMessagesPipeline {
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("first"));
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "between");
-        fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message("received"));
         fixture.pipeline.getSession().storeNextOutgoingSeqNum(10);
         fixture.pipeline.getOutgoing().afterWrite(HEARTBEAT, 10, message("heartbeat"));
         fixture.pipeline.getSession().resetSequenceNumbers();
@@ -199,7 +199,7 @@ class TestAsyncMessagesPipeline {
         fixture.start();
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("sent"));
-        fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message("received"));
 
         fixture.assertStored("1:sent", "in=2");
         fixture.assertLogged("IN received");
@@ -211,7 +211,7 @@ class TestAsyncMessagesPipeline {
         fixture.start();
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("sent"));
-        fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message("received"));
 
         assertThat(fixture.pipeline.getSession().isLoggingEvents()).isFalse();
         fixture.assertStored("1:sent", "in=2");
@@ -227,7 +227,7 @@ class TestAsyncMessagesPipeline {
         ByteBuffer message = (direct ? ByteBuffer.allocateDirect(whole.remaining()).put(whole) : whole).position(3).limit(12);
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message);
-        fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message);
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message);
 
         assertThat(message.position()).isEqualTo(3);
         assertThat(message.limit()).isEqualTo(12);
@@ -285,7 +285,7 @@ class TestAsyncMessagesPipeline {
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("first"));
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 2, message("second"));
         fixture.pipeline.getSession().logEvent(RECEIVED_AT, "between");
-        fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message("received"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message("received"));
 
         fixture.assertLogged("OUT first", "OUT second", "EVENT between", "IN received");
         await().untilAsserted(() -> assertThat(fixture.store.messages).containsOnlyKeys(1L, 2L));
@@ -348,7 +348,7 @@ class TestAsyncMessagesPipeline {
             fixture.pipeline.getOutgoing().beforeWrite(ORDER, 1, message);
             fixture.pipeline.getOutgoing().awaitReplicated();
             fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message);
-            fixture.pipeline.getIncoming().onHandled(ORDER, 2, RECEIVED_AT, message);
+            fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message);
         };
         repeat(sendAndReceive, 20_000);
 

@@ -204,7 +204,7 @@ class TestAsyncReplicatedMessagesPipeline {
     void aReceivedMessageIsQueuedThenItsSeqNumReplicated() {
         start(ReplicationMode.SYNC_RECEIVED);
 
-        fixture.pipeline.getIncoming().onHandled(ORDER, 8, RECEIVED_AT, message("order"));
+        fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 8, RECEIVED_AT, message("order"));
         fixture.pipeline.getIncoming().storeNextIncomingSeqNum(9);
         fixture.pipeline.getIncoming().log(ORDER, RECEIVED_AT, message("garbled"));
 

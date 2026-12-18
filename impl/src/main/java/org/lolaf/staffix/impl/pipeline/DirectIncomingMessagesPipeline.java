@@ -38,7 +38,7 @@ final class DirectIncomingMessagesPipeline implements IncomingMessagesPipeline {
     private final FixMessagesLogger.Logger logger;
 
     @Override
-    public void onHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
+    public void onApplicationMessageHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
         store.storeNextIncomingSeqNum(nextIncomingSeqNum);
         log(messageType, receivedAt, message);
     }

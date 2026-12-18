@@ -38,8 +38,8 @@ final class ReplicatedAsyncIncomingMessagesPipeline extends AsyncIncomingMessage
     }
 
     @Override
-    public void onHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
-        super.onHandled(messageType, nextIncomingSeqNum, receivedAt, message);
+    public void onApplicationMessageHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
+        super.onApplicationMessageHandled(messageType, nextIncomingSeqNum, receivedAt, message);
         replication.nextIncomingSeqNumStored(nextIncomingSeqNum);
     }
 

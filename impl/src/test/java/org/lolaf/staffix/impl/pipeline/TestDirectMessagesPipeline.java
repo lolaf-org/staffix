@@ -179,7 +179,7 @@ class TestDirectMessagesPipeline {
         IncomingMessagesPipeline incoming = pipeline.getIncoming();
 
         session.start();
-        incoming.onHandled(messageType, SEQ_NUM, now, message);
+        incoming.onApplicationMessageHandled(messageType, SEQ_NUM, now, message);
         session.storeNextOutgoingSeqNum(SEQ_NUM);
         session.resetSequenceNumbers();
         session.stop(Deadline.of(Duration.ofSeconds(1)));
@@ -242,7 +242,7 @@ class TestDirectMessagesPipeline {
 
     @Test
     void aReceivedMessageHasItsSeqNumStoredThenIsLogged() throws Exception {
-        DirectMessagesPipeline.notReplicated(store, logger, clock).getIncoming().onHandled(messageType, SEQ_NUM, now, message);
+        DirectMessagesPipeline.notReplicated(store, logger, clock).getIncoming().onApplicationMessageHandled(messageType, SEQ_NUM, now, message);
 
         InOrder inOrder = inOrder(store, logger);
         inOrder.verify(store).storeNextIncomingSeqNum(SEQ_NUM);
@@ -256,7 +256,7 @@ class TestDirectMessagesPipeline {
         MessagesPipeline pipeline = DirectMessagesPipeline.notReplicated(store, logger, clock);
 
         pipeline.getOutgoing().afterWrite(messageType, SEQ_NUM, message);
-        pipeline.getIncoming().onHandled(messageType, SEQ_NUM, now, message);
+        pipeline.getIncoming().onApplicationMessageHandled(messageType, SEQ_NUM, now, message);
 
         verify(logger, never()).logOutgoing(any(), any(), any());
         verify(logger, never()).logIncoming(any(), any(), any());
@@ -276,7 +276,7 @@ class TestDirectMessagesPipeline {
         MessagesPipeline pipeline = DirectMessagesPipeline.notReplicated(store, logger, clock);
 
         pipeline.getOutgoing().afterWrite(messageType, SEQ_NUM, message);
-        pipeline.getIncoming().onHandled(messageType, SEQ_NUM, now, message);
+        pipeline.getIncoming().onApplicationMessageHandled(messageType, SEQ_NUM, now, message);
 
         assertThat(message.position()).isEqualTo(3);
         assertThat(message.limit()).isEqualTo(12);
@@ -299,7 +299,7 @@ class TestDirectMessagesPipeline {
 
         assertThatCode(() -> {
             pipeline.getOutgoing().afterWrite(messageType, SEQ_NUM, message);
-            pipeline.getIncoming().onHandled(messageType, SEQ_NUM, now, message);
+            pipeline.getIncoming().onApplicationMessageHandled(messageType, SEQ_NUM, now, message);
             pipeline.getSession().logEvent(now, "an event");
         }).doesNotThrowAnyException();
     }

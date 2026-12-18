@@ -27,14 +27,15 @@ import java.nio.ByteBuffer;
 public interface IncomingMessagesPipeline {
 
     /**
-     * Called once the application handled a message: stores the sequence number expected next and logs the message.
+     * Called once an application message is handled: stores the sequence number expected next and logs the message. Never
+     * for an admin message, which {@link #log} already got before it was handled.
      *
      * @param messageType        the type of the message
      * @param nextIncomingSeqNum the MsgSeqNum(34) the session expects next
      * @param receivedAt         when the message was received, reused once the call returns
      * @param message            the message as it was received
      */
-    void onHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message);
+    void onApplicationMessageHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message);
 
     /**
      * Logs a message that settles no sequence number here: an admin message before it is handled, or one that is

@@ -43,7 +43,7 @@ class AsyncIncomingMessagesPipeline implements IncomingMessagesPipeline {
     }
 
     @Override
-    public void onHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
+    public void onApplicationMessageHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {
         if (isLogged(messageType)) {
             store.storeReceived(messageType, nextIncomingSeqNum, receivedAt, message);
         } else {

@@ -23,7 +23,8 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
 import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.codec.decoders.*;
+import org.lolaf.staffix.codec.decoders.FixMessageParserEventsListener;
+import org.lolaf.staffix.codec.decoders.MessageReject;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -122,12 +123,14 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
         // to the numbering they replaced, so it must not be used to derive the next one. Asked after onDecoded, which
         // is where they decide
         boolean sequenceManagedByDecoder = fixMessageDecoder.managesIncomingSequenceNumber();
-        long nextIncomingSeqNum = sequenceManagedByDecoder
-                ? sessionPipeline.getIncomingSeqNum()
-                : incomingSeqNum + 1;
+        long nextIncomingSeqNum = sequenceManagedByDecoder ? sessionPipeline.getIncomingSeqNum() : incomingSeqNum + 1;
         // stored before the resend is told about this message: completing a resend schedules the replay of what was
         // queued on top of the gap, and that replay reads what the session expects next from the store
-        settle(messageType, nextIncomingSeqNum, localReceiveTime, message);
+        if (messageType.isAdmin()) {
+            incomingPipeline.storeNextIncomingSeqNum(nextIncomingSeqNum);
+        } else {
+            incomingPipeline.onApplicationMessageHandled(messageType, nextIncomingSeqNum, localReceiveTime, message);
+        }
         if (pendingResendRequest && !sequenceManagedByDecoder) {
             // an ordinary message of the range settles its own MsgSeqNum(34) and nothing else; the decoders that
             // settle more than that say so themselves, which is why they are excluded here
@@ -140,18 +143,14 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
                                         DecodingException decodingFailureCause, long localReceiveTimeInNanos, UTCTime localReceiveTime,
                                         @Nullable ByteBuffer message) {
         boolean sequenceNumberConsumed = rollBack(messageType, fixMessageDecoder, decodingFailureCause, localReceiveTimeInNanos, localReceiveTime);
-        if (sequenceNumberConsumed) {
-            settle(messageType, incomingSeqNum + 1, localReceiveTime, message);
-        } else if (message != null && !messageType.isAdmin()) {
-            incomingPipeline.log(messageType, localReceiveTime, message);
-        }
-    }
-
-    private void settle(MessageType messageType, long nextIncomingSeqNum, UTCTime localReceiveTime, @Nullable ByteBuffer message) {
         if (message == null || messageType.isAdmin()) {
-            incomingPipeline.storeNextIncomingSeqNum(nextIncomingSeqNum);
+            if (sequenceNumberConsumed) {
+                incomingPipeline.storeNextIncomingSeqNum(incomingSeqNum + 1);
+            }
+        } else if (sequenceNumberConsumed) {
+            incomingPipeline.onApplicationMessageHandled(messageType, incomingSeqNum + 1, localReceiveTime, message);
         } else {
-            incomingPipeline.onHandled(messageType, nextIncomingSeqNum, localReceiveTime, message);
+            incomingPipeline.log(messageType, localReceiveTime, message);
         }
     }
 

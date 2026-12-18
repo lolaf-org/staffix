@@ -185,7 +185,7 @@ public class RequestAndAnswerStorageBenchmark {
     @Benchmark
     public void requestAndAnswer() throws Exception {
         outgoing.afterWrite(MessageTypes.Quote, answerSeqNum++, answer.rewind());
-        incoming.onHandled(MessageTypes.QuoteRequest, ++requestSeqNum, receivedAt, request.rewind());
+        incoming.onApplicationMessageHandled(MessageTypes.QuoteRequest, ++requestSeqNum, receivedAt, request.rewind());
     }
 
     @TearDown(Level.Trial)
