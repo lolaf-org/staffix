@@ -236,21 +236,23 @@ not fix, or the logout itself.
 restarts after each logon. **`sessionDownAlertDelay` defaults to 10 seconds; zero turns the probe off.**
 
 The async probes are added by the [async messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) to
-every session using it. The queue probe raises the highest level whose depth is reached in
-`QueueSizeThresholdsSettings.thresholds` (by default `WARNING` from 250, `MAJOR` from 1000, `CRITICAL` from 5000),
-measured every `evaluationInterval` (10 seconds by default). The resource probe holds until what failed to be written
-has been replayed. [Tuning the async queue](async-queue-tuning.md#every-setting) shows how to set the thresholds.
-On a [high availability](high-availability.md) follower, the store probes of each session it holds a copy of are
-evaluated too, under the session's scope, although the session does not run there.
+every session using it, those of the logger only when the session has one. The queue probe raises the highest level
+whose depth is reached in `QueueSizeThresholdsSettings.thresholds` (by default `WARNING` from 250, `MAJOR` from 1000,
+`CRITICAL` from 5000), measured every `evaluationInterval` (10 seconds by default). The resource probe clears once the
+store or the logger has been back for its `alertClearDelay`, while what failed is written again. [Tuning the async
+queue](async-queue-tuning.md#every-setting) shows how to set the thresholds. On a [high
+availability](high-availability.md) follower, the store probes of each session it holds a copy of are evaluated too,
+under the session's scope, although the session does not run there.
 
-`messages-store` and `messages-logger` are on every session that has a store or a logger, whatever its
-implementation. A failed call raises `WARNING`, carrying the call and the error, and has the engine check whether the
-store's or logger's resource is available. If it is not, the alert turns `MAJOR` and the calls are skipped until it is
-back; see [When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails). The alert clears once
-calls have kept succeeding for `alertClearDelay` (30 seconds by default). A database outage raises it on every session
-using that database, once each however many calls fail, with the same name, so Alertmanager groups them into one
-notification. Through the async pipeline, the async probes report the outage of the store or the logger, and
-`async-queue` a message the queue itself refused, as on a full disk.
+`messages-store` is on every session, and `messages-logger` on every session with a logger that does not go through the
+async pipeline, whatever the implementation. A failed call raises `WARNING`, carrying the call and the error, and has
+the engine check whether the store's or logger's resource is available. If it is not, the alert turns `MAJOR` and the
+calls are skipped until it is back; see [When a store or logger
+fails](stores-and-loggers.md#when-a-store-or-logger-fails). The alert clears once calls have kept succeeding for
+`alertClearDelay` (30 seconds by default). A database outage raises it on every session using that database, once each
+however many calls fail, with the same name, so Alertmanager groups them into one notification. Through the async
+pipeline, the async probes report the outage of the store or the logger, `messages-store` only a failed read, as for a
+resend request, and `async-queue` a message the queue itself refused, as on a full disk.
 
 `ha-replication` is on every replicated session. A late ack, a send that went out with fewer sync followers in sync
 than the session's `replicationQuorum`, or a message too long for the replication log keeps the alert raised for 5

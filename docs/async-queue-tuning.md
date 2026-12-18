@@ -126,15 +126,15 @@ under `storeReader` and `loggerReader`:
 | `batchingFlushInterval`                   | 100 ms              | the longest a message waits for a batch to fill                                             |
 | `readerThreadsCount`                      | 1                   | threads reading the queues and calling the stores or loggers; sessions are spread over them |
 | `readerThreadsIdleStrategy`               | backoff, up to 5 ms | what a reader thread does when its queues are empty                                         |
-| `readerThreadMaxEventsPerSession` | 1024                | the most messages a thread takes from one queue before moving to the next, without batching |
+| `readerThreadMaxEventsPerSession`         | 1024                | the most messages a thread takes from one queue before moving to the next, without batching |
 
 The threads are named `Staffix-async-queue-reader-<instanceId>-store-<n>` and `...-logger-<n>`.
 
 **Batching is what keeps a slow store up with the session.** One write at a time, a synced disk store drains far fewer
 messages per second than a busy session sends, and the queue grows without end. With batching it keeps up.
 
-Batching needs a store or logger that takes writes in batches: the file and JDBC stores, and the file, OTLP and demux
-loggers. Any other fails the session's start with `eventsBatching` above zero.
+Batching needs a store or logger that takes writes in batches: the file and JDBC stores, the file and OTLP loggers, and
+the demux logger when every logger it feeds does. Any other fails the session's start with `eventsBatching` above zero.
 
 **One reader thread is enough while the store keeps up.** Add threads when several sessions write to a slow store and
 the queue depth keeps rising: the probe raises an alert at the depths set in `queueSizeThresholds`, by default

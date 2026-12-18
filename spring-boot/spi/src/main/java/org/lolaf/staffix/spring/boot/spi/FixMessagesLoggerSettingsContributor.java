@@ -23,18 +23,16 @@ import java.util.Map;
  * SPI implemented by per-impl Spring Boot modules (e.g. {@code staffix-messages-logger-slf4j-spring-boot}).
  *
  * <p>Each contributor mutates a shared {@code registry} (key -> {@link FixMessagesLoggerSettings}).
- * Simple-logger contributors only add entries and should fail on collisions. Wrapper contributors
- * (e.g. async) look up the wrapped target by key and replace it in-place — they intentionally
- * overwrite an entry contributed by an earlier-order contributor.
+ * Most contributors only add entries and should fail on collisions. One whose logger wraps another looks the wrapped
+ * one up by key and replaces it, overwriting what an earlier contributor added.
  *
- * <p>Wrappers must override {@link #order()} so they run after the simple loggers they reference.
+ * <p>Such a wrapper must override {@link #order()} to run after the loggers it references.
  */
 public interface FixMessagesLoggerSettingsContributor {
 
     /**
-     * Lower runs first. Simple loggers should keep the default; wrappers (e.g. async) should
-     * return a higher value so their {@code wraps:} keys can resolve against already-registered
-     * contributions.
+     * Lower runs first. Keep the default, unless this contributor's loggers wrap others: return a higher value, so that
+     * those are already registered.
      */
     default int order() {
         return 0;

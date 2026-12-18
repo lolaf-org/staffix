@@ -63,7 +63,7 @@ public class AsyncQueueSettings {
     /**
      * How far ahead of each queue's writer the pages are touched, as the time the writer takes to reach them at its
      * recent rate. It must outlast the pretouch thread's longest stall, which can be far longer than
-     * {@link #pretouchInterval}: raise it if a session's {@code async.*.pretouch.missed.pages} counter keeps rising.
+     * {@link #pretouchInterval}: raise it if a session's {@code async.queue.pretouch.missed.pages} counter keeps rising.
      * {@link Duration#ZERO} keeps the distance at {@link #pretouchMinAheadBytes}.
      */
     @Builder.Default

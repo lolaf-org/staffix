@@ -46,7 +46,7 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
     FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes);
 
     /**
-     * What an entry in an asynchronous store's queue records, with the byte it is written as.
+     * A kind of write to a store, with the byte the high availability replicates it under.
      */
     @Getter
     enum StoreEventType {

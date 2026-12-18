@@ -98,7 +98,7 @@ wide read stream: without it PostgreSQL reads the whole range into memory first.
 number update wait for it on the session thread; see [When a store or logger fails](#when-a-store-or-logger-fails).
 
 **A database is on the other side of a network.** Used directly it puts a network round trip inside your FIX round
-trip. Wrap it.
+trip. Store through the [async pipeline](#taking-io-off-the-session-thread) instead.
 
 ### Filtering what is stored
 
@@ -170,8 +170,8 @@ it back:
 A sent message that was not stored is gap filled if the peer later asks for it again: the peer stays in sequence but
 never receives that message a second time. The store counts them, as `getLostWrites()`, until its next sequence number
 reset or an operator clears the `messages-lost` alert, which stays raised until then. To lose nothing through an
-outage, use the [async pipeline](#taking-io-off-the-session-thread), which queues to local disk and replays once the
-resource is back.
+outage, use the [async pipeline](#taking-io-off-the-session-thread), which queues to local disk, replays once the
+resource is back, and reports the outage with alerts of its own.
 
 | setting                 | default    | what it is for                                                                     |
 |-------------------------|------------|------------------------------------------------------------------------------------|
@@ -228,7 +228,7 @@ are in [Tuning the async queue](async-queue-tuning.md).
 | `useDirectByteBuffer`                             | `true`      | off-heap buffers                                                         |
 | `storeReader.flushPendingMessagesOnStartupDelay`  | 120 seconds | how long a start waits for writes left by a previous run before failing  |
 | `loggerReader.flushPendingMessagesOnStartupDelay` | 60 seconds  | how long a start waits for logs left by a previous run before going on   |
-| `storeReader.findWaitTimeout`        | 5 seconds   | how long a resend waits for pending writes before failing                |
+| `storeReader.findWaitTimeout`                     | 5 seconds   | how long a resend waits for pending writes before failing                |
 
 **The guarantee to understand:** through the async pipeline, a slow database costs you queue depth, not round-trip
 time. While the store or the logger is down, the pipeline keeps queueing and replays once it is back, instead of

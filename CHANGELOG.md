@@ -72,9 +72,9 @@ could mean.
 - **A message that fails to be sent is logged as an event even when outgoing messages are not logged.** The event then
   leaves the message's content out. Nothing was logged before in that case.
 - **A custom high availability implementation replicates through `FixEngineHa.SessionReplication`.**
-  `FixEngineHa.replication` returns one in place of a `ReplicatingStore`. The engine writes a session's sequence
-  numbers through its `getStore()`, which replicates them, and stores each message itself, then passes it to
-  `messageStored`. **Breaking** for an implementation of `FixEngineHa` other than staffix's own.
+  `FixEngineHa.replication` returns one in place of a `ReplicatingStore`. What the engine writes through its `getStore()`
+  is replicated by that store; what it stores itself, it then passes to `messageStored`, `nextIncomingSeqNumStored` or
+  `nextOutgoingSeqNumStored`. **Breaking** for an implementation of `FixEngineHa` other than staffix's own.
 - **`FixMessageParser` takes a `FixMessageParserEventsListener` in place of a messages logger.** The listener gets each
   received message in `onMessageReceived`, and each field that failed to process in `onFieldProcessingFailed`, to log
   them or not. **Breaking** for code building a parser itself.
@@ -99,8 +99,7 @@ could mean.
   reconnecting while a session was sending could be reported in sync without one of the messages sent, in any
   replication mode, most likely in the `SYNC` ones. After a failover that message was gap filled instead of sent again.
   A `SYNC` session now writes a message to its own store before sending it, as it replicates it, where it did after: a
-  store forcing its writes to disk, used without the async messages pipeline, adds that write to each send. A custom
-  `ReplicatingStore` no longer has `replicateSent`. See
+  store forcing its writes to disk, used without the async messages pipeline, adds that write to each send. See
   [Replication modes](docs/high-availability.md#replication-modes).
 - **A store's `messageFilter` reading the message sees it again.** It was given the message already read to its end,
   so a filter looking at its content saw nothing, except in the `SYNC` replication modes.

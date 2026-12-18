@@ -90,7 +90,9 @@ holds the line `com.example.RedisMessagesStore$Factory`.
 
 ### The session's store
 
-`FixSessionMessagesStore` is where the contract is. The session calls it on its I/O thread, for every message:
+`FixSessionMessagesStore` is where the contract is. It is written to for every message, on the session's I/O thread, or
+on the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread)'s threads for a session going through
+it. Resend requests read it on a thread of their own:
 
 - **The sequence number getters read memory and never fail**: `getIncomingSeqNum`, `getOutgoingSeqNum`, and
   `getNextOutgoingSeqNum`, which returns the outgoing number and increments it. The session relies on them while the

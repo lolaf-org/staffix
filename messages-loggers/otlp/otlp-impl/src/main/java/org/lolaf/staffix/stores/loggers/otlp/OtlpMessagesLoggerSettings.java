@@ -147,8 +147,9 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     private final ScheduledExecutorService logsFlushingExecutorService = null;
 
     /**
-     * Replace /001 field delimiter in FIX messages sent to OTLP log endpoints, warning enabling this has a serious impact on performances
-     * if the logger is not backed by an async messages logger
+     * Replaces the SOH between the fields of the messages sent to the OTLP endpoint. It copies each message byte by byte,
+     * on the session's thread unless the session goes through the async messages pipeline. Null, the default, leaves the
+     * messages as they are.
      */
     @Builder.Default
     @Nullable

@@ -18,9 +18,9 @@ In QuickFIX/J both happen inline on the thread that is sending. `Session.persist
 responder, so with `FileStore` there is a `flush` on the send path, and an `fsync` per message if you asked for one.
 Durability is bought with latency.
 
-Staffix puts any store or logger behind an off-heap, memory-mapped Chronicle Queue handoff: the session thread neither
-waits for the I/O nor allocates to hand it over. The file store and the message log stay on while the round trip stays
-at 19.5 µs.
+Staffix can put any store and logger behind an off-heap, memory-mapped Chronicle Queue handoff, its
+[async messages pipeline](stores-and-loggers.md#taking-io-off-the-session-thread): the session thread neither waits for
+the I/O nor allocates to hand it over, so a slow disk or database stays out of the round trip.
 
 ### What Staffix has that QuickFIX/J does not
 
