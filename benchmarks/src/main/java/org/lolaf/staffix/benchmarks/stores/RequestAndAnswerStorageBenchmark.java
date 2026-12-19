@@ -18,22 +18,15 @@ package org.lolaf.staffix.benchmarks.stores;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
-import org.lolaf.staffix.api.alerting.Probe;
-import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
@@ -52,7 +45,6 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -148,14 +140,13 @@ public class RequestAndAnswerStorageBenchmark {
         logger = droppingLogger.settings().instance();
         logger.start();
         FixSessionId sessionId = FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
-        Probes noProbes = new NoProbes();
         MessageTypeRegistry messageTypes = MessageTypeRegistry.Registry.getInstance(FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44));
-        FixSessionMessagesStore sessionStore = store.getStore(sessionId, noProbes);
-        FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes, noProbes);
+        FixSessionMessagesStore sessionStore = store.getStore(sessionId, NotReplicatedContext.NO_PROBES);
+        FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes, NotReplicatedContext.NO_PROBES);
         if (storage != Storage.DIRECT) {
             pipelines = storage.pipeline().instance();
             pipelines.start();
-            pipeline = pipelines.newPipeline(new Context(sessionId, messageTypes, clock, noProbes, sessionStore,
+            pipeline = pipelines.newPipeline(new NotReplicatedContext(sessionId, messageTypes, clock, sessionStore,
                     sessionLogger, droppingLogger.settings()));
         } else {
             pipeline = DirectMessagesPipeline.notReplicated(sessionStore, sessionLogger, clock);
@@ -200,96 +191,6 @@ public class RequestAndAnswerStorageBenchmark {
         long expected = 2 * (answerSeqNum - 1);
         if (droppingLogger.getLoggedMessages() != expected) {
             throw new IllegalStateException(droppingLogger.getLoggedMessages() + " messages logged of " + expected);
-        }
-    }
-
-    @RequiredArgsConstructor
-    private static class Context implements MessagesPipelineContext {
-
-        private final FixSessionId fixSessionId;
-        private final MessageTypeRegistry messageTypeRegistry;
-        private final Clock clock;
-        private final Probes probes;
-        private final FixSessionMessagesStore store;
-        private final FixMessagesLogger.Logger logger;
-        private final FixMessagesLoggerSettings loggerSettings;
-
-        @Override
-        public FixSessionId getFixSessionId() {
-            return fixSessionId;
-        }
-
-        @Override
-        public MessageTypeRegistry getMessageTypeRegistry() {
-            return messageTypeRegistry;
-        }
-
-        @Override
-        public Clock getClock() {
-            return clock;
-        }
-
-        @Override
-        public Probes getProbes() {
-            return probes;
-        }
-
-        @Override
-        public FixSessionMessagesStore getStore() {
-            return store;
-        }
-
-        @Override
-        public FixMessagesStoreSettings getStoreSettings() {
-            return NoOpMessagesStore.Settings.INSTANCE;
-        }
-
-        @Override
-        public FixMessagesLogger.Logger getLogger() {
-            return logger;
-        }
-
-        @Override
-        public FixMessagesLoggerSettings getLoggerSettings() {
-            return loggerSettings;
-        }
-
-        @Override
-        public FixSessionMessagesStore guard(FixSessionMessagesStore store) {
-            return store;
-        }
-
-        @Override
-        public FixMessagesLogger.Logger guard(FixMessagesLogger.Logger logger) {
-            return logger;
-        }
-
-        @Override
-        public ReplicationMode getReplicationMode() {
-            return ReplicationMode.NONE;
-        }
-
-        @Override
-        public SessionReplication replication(FixSessionMessagesStore store) {
-            throw new UnsupportedOperationException("Not replicated");
-        }
-    }
-
-    private static class NoProbes implements Probes {
-
-        @Override
-        public void add(Probe probe) {
-            // nothing to do
-        }
-
-        @Override
-        public boolean remove(String name) {
-            return false;
-        }
-
-        @Override
-        public List<Probe> list() {
-            return List.of();
         }
     }
 }

@@ -197,43 +197,43 @@ AsyncMessagesPipelineSettings.builder()
 
 Each figure says how many times longer the session thread's call takes than a typical call (p50) of the file store
 without sync: 3× is three times as long, so higher is slower. This is the unit of
-[Message stores](performance.md#message-stores), with the benchmark harness's own cost subtracted. They were taken
-with the async store, which this pipeline replaces and which appended to the same queue, in front of a store that drops
-every write, so these rows show the queue alone.
+[Message stores](performance.md#message-stores), with the benchmark harness's own cost subtracted. The pipeline is in
+front of a store and a logger that drop every write, so these rows show the queue alone: one append per message, which
+covers both.
 
 | queue on              | pretouching | batching | typical call (p50) | p99       | p99.9      | p99.99       |
 |-----------------------|-------------|----------|--------------------|-----------|------------|--------------|
-| tmpfs with huge pages | on          | yes      | about 3×           | about 8×  | about 25×  | about 220×   |
-| tmpfs with huge pages | on          | no       | about 7×           | about 10× | about 30×  | about 200×   |
-| disk                  | on          | yes      | about 3×           | about 9×  | about 40×  | about 350×   |
-| disk                  | on          | no       | about 6×           | about 11× | about 45×  | about 300×   |
-| tmpfs                 | on          | yes      | about 3×           | about 9×  | about 75×  | about 240×   |
-| tmpfs                 | on          | no       | about 4×           | about 9×  | about 75×  | about 260×   |
-| tmpfs                 | off         | yes      | about 3×           | about 40× | about 80×  | about 2,200× |
-| tmpfs                 | off         | no       | about 7×           | about 45× | about 80×  | about 2,600× |
-| tmpfs with huge pages | off         | yes      | about 3×           | about 9×  | about 35×  | about 6,700× |
-| tmpfs with huge pages | off         | no       | about 8×           | about 15× | about 60×  | about 6,600× |
-| disk                  | off         | yes      | about 3×           | about 11× | about 640× | about 1,100× |
-| disk                  | off         | no       | about 6×           | about 13× | about 650× | about 1,000× |
+| tmpfs with huge pages | on          | yes      | about 5×           | about 10× | about 15×  | about 160×   |
+| tmpfs with huge pages | on          | no       | about 9×           | about 14× | about 22×  | about 200×   |
+| disk                  | on          | yes      | about 5×           | about 10× | about 25×  | about 200×   |
+| disk                  | on          | no       | about 9×           | about 14× | about 35×  | about 230×   |
+| tmpfs                 | on          | yes      | about 5×           | about 12× | about 65×  | about 230×   |
+| tmpfs                 | on          | no       | about 9×           | about 15× | about 60×  | about 170×   |
+| tmpfs                 | off         | yes      | about 5×           | about 70× | about 140× | about 1,400× |
+| tmpfs                 | off         | no       | about 8×           | about 75× | about 145× | about 1,400× |
+| tmpfs with huge pages | off         | yes      | about 5×           | about 9×  | about 17×  | about 2,700× |
+| tmpfs with huge pages | off         | no       | about 9×           | about 15× | about 25×  | about 2,700× |
+| disk                  | off         | yes      | about 5×           | about 12× | about 690× | about 820×   |
+| disk                  | off         | no       | about 8×           | about 15× | about 700× | about 830×   |
 
-For scale, the file store without sync is 1× at p50 by definition, about 5× at p99 and about 10× at p99.9.
+For scale, the file store without sync is 1× at p50 by definition, about 2× at p99 and about 3× at p99.9.
 
 What it shows:
 
-- **Pretouching takes the page faults out of the slow calls.** Without it, tmpfs pays a page fault at the p99 (40 to
-  45×, against about 9× with it) and disk a block allocation at the p99.9 (about 650×, against 40 to 45×). Even with
-  it, the queue's p99.9 stays above the file store's: 25 to 75×, against about 10×.
-- **Huge pages are worth it only with pretouching.** With it they cut the p99.9 by about three on tmpfs. Without it they
-  fix the p99, because faults become rare, but the rarest calls each zero a huge page and are about three times slower
-  than on a plain tmpfs.
+- **Pretouching takes the page faults out of the slow calls.** Without it, tmpfs pays a page fault at the p99 (70 to
+  75×, against 12 to 15× with it) and disk a block allocation at the p99.9 (about 700×, against 25 to 35×). Even with
+  it, the queue's p99.9 stays above the file store's: 15 to 65×, against about 3×.
+- **Huge pages are worth it only with pretouching.** With it they cut the p99.9 by three to four on tmpfs. Without it
+  they fix the p99 and the p99.9, because faults become rare, but the rarest calls each zero a huge page and are about
+  twice as slow as on a plain tmpfs.
 - **With pretouching, disk beats a plain tmpfs at the p99.9** and loses only to tmpfs with huge pages.
-- **Batching lowers the typical call**, to half or less except on a plain tmpfs. Without batching, the typical call
-  is higher on tmpfs with huge pages than on the other file systems; unexplained so far.
+- **Batching lowers the typical call** to little more than half, wherever the queue is.
 
 <sub>JMH sample mode at 20,000 messages per second, 300-byte messages, pacing outside the timed call, pinned to six
-cores; disk is ext4 on NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages is a tmpfs mounted with `huge=within_size`, on
-which the kernel gave the queue huge pages for only part of its memory. Pretouching at its defaults. Ratios are
-rounded and moved by up to 2× between runs on the same machine. Raw results:
-[`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-11-15.json),
-[`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-11-15.json),
-[`Async`](../benchmarks/results/jmh-result-AsyncMessagesStoreBenchmark-2026-11-15.json).</sub>
+cores, JDK 26, 3 JVMs per row; disk is ext4 on NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages is a tmpfs mounted with
+`huge=within_size`, on which the kernel may give the queue huge pages for only part of its memory. Pretouching at its
+defaults. Ratios are rounded, the clock of that machine ticking every 10 ns, a third of the unit, and up to the p99.9
+the 3 JVMs differed by less than 2×. Raw results:
+[`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-12-19.json),
+[`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-12-19.json),
+[`Pipeline`](../benchmarks/results/jmh-result-AsyncMessagesPipelineBenchmark-2026-12-19.json).</sub>

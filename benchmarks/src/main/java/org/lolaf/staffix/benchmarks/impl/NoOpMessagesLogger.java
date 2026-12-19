@@ -110,7 +110,7 @@ public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLog
         }
     }
 
-    private static class SessionLogger extends Startable.VoidStartable<Logger> implements Logger {
+    private static class SessionLogger extends Startable.VoidStartable<Logger> implements BatchingLogger {
 
         private long loggedMessages;
 
@@ -122,6 +122,11 @@ public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLog
         @Override
         public void logOutgoing(UTCTime logTime, MessageType messageType, ByteBuffer message) {
             loggedMessages++;
+        }
+
+        @Override
+        public void logEvents(LogEvent[] logEvents, int eventsCount) {
+            loggedMessages += eventsCount;
         }
 
         @Override
