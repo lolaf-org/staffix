@@ -89,22 +89,54 @@ public interface FixMessageParserEventsListener {
 
     }
 
+    /**
+     * A message read whole was rejected, after {@link #onMessageDecodingFailed} reported it. Never called for a garbled
+     * message, which is ignored rather than rejected.
+     *
+     * @param messageType       the type of the message
+     * @param fixMessageDecoder a decoder that ignores every field, the message's own having been given to
+     *                          {@link #onMessageDecodingFailed}
+     * @param incomingSeqNum    its MsgSeqNum(34)
+     * @param rejects           every reason found, in the order they were found
+     */
     default void onMessageRejects(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, List<MessageReject> rejects) {
 
     }
 
+    /**
+     * The parser is done with a message read whole, whatever its outcome: the last event of that message.
+     *
+     * @param messageType             the type of the message
+     * @param payloadSize             the size of the whole message in bytes, from BeginString(8) to CheckSum(10)
+     * @param localReceiveTimeInNanos when it was received, on the monotonic clock
+     * @param localReceiveTime        when it was received
+     */
     default void onMessageDecodingEnd(MessageType messageType, int payloadSize, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
 
     }
 
+    /**
+     * The type of a message was read and its fields are about to be: the first event of that message. Called again when
+     * a message only partly received is read again from its start, and never for a type missing from the dictionary.
+     *
+     * @param messageType             the type of the message
+     * @param localReceiveTimeInNanos when it was received, on the monotonic clock
+     * @param localReceiveTime        when it was received
+     */
     default void onMessageDecodingStart(MessageType messageType, long localReceiveTimeInNanos, UTCTime localReceiveTime) {
 
     }
 
+    /**
+     * The listener that does nothing, used when nothing observes the parser.
+     */
     @NoArgsConstructor(access = AccessLevel.PRIVATE)
     final class VoidFixMessageParserEventsListener implements FixMessageParserEventsListener {
         private static final FixMessageParserEventsListener INSTANCE = new VoidFixMessageParserEventsListener();
 
+        /**
+         * @return the only instance, which holds no state
+         */
         public static FixMessageParserEventsListener getInstance() {
             return INSTANCE;
         }
