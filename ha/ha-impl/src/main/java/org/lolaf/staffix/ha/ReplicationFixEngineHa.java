@@ -194,6 +194,8 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
                         .syncFollowers(settings.getSyncFollowers())
                         .sendBuffers(settings.getSendBuffers())
                         .snapshotChunkBytes(settings.getSnapshotChunkBytes())
+                        .asyncBatchDelay(settings.getAsyncBatchDelay())
+                        .asyncAckInterval(settings.getAsyncAckInterval())
                         .senderIdleStrategy(settings.getSenderIdleStrategy())
                         .ackIdleStrategy(settings.getSyncAckIdleStrategy())
                         .build())

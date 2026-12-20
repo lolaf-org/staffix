@@ -376,6 +376,46 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     }
 
     @Test
+    void theLeaderHoldsTheWritesOfAnAsyncSessionForTheBatchDelay() {
+        Duration batchDelay = Duration.ofMillis(300);
+        a = tuned("a", settings -> settings.asyncBatchDelay(batchDelay));
+        startPairInSync();
+        await().until(() -> a.engine.meters.read("ha.follower.unsent") == 0);
+        long writtenAt = System.nanoTime();
+
+        a.store.storeNextIncomingSeqNum(7);
+
+        await().until(() -> b.engine.store(MAIN).writes.contains("incoming 7"));
+        assertThat(Duration.ofNanos(System.nanoTime() - writtenAt)).isGreaterThanOrEqualTo(batchDelay);
+    }
+
+    @Test
+    void theLeaderAsksForTheAcksOfAnAsyncSessionOncePerAckInterval() {
+        Duration ackInterval = Duration.ofMillis(300);
+        a = new Node("a", new RecordingEngine().with(MAIN), Duration.ofSeconds(1), 1,
+                settings -> settings.asyncAckInterval(ackInterval));
+        startPairInSync();
+        // the ack it gets may have been asked for before the write
+        writeAndAwaitAck(7);
+        long startedAt = System.nanoTime();
+
+        writeAndAwaitAck(8);
+        writeAndAwaitAck(9);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isGreaterThanOrEqualTo(ackInterval);
+    }
+
+    private void writeAndAwaitAck(long nextIncomingSeqNum) {
+        long ackedBefore = ackedOffset();
+        a.store.storeNextIncomingSeqNum(nextIncomingSeqNum);
+        await().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(1)).until(() -> ackedOffset() > ackedBefore);
+    }
+
+    private long ackedOffset() {
+        return a.ha.getNode().followers().getLaneStatuses().get(0).getAppliedOffset();
+    }
+
+    @Test
     void theMetersFollowTheReplicationOnBothNodes() {
         ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, sync(MAIN, false), new RecordingEngine.RecordingStore(), new RecordingProbes());
         store.start();

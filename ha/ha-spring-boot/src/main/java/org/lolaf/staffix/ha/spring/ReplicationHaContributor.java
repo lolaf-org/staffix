@@ -64,6 +64,8 @@ public class ReplicationHaContributor implements HaSettingsContributor {
         ifSet(props.getHeartbeatInterval(), settings::heartbeatInterval);
         ifSet(props.getSendBuffers(), settings::sendBuffers);
         ifSet(props.getSnapshotChunkBytes(), settings::snapshotChunkBytes);
+        ifSet(props.getAsyncBatchDelay(), settings::asyncBatchDelay);
+        ifSet(props.getAsyncAckInterval(), settings::asyncAckInterval);
         ifBusySpin(props.getSenderIdleStrategy(), settings::senderIdleStrategy);
         ifBusySpin(props.getSyncAckIdleStrategy(), settings::syncAckIdleStrategy);
         ifSet(props.getFollowerStoreWriterThreads(), settings::followerStoreWriterThreads);

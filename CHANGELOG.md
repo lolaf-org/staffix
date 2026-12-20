@@ -46,6 +46,10 @@ could mean.
   a session through the session's queue on its node, so a `SYNC_APPLIED` send waits for the follower to have queued the
   message, not stored it. The messages that node had left to log when it last led the session are then dropped, with a
   warning.
+- **High availability: two settings to spend less CPU on replicating `ASYNC` sessions.** `asyncBatchDelay` lets the
+  leader hold their writes for that long, to send more of them at once; none are held by default, since a failover may
+  lose up to the delay more of them. `asyncAckInterval`, 1 ms by default, is how often a follower acknowledges them. See
+  [High availability settings](docs/high-availability-settings.md).
 - **The admin API lists the messages pipelines a session can name**, as `messagesPipelines` in `v1/session-components`.
 - **An engine too old for its staffix admin console stops announcing itself.** It logs once which version the console
   needs, where it would retry for ever. `POST v1/announce` on the HTTP admin API, with the API's token, makes it announce
