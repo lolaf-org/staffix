@@ -77,6 +77,11 @@ could mean.
   as the decoding and encoding ones are by default, and the async wrapper no longer queues anything for it.
 - **A received message that completes a resend or is rejected is logged before what it triggers.** It was logged after
   the messages and events it led to, such as the reject; an admin message was already logged first.
+- **High availability: update all the nodes of a cluster together.** While its `ASYNC` sessions send without a pause, a
+  leader still on 0.9.2 takes a follower on 0.9.3 for a hung one, and drops it.
+- **High availability: replicating `ASYNC` sessions uses less CPU**, about 19 % less in our benchmark, leader and follower
+  together. The follower no longer acknowledges every write of theirs, but when the leader asks, once per
+  `asyncAckInterval`. The follower lag and acknowledgement latency metrics have fewer samples.
 - **High availability: a message a `SYNC` session sends while it has no connection no longer waits for the follower.**
   A leader failing before the follower received it loses it, though the counterparty never had it, and the next Logon
   waits for everything sent before it. See [Replication modes](docs/high-availability.md#replication-modes).
