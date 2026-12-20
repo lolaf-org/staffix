@@ -110,10 +110,10 @@ outlive the process.
 |-------------------------------------------------|--------------------|----------------|----------------|
 | in memory                                       | below 1×           | about 1×       | about 1×       |
 | file, no sync, on tmpfs or on disk              | 1×                 | about 2×       | about 3×       |
-| async, queue on tmpfs with huge pages, batching | about 5×           | about 10×      | about 15×      |
-| async, queue on disk, batching                  | about 5×           | about 10×      | about 25×      |
-| file, synced, on tmpfs                          | about 22×          | about 25×      | about 30×      |
-| file, synced, on disk                           | about 80,000×      | about 150,000× | about 275,000× |
+| async, queue on tmpfs with huge pages, batching | about 5×           | about 9×       | about 15×      |
+| async, queue on disk, batching                  | about 5×           | about 10×      | about 30×      |
+| file, synced, on tmpfs                          | about 22×          | about 27×      | about 42×      |
+| file, synced, on disk                           | about 80,000×      | about 150,000× | about 250,000× |
 
 What it shows:
 
@@ -129,20 +129,22 @@ What it shows:
   the session thread, the message reaching disk once the background write has happened. Behind a slow store it needs
   batching to keep up. Where to put its queue, and every other row:
   [Tuning the async queue](async-queue-tuning.md#measured).
-- **In a round trip, the async pipeline adds about 0.4 µs**: 11.4 µs against 10.9, busy-spinning, with both sessions
-  storing and logging every message through it instead of calling a store and a logger that do nothing.
+- **In a round trip, the async pipeline adds too little to measure at the median**: 10.2 µs against 10.1, busy-spinning,
+  with both sessions storing and logging every message through it instead of calling a store and a logger that do
+  nothing. The p99 shows it: 12.7 µs against 11.2.
 
 <sub>JMH sample mode at 20,000 messages per second, 300-byte messages, pacing outside the timed call; disk is ext4 on
 NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages a tmpfs mounted with `huge=within_size`. The async messages pipeline
 is in front of a store and a logger that drop every write, so its rows show the queue alone, with pretouching at its
-defaults. JDK 26, 3 JVMs per row, whose figures differed by less than 2×. Ratios are rounded, the clock of that machine
+defaults. JDK 26, 3 JVMs per row, whose figures differed by less than 2×, except at the p99.9 of the synced file on tmpfs
+(3.5×). Ratios are rounded, the clock of that machine
 ticking every 10 ns, a third of the unit. Raw results:
-[`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-12-19.json),
-[`Memory`](../benchmarks/results/jmh-result-MemoryMessagesStoreBenchmark-2026-12-19.json),
-[`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-12-19.json),
-[`Pipeline`](../benchmarks/results/jmh-result-AsyncMessagesPipelineBenchmark-2026-12-19.json),
+[`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-12-20.json),
+[`Memory`](../benchmarks/results/jmh-result-MemoryMessagesStoreBenchmark-2026-12-20.json),
+[`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-12-20.json),
+[`Pipeline`](../benchmarks/results/jmh-result-AsyncMessagesPipelineBenchmark-2026-12-20.json),
 and the round trip, on JDK 21,
-[`StoringRoundTrip`](../benchmarks/results/jmh-result-StoringRoundTripBenchmark-2026-12-19.json).</sub>
+[`StoringRoundTrip`](../benchmarks/results/jmh-result-StoringRoundTripBenchmark-2026-12-20.json).</sub>
 
 ### Monitoring
 

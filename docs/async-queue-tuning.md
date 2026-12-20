@@ -15,9 +15,9 @@ The directory decides what survives and what an append costs.
 
 | queue on                  | survives a process crash | survives a reboot | survives a power loss | p99.9 append, pretouching on |
 |---------------------------|--------------------------|-------------------|-----------------------|------------------------------|
-| disk                      | yes                      | yes               | no                    | 25 to 35×                    |
-| tmpfs                     | yes                      | no                | no                    | 60 to 65×                    |
-| **tmpfs with huge pages** | yes                      | no                | no                    | **15 to 22×**                |
+| disk                      | yes                      | yes               | no                    | 25 to 30×                    |
+| tmpfs                     | yes                      | no                | no                    | about 60×                    |
+| **tmpfs with huge pages** | yes                      | no                | no                    | **15 to 17×**                |
 
 The last column is the slowest append in a thousand, as a multiple of the typical call of the file store without
 sync, whose own p99.9 is about 3×. The full figures are under [Measured](#measured).
@@ -54,7 +54,7 @@ tmpfs gets huge pages) or `force` (every tmpfs does), so check it is neither.
 
 **Use huge pages only with pretouching on.** Each new huge page is zeroed when it is first touched, 2 MB at once:
 the pretouch thread pays for that out of sight, but without it the session thread does, and the rarest appends
-become about twice as slow as on a plain tmpfs (see [Measured](#measured)).
+become at least twice as slow as on a plain tmpfs (see [Measured](#measured)).
 
 **Huge pages are best effort.** When memory is fragmented the kernel quietly falls back to 4 KB pages. `ShmemHugePages`
 in `/proc/meminfo` shows how much tmpfs memory is in huge pages, and `ShmemPmdMapped` in `/proc/<pid>/smaps` how much of
@@ -203,37 +203,37 @@ covers both.
 
 | queue on              | pretouching | batching | typical call (p50) | p99       | p99.9      | p99.99       |
 |-----------------------|-------------|----------|--------------------|-----------|------------|--------------|
-| tmpfs with huge pages | on          | yes      | about 5×           | about 10× | about 15×  | about 160×   |
-| tmpfs with huge pages | on          | no       | about 9×           | about 14× | about 22×  | about 200×   |
-| disk                  | on          | yes      | about 5×           | about 10× | about 25×  | about 200×   |
-| disk                  | on          | no       | about 9×           | about 14× | about 35×  | about 230×   |
-| tmpfs                 | on          | yes      | about 5×           | about 12× | about 65×  | about 230×   |
-| tmpfs                 | on          | no       | about 9×           | about 15× | about 60×  | about 170×   |
-| tmpfs                 | off         | yes      | about 5×           | about 70× | about 140× | about 1,400× |
-| tmpfs                 | off         | no       | about 8×           | about 75× | about 145× | about 1,400× |
-| tmpfs with huge pages | off         | yes      | about 5×           | about 9×  | about 17×  | about 2,700× |
-| tmpfs with huge pages | off         | no       | about 9×           | about 15× | about 25×  | about 2,700× |
-| disk                  | off         | yes      | about 5×           | about 12× | about 690× | about 820×   |
-| disk                  | off         | no       | about 8×           | about 15× | about 700× | about 830×   |
+| tmpfs with huge pages | on          | yes      | about 5×           | about 9×  | about 15×  | about 150×   |
+| tmpfs with huge pages | on          | no       | about 7×           | about 12× | about 17×  | about 160×   |
+| disk                  | on          | yes      | about 5×           | about 10× | about 30×  | about 210×   |
+| disk                  | on          | no       | about 7×           | about 12× | about 25×  | about 180×   |
+| tmpfs                 | on          | yes      | about 5×           | about 11× | about 60×  | about 190×   |
+| tmpfs                 | on          | no       | about 8×           | about 14× | about 60×  | about 160×   |
+| tmpfs                 | off         | yes      | about 5×           | about 70× | about 140× | about 1,300× |
+| tmpfs                 | off         | no       | about 7×           | about 75× | about 140× | about 1,100× |
+| tmpfs with huge pages | off         | yes      | about 5×           | about 9×  | about 17×  | about 2,800× |
+| tmpfs with huge pages | off         | no       | about 7×           | about 12× | about 19×  | about 2,700× |
+| disk                  | off         | yes      | about 5×           | about 12× | about 690× | about 850×   |
+| disk                  | off         | no       | about 7×           | about 13× | about 690× | about 820×   |
 
 For scale, the file store without sync is 1× at p50 by definition, about 2× at p99 and about 3× at p99.9.
 
 What it shows:
 
 - **Pretouching takes the page faults out of the slow calls.** Without it, tmpfs pays a page fault at the p99 (70 to
-  75×, against 12 to 15× with it) and disk a block allocation at the p99.9 (about 700×, against 25 to 35×). Even with
-  it, the queue's p99.9 stays above the file store's: 15 to 65×, against about 3×.
+  75×, against 11 to 14× with it) and disk a block allocation at the p99.9 (about 690×, against 25 to 30×). Even with
+  it, the queue's p99.9 stays above the file store's: 15 to 60×, against about 3×.
 - **Huge pages are worth it only with pretouching.** With it they cut the p99.9 by three to four on tmpfs. Without it
-  they fix the p99 and the p99.9, because faults become rare, but the rarest calls each zero a huge page and are about
-  twice as slow as on a plain tmpfs.
+  they fix the p99 and the p99.9, because faults become rare, but the rarest calls each zero a huge page and are at
+  least twice as slow as on a plain tmpfs.
 - **With pretouching, disk beats a plain tmpfs at the p99.9** and loses only to tmpfs with huge pages.
-- **Batching lowers the typical call** to little more than half, wherever the queue is.
+- **Batching lowers the typical call** by about a third, wherever the queue is.
 
 <sub>JMH sample mode at 20,000 messages per second, 300-byte messages, pacing outside the timed call, pinned to six
 cores, JDK 26, 3 JVMs per row; disk is ext4 on NVMe, tmpfs is `/dev/shm`, tmpfs with huge pages is a tmpfs mounted with
 `huge=within_size`, on which the kernel may give the queue huge pages for only part of its memory. Pretouching at its
 defaults. Ratios are rounded, the clock of that machine ticking every 10 ns, a third of the unit, and up to the p99.9
 the 3 JVMs differed by less than 2×. Raw results:
-[`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-12-19.json),
-[`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-12-19.json),
-[`Pipeline`](../benchmarks/results/jmh-result-AsyncMessagesPipelineBenchmark-2026-12-19.json).</sub>
+[`NoOp`](../benchmarks/results/jmh-result-NoOpMessagesStoreBenchmark-2026-12-20.json),
+[`File`](../benchmarks/results/jmh-result-FileMessagesStoreBenchmark-2026-12-20.json),
+[`Pipeline`](../benchmarks/results/jmh-result-AsyncMessagesPipelineBenchmark-2026-12-20.json).</sub>
