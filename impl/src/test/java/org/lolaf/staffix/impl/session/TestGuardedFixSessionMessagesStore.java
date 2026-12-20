@@ -99,6 +99,15 @@ class TestGuardedFixSessionMessagesStore {
         return guarded.getProbe().getEvaluator().evaluate().map(Alert::getLevel);
     }
 
+    private void readsFail() {
+        doThrow(new FixSessionMessagesStore.StoreException("refusing to read")).when(store).find(anyLong(), anyLong(), any());
+    }
+
+    private static void readExpectingAFailure(GuardedFixSessionMessagesStore guarded) {
+        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
+                .isInstanceOf(FixSessionMessagesStore.StoreException.class);
+    }
+
     @Test
     void aMessageThatFailedOrWasSkippedCountsAsLostUntilAReset() {
         GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
@@ -222,11 +231,10 @@ class TestGuardedFixSessionMessagesStore {
     @Test
     void theAlertOfAReadFindingTheResourceDownDoesNotSayMessagesAreLost() {
         GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
-        doThrow(new FixSessionMessagesStore.StoreException("refusing to read")).when(store).find(anyLong(), anyLong(), any());
+        readsFail();
         available.set(false);
 
-        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
-                .isInstanceOf(FixSessionMessagesStore.StoreException.class);
+        readExpectingAFailure(guarded);
 
         await().until(() -> alertLevel(guarded).equals(Optional.of(AlertLevel.MAJOR)));
         assertThat(guarded.getProbe().getEvaluator().evaluate()).hasValueSatisfying(alert -> assertThat(alert.getMessage())
@@ -244,15 +252,6 @@ class TestGuardedFixSessionMessagesStore {
         assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
                 .isInstanceOf(FixSessionMessagesStore.StoreException.class)
                 .hasMessageStartingWith("Failed to call find() on messages store 'test store' of FIX session ");
-    }
-
-    private void readsFail() {
-        doThrow(new FixSessionMessagesStore.StoreException("refusing to read")).when(store).find(anyLong(), anyLong(), any());
-    }
-
-    private static void readExpectingAFailure(GuardedFixSessionMessagesStore guarded) {
-        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
-                .isInstanceOf(FixSessionMessagesStore.StoreException.class);
     }
 
     /**

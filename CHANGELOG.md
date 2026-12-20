@@ -88,12 +88,14 @@ could mean.
 - **A message that fails to be sent is logged as an event even when outgoing messages are not logged.** The event then
   leaves the message's content out. Nothing was logged before in that case.
 - **A custom high availability implementation replicates through `FixEngineHa.SessionReplication`.**
-  `FixEngineHa.replication` returns one in place of a `ReplicatingStore`. What the engine writes through its `getStore()`
-  is replicated by that store; what it stores itself, it then passes to `messageStored`, `nextIncomingSeqNumStored` or
-  `nextOutgoingSeqNumStored`. **Breaking** for an implementation of `FixEngineHa` other than staffix's own.
+  `FixEngineHa.newReplication` returns one, where `replicatingStore` returned a `ReplicatingStore`. What the engine writes
+  through its `getStore()` is replicated by that store; what it stores itself, it then passes to `messageStored`,
+  `nextIncomingSeqNumStored` or `nextOutgoingSeqNumStored`. **Breaking** for an implementation of `FixEngineHa` other than staffix's own.
 - **`FixMessageParser` takes a `FixMessageParserEventsListener` in place of a messages logger.** The listener gets each
   received message in `onMessageReceived`, and each field that failed to process in `onFieldProcessingFailed`, to log
-  them or not. **Breaking** for code building a parser itself.
+  them or not. `onMessageDecoded` and `onMessageDecodingFailed` are also given the message, as a last argument, and
+  `onMessageRejects` is no longer given the decoder. **Breaking** for code building a parser itself: a listener's method
+  without `@Override` still compiles with the old arguments, but is never called again.
 
 ### Removed
 
@@ -102,12 +104,18 @@ could mean.
   `staffix.messages-stores-async` and `staffix.messages-loggers-async` properties, and `staffix-messages-core-async` are
   gone. A session that named an async store or logger now names the store or logger it wrapped, and an async messages
   pipeline registered under `default` takes both off the session's thread; the queue size thresholds are set on its
-  readers, with `QueueSizeThresholdsSettings`. Four settings are renamed: `asyncQueueDirectory` is `queue.directory`,
-  `queueSizeThresholdsSettings` is `queueSizeThresholds`, `findWaitForEmptyQueueTimeout` is `findWaitTimeout` and
-  `readerThreadMaxEventsProcessingPerStore` is `readerThreadMaxEventsPerSession`. **Breaking**: the pipeline does not
-  read the old queues, so what is left in them is never stored or logged. Before upgrading, stop the engine with a
-  deadline long enough to empty them, and check that each queue's stop log line reports no unprocessed elements. See
+  readers, with `QueueSizeThresholdsSettings`. If only your logger was async, your store now goes through the queue too.
+  Five settings are renamed: `asyncQueueDirectory` is `queue.directory`, `queueSizeThresholdsSettings` is
+  `queueSizeThresholds`, `findWaitForEmptyQueueTimeout` is `findWaitTimeout` (`null`, which answered a resend without the
+  messages still queued, is refused), `readerThreadMaxEventsProcessingPerStore` is `readerThreadMaxEventsPerSession` and the logger's `logByteBufferSize` is `messageByteBufferSize`. The delay between two
+  checks of a store or logger that is down is now its own `resourceCheckInterval`, 5 seconds by default, in place of
+  `underlyingStoreResourceWatchTaskCheckDelay` and `underlyingLoggerResourceWatchTaskCheckDelay`. The counter
+  `async.queue.pretouch.missed.pages` replaces `async.store.pretouch.missed.pages` and
+  `async.logger.pretouch.missed.pages`: update the dashboards using them. **Breaking**: the pipeline does not read the old
+  queues, so what is left in them is never stored or logged. Before upgrading, stop the engine with a deadline long
+  enough to empty them, and check that each queue's stop log line reports no unprocessed elements. See
   [Taking I/O off the session thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
+- **`FixMessagesLogger.LogEventType` no longer has codes**, `getCode` and `from`, which nothing uses any more.
 
 ### Fixed
 
@@ -123,6 +131,12 @@ could mean.
   alongside a `startMe` still running, so the stop could fail, as with a `NullPointerException` from a store's
   resource check, and leave a thread running. A stop during a start now waits for it to end, past its deadline if need
   be.
+- **A component whose start failed on an `Error`, such as a missing class, can be started again.** It was left as starting
+  for good.
+- **Storing and logging asynchronously no longer keeps processors busy when there is nothing to write.** Each thread of the
+  async store and the async logger used a whole core unless it wrote in batches. Those of the async messages pipeline
+  sleep once their queues are empty, for up to 5 ms, so the first message after a quiet spell is stored and logged that
+  much later. See [Tuning the async queue](docs/async-queue-tuning.md).
 - **A stopped store or logger no longer checks its resource once more.** A store or logger stopped just as it found its
   resource down could still check it once after the stop, as a database query on a stopped JDBC store.
 - **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as

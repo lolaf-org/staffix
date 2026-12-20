@@ -18,6 +18,8 @@ package org.lolaf.staffix.pipeline.async;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
@@ -56,7 +58,6 @@ class TestAsyncReplicatedMessagesPipeline {
     @BeforeEach
     void setup() {
         fixture = new PipelineFixture();
-        when(fixture.context.getMessageTypeRegistry().find(ORDER.codeHash())).thenReturn(ORDER);
         replication = mock(SessionReplication.class);
         when(replication.getStore()).thenAnswer(made -> {
             replicatedStore = mock(FixSessionMessagesStore.class, delegatesTo(fixture.context.getReadByReplication()));
@@ -142,22 +143,18 @@ class TestAsyncReplicatedMessagesPipeline {
         fixture.assertLogged("EVENT write failed");
     }
 
-    @Test
-    void withoutAConnectionNeitherWaitsForTheFollower() {
-        for (ReplicationMode replicationMode : List.of(ReplicationMode.ASYNC, ReplicationMode.SYNC_RECEIVED)) {
-            PipelineFixture previous = fixture;
-            fixture = new PipelineFixture();
-            fixture.context.setSessionReplication(replication);
-            previous.close();
-            OutgoingMessagesPipeline outgoing = start(replicationMode);
+    @ParameterizedTest
+    @EnumSource(names = {"ASYNC", "SYNC_RECEIVED"})
+    void withoutAConnectionNeitherWaitsForTheFollower(ReplicationMode replicationMode) {
+        OutgoingMessagesPipeline outgoing = start(replicationMode);
 
-            outgoing.withoutConnection(ORDER, 1, message("offline"));
+        outgoing.withoutConnection(ORDER, 1, message("offline"));
 
-            verify(replication).messageStored(ORDER, 1, message("offline"));
-            verify(replication, never()).awaitReplicated();
-            fixture.assertStored("1:offline");
-            assertThat(fixture.logger.resource.writes).isEmpty();
-        }
+        verify(replication).messageStored(ORDER, 1, message("offline"));
+        verify(replication, never()).awaitReplicated();
+        fixture.assertStored("1:offline");
+        fixture.pipeline.getSession().logEvent(RECEIVED_AT, "after it");
+        fixture.assertLogged("EVENT after it");
     }
 
     @Test

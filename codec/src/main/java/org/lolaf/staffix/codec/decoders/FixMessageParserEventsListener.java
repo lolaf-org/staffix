@@ -46,7 +46,7 @@ public interface FixMessageParserEventsListener {
     }
 
     /**
-     * A decoder threw while it was given a field, which rejects the message.
+     * A decoder failed on a field for another reason than an illegal value, which rejects the message.
      *
      * @param messageType the type of the message
      * @param fieldTag    the field
@@ -77,7 +77,7 @@ public interface FixMessageParserEventsListener {
      *
      * @param messageType             the type of the message
      * @param fixMessageDecoder       its decoder
-     * @param incomingSeqNum          its MsgSeqNum(34)
+     * @param incomingSeqNum          its MsgSeqNum(34), -1 when it was not read
      * @param decodingFailureCause    why, a {@link org.lolaf.staffix.api.codec.NotEnoughDataException} for a message that
      *                                is read again once the rest of it arrives
      * @param localReceiveTimeInNanos when it was received, on the monotonic clock
@@ -93,13 +93,11 @@ public interface FixMessageParserEventsListener {
      * A message read whole was rejected, after {@link #onMessageDecodingFailed} reported it. Never called for a garbled
      * message, which is ignored rather than rejected.
      *
-     * @param messageType       the type of the message
-     * @param fixMessageDecoder a decoder that ignores every field, the message's own having been given to
-     *                          {@link #onMessageDecodingFailed}
-     * @param incomingSeqNum    its MsgSeqNum(34)
-     * @param rejects           every reason found, in the order they were found
+     * @param messageType    the type of the message
+     * @param incomingSeqNum its MsgSeqNum(34)
+     * @param rejects        every reason found, in the order they were found
      */
-    default void onMessageRejects(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, List<MessageReject> rejects) {
+    default void onMessageRejects(MessageType messageType, long incomingSeqNum, List<MessageReject> rejects) {
 
     }
 

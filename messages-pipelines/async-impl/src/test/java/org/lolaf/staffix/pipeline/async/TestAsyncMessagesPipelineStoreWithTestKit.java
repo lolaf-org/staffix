@@ -15,9 +15,7 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
-import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.msg.MessageType;
-import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.stores.messages.testkit.AbstractFixSessionMessagesStoreTest;
@@ -30,10 +28,10 @@ import java.util.Map;
 import java.util.function.BiPredicate;
 
 /**
- * The session's view of its store, through the pipeline, keeps the promises of a store.
+ * A store written through the queue keeps the promises of a store. Opened without its session, which starts and stops the
+ * same queued store as the session's pipeline.
  */
-class TestAsyncMessagesPipelineStoreWithTestKit
-        extends AbstractFixSessionMessagesStoreTest<TestAsyncMessagesPipelineStoreWithTestKit.PipelineStore> {
+class TestAsyncMessagesPipelineStoreWithTestKit extends AbstractFixSessionMessagesStoreTest<FixSessionMessagesStore> {
 
     private PipelineFixture fixture;
     private Map<FixSessionId, TestingFixSessionMessagesStore> stores;
@@ -62,86 +60,8 @@ class TestAsyncMessagesPipelineStoreWithTestKit
     }
 
     @Override
-    protected PipelineStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
-        fixture.context.setFixSessionId(sessionId);
-        fixture.context.setStore(stores.computeIfAbsent(sessionId, id -> new TestingFixSessionMessagesStore(messagesFilter)));
-        SessionPipeline session = fixture.pipelines.newPipeline(fixture.context).getSession();
-        return new PipelineStore(fixture.context.getGuarded(), session);
-    }
-
-    /**
-     * Starts and stops with the queue it needs.
-     */
-    static class PipelineStore implements FixSessionMessagesStore {
-
-        private final FixSessionMessagesStore store;
-        private final SessionPipeline session;
-
-        PipelineStore(FixSessionMessagesStore store, SessionPipeline session) {
-            this.store = store;
-            this.session = session;
-        }
-
-        @Override
-        public FixSessionMessagesStore start() {
-            session.start();
-            return this;
-        }
-
-        @Override
-        public FixSessionMessagesStore stop(Deadline stopDeadline) {
-            session.stop(stopDeadline);
-            return this;
-        }
-
-        @Override
-        public boolean isStarted() {
-            return session.isStarted();
-        }
-
-        @Override
-        public boolean filter(MessageType messageType, ByteBuffer message) {
-            return store.filter(messageType, message);
-        }
-
-        @Override
-        public void resetSequenceNumbers() {
-            store.resetSequenceNumbers();
-        }
-
-        @Override
-        public long getIncomingSeqNum() {
-            return store.getIncomingSeqNum();
-        }
-
-        @Override
-        public long getOutgoingSeqNum() {
-            return store.getOutgoingSeqNum();
-        }
-
-        @Override
-        public long getNextOutgoingSeqNum() {
-            return store.getNextOutgoingSeqNum();
-        }
-
-        @Override
-        public void storeNextIncomingSeqNum(long nextIncomingSeqNum) {
-            store.storeNextIncomingSeqNum(nextIncomingSeqNum);
-        }
-
-        @Override
-        public void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
-            store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
-        }
-
-        @Override
-        public void storeMessageSent(long outgoingSeqNum, ByteBuffer message) {
-            store.storeMessageSent(outgoingSeqNum, message);
-        }
-
-        @Override
-        public void find(long startSequenceNumber, long stopSequenceNumber, StoreMessagesConsumer consumer) {
-            store.find(startSequenceNumber, stopSequenceNumber, consumer);
-        }
+    protected FixSessionMessagesStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+        FixSessionMessagesStore store = stores.computeIfAbsent(sessionId, id -> new TestingFixSessionMessagesStore(messagesFilter));
+        return fixture.pipelines.newStore(sessionId, store, fixture.context.getStoreSettings(), fixture.context.getProbes());
     }
 }

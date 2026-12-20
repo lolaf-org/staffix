@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl.session;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.betty.api.io.IOWriter;
 import org.lolaf.betty.api.io.ReleasableMessageSendingContext;
 import org.lolaf.ringos.rb.RingBuffer;
@@ -60,9 +61,7 @@ class FixSessionFixMessageContext implements IOWriter.ByteBufferBuilder, Releasa
     private Object messageSendOperationCallbackParam2;
     private long outgoingSeqNum;
     private ByteBuffer message;
-    /**
-     * Null unless the answer to the message is timed.
-     */
+    @Nullable
     private Runnable rightBeforeTimedWrite;
     private int approxMessageSize;
 

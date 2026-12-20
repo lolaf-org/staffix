@@ -16,6 +16,7 @@
 package org.lolaf.staffix.pipeline.async.spring;
 
 import net.openhft.chronicle.queue.RollCycles;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -43,8 +44,13 @@ class TestAsyncMessagesPipelineAutoConfiguration {
     private static final FixSessionId FIX_SESSION_ID = FixSessionId.of("test", FixRegularVersion.VERSION_44, "sender", "target");
     private static final String MAIN = "staffix.messages-pipelines-async.instances.main.";
 
-    private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AsyncMessagesPipelineAutoConfiguration.class));
+    private ApplicationContextRunner runner;
+
+    @BeforeEach
+    void setup() {
+        runner = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(AsyncMessagesPipelineAutoConfiguration.class));
+    }
 
     @Test
     void bindsEverySetting() {
@@ -118,7 +124,7 @@ class TestAsyncMessagesPipelineAutoConfiguration {
                     registry.put("main", AsyncMessagesPipelineSettings.builder().instanceId("main").build());
 
                     assertThatThrownBy(() -> context.getBean(AsyncMessagesPipelineContributor.class).contribute(registry))
-                            .hasMessage("Two messages pipelines are configured under the instance id 'main'");
+                            .hasMessage("staffix.messages-pipelines-async.instances.main collides with another messages pipeline contributor for the same key");
                 });
     }
 

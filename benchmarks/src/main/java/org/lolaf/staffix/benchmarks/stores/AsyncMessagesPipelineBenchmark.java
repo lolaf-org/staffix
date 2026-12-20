@@ -16,27 +16,20 @@
 package org.lolaf.staffix.benchmarks.stores;
 
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
-import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
-import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
 import org.lolaf.staffix.benchmarks.impl.CallPacer;
+import org.lolaf.staffix.benchmarks.impl.Directories;
 import org.lolaf.staffix.benchmarks.impl.NoOpMessagesLogger;
 import org.lolaf.staffix.benchmarks.stores.AbstractMessagesStoreBenchmark.FileSystem;
-import org.lolaf.staffix.impl.session.ClockImpl;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
 import org.openjdk.jmh.annotations.*;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -85,7 +78,6 @@ public class AsyncMessagesPipelineBenchmark {
     int messageSize;
 
     private NoOpMessagesLogger logger;
-    private FixMessagesStore store;
     private MessagesPipelines pipelines;
     private MessagesPipeline pipeline;
     private OutgoingMessagesPipeline outgoing;
@@ -94,19 +86,16 @@ public class AsyncMessagesPipelineBenchmark {
     private CallPacer pacer;
 
     @Setup(Level.Trial)
-    public void start() throws IOException {
-        deleteQueue();
+    public void start() {
+        Directories.delete(queueDirectory());
         seqNum = 1;
         byte[] bytes = new byte[messageSize];
         Arrays.fill(bytes, (byte) 'X');
         message = ByteBuffer.wrap(bytes);
-        store = new NoOpMessagesStore();
-        store.start();
         logger = new NoOpMessagesLogger();
-        logger.start();
         pipelines = pipelineSettings().instance();
         pipelines.start();
-        pipeline = pipelines.newPipeline(context());
+        pipeline = pipelines.newPipeline(new NotReplicatedContext(logger));
         outgoing = pipeline.getOutgoing();
         pipeline.getSession().start();
     }
@@ -122,16 +111,6 @@ public class AsyncMessagesPipelineBenchmark {
                 .storeReader(StoreReaderSettings.builder().eventsBatching(eventsBatching).build())
                 .loggerReader(LoggerReaderSettings.builder().eventsBatching(eventsBatching).build())
                 .build();
-    }
-
-    private NotReplicatedContext context() {
-        FixSessionId sessionId = FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
-        MessageTypeRegistry messageTypes = MessageTypeRegistry.Registry.getInstance(
-                FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44));
-        FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes,
-                NotReplicatedContext.NO_PROBES);
-        return new NotReplicatedContext(sessionId, messageTypes, ClockImpl.get(),
-                store.getStore(sessionId, NotReplicatedContext.NO_PROBES), sessionLogger, logger.settings());
     }
 
     @Setup(Level.Iteration)
@@ -150,19 +129,13 @@ public class AsyncMessagesPipelineBenchmark {
     }
 
     @TearDown(Level.Trial)
-    public void stop() throws IOException {
+    public void stop() {
         pipeline.getSession().stop(Deadline.of(DRAIN_TIMEOUT));
         pipelines.stop(Deadline.of(DRAIN_TIMEOUT));
-        logger.stop(Deadline.of(DRAIN_TIMEOUT));
-        store.stop(Deadline.of(DRAIN_TIMEOUT));
-        deleteQueue();
+        Directories.delete(queueDirectory());
         if (logger.getLoggedMessages() != seqNum - 1) {
             throw new IllegalStateException(logger.getLoggedMessages() + " messages logged of " + (seqNum - 1));
         }
-    }
-
-    private void deleteQueue() throws IOException {
-        AbstractMessagesStoreBenchmark.deleteDirectory(queueDirectory());
     }
 
     private Path queueDirectory() {

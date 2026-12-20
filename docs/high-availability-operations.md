@@ -134,7 +134,8 @@ the FIX side busy spinning. Round trip in µs, mean / p99:
 | sender and waiter | 35 / 41 | 73 / 86 |
 | sender, waiter and network threads | 28 / 31 | 51 / 56 |
 
-For comparison, the same round trip is 11 µs without replication and 15 µs with `ASYNC`.
+For comparison, the same round trip is 11 µs without replication and 12 µs with `ASYNC`, 12 and 15 µs beside a busy
+session.
 
 - **Spin all three, or none.** Spinning the sender or the waiter alone saves a few µs; spinning the network threads
   too is what pays. Each spinning thread needs a core of its own: pin them, or keep their count below the free cores,

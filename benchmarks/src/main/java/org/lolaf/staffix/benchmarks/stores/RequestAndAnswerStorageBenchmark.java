@@ -17,30 +17,22 @@ package org.lolaf.staffix.benchmarks.stores;
 
 import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
-import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
-import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
 import org.lolaf.staffix.benchmarks.impl.CallPacer;
+import org.lolaf.staffix.benchmarks.impl.Directories;
 import org.lolaf.staffix.benchmarks.impl.NoOpMessagesLogger;
 import org.lolaf.staffix.benchmarks.stores.AbstractMessagesStoreBenchmark.FileSystem;
-import org.lolaf.staffix.impl.pipeline.DirectMessagesPipeline;
-import org.lolaf.staffix.impl.session.ClockImpl;
+import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.openjdk.jmh.annotations.*;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -49,8 +41,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * What a session's thread pays to store and log one request received and its answer, sent from the callback: the calls
- * a session makes to its messages pipeline, in its order. The store and the logger drop everything, so only what is in front of them is
- * measured. Paced as {@link AbstractMessagesStoreBenchmark} is.
+ * a session makes to its messages pipeline, in its order. The store and the logger drop everything, so only what is in
+ * front of them is measured. Paced as {@link AbstractMessagesStoreBenchmark} is.
  */
 @Warmup(iterations = 3, time = 5)
 @Measurement(iterations = 5, time = 5)
@@ -87,19 +79,23 @@ public class RequestAndAnswerStorageBenchmark {
 
         private final FileSystem queuesFileSystem;
 
-        private AsyncMessagesPipelineSettings pipeline() {
+        private MessagesPipelines newPipelines() {
+            if (this == DIRECT) {
+                return new DirectMessagesPipelines();
+            }
             return AsyncMessagesPipelineSettings.builder()
                     .queue(AsyncQueueSettings.builder().directory(queuesDirectory().toString()).build())
-                    .build();
+                    .build()
+                    .instance();
         }
 
         private Path queuesDirectory() {
             return queuesFileSystem.directory("request-and-answer");
         }
 
-        private void cleanUp() throws IOException {
+        private void cleanUp() {
             if (this != DIRECT) {
-                AbstractMessagesStoreBenchmark.deleteDirectory(queuesDirectory());
+                Directories.delete(queuesDirectory());
             }
         }
     }
@@ -111,9 +107,7 @@ public class RequestAndAnswerStorageBenchmark {
     @Param({"300"})
     int messageSize;
 
-    private NoOpMessagesLogger droppingLogger;
-    private FixMessagesStore store;
-    private FixMessagesLogger logger;
+    private NoOpMessagesLogger logger;
     private MessagesPipelines pipelines;
     private MessagesPipeline pipeline;
     private OutgoingMessagesPipeline outgoing;
@@ -127,30 +121,18 @@ public class RequestAndAnswerStorageBenchmark {
     private CallPacer pacer;
 
     @Setup(Level.Trial)
-    public void start() throws Exception {
+    public void start() {
         storage.cleanUp();
-        clock = ClockImpl.get();
         requestSeqNum = 1;
         answerSeqNum = 1;
         request = message();
         answer = message();
-        droppingLogger = new NoOpMessagesLogger();
-        store = NoOpMessagesStore.Settings.INSTANCE.instance();
-        store.start();
-        logger = droppingLogger.settings().instance();
-        logger.start();
-        FixSessionId sessionId = FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
-        MessageTypeRegistry messageTypes = MessageTypeRegistry.Registry.getInstance(FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44));
-        FixSessionMessagesStore sessionStore = store.getStore(sessionId, NotReplicatedContext.NO_PROBES);
-        FixMessagesLogger.Logger sessionLogger = logger.getLogger("engine", "instance", sessionId, messageTypes, NotReplicatedContext.NO_PROBES);
-        if (storage != Storage.DIRECT) {
-            pipelines = storage.pipeline().instance();
-            pipelines.start();
-            pipeline = pipelines.newPipeline(new NotReplicatedContext(sessionId, messageTypes, clock, sessionStore,
-                    sessionLogger, droppingLogger.settings()));
-        } else {
-            pipeline = DirectMessagesPipeline.notReplicated(sessionStore, sessionLogger, clock);
-        }
+        logger = new NoOpMessagesLogger();
+        NotReplicatedContext context = new NotReplicatedContext(logger);
+        clock = context.getClock();
+        pipelines = storage.newPipelines();
+        pipelines.start();
+        pipeline = pipelines.newPipeline(context);
         outgoing = pipeline.getOutgoing();
         incoming = pipeline.getIncoming();
         pipeline.getSession().start();
@@ -174,23 +156,19 @@ public class RequestAndAnswerStorageBenchmark {
     }
 
     @Benchmark
-    public void requestAndAnswer() throws Exception {
+    public void requestAndAnswer() {
         outgoing.afterWrite(MessageTypes.Quote, answerSeqNum++, answer.rewind());
         incoming.onApplicationMessageHandled(MessageTypes.QuoteRequest, ++requestSeqNum, receivedAt, request.rewind());
     }
 
     @TearDown(Level.Trial)
-    public void stop() throws Exception {
+    public void stop() {
         pipeline.getSession().stop(Deadline.of(DRAIN_TIMEOUT));
-        if (pipelines != null) {
-            pipelines.stop(Deadline.of(DRAIN_TIMEOUT));
-        }
-        logger.stop(Deadline.of(DRAIN_TIMEOUT));
-        store.stop(Deadline.of(DRAIN_TIMEOUT));
+        pipelines.stop(Deadline.of(DRAIN_TIMEOUT));
         storage.cleanUp();
         long expected = 2 * (answerSeqNum - 1);
-        if (droppingLogger.getLoggedMessages() != expected) {
-            throw new IllegalStateException(droppingLogger.getLoggedMessages() + " messages logged of " + expected);
+        if (logger.getLoggedMessages() != expected) {
+            throw new IllegalStateException(logger.getLoggedMessages() + " messages logged of " + expected);
         }
     }
 }

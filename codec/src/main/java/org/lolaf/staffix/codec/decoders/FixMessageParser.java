@@ -893,7 +893,7 @@ public class FixMessageParser {
 
         void processRejectsIfNeeded() {
             if (messageRejects != null) {
-                fixMessageParserEventsListener.onMessageRejects(messageType, fixMessageDecoder, msgSeqNum, messageRejects);
+                fixMessageParserEventsListener.onMessageRejects(messageType, msgSeqNum, messageRejects);
             }
         }
 

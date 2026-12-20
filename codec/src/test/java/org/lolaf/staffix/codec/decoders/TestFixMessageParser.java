@@ -184,10 +184,10 @@ class TestFixMessageParser {
         });
 
         doAnswer(invocationOnMock -> {
-            List<MessageReject> rejects = invocationOnMock.getArgument(3, List.class);
+            List<MessageReject> rejects = invocationOnMock.getArgument(2, List.class);
             messageRejects.addAll(rejects);
             return null;
-        }).when(fixMessageParserEventsListener).onMessageRejects(any(), any(), anyLong(), any());
+        }).when(fixMessageParserEventsListener).onMessageRejects(any(), anyLong(), any());
 
         validationSettings = FixSessionSettings.ValidationSettings.builder()
                 .validateChecksum(true)

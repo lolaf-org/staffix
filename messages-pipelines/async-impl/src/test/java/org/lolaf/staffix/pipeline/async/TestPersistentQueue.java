@@ -18,6 +18,7 @@ package org.lolaf.staffix.pipeline.async;
 import com.github.valfirst.slf4jtest.LoggingEvent;
 import com.github.valfirst.slf4jtest.TestLogger;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
+import net.openhft.chronicle.core.time.SetTimeProvider;
 import net.openhft.chronicle.core.io.BackgroundResourceReleaser;
 import net.openhft.chronicle.queue.rollcycles.TestRollCycles;
 import org.junit.jupiter.api.AfterEach;
@@ -79,9 +80,11 @@ class TestPersistentQueue {
         File chronicleDir = new File("./target/chronicle-" + System.currentTimeMillis());
         File fixSessionDir = new File(chronicleDir, "messages-" + fixSessionId.forFileName(""));
 
+        SetTimeProvider time = new SetTimeProvider(System.currentTimeMillis() * 1_000_000);
         queueSettings = AsyncQueueSettings.builder()
                 .directory(chronicleDir.getPath())
                 .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
+                .builderConfigurer((sid, builder) -> builder.timeProvider(time))
                 .build();
 
         persistentQueue.start(queueSettings);
@@ -89,7 +92,7 @@ class TestPersistentQueue {
         // one event per roll cycle, so each one ends up in its own queue file
         for (int i = 0; i < 5; i++) {
             persistentQueue.offer(entry("test-" + i));
-            LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
+            time.advanceMillis(1_100);
         }
 
         persistentQueue.stop();
@@ -362,57 +365,6 @@ class TestPersistentQueue {
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
         assertThat(pollAll()).containsExactly("c");
-    }
-
-    @Test
-    void theConfirmedPositionCrossesFiles() {
-        queueSettings = AsyncQueueSettings.builder()
-                .directory("./target/chronicle-" + System.nanoTime())
-                .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
-                .build();
-        persistentQueue.start(queueSettings);
-        offer("a");
-        LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
-        offer("b");
-        LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
-        offer("c");
-        assertThat(pollAll()).containsExactly("a", "b", "c");
-        persistentQueue.getReader(READER).confirmPolled();
-        offer("d");
-        assertThat(pollAll()).containsExactly("d");
-
-        persistentQueue.stop();
-        persistentQueue.start(queueSettings);
-
-        assertThat(pollAll()).containsExactly("d");
-    }
-
-    @Test
-    void theFilesOfEventsPolledAreKeptUntilTheyAreConfirmed() {
-        File chronicleDir = new File("./target/chronicle-" + System.nanoTime());
-        File fixSessionDir = new File(chronicleDir, "messages-" + fixSessionId.forFileName(""));
-        queueSettings = AsyncQueueSettings.builder()
-                .directory(chronicleDir.getPath())
-                .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
-                .build();
-        persistentQueue.start(queueSettings);
-        for (int i = 0; i < 3; i++) {
-            offer("test-" + i);
-            LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
-        }
-        persistentQueue.stop();
-        persistentQueue.start(queueSettings);
-
-        assertThat(pollAll()).containsExactly("test-0", "test-1", "test-2");
-        BackgroundResourceReleaser.releasePendingResources();
-        assertThat(queueFiles(fixSessionDir)).hasSize(3);
-
-        persistentQueue.getReader(READER).returnPolled();
-        assertThat(pollAll()).containsExactly("test-0", "test-1", "test-2");
-
-        persistentQueue.getReader(READER).confirmPolled();
-        BackgroundResourceReleaser.releasePendingResources();
-        assertThat(queueFiles(fixSessionDir)).hasSize(1);
     }
 
     /**

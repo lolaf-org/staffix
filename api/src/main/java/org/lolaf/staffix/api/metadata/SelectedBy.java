@@ -70,7 +70,8 @@ public @interface SelectedBy {
          */
         DEFAULT_INSTANCE,
         /**
-         * The instance registered under {@code default}, or none without one, named or not.
+         * The instance registered under {@code default}, or none if there is none, even when the setting names
+         * {@code default}.
          */
         DEFAULT_INSTANCE_IF_REGISTERED,
         /**

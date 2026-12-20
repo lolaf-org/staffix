@@ -32,7 +32,6 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 final class QueueReader {
 
-    @Getter(AccessLevel.PACKAGE)
     private final PersistentQueue queue;
     private final FixSessionId fixSessionId;
     @Getter(AccessLevel.PACKAGE)

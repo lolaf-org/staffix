@@ -23,14 +23,9 @@ import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Setup;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * {@link StaffixEngine} storing and logging every message of both its sessions, into a store and a logger dropping
@@ -77,7 +72,7 @@ public class StoringStaffixEngine extends StaffixEngine {
 
     @Override
     void fixEngineSetup(FixEngineSettings fixEngineSettings) {
-        deleteQueues();
+        Directories.delete(QUEUES_DIRECTORY);
         super.fixEngineSetup(fixEngineSettings);
     }
 
@@ -95,20 +90,10 @@ public class StoringStaffixEngine extends StaffixEngine {
     @Override
     void shutdownEngine() throws Exception {
         super.shutdownEngine();
-        deleteQueues();
+        Directories.delete(QUEUES_DIRECTORY);
         long expected = roundTrips * LOGGED_MESSAGES_PER_ROUND_TRIP;
         if (droppingLogger.getLoggedMessages() < expected) {
             throw new IllegalStateException(droppingLogger.getLoggedMessages() + " messages logged of at least " + expected);
-        }
-    }
-
-    private static void deleteQueues() {
-        if (Files.exists(QUEUES_DIRECTORY)) {
-            try (Stream<Path> files = Files.walk(QUEUES_DIRECTORY)) {
-                files.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
         }
     }
 }

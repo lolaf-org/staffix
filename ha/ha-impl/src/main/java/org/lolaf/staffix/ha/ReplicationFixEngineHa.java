@@ -133,7 +133,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
     }
 
     @Override
-    public SessionReplication replication(FixSessionSettings sessionSettings, FixSessionMessagesStore store, Probes probes) {
+    public SessionReplication newReplication(FixSessionSettings sessionSettings, FixSessionMessagesStore store, Probes probes) {
         ReplicatedSession known = sessions.find(sessionSettings.getFixSessionId(), sessionSettings.getFixSessionType());
         ReplicationMode previousMode = known == null ? null : known.getConfig().getReplicationMode();
         ReplicatedSession session = sessions.register(sessionSettings, store);

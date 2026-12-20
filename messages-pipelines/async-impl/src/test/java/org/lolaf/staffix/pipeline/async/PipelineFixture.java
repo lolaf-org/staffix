@@ -46,6 +46,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -142,6 +143,24 @@ class PipelineFixture implements AutoCloseable {
         pipeline = pipelines.newPipeline(context);
     }
 
+    /**
+     * Another session, with its own store and logger, on the threads of this one; not started.
+     */
+    PipelineFixture otherSession() {
+        PipelineFixture other = new PipelineFixture();
+        other.context.setFixSessionId(FixSessionId.of("other", FixRegularVersion.VERSION_44, "SENDER", "TARGET"));
+        other.pipeline = pipelines.newPipeline(other.context);
+        return other;
+    }
+
+    static List<String> threadsNamed(String prefix) {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(Thread::isAlive)
+                .map(Thread::getName)
+                .filter(name -> name.startsWith(prefix))
+                .collect(Collectors.toList());
+    }
+
     void stop(Deadline deadline) {
         pipeline.getSession().stop(deadline);
     }
@@ -187,6 +206,8 @@ class PipelineFixture implements AutoCloseable {
         Context(FixSessionMessagesStore store, FixMessagesLogger.Logger logger, Map<String, Probe> probesByName) {
             this.fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
             this.messageTypeRegistry = mock(MessageTypeRegistry.class);
+            when(messageTypeRegistry.find(ORDER.codeHash())).thenReturn(ORDER);
+            when(messageTypeRegistry.find(HEARTBEAT.codeHash())).thenReturn(HEARTBEAT);
             this.clock = Clock.VoidClock.getInstance();
             this.probes = mock(Probes.class);
             doAnswer(added -> probesByName.put(added.<Probe>getArgument(0).getName(), added.getArgument(0))).when(probes).add(any());
@@ -214,7 +235,7 @@ class PipelineFixture implements AutoCloseable {
         }
 
         @Override
-        public SessionReplication replication(FixSessionMessagesStore store) {
+        public SessionReplication newReplication(FixSessionMessagesStore store) {
             readByReplication = store;
             return sessionReplication;
         }

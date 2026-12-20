@@ -19,8 +19,8 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.pipeline.async.thread.StoppableThread;
 
 import java.time.Duration;
-import java.util.IdentityHashMap;
-import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.locks.LockSupport;
 
@@ -34,28 +34,20 @@ public final class PretouchThread implements Runnable {
 
     private final long intervalNanos;
     private final StoppableThread thread;
-    private final Map<Object, Pretouchable> queuesByOwner;
-    private volatile Pretouchable[] queuesArray;
+    private final Set<Pretouchable> queues;
 
     public PretouchThread(String instanceId, ThreadFactory threadFactory, Duration interval) {
         this.intervalNanos = interval.toNanos();
         this.thread = new StoppableThread("Staffix-async-queue-pretoucher-" + instanceId, threadFactory, this);
-        this.queuesByOwner = new IdentityHashMap<>();
-        this.queuesArray = new Pretouchable[0];
+        this.queues = new CopyOnWriteArraySet<>();
     }
 
-    public synchronized void add(Object owner, Pretouchable queue) {
-        queuesByOwner.putIfAbsent(owner, queue);
-        publishQueues();
+    public void add(Pretouchable queue) {
+        queues.add(queue);
     }
 
-    public synchronized void remove(Object owner) {
-        queuesByOwner.remove(owner);
-        publishQueues();
-    }
-
-    private void publishQueues() {
-        queuesArray = queuesByOwner.values().stream().distinct().toArray(Pretouchable[]::new);
+    public void remove(Pretouchable queue) {
+        queues.remove(queue);
     }
 
     public void start() {
@@ -69,7 +61,7 @@ public final class PretouchThread implements Runnable {
     @Override
     public void run() {
         while (thread.isRunning()) {
-            for (Pretouchable queue : queuesArray) {
+            for (Pretouchable queue : queues) {
                 queue.pretouch();
             }
             LockSupport.parkNanos(intervalNanos);

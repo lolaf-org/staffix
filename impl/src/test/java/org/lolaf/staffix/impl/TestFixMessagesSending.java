@@ -606,10 +606,7 @@ class TestFixMessagesSending extends AbstractFixTests {
      */
     @Test
     void aMessageSentWhileDisconnectedIsStoredAndOutlivesTheReconnection() {
-                logonClient();
-
-        fixInitiatorSession.logoutPermanently("sending while down");
-        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        logonThenDisconnectClient();
 
         long seqNumOfOfflineMessage = getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum();
         EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
@@ -652,9 +649,7 @@ class TestFixMessagesSending extends AbstractFixTests {
     }
 
     private void sendWhileDisconnected(String subject) {
-        logonClient();
-        fixInitiatorSession.logoutPermanently("sending while down");
-        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        logonThenDisconnectClient();
         EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
         encoder.begin().setSubject(subject);
         fixInitiatorSession.send(encoder, null);
@@ -666,9 +661,7 @@ class TestFixMessagesSending extends AbstractFixTests {
      */
     @Test
     void aReusableEncoderSentWhileDisconnectedIsFreeWhenSendReturns() {
-        logonClient();
-        fixInitiatorSession.logoutPermanently("sending while down");
-        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        logonThenDisconnectClient();
         long firstSeqNum = getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum();
         EmailEncoder reusable = fixInitiatorSession.newEncoder(EmailEncoder.class).asReusable();
 

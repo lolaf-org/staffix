@@ -16,6 +16,7 @@
 package org.lolaf.staffix.pipeline.async;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore.BatchingFixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -39,6 +40,7 @@ class RecordingStore implements BatchingFixSessionMessagesStore {
     final List<String> lifecycle;
     volatile BiPredicate<MessageType, ByteBuffer> filter;
     final List<Integer> batchSizes;
+    volatile FixSessionsMonitoringContext meters;
     private volatile long incomingSeqNum;
     private volatile long outgoingSeqNum;
     private volatile boolean started;
@@ -126,6 +128,11 @@ class RecordingStore implements BatchingFixSessionMessagesStore {
     @Override
     public long getNextOutgoingSeqNum() {
         throw new UnsupportedOperationException("The pipeline numbers the messages from memory");
+    }
+
+    @Override
+    public void onSessionMeters(FixSessionsMonitoringContext meters) {
+        this.meters = meters;
     }
 
     @Override

@@ -16,10 +16,7 @@
 package org.lolaf.staffix.benchmarks.stores;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.alerting.Probe;
-import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
@@ -35,17 +32,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
  * Times {@code storeMessageSent} as a session calls it, one message at a time, for every store alike. The calls are
- * paced, outside the timing, so that a store writing behind the call, such as the async one, keeps a bounded queue;
- * 0 messages per second does not pace.
+ * paced, outside the timing, as those of {@link AsyncMessagesPipelineBenchmark} are to keep its queue short; 0 messages
+ * per second does not pace.
  */
-@Slf4j
 @Warmup(iterations = 2, time = 3)
 @Measurement(iterations = 3, time = 5)
 @Fork(value = 1, jvmArgsPrepend = {
@@ -141,7 +135,8 @@ public abstract class AbstractMessagesStoreBenchmark {
         cleanUp();
         store = newStore();
         store.start();
-        sessionStore = store.getStore(FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET"), new NoProbes());
+        sessionStore = store.getStore(FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET"),
+                NotReplicatedContext.NO_PROBES);
         sessionStore.start();
         afterStart();
         byte[] bytes = new byte[messageSize];
@@ -166,43 +161,10 @@ public abstract class AbstractMessagesStoreBenchmark {
         afterStore();
     }
 
-    @TearDown(Level.Iteration)
-    public void logPendingWrites() {
-        long pending = sessionStore.getPendingWrites();
-        if (pending > 0) {
-            log.info("{} of {} writes still pending", pending, seqNum - 1);
-        }
-    }
-
     @TearDown(Level.Trial)
     public void stopStore() throws Exception {
         sessionStore.stop(Deadline.immediate());
         store.stop(Deadline.of(Duration.ofSeconds(5)));
         cleanUp();
-    }
-
-    static void deleteDirectory(Path directory) throws IOException {
-        if (Files.exists(directory)) {
-            try (Stream<Path> files = Files.walk(directory)) {
-                files.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
-            }
-        }
-    }
-
-    private static class NoProbes implements Probes {
-
-        @Override
-        public void add(Probe probe) {
-        }
-
-        @Override
-        public boolean remove(String name) {
-            return false;
-        }
-
-        @Override
-        public List<Probe> list() {
-            return List.of();
-        }
     }
 }

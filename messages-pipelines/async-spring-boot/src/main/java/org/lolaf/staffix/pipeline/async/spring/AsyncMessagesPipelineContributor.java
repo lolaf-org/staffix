@@ -46,9 +46,6 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
             if (p.getQueue() == null || p.getQueue().getDirectory() == null) {
                 throw new IllegalArgumentException(INSTANCES + instanceId + ".queue.directory is required");
             }
-            if (registry.containsKey(instanceId)) {
-                throw new IllegalArgumentException("Two messages pipelines are configured under the instance id '" + instanceId + "'");
-            }
             AsyncMessagesPipelineSettings.AsyncMessagesPipelineSettingsBuilder<?, ?> b = AsyncMessagesPipelineSettings.builder()
                     .instanceId(instanceId)
                     .queue(queue(p.getQueue()));
@@ -56,7 +53,9 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
             if (p.getLoggerReader() != null) b.loggerReader(loggerReader(p.getLoggerReader()));
             if (p.getMessageByteBufferSize() != null) b.messageByteBufferSize(p.getMessageByteBufferSize());
             if (p.getUseDirectByteBuffer() != null) b.useDirectByteBuffer(p.getUseDirectByteBuffer());
-            registry.put(instanceId, b.build());
+            if (registry.putIfAbsent(instanceId, b.build()) != null) {
+                throw new IllegalStateException(INSTANCES + instanceId + " collides with another messages pipeline contributor for the same key");
+            }
         });
     }
 

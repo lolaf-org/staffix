@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.entry;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.threadsNamed;
 
 class TestQueueReaderThreads {
 
@@ -60,18 +61,6 @@ class TestQueueReaderThreads {
     QueueEntrySerde serde;
     @Nullable
     PretouchThread pretouchThread;
-
-    private static java.util.List<String> readerThreadsStillAlive() {
-        return threadsStillAlive(READER_THREADS);
-    }
-
-    private static java.util.List<String> threadsStillAlive(String namePrefix) {
-        return Thread.getAllStackTraces().keySet().stream()
-                .filter(Thread::isAlive)
-                .map(Thread::getName)
-                .filter(name -> name.startsWith(namePrefix))
-                .collect(java.util.stream.Collectors.toList());
-    }
 
     private QueueReaderThreads readerThreads(AsyncReaderSettings settings) {
         return new QueueReaderThreads(settings, Thread::new, "test", () -> ByteBuffer.allocate(64));
@@ -131,7 +120,7 @@ class TestQueueReaderThreads {
             readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
         }
 
-        await().untilAsserted(() -> assertThat(readerThreadsStillAlive())
+        await().untilAsserted(() -> assertThat(threadsNamed(READER_THREADS))
                 .as("reader threads left running after stop")
                 .isEmpty());
     }
@@ -159,25 +148,45 @@ class TestQueueReaderThreads {
 
         readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
 
-        assertThat(readerThreadsStillAlive()).isEmpty();
+        assertThat(threadsNamed(READER_THREADS)).isEmpty();
         assertThat(interrupted).isFalse();
     }
 
-    @Test
-    void stopWakesAReaderThreadParkedForLong() {
+    private void createReaderThreadsParkingForLong() {
         long tenSeconds = TimeUnit.SECONDS.toNanos(10);
         readerThreads = readerThreads(readerSettings.toBuilder()
                 .readerThreadsIdleStrategy(() -> new BackoffIdleStrategy(0, 0, tenSeconds, tenSeconds))
                 .build());
-        readerThreads.start();
+    }
+
+    private static void awaitAParkedReaderThread() {
         await().atMost(Duration.ofSeconds(5)).until(() -> Thread.getAllStackTraces().keySet().stream()
                 .anyMatch(t -> t.getName().startsWith(READER_THREADS) && t.getState() == Thread.State.TIMED_WAITING));
+    }
+
+    @Test
+    void aReaderThreadParksOnAnEmptyQueue() {
+        createReaderThreadsParkingForLong();
+        persistentQueue.start(queueSettings);
+        readerThreads.register(persistentQueue.getReader(READER), event -> {
+        }, serde);
+
+        readerThreads.start();
+
+        awaitAParkedReaderThread();
+    }
+
+    @Test
+    void stopWakesAReaderThreadParkedForLong() {
+        createReaderThreadsParkingForLong();
+        readerThreads.start();
+        awaitAParkedReaderThread();
 
         long stopStart = System.nanoTime();
         readerThreads.stop(Deadline.of(Duration.ofSeconds(30)));
 
         assertThat(Duration.ofNanos(System.nanoTime() - stopStart)).isLessThan(Duration.ofSeconds(5));
-        assertThat(readerThreadsStillAlive()).isEmpty();
+        assertThat(threadsNamed(READER_THREADS)).isEmpty();
     }
 
     @Test
@@ -190,12 +199,12 @@ class TestQueueReaderThreads {
                 .build();
         persistentQueue.start(queueSettings);
         pretouchThread = new PretouchThread("test", Thread::new, queueSettings.getPretouchInterval());
-        pretouchThread.add(this, persistentQueue);
+        pretouchThread.add(persistentQueue);
         pretouchThread.start();
         readerThreads.start();
         List<String> consumed = Collections.synchronizedList(new ArrayList<>());
         readerThreads.register(persistentQueue.getReader(READER), event -> consumed.add(text(event)), serde);
-        await().untilAsserted(() -> assertThat(threadsStillAlive(PRETOUCH_THREAD)).hasSize(1));
+        await().untilAsserted(() -> assertThat(threadsNamed(PRETOUCH_THREAD)).hasSize(1));
 
         List<String> offered = new ArrayList<>();
         Set<String> cycleFiles = new HashSet<>();

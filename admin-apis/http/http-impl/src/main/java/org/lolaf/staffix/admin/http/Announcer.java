@@ -63,7 +63,6 @@ class Announcer {
     private final ScheduledExecutorService scheduler;
     private final boolean ownsScheduler;
     private ScheduledFuture<?> announcing;
-    private boolean stopped;
     private boolean announced;
     private boolean failing;
 
@@ -107,9 +106,6 @@ class Announcer {
      * Announces the engine now, then on every interval again, even after a console found it too old.
      */
     synchronized void announceAgain() {
-        if (stopped) {
-            return;
-        }
         announcing.cancel(false);
         announced = false;
         failing = false;
@@ -117,10 +113,7 @@ class Announcer {
     }
 
     synchronized void stop() {
-        stopped = true;
-        if (announcing != null) {
-            announcing.cancel(true);
-        }
+        announcing.cancel(true);
         if (ownsScheduler) {
             scheduler.shutdownNow();
         }

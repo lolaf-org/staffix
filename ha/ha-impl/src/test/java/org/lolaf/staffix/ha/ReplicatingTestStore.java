@@ -43,7 +43,7 @@ final class ReplicatingTestStore implements FixSessionMessagesStore {
     }
 
     static ReplicatingTestStore of(FixEngineHa ha, FixSessionSettings settings, FixSessionMessagesStore store, Probes probes) {
-        return new ReplicatingTestStore(store, ha.replication(settings, store, probes));
+        return new ReplicatingTestStore(store, ha.newReplication(settings, store, probes));
     }
 
     void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message) {

@@ -27,7 +27,7 @@ import java.nio.ByteBuffer;
 import java.util.function.BiPredicate;
 
 /**
- * Drops every write, so that a store wrapping it is measured on its own cost.
+ * Drops every write, so that only what is in front of it is measured.
  */
 class NoOpMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
 
@@ -60,7 +60,7 @@ class NoOpMessagesStore extends Startable.SimpleStartable<FixMessagesStore> impl
 
         @Override
         public BiPredicate<MessageType, ByteBuffer> getMessageFilter() {
-            return (messageType, message) -> true;
+            return (messageType, message) -> false;
         }
 
         @Override
@@ -84,7 +84,7 @@ class NoOpMessagesStore extends Startable.SimpleStartable<FixMessagesStore> impl
 
         @Override
         public boolean filter(MessageType messageType, ByteBuffer message) {
-            return true;
+            return false;
         }
 
         @Override

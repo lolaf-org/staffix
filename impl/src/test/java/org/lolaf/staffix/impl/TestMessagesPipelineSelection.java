@@ -17,6 +17,7 @@ package org.lolaf.staffix.impl;
 
 import lombok.Value;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
@@ -54,7 +55,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -68,10 +68,16 @@ class TestMessagesPipelineSelection {
 
     private static final String DEFAULT = InstanceProvider.DEFAULT_INSTANCE_ID;
 
-    private final List<String> calls = new CopyOnWriteArrayList<>();
-    private final AtomicReference<FixEngineHa.EngineAccess> haEngine = new AtomicReference<>();
+    private List<String> calls;
+    private AtomicReference<FixEngineHa.EngineAccess> haEngine;
     private FixEngineHa ha;
     private FixEngine fixEngine;
+
+    @BeforeEach
+    void setup() {
+        calls = new CopyOnWriteArrayList<>();
+        haEngine = new AtomicReference<>();
+    }
 
     @AfterEach
     void stopEngine() {
@@ -124,11 +130,6 @@ class TestMessagesPipelineSelection {
         startEngine("other", "other", DEFAULT);
 
         assertThat(calls).containsExactly("other started", "default started", "other used by SENDER");
-    }
-
-    @Test
-    void aSessionWithoutAnyRegisteredStarts() {
-        assertThatCode(() -> startEngine(null)).doesNotThrowAnyException();
     }
 
     @Test

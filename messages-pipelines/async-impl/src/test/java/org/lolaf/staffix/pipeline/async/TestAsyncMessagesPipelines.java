@@ -20,11 +20,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.lolaf.staffix.pipeline.async.PipelineFixture.threadsNamed;
 
 /**
  * The threads one provider runs for all its sessions.
@@ -43,14 +42,6 @@ class TestAsyncMessagesPipelines {
     @AfterEach
     void shutdown() {
         fixture.close();
-    }
-
-    private static List<String> threadsNamed(String prefix) {
-        return Thread.getAllStackTraces().keySet().stream()
-                .filter(Thread::isAlive)
-                .map(Thread::getName)
-                .filter(name -> name.startsWith(prefix))
-                .collect(Collectors.toList());
     }
 
     @Test

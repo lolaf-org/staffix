@@ -76,35 +76,36 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
     }
 
     /**
-     * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The consumer gets the entries for the serde's target among up to {@code eventsBatching} read, once that many are
-     * waiting or the flush interval has passed. What it does not return to the queue is confirmed once it returns, unless
-     * unregistered meanwhile: then it is read again.
+     * Assigns the reader to the next thread in turn, until unregistered: a write blocking there delays every reader
+     * sharing it. The consumer gets the entries for the serde's target among up to {@code eventsBatching} read, once that
+     * many are waiting or the flush interval has passed. What it does not return to the queue is confirmed once it
+     * returns, unless unregistered meanwhile: then it is read again.
      */
     synchronized void registerBatching(QueueReader queueReader, BatchConsumer consumer, QueueEntrySerde serde) {
-        nextThread().register(consumer, () -> new BatchingRegistration(queueReader, serde, consumer, readerSettings, entryBuffers));
+        nextThread().register(queueReader, () -> new BatchingRegistration(queueReader, serde, consumer, readerSettings, entryBuffers));
     }
 
     /**
-     * Assigns the reader to the next thread in turn, for good: a write blocking there delays every reader sharing it.
-     * The consumer gets each entry for the serde's target, reused once it returns, so it must not be kept. What it does
-     * not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read again.
+     * Assigns the reader to the next thread in turn, until unregistered: a write blocking there delays every reader
+     * sharing it. The consumer gets each entry for the serde's target, reused once it returns, so it must not be kept.
+     * What it does not return to the queue is confirmed once it returns, unless unregistered meanwhile: then it is read
+     * again.
      */
     synchronized void register(QueueReader queueReader, Consumer<QueueEntry> consumer, QueueEntrySerde serde) {
-        nextThread().register(consumer, () -> new OneByOneRegistration(queueReader, serde, consumer,
+        nextThread().register(queueReader, () -> new OneByOneRegistration(queueReader, serde, consumer,
                 new QueueEntry(entryBuffers.get()), readerSettings.getReaderThreadMaxEventsPerSession()));
     }
 
     /**
-     * Returns false when the reader thread is still inside {@code consumer} once {@code deadline} expires (waiting at
-     * least a second): the caller must then expect a late call into it.
+     * Returns false when the thread is still inside the reader's consumer once {@code deadline} expires (waiting at least
+     * a second): the caller must then expect a late call into it.
      */
-    boolean unregister(Object consumer, Deadline deadline) {
+    boolean unregister(QueueReader queueReader, Deadline deadline) {
         QueueReaderThread owner = null;
         long operationsCountAtRemoval = NOT_REGISTERED;
         synchronized (this) {
             for (QueueReaderThread readerThread : readerThreads) {
-                operationsCountAtRemoval = readerThread.unregister(consumer);
+                operationsCountAtRemoval = readerThread.unregister(queueReader);
                 if (operationsCountAtRemoval != NOT_REGISTERED) {
                     owner = readerThread;
                     break;
@@ -123,7 +124,7 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
 
     private static final class QueueReaderThread implements Runnable {
 
-        private final Map<Object, Registration> registrations;
+        private final Map<QueueReader, Registration> registrations;
         private final AtomicLong threadOperationsCounter;
         private final IdleStrategy idleStrategy;
         private final StoppableThread thread;
@@ -137,13 +138,13 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             this.threadOperationsCounter = new AtomicLong();
         }
 
-        void register(Object consumer, Supplier<Registration> registration) {
-            registrations.computeIfAbsent(consumer, c -> registration.get());
+        void register(QueueReader queueReader, Supplier<Registration> registration) {
+            registrations.computeIfAbsent(queueReader, reader -> registration.get());
             registrationsArray = registrations.values().toArray(new Registration[0]);
         }
 
-        long unregister(Object consumer) {
-            Registration registration = registrations.remove(consumer);
+        long unregister(QueueReader queueReader) {
+            Registration registration = registrations.remove(queueReader);
             if (registration == null) {
                 return NOT_REGISTERED;
             }
@@ -241,7 +242,8 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
         @Override
         int read(long now) {
             int reads = 0;
-            while (isActive() && reads++ < maxEntries && queueReader.poll(serde, queueEntry)) {
+            while (isActive() && reads < maxEntries && queueReader.poll(serde, queueEntry)) {
+                reads++;
                 if (serde.isForTarget(queueEntry)) {
                     consumer.accept(queueEntry);
                 }

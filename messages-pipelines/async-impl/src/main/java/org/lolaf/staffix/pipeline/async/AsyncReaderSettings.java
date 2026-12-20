@@ -47,8 +47,8 @@ public abstract class AsyncReaderSettings {
     @Builder.Default
     private Duration batchingFlushInterval = Duration.ofMillis(100);
     /**
-     * The threads sharing the sessions between them, each session being read by the same one. Raise it when a slow write
-     * for one session holds back the others.
+     * The threads sharing the sessions between them, each session being read by one of them. Raise it when a slow write for
+     * one session holds back the others.
      */
     @Builder.Default
     private int readerThreadsCount = 1;
@@ -70,4 +70,8 @@ public abstract class AsyncReaderSettings {
      */
     @Builder.Default
     private QueueSizeThresholdsSettings queueSizeThresholds = QueueSizeThresholdsSettings.builder().build();
+
+    public boolean isBatching() {
+        return eventsBatching > 0;
+    }
 }

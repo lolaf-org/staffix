@@ -28,7 +28,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
 import java.time.Duration;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -43,7 +42,8 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
     private static final Duration DEFAULT_CHECK_INTERVAL = FixMessagesStoreSettings.DEFAULT_RESOURCE_CHECK_INTERVAL;
 
     final FixSessionId fixSessionId;
-    private final String name;
+    final boolean batching;
+    private final String target;
     private final QueueReader reader;
     private final QueueEntrySerde serde;
     @Getter(AccessLevel.PACKAGE)
@@ -51,9 +51,6 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
     private final QueueReaderThreads threads;
     private final BooleanSupplier resourceAvailable;
     private final Supplier<String> resourceDescription;
-    private final boolean batching;
-    private final Consumer<QueueEntry> entryConsumer;
-    private final QueueReaderThreads.BatchConsumer batchConsumer;
     private final ResourceWatch resourceWatch;
     @Getter
     private final Probe backlogProbe;
@@ -66,30 +63,28 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
     private volatile boolean retryingFailedWrite;
 
     /**
-     * @param name                "store" or "logger", what the threads, the logs and the probes say
      * @param resourceAvailable   whether what it writes to is up
      * @param resourceDescription what it writes to
      * @param checkInterval       how often that is checked once a write failed; zero for the stores' and loggers' default
      * @param alertClearDelay     how long it must stay up before its alert clears
      */
-    QueueToResourceWriter(FixSessionId fixSessionId, String name, QueueReader reader, QueueEntrySerde serde, TargetBacklog backlog,
-                          QueueReaderThreads threads, AsyncReaderSettings settings, BooleanSupplier resourceAvailable,
-                          Supplier<String> resourceDescription, Duration checkInterval, Duration alertClearDelay) {
+    QueueToResourceWriter(FixSessionId fixSessionId, QueueReader reader, QueueEntrySerde serde, TargetBacklog backlog,
+                          QueueReaderThreads threads, boolean batching, QueueSizeThresholdsSettings queueSizeThresholds,
+                          BooleanSupplier resourceAvailable, Supplier<String> resourceDescription, Duration checkInterval,
+                          Duration alertClearDelay) {
         this.fixSessionId = fixSessionId;
-        this.name = name;
+        this.batching = batching;
+        this.target = reader.getName();
         this.reader = reader;
         this.serde = serde;
         this.backlog = backlog;
         this.threads = threads;
         this.resourceAvailable = resourceAvailable;
         this.resourceDescription = resourceDescription;
-        this.batching = settings.getEventsBatching() > 0;
-        this.entryConsumer = this::onEntry;
-        this.batchConsumer = this::onBatch;
-        this.resourceWatch = new ResourceWatch(name, resourceAvailable, resourceDescription,
-                checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, alertClearDelay, () -> unregister(Deadline.immediate()),
-                this::onResourceBack);
-        this.backlogProbe = backlogProbe(name, backlog, settings.getQueueSizeThresholds());
+        this.resourceWatch = new ResourceWatch(target, resourceAvailable, resourceDescription,
+                checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, alertClearDelay,
+                () -> threads.unregister(reader, Deadline.immediate()), this::onResourceBack);
+        this.backlogProbe = backlogProbe(target, backlog, queueSizeThresholds);
         this.readingLock = new Object();
         this.run = NO_RUN;
     }
@@ -121,10 +116,10 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
     void onLost(QueueEntry queueEntry) {
     }
 
-    private static Probe backlogProbe(String name, TargetBacklog backlog, QueueSizeThresholdsSettings thresholds) {
+    private static Probe backlogProbe(String target, TargetBacklog backlog, QueueSizeThresholdsSettings thresholds) {
         return Probe.builder()
-                .name("async-" + name + "-queue")
-                .description("Entries of the async pipeline waiting for the " + name)
+                .name("async-" + target + "-queue")
+                .description("Entries of the async pipeline waiting for the " + target)
                 .evaluator(ThresholdAlertEvaluator.builder()
                         .value(backlog::getPending)
                         .valueLabel("entries queued")
@@ -192,7 +187,9 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
      * @param delay how long to wait for it; null not to wait
      */
     final void flushPreviousRun(@Nullable Duration delay) {
-        flush(delay == null ? null : Deadline.of(delay));
+        if (delay != null) {
+            flush(Deadline.of(delay));
+        }
     }
 
     /**
@@ -204,26 +201,24 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
             run = NO_RUN;
         }
         // before the watch stops: a write failing meanwhile may still start it
-        if (!unregister(stopDeadline)) {
+        if (!threads.unregister(reader, stopDeadline)) {
             log.warn("FIX session {} stops while its {} is still being written to, that write will be done again at the next start",
-                    fixSessionId, name);
+                    fixSessionId, target);
         }
         resourceWatch.stop(stopDeadline);
     }
 
     /**
-     * Waits for everything queued so far to be written.
-     *
-     * @param deadline how long to wait; null or immediate not to wait
+     * Waits for everything queued so far to be written, unless the deadline is immediate.
      */
-    private void flush(@Nullable Deadline deadline) {
-        if (deadline == null || deadline.isImmediate() || backlog.getPending() == 0) {
+    private void flush(Deadline deadline) {
+        if (deadline.isImmediate() || backlog.getPending() == 0) {
             return;
         }
         log.info("Waiting up to {} for {} entries of FIX session {} to reach its {}", deadline.getRemainingTime(), backlog.getPending(),
-                fixSessionId, name);
+                fixSessionId, target);
         if (!deadline.waitAsLongAs(() -> backlog.getPending() > 0)) {
-            log.warn("{} entries of FIX session {} did not reach its {} in time, they stay queued", backlog.getPending(), fixSessionId, name);
+            log.warn("{} entries of FIX session {} did not reach its {} in time, they stay queued", backlog.getPending(), fixSessionId, target);
         }
     }
 
@@ -234,14 +229,10 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
 
     private void register() {
         if (batching) {
-            threads.registerBatching(reader, batchConsumer, serde);
+            threads.registerBatching(reader, this::onBatch, serde);
         } else {
-            threads.register(reader, entryConsumer, serde);
+            threads.register(reader, this::onEntry, serde);
         }
-    }
-
-    private boolean unregister(Deadline deadline) {
-        return threads.unregister(batching ? batchConsumer : entryConsumer, deadline);
     }
 
     private void onResourceBack() {
@@ -312,11 +303,11 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
 
     private void giveUp(QueueEntry queueEntry, Exception failure) {
         if (isAlreadyWritten(queueEntry)) {
-            log.info("A {} entry read again for FIX session {} had already reached its {}", queueEntry.getType(), fixSessionId, name);
+            log.info("A {} entry read again for FIX session {} had already reached its {}", queueEntry.getType(), fixSessionId, target);
         } else {
             onLost(queueEntry);
             log.error("A {} entry of FIX session {} did not reach its {}, it failed alone with the resource up", queueEntry.getType(),
-                    fixSessionId, name, failure);
+                    fixSessionId, target, failure);
         }
     }
 
@@ -334,7 +325,7 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
         if (stopped || !putBack) {
             return;
         }
-        log.warn("Failed to write to the {} of FIX session {}, the write stays queued: {}", name, fixSessionId, failure.toString());
+        log.warn("Failed to write to the {} of FIX session {}, the write stays queued: {}", target, fixSessionId, failure.toString());
         boolean firstFailure = !retryingFailedWrite;
         retryingFailedWrite = true;
         if (isStarted() || !firstFailure) {

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.benchmarks.stores;
 
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.benchmarks.impl.Directories;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessagesStore;
 import org.openjdk.jmh.annotations.Param;
@@ -77,7 +78,7 @@ public class FileMessagesStoreBenchmark extends AbstractMessagesStoreBenchmark {
             sessionFile.close();
             sessionFile = null;
         }
-        deleteDirectory(storeDirectory());
+        Directories.delete(storeDirectory());
     }
 
     private Path storeDirectory() {

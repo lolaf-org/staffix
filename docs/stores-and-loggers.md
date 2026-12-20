@@ -210,6 +210,8 @@ FixEngineBuilder.builder()
                 .build())
 ```
 
+The pipeline takes both the store and the logger: a session cannot queue its logs and still store on its own thread.
+
 Registered under `default`, as here, the pipeline takes every session that names none. Under another instance id, it
 takes only the sessions naming it. The sessions still choose their store and logger by `fixMessageStoreInstanceId` and
 `fixMessageLoggerInstanceId`. In [Spring Boot](spring-boot.md), `staffix-messages-pipeline-async-spring-boot` declares

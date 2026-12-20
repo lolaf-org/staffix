@@ -15,12 +15,12 @@ The directory decides what survives and what an append costs.
 
 | queue on                  | survives a process crash | survives a reboot | survives a power loss | p99.9 append, pretouching on |
 |---------------------------|--------------------------|-------------------|-----------------------|------------------------------|
-| disk                      | yes                      | yes               | no                    | 40 to 45×                    |
-| tmpfs                     | yes                      | no                | no                    | about 75×                    |
-| **tmpfs with huge pages** | yes                      | no                | no                    | **25 to 30×**                |
+| disk                      | yes                      | yes               | no                    | 25 to 35×                    |
+| tmpfs                     | yes                      | no                | no                    | 60 to 65×                    |
+| **tmpfs with huge pages** | yes                      | no                | no                    | **15 to 22×**                |
 
 The last column is the slowest append in a thousand, as a multiple of the typical call of the file store without
-sync, whose own p99.9 is about 10×. The full figures are under [Measured](#measured).
+sync, whose own p99.9 is about 3×. The full figures are under [Measured](#measured).
 
 A queue is never synced per write, whatever the file system: Chronicle's `syncMode`, which `builderConfigurer` can
 set, only syncs a piece of the file when Chronicle stops using it. So a queue on disk is as durable as the
@@ -54,7 +54,7 @@ tmpfs gets huge pages) or `force` (every tmpfs does), so check it is neither.
 
 **Use huge pages only with pretouching on.** Each new huge page is zeroed when it is first touched, 2 MB at once:
 the pretouch thread pays for that out of sight, but without it the session thread does, and the rarest appends
-become about three times slower than on a plain tmpfs (see [Measured](#measured)).
+become about twice as slow as on a plain tmpfs (see [Measured](#measured)).
 
 **Huge pages are best effort.** When memory is fragmented the kernel quietly falls back to 4 KB pages. `ShmemHugePages`
 in `/proc/meminfo` shows how much tmpfs memory is in huge pages, and `ShmemPmdMapped` in `/proc/<pid>/smaps` how much of

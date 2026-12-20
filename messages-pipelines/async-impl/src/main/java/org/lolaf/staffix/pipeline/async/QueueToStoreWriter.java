@@ -26,7 +26,6 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.Sto
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreMessagesConsumer;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
-import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -51,10 +50,9 @@ final class QueueToStoreWriter extends QueueToResourceWriter {
 
     QueueToStoreWriter(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, StoreReaderSettings settings,
                        FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings) {
-        super(fixSessionId, "store", queue.getStoreReader(), new QueueEntrySerde.ForStore(), queue.getStoreBacklog(), threads, settings,
-                store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,
+        super(fixSessionId, queue.getStoreReader(), new QueueEntrySerde.ForStore(), queue.getStoreBacklog(), threads, settings.isBatching(),
+                settings.getQueueSizeThresholds(), store::isUnderlyingStorageResourceAvailable, store::getUnderlyingStorageResourceDescription,
                 storeSettings.getResourceCheckInterval(), storeSettings.getAlertClearDelay());
-        boolean batching = settings.getEventsBatching() > 0;
         if (batching && !(store instanceof BatchingFixSessionMessagesStore)) {
             throw new IllegalArgumentException("The async pipeline of FIX session " + fixSessionId + " writes to its store in batches, but "
                     + store.getClass().getName() + " is not a " + BatchingFixSessionMessagesStore.class.getName());
@@ -112,16 +110,16 @@ final class QueueToStoreWriter extends QueueToResourceWriter {
     private void awaitWhatWasSentBefore() {
         failFindIfWaitingForResource();
         TargetBacklog backlog = getBacklog();
-        Duration timeout = settings.getFindWaitTimeout();
         long offeredBefore = backlog.getOffered();
-        if (timeout == null || backlog.isProcessedUpTo(offeredBefore)) {
+        if (backlog.isProcessedUpTo(offeredBefore)) {
             return;
         }
-        boolean written = Deadline.of(timeout).waitAsLongAs(() -> !backlog.isProcessedUpTo(offeredBefore) && !isWaitingForResource());
+        boolean written = Deadline.of(settings.getFindWaitTimeout())
+                .waitAsLongAs(() -> !backlog.isProcessedUpTo(offeredBefore) && !isWaitingForResource());
         failFindIfWaitingForResource();
         if (!written) {
             throw new StoreException("The store of FIX session " + fixSessionId + " still has " + backlog.getPending()
-                    + " writes pending after waiting " + timeout + ", refusing to read it incomplete");
+                    + " writes pending, refusing to read it incomplete");
         }
     }
 

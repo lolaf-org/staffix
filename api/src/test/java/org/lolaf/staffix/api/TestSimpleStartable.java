@@ -16,6 +16,8 @@
 package org.lolaf.staffix.api;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable.State;
 
@@ -35,7 +37,7 @@ class TestSimpleStartable {
     private static final class Recording extends Startable.SimpleStartable<Recording> {
 
         final List<String> seen = new CopyOnWriteArrayList<>();
-        volatile RuntimeException failStart;
+        volatile Throwable failStart;
         volatile RuntimeException failStop;
         volatile Runnable duringStart = () -> { };
         volatile Runnable duringStop = () -> { };
@@ -45,8 +47,11 @@ class TestSimpleStartable {
             seen.add("startMe " + getState() + " started=" + isStarted());
             duringStart.run();
             seen.add("startMe returns");
+            if (failStart instanceof Error) {
+                throw (Error) failStart;
+            }
             if (failStart != null) {
-                throw failStart;
+                throw (RuntimeException) failStart;
             }
         }
 
@@ -86,11 +91,16 @@ class TestSimpleStartable {
         assertThat(component.seen).hasSize(3);
     }
 
-    @Test
-    void aFailedStartLeavesItStoppedSoItCanBeRetried() {
-        component.failStart = new IllegalStateException("no disk");
+    static List<Throwable> startFailures() {
+        return List.of(new IllegalStateException("no disk"), new NoClassDefFoundError("no jar"));
+    }
 
-        assertThatThrownBy(component::start).hasMessage("no disk");
+    @ParameterizedTest
+    @MethodSource("startFailures")
+    void aFailedStartLeavesItStoppedSoItCanBeRetried(Throwable failure) {
+        component.failStart = failure;
+
+        assertThatThrownBy(component::start).isSameAs(failure);
         assertThat(component.getState()).isEqualTo(State.STOPPED);
 
         component.failStart = null;
@@ -114,8 +124,7 @@ class TestSimpleStartable {
         awaitState(State.STARTING);
 
         CompletableFuture<Recording> stopped = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
-        Thread.sleep(50);
-        assertThat(stopped).isNotDone();
+        assertStaysWaiting(stopped);
         release.countDown();
 
         stopped.get(5, TimeUnit.SECONDS);
@@ -130,7 +139,7 @@ class TestSimpleStartable {
         CompletableFuture<Recording> started = CompletableFuture.supplyAsync(component::start);
         awaitState(State.STARTING);
         CompletableFuture<Recording> stopped = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
-        Thread.sleep(50);
+        assertStaysWaiting(stopped);
         release.countDown();
 
         assertThat(started).failsWithin(Duration.ofSeconds(5)).withThrowableThat().withMessageContaining("no disk");
@@ -147,8 +156,7 @@ class TestSimpleStartable {
         awaitState(State.STOPPING);
 
         CompletableFuture<Recording> started = CompletableFuture.supplyAsync(component::start);
-        Thread.sleep(50);
-        assertThat(started).isNotDone();
+        assertStaysWaiting(started);
         release.countDown();
 
         stopped.get(5, TimeUnit.SECONDS);
@@ -165,8 +173,7 @@ class TestSimpleStartable {
         awaitState(State.STOPPING);
 
         CompletableFuture<Recording> second = CompletableFuture.supplyAsync(() -> component.stop(Deadline.unlimited()));
-        Thread.sleep(50);
-        assertThat(second).isNotDone();
+        assertStaysWaiting(second);
         release.countDown();
 
         assertThat(second.get(5, TimeUnit.SECONDS).getState()).isEqualTo(State.STOPPED);
@@ -178,6 +185,10 @@ class TestSimpleStartable {
         CountDownLatch release = new CountDownLatch(1);
         component.duringStart = () -> awaitQuietly(release);
         return release;
+    }
+
+    private static void assertStaysWaiting(CompletableFuture<Recording> call) {
+        await().during(Duration.ofMillis(50)).until(() -> !call.isDone());
     }
 
     private void awaitState(State state) {

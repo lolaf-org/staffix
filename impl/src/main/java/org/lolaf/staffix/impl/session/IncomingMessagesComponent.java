@@ -90,8 +90,7 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
     }
 
     @Override
-    public void onMessageRejects(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum,
-                                 List<MessageReject> rejects) {
+    public void onMessageRejects(MessageType messageType, long incomingSeqNum, List<MessageReject> rejects) {
         messageRejects.onMessageRejects(messageType, incomingSeqNum, rejects);
     }
 

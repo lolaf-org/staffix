@@ -98,5 +98,5 @@ public interface MessagesPipelineContext {
      *
      * @param store the session's store, guarded, which the replication reads for the snapshots of its followers
      */
-    SessionReplication replication(FixSessionMessagesStore store);
+    SessionReplication newReplication(FixSessionMessagesStore store);
 }

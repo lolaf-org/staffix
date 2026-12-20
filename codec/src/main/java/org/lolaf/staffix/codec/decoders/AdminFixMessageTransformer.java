@@ -104,7 +104,7 @@ public class AdminFixMessageTransformer {
         this.parser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
                 validationSettings, clock, new FixMessageParserEventsListener() {
             @Override
-            public void onMessageRejects(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, List<MessageReject> messageRejects) {
+            public void onMessageRejects(MessageType messageType, long incomingSeqNum, List<MessageReject> messageRejects) {
                 rejects.addAll(messageRejects);
             }
         });

@@ -117,7 +117,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
             }
             return null;
         }).when(ha).bind(any());
-        when(ha.replication(any(), any(), any())).then(invocation -> {
+        when(ha.newReplication(any(), any(), any())).then(invocation -> {
             RecordingReplication replication = new RecordingReplication(invocation.getArgument(1));
             replications.add(replication);
             return replication;
@@ -145,7 +145,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
 
         assertThat(fixInitiator.isStarted()).isTrue();
         assertThat(fixInitiator.getSession()).isNull();
-        verify(ha, never()).replication(any(), any(), any());
+        verify(ha, never()).newReplication(any(), any(), any());
         verify(fixInitiatorApplication, never()).onSessionCreated(any(), any(), any(), any());
 
         engine.activate();
@@ -482,7 +482,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         logonClient();
 
         verify(ha).start();
-        verify(ha).replication(argThat(settings -> settings.getHighAvailability().getReplicationMode() == ReplicationMode.SYNC_APPLIED),
+        verify(ha).newReplication(argThat(settings -> settings.getHighAvailability().getReplicationMode() == ReplicationMode.SYNC_APPLIED),
                 any(), any());
     }
 
@@ -545,9 +545,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     void aSyncMessageSentWithNoConnectionIsReplicatedWithoutWaitingAndTheNextLogonWaitsForIt() {
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.SYNC_APPLIED)).build());
-        logonClient();
-        fixInitiatorSession.logoutPermanently("sending while down");
-        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        logonThenDisconnectClient();
         List<String> writes = replications.get(0).outgoingWrites;
         writes.clear();
 
@@ -625,7 +623,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(FixSessionSettings.FixSessionSettingsBuilder::build);
         logonClient();
 
-        verify(ha, never()).replication(any(), any(), any());
+        verify(ha, never()).newReplication(any(), any(), any());
         verify(ha).onSessionNotReplicated(argThat(settings -> settings.getFixSessionId().equals(fixInitiatorSession.getFixSessionId())));
     }
 
@@ -640,7 +638,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         admin.updateFixSessionSettings(sync.getFixSessionId(), sync.toBuilder().highAvailability(replicated(ReplicationMode.NONE)).build(), true);
 
         await().untilAsserted(() -> verify(ha).onSessionNotReplicated(argThat(settings -> settings.getFixSessionId().equals(sync.getFixSessionId()))));
-        verify(ha).replication(any(), any(), any());
+        verify(ha).newReplication(any(), any(), any());
     }
 
     @Test

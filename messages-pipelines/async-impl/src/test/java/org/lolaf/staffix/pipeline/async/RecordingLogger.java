@@ -18,6 +18,7 @@ package org.lolaf.staffix.pipeline.async;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
+import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.time.UTCTime;
 
@@ -27,7 +28,8 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Keeps what it is given and the order it came in, and consumes the buffers it is given as a real logger does.
+ * Keeps what it is given and the order it came in, and consumes the buffers it is given as a real logger does. The write
+ * itself is kept last, so a test that waited for it finds the rest.
  */
 class RecordingLogger implements FixMessagesLogger.BatchingLogger {
 
@@ -37,6 +39,7 @@ class RecordingLogger implements FixMessagesLogger.BatchingLogger {
     final List<LogEvent> immutables;
     final List<String> lifecycle;
     volatile int batches;
+    volatile FixSessionsMonitoringContext meters;
     volatile boolean logging;
     private volatile boolean started;
 
@@ -60,9 +63,9 @@ class RecordingLogger implements FixMessagesLogger.BatchingLogger {
     }
 
     private void log(LogEventType type, UTCTime logTime, MessageType messageType, ByteBuffer message) {
-        resource.write(List.of(asWrite(type, message)));
         messageTypes.add(messageType);
         times.add(logTime.asImmutable());
+        resource.write(List.of(asWrite(type, message)));
     }
 
     private static String asWrite(LogEventType type, ByteBuffer message) {
@@ -77,15 +80,20 @@ class RecordingLogger implements FixMessagesLogger.BatchingLogger {
             copies.add(logEvents[i].asImmutable());
             writes.add(asWrite(logEvents[i].getLogEventType(), logEvents[i].getMessage()));
         }
-        resource.write(writes);
         immutables.addAll(copies);
         batches++;
+        resource.write(writes);
     }
 
     @Override
     public void logEvent(UTCTime eventTime, String event) {
-        resource.write(List.of("EVENT " + event));
         times.add(eventTime.asImmutable());
+        resource.write(List.of("EVENT " + event));
+    }
+
+    @Override
+    public void onSessionMeters(FixSessionsMonitoringContext meters) {
+        this.meters = meters;
     }
 
     @Override

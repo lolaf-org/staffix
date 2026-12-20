@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.benchmarks.impl;
 
+import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -33,8 +34,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiPredicate;
 
 /**
- * Drops every message, so that a logger wrapping it is measured on its own cost. It counts them, so that a benchmark
- * can check that they were all logged.
+ * Drops every message, so that only what is in front of it is measured. It counts them, so that a benchmark can check
+ * that they were all logged.
  */
 public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLogger> implements FixMessagesLogger {
 
@@ -52,7 +53,7 @@ public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLog
     }
 
     /**
-     * Exact once the sessions and whatever wraps this logger have stopped.
+     * Exact once the sessions and their pipeline have stopped.
      */
     public long getLoggedMessages() {
         return loggers.stream().mapToLong(logger -> logger.loggedMessages).sum();
@@ -81,13 +82,10 @@ public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLog
         // nothing to do
     }
 
+    @RequiredArgsConstructor
     private static class Settings implements FixMessagesLoggerSettings {
 
         private final NoOpMessagesLogger logger;
-
-        private Settings(NoOpMessagesLogger logger) {
-            this.logger = logger;
-        }
 
         @Override
         public List<LogObfuscator> getLogObfuscators() {

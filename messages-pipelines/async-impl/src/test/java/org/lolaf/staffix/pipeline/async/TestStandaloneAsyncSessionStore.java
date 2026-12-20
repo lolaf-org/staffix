@@ -35,12 +35,13 @@ import static org.lolaf.staffix.pipeline.async.PipelineFixture.message;
 
 class TestStandaloneAsyncSessionStore {
 
-    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(StandaloneAsyncSessionStore.class);
+    private TestLogger storeLog;
     private PipelineFixture fixture;
     private FixSessionMessagesStore standaloneStore;
 
     @BeforeEach
     void setup() {
+        storeLog = TestLoggerFactory.getTestLogger(StandaloneAsyncSessionStore.class);
         storeLog.clearAll();
         fixture = new PipelineFixture();
     }

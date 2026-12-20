@@ -15,7 +15,8 @@
  */
 package org.lolaf.staffix.benchmarks.stores;
 
-import lombok.RequiredArgsConstructor;
+import lombok.Getter;
+import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
@@ -28,13 +29,16 @@ import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.Replic
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.time.Clock;
+import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.benchmarks.impl.NoOpMessagesLogger;
+import org.lolaf.staffix.impl.session.ClockImpl;
 
 import java.util.List;
 
 /**
  * A session without replication whose store and logger are used unguarded, over {@link NoOpMessagesStore}.
  */
-@RequiredArgsConstructor
+@Getter
 class NotReplicatedContext implements MessagesPipelineContext {
 
     static final Probes NO_PROBES = new NoProbes();
@@ -42,48 +46,21 @@ class NotReplicatedContext implements MessagesPipelineContext {
     private final FixSessionId fixSessionId;
     private final MessageTypeRegistry messageTypeRegistry;
     private final Clock clock;
+    private final Probes probes;
     private final FixSessionMessagesStore store;
+    private final FixMessagesStoreSettings storeSettings;
     private final FixMessagesLogger.Logger logger;
     private final FixMessagesLoggerSettings loggerSettings;
 
-    @Override
-    public FixSessionId getFixSessionId() {
-        return fixSessionId;
-    }
-
-    @Override
-    public MessageTypeRegistry getMessageTypeRegistry() {
-        return messageTypeRegistry;
-    }
-
-    @Override
-    public Clock getClock() {
-        return clock;
-    }
-
-    @Override
-    public Probes getProbes() {
-        return NO_PROBES;
-    }
-
-    @Override
-    public FixSessionMessagesStore getStore() {
-        return store;
-    }
-
-    @Override
-    public FixMessagesStoreSettings getStoreSettings() {
-        return NoOpMessagesStore.Settings.INSTANCE;
-    }
-
-    @Override
-    public FixMessagesLogger.Logger getLogger() {
-        return logger;
-    }
-
-    @Override
-    public FixMessagesLoggerSettings getLoggerSettings() {
-        return loggerSettings;
+    NotReplicatedContext(NoOpMessagesLogger messagesLogger) {
+        this.fixSessionId = FixSessionId.of("benchmark", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
+        this.messageTypeRegistry = MessageTypeRegistry.Registry.getInstance(FixDictionaryId.of("benchmarks", FixRegularVersion.VERSION_44));
+        this.clock = ClockImpl.get();
+        this.probes = NO_PROBES;
+        this.store = new NoOpMessagesStore().getStore(fixSessionId, probes);
+        this.storeSettings = NoOpMessagesStore.Settings.INSTANCE;
+        this.logger = messagesLogger.getLogger("engine", "instance", fixSessionId, messageTypeRegistry, probes);
+        this.loggerSettings = messagesLogger.settings();
     }
 
     @Override
@@ -102,7 +79,7 @@ class NotReplicatedContext implements MessagesPipelineContext {
     }
 
     @Override
-    public SessionReplication replication(FixSessionMessagesStore store) {
+    public SessionReplication newReplication(FixSessionMessagesStore store) {
         throw new UnsupportedOperationException("Not replicated");
     }
 

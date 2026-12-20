@@ -291,7 +291,7 @@ class TestQueuePretoucher {
         open(new File(tmpfsDirectory, String.valueOf(System.nanoTime())), UnaryOperator.identity());
         PretouchThread pretouchThread = new PretouchThread("test", Executors.defaultThreadFactory(),
                 Duration.ofMillis(1));
-        pretouchThread.add(this, pretoucher::pretouch);
+        pretouchThread.add(pretoucher::pretouch);
         try (ExcerptAppender appender = queue.createAppender()) {
             appender.writeText(PADDING);
             if (pretouching) {

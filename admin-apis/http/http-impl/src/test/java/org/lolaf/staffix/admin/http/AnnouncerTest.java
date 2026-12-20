@@ -268,6 +268,15 @@ class AnnouncerTest {
     }
 
     @Test
+    void anEngineWhoseAnnouncementsFailedToStartCannotAnnounceItself() throws Exception {
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        scheduler.shutdown();
+        export("alpha-engine", scheduler);
+
+        assertThat(askToAnnounceAgain("alpha-token")).isEqualTo(409);
+    }
+
+    @Test
     void announcesToAnHttpsConsoleItIsToldToTrust() throws Exception {
         console.stop(0);
         HttpsServer httpsConsole = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);

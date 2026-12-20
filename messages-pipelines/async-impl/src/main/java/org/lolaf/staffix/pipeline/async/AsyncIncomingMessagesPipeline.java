@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -27,20 +29,13 @@ import java.util.function.BiPredicate;
 /**
  * Queues each application message once, with the sequence number expected next.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AsyncIncomingMessagesPipeline implements IncomingMessagesPipeline {
 
     private final AsyncSessionStore store;
     private final SessionQueue queue;
     private final FixMessagesLogger.Logger logger;
     private final BiPredicate<MessageType, LogEventType> loggerFilter;
-
-    AsyncIncomingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                  BiPredicate<MessageType, LogEventType> loggerFilter) {
-        this.store = store;
-        this.queue = queue;
-        this.logger = logger;
-        this.loggerFilter = loggerFilter;
-    }
 
     @Override
     public void onApplicationMessageHandled(MessageType messageType, long nextIncomingSeqNum, UTCTime receivedAt, ByteBuffer message) {

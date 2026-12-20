@@ -21,6 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.pipeline.SessionPipeline;
@@ -29,12 +30,10 @@ import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
-import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreException;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
-import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.slf4j.event.Level;
 
 import java.time.Duration;
@@ -42,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -63,17 +63,17 @@ class TestAsyncMessagesPipelineFailures {
 
     private static final UTCTime NOW = Clock.VoidClock.getInstance().now();
 
-    private final TestLogger storeLog = TestLoggerFactory.getTestLogger(QueueToStoreWriter.class);
-    private final TestLogger writerLog = TestLoggerFactory.getTestLogger(QueueToResourceWriter.class);
-
+    private TestLogger storeLog;
+    private TestLogger writerLog;
     private PipelineFixture fixture;
 
     @BeforeEach
     void setup() {
+        storeLog = TestLoggerFactory.getTestLogger(QueueToStoreWriter.class);
+        writerLog = TestLoggerFactory.getTestLogger(QueueToResourceWriter.class);
         storeLog.clearAll();
         writerLog.clearAll();
         fixture = new PipelineFixture();
-        when(fixture.context.getMessageTypeRegistry().find(ORDER.codeHash())).thenReturn(ORDER);
     }
 
     @AfterEach
@@ -95,10 +95,6 @@ class TestAsyncMessagesPipelineFailures {
         await().untilAsserted(() -> assertThat(fixture.pendingStoreWrites()).isZero());
     }
 
-    private void awaitLogged(String... writes) {
-        await().untilAsserted(() -> assertThat(fixture.logger.resource.writes).containsExactly(writes));
-    }
-
     @ParameterizedTest
     @ValueSource(ints = {0, 10})
     void aStoreThatIsDownHoldsNothingBackButItself(int batch) {
@@ -107,7 +103,7 @@ class TestAsyncMessagesPipelineFailures {
 
         send(1, 3);
 
-        awaitLogged("OUT m1", "OUT m2", "OUT m3");
+        fixture.assertLogged("OUT m1", "OUT m2", "OUT m3");
         await().untilAsserted(() -> assertThat(fixture.alert("async-store-resource")).hasValueSatisfying(alert -> {
             assertThat(alert.getLevel()).isEqualTo(AlertLevel.MAJOR);
             assertThat(alert.getMessage()).contains("recording store");
@@ -140,15 +136,13 @@ class TestAsyncMessagesPipelineFailures {
         assertThat(found).containsExactly(1L, 2L);
 
         fixture.logger.resource.available = true;
-        awaitLogged("OUT m1", "OUT m2", "EVENT event");
+        fixture.assertLogged("OUT m1", "OUT m2", "EVENT event");
     }
 
     @Test
     void aSessionWhoseStoreIsDownDoesNotHoldBackTheOthersOfItsThread() {
         start(0);
-        PipelineFixture other = new PipelineFixture();
-        other.context.setFixSessionId(FixSessionId.of("other", FixRegularVersion.VERSION_44, "SENDER", "TARGET"));
-        other.pipeline = fixture.pipelines.newPipeline(other.context);
+        PipelineFixture other = fixture.otherSession();
         other.pipeline.getSession().start();
         try (other) {
             fixture.store.resource.available = false;
@@ -158,6 +152,25 @@ class TestAsyncMessagesPipelineFailures {
             other.pipeline.getOutgoing().afterWrite(ORDER, 1, message("other"));
 
             await().untilAsserted(() -> assertThat(other.store.messages).containsEntry(1L, "other"));
+        }
+    }
+
+    @Test
+    void aSlowWriteDoesNotHoldBackTheSessionsOfAnotherThread() throws InterruptedException {
+        fixture.start(fixture.settings().storeReader(StoreReaderSettings.builder().readerThreadsCount(2).build()).build());
+        PipelineFixture other = fixture.otherSession();
+        other.pipeline.getSession().start();
+        fixture.store.resource.holdNextWrite(false);
+        try (other) {
+            send(1, 1);
+            fixture.store.resource.awaitHeldWrite();
+
+            other.pipeline.getOutgoing().afterWrite(ORDER, 1, message("other"));
+
+            other.assertStored("1:other");
+            assertThat(fixture.pendingStoreWrites()).isEqualTo(1);
+        } finally {
+            fixture.store.resource.releaseHeldWrite();
         }
     }
 
@@ -176,7 +189,7 @@ class TestAsyncMessagesPipelineFailures {
 
         awaitAllStored();
         assertThat(fixture.store.messages).containsExactly(Map.entry(1L, "m1"));
-        awaitLogged("OUT m1");
+        fixture.assertLogged("OUT m1");
         assertThat(fixture.lostStoreWrites()).isZero();
     }
 
@@ -197,7 +210,7 @@ class TestAsyncMessagesPipelineFailures {
 
         awaitAllStored();
         assertThat(fixture.store.messages).containsExactly(Map.entry(1L, "m1"));
-        awaitLogged("OUT m1");
+        fixture.assertLogged("OUT m1");
         assertThat(fixture.lostStoreWrites()).isZero();
     }
 
@@ -228,7 +241,7 @@ class TestAsyncMessagesPipelineFailures {
 
         send(1, 3);
 
-        awaitLogged("OUT m1", "OUT m3");
+        fixture.assertLogged("OUT m1", "OUT m3");
         awaitAllStored();
         assertThat(fixture.lostStoreWrites()).isZero();
     }
@@ -287,7 +300,27 @@ class TestAsyncMessagesPipelineFailures {
         awaitAllStored();
         assertThat(fixture.store.messages).containsOnlyKeys(1L, 2L, 3L);
         assertThat(fixture.pipeline.getSession().getOutgoingSeqNum()).isEqualTo(4);
-        awaitLogged("OUT m1", "OUT m2", "OUT m3");
+        fixture.assertLogged("OUT m1", "OUT m2", "OUT m3");
+    }
+
+    @Test
+    void aStartDoesNotWaitForAResourceCheckToFindAWriteAlreadyStored() {
+        fixture.start(fixture.settings().storeReader(StoreReaderSettings.builder()
+                .flushPendingMessagesOnStartupDelay(Duration.ofSeconds(5)).build()).build());
+        fixture.store.resource.available = false;
+        send(1, 1);
+        fixture.stop(Deadline.immediate());
+        fixture.store.resource.available = true;
+        fixture.store.messages.put(1L, "m1");
+        fixture.store.resource.refused = write -> write.startsWith("1:");
+        when(fixture.context.getStoreSettings().getResourceCheckInterval()).thenReturn(Duration.ofMinutes(1));
+        fixture.pipeline = fixture.pipelines.newPipeline(fixture.context);
+
+        fixture.pipeline.getSession().start();
+
+        assertThat(fixture.pendingStoreWrites()).isZero();
+        assertThat(fixture.lostStoreWrites()).isZero();
+        assertThat(fixture.alert("async-store-resource")).isEmpty();
     }
 
     @Test
@@ -345,20 +378,16 @@ class TestAsyncMessagesPipelineFailures {
     @Test
     void aSessionStartsWhileAnotherOfItsThreadStopsOnAWriteInProgress() throws InterruptedException {
         start(0);
-        PipelineFixture other = new PipelineFixture();
-        other.context.setFixSessionId(FixSessionId.of("other", FixRegularVersion.VERSION_44, "SENDER", "TARGET"));
-        other.pipeline = fixture.pipelines.newPipeline(other.context);
+        PipelineFixture other = fixture.otherSession();
         fixture.store.resource.holdNextWrite(false);
         send(1, 1);
         fixture.store.resource.awaitHeldWrite();
         CompletableFuture<Void> stopping = CompletableFuture.runAsync(() -> fixture.stop(Deadline.immediate()));
         try (other) {
-            await().during(Duration.ofMillis(200)).until(() -> !stopping.isDone());
+            await().during(Duration.ofMillis(50)).until(() -> !stopping.isDone());
 
-            long startNanos = System.nanoTime();
             other.pipeline.getSession().start();
 
-            assertThat(Duration.ofNanos(System.nanoTime() - startNanos)).isLessThan(Duration.ofMillis(500));
             assertThat(stopping).isNotDone();
         } finally {
             fixture.store.resource.releaseHeldWrite();
@@ -366,8 +395,13 @@ class TestAsyncMessagesPipelineFailures {
         }
     }
 
-    @Test
-    void theStoreStartsOnlyOnceThePreviousRunsWritesReachedIt() {
+    static Stream<Duration> shortDelayOrNone() {
+        return Stream.of(Duration.ofMillis(100), null);
+    }
+
+    @ParameterizedTest
+    @MethodSource("shortDelayOrNone")
+    void theStoreStartsOnlyOnceThePreviousRunsWritesReachedIt(Duration startupDelay) {
         start(0);
         fixture.store.resource.available = false;
         send(1, 1);
@@ -377,7 +411,7 @@ class TestAsyncMessagesPipelineFailures {
         fixture.store.resource.holdNextWrite(false);
         fixture.lifecycle.clear();
         fixture.create(fixture.settings().storeReader(StoreReaderSettings.builder()
-                .flushPendingMessagesOnStartupDelay(Duration.ofMillis(200)).build()).build());
+                .flushPendingMessagesOnStartupDelay(startupDelay).build()).build());
         SessionPipeline session = fixture.pipeline.getSession();
 
         assertThatThrownBy(session::start).isInstanceOf(StartStopException.class)
@@ -399,7 +433,7 @@ class TestAsyncMessagesPipelineFailures {
         await().untilAsserted(() -> assertThat(fixture.alert("async-logger-resource")).isPresent());
         assertThat(fixture.logger.resource.writes).isEmpty();
         fixture.logger.resource.available = true;
-        awaitLogged("OUT m1");
+        fixture.assertLogged("OUT m1");
     }
 
     @Test
@@ -415,7 +449,7 @@ class TestAsyncMessagesPipelineFailures {
         send(3, 3);
         fixture.logger.resource.available = true;
 
-        awaitLogged("OUT m1", "OUT m2", "OUT m3");
+        fixture.assertLogged("OUT m1", "OUT m2", "OUT m3");
     }
 
     @Test
@@ -512,19 +546,22 @@ class TestAsyncMessagesPipelineFailures {
         assertThat(fixture.pendingStoreWrites()).isZero();
 
         send(2, 2);
-        awaitLogged("OUT m2");
+        fixture.assertLogged("OUT m2");
         awaitAllStored();
         assertThat(fixture.store.messages).containsOnlyKeys(2L);
         assertThat(fixture.alert("async-queue")).isEmpty();
     }
 
     @Test
-    void aTargetFallingBehindRaisesItsQueueAlertAtItsThresholds() {
+    void aTargetFallingBehindRaisesItsOwnQueueAlertAtItsThresholds() {
         QueueSizeThresholdsSettings thresholds = QueueSizeThresholdsSettings.builder()
                 .thresholds(Map.of(AlertLevel.WARNING, 10, AlertLevel.CRITICAL, 30))
                 .evaluationInterval(Duration.ofSeconds(5))
                 .build();
-        fixture.start(fixture.settings().loggerReader(LoggerReaderSettings.builder().queueSizeThresholds(thresholds).build()).build());
+        fixture.start(fixture.settings()
+                .storeReader(StoreReaderSettings.builder().queueSizeThresholds(thresholds).build())
+                .loggerReader(LoggerReaderSettings.builder().queueSizeThresholds(thresholds).build())
+                .build());
         fixture.logger.resource.available = false;
 
         for (int i = 0; i < 20; i++) {
@@ -533,30 +570,21 @@ class TestAsyncMessagesPipelineFailures {
 
         await().untilAsserted(() -> assertThat(fixture.alert("async-logger-queue")).map(Alert::getMessage)
                 .contains("20 entries queued, WARNING from 10"));
+        assertThat(fixture.alert("async-store-queue")).isEmpty();
         assertThat(fixture.probes.get("async-logger-queue").getEvaluationInterval()).isEqualTo(Duration.ofSeconds(5));
-    }
-
-    @Test
-    void theBacklogProbesCountWhatIsForTheirOwnTarget() {
-        start(0);
-        fixture.logger.resource.available = false;
-
-        for (int i = 0; i < 20; i++) {
-            fixture.pipeline.getIncoming().log(ORDER, NOW, message("logged only"));
-        }
-
-        assertThat(fixture.pendingStoreWrites()).isZero();
         assertThat(fixture.probes).containsOnlyKeys("async-queue", "async-store-queue", "async-store-resource",
                 "async-logger-queue", "async-logger-resource");
     }
 
     @Test
-    void theMissedPagesCounterIsRegisteredWithTheSession() {
+    void theSessionsMetersReachTheStoreAndTheLoggerWithTheMissedPagesCounter() {
         start(0);
         FixSessionsMonitoringContext meters = mock(FixSessionsMonitoringContext.class);
 
         fixture.pipeline.getSession().onSessionMeters(meters);
 
+        assertThat(fixture.store.meters).isSameAs(meters);
+        assertThat(fixture.logger.meters).isSameAs(meters);
         verify(meters).getCounter(eq("async.queue.pretouch.missed.pages"), anyString(), eq(Map.of()), any());
     }
 

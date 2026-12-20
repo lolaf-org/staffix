@@ -16,6 +16,7 @@
 package org.lolaf.staffix.api.logging;
 
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
 import org.lolaf.staffix.api.InstanceIdSupplier;
@@ -54,31 +55,14 @@ public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMess
      * What a log entry records: a message in, a message out, or a session event.
      */
     @Getter
+    @RequiredArgsConstructor
     enum LogEventType {
-        INCOMING_MSG(true, 0),
-        OUTGOING_MSG(true, 1),
-        EVENT(false, 2),
-        EVENT_WITH_PARAMS(false, 3);
-
-        private static final LogEventType[] BY_CODE = values();
+        INCOMING_MSG(true),
+        OUTGOING_MSG(true),
+        EVENT(false),
+        EVENT_WITH_PARAMS(false);
 
         private final boolean messageEvent;
-        private final byte code;
-
-        LogEventType(boolean messageEvent, int code) {
-            this.messageEvent = messageEvent;
-            this.code = (byte) code;
-        }
-
-        /**
-         * @throws IllegalStateException for a byte that is not one of the codes
-         */
-        public static LogEventType from(byte code) {
-            if (code < 0 || code >= BY_CODE.length) {
-                throw new IllegalStateException("Unknown log event type " + code);
-            }
-            return BY_CODE[code];
-        }
     }
 
     /**

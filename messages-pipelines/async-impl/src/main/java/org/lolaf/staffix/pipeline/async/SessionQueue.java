@@ -38,8 +38,8 @@ import java.util.List;
 final class SessionQueue {
 
     static final String PROBE_NAME = "async-queue";
-    private static final String STORE_READER = "store";
-    private static final String LOGGER_READER = "logger";
+    static final String STORE_READER = "store";
+    static final String LOGGER_READER = "logger";
 
     private final FixSessionId fixSessionId;
     private final AsyncQueueSettings settings;
@@ -82,11 +82,11 @@ final class SessionQueue {
 
     void start() {
         queue.start(settings);
-        pretouchThread.add(this, queue);
+        pretouchThread.add(queue);
     }
 
     void stop() {
-        pretouchThread.remove(this);
+        pretouchThread.remove(queue);
         queue.stop();
     }
 

@@ -28,8 +28,8 @@ import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.stores.messages.testkit.AllocatedBytes;
 
-import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 
@@ -43,25 +43,11 @@ import static org.mockito.Mockito.when;
  */
 class TestAsyncMessagesPipeline {
 
-    private static final com.sun.management.ThreadMXBean THREADS = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-
     private PipelineFixture fixture;
-
-    private static void repeat(Runnable task, int times) {
-        for (int i = 0; i < times; i++) {
-            task.run();
-        }
-    }
-
-    private static long allocatedByThisThread() {
-        return THREADS.getThreadAllocatedBytes(Thread.currentThread().getId());
-    }
 
     @BeforeEach
     void setup() {
         fixture = new PipelineFixture();
-        when(fixture.context.getMessageTypeRegistry().find(ORDER.codeHash())).thenReturn(ORDER);
-        when(fixture.context.getMessageTypeRegistry().find(HEARTBEAT.codeHash())).thenReturn(HEARTBEAT);
     }
 
     @AfterEach
@@ -206,7 +192,7 @@ class TestAsyncMessagesPipeline {
     }
 
     @Test
-    void aLoggerThatLogsNothingIsHandedNothing() {
+    void aLoggerThatLogsNothingIsHandedNoMessage() {
         fixture.logger.logging = false;
         fixture.start();
 
@@ -215,7 +201,8 @@ class TestAsyncMessagesPipeline {
 
         assertThat(fixture.pipeline.getSession().isLoggingEvents()).isFalse();
         fixture.assertStored("1:sent", "in=2");
-        assertThat(fixture.logger.resource.writes).isEmpty();
+        fixture.pipeline.getSession().logEvent(RECEIVED_AT, "after them");
+        fixture.assertLogged("EVENT after them");
     }
 
     @ParameterizedTest
@@ -350,18 +337,8 @@ class TestAsyncMessagesPipeline {
             fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message);
             fixture.pipeline.getIncoming().onApplicationMessageHandled(ORDER, 2, RECEIVED_AT, message);
         };
-        repeat(sendAndReceive, 20_000);
 
-        long fewest = Long.MAX_VALUE;
-        for (int attempt = 0; attempt < 3 && fewest > 0; attempt++) {
-            long start = allocatedByThisThread();
-            long measuringCost = allocatedByThisThread() - start;
-            long before = allocatedByThisThread();
-            repeat(sendAndReceive, 2_000);
-            fewest = Math.min(fewest, allocatedByThisThread() - before - measuringCost);
-        }
-
-        assertThat(fewest).isZero();
+        assertThat(AllocatedBytes.fewestPerMeasure(sendAndReceive, 20_000, 2_000)).isZero();
     }
 
     private static final class IgnoringReplication implements SessionReplication {

@@ -31,7 +31,8 @@ Below, `<catalogue>` is `target/staffix-catalogue/META-INF/staffix` or the bundl
 `<catalogue>/catalogue.v1.json` is small: read it whole before choosing anything.
 
 **`kinds`**, one entry per kind of component (`messages-store`, `messages-logger`, `sessions-settings-store`,
-`session-plugin`, `alerts-publisher`, `admin-api-exporter`, `application-factory`):
+`messages-pipeline`, `session-plugin`, `alerts-publisher`, `admin-api-exporter`, `application-factory`,
+`high-availability`):
 
 - `cardinality`: how many the engine takes. `AT_LEAST_ONE`: the engine refuses to start without one, so a component
   is replaced, never only removed. `AT_MOST_ONE`: adding a second fails; with Spring Boot, two such modules on the

@@ -44,7 +44,7 @@ public final class DirectMessagesPipelines extends Startable.VoidStartable<Messa
             return DirectMessagesPipeline.notReplicated(store, logger, context.getClock());
         }
         return replicationMode.isSync()
-                ? DirectMessagesPipeline.syncReplicated(store, context.replication(store), logger, context.getClock())
-                : DirectMessagesPipeline.asyncReplicated(store, context.replication(store), logger, context.getClock());
+                ? DirectMessagesPipeline.syncReplicated(store, context.newReplication(store), logger, context.getClock())
+                : DirectMessagesPipeline.asyncReplicated(store, context.newReplication(store), logger, context.getClock());
     }
 }

@@ -415,17 +415,15 @@ class FixExamplesBase {
     }
 
     public FixMessagesLoggerSettings getLoggerSettings(ExampleOptions options, String instanceId) {
-        FixMessagesLoggerSettings loggerSettings;
         switch (options.getFixMessageLoggerType()) {
             case VOID:
-                loggerSettings = Slf4jMessagesLoggerSettings.builder()
+                return Slf4jMessagesLoggerSettings.builder()
                         .instanceId(instanceId)
                         .logOutgoing(false)
                         .logIncoming(false)
                         .build();
-                break;
             case FILE:
-                loggerSettings = FileMessagesLoggerSettings.builder()
+                return FileMessagesLoggerSettings.builder()
                         .instanceId(instanceId)
                         .logDirectory("./target/logs/")
                         .compressFileTimeUnit(TimeUnit.MINUTES)
@@ -434,7 +432,6 @@ class FixExamplesBase {
                         .lineFormat(options.getFileLogLineFormat() == ExampleOptions.FileLogLineFormat.LOGFMT
                                 ? LogfmtFileLogLineFormat.builder().build() : PlainFileLogLineFormat.builder().build())
                         .build();
-                break;
             case OTLP:
                 OtlpMessagesLoggerSettings.OtlpMessagesLoggerSettingsBuilder<?, ?> otlpLogger =
                         OtlpMessagesLoggerSettings.builder()
@@ -452,55 +449,43 @@ class FixExamplesBase {
                     otlpLogger.transport(OtlpMessagesLoggerSettings.OtlpTransport.GRPC)
                             .grpcSenderFactory(JettyGrpcSender::new);
                 }
-                loggerSettings = otlpLogger.build();
-                break;
+                return otlpLogger.build();
             case SLF4J:
-                loggerSettings = Slf4jMessagesLoggerSettings.builder()
+                return Slf4jMessagesLoggerSettings.builder()
                         .instanceId(instanceId)
                         .messageFieldsDelimiter('|')
                         .build();
-                break;
             default:
                 throw new IllegalArgumentException("Unsupported logger type: " + options.getFixMessageLoggerType());
         }
-        return loggerSettings;
     }
 
     public FixMessagesStoreSettings getFixMessagesStoreSettings(ExampleOptions options, String instanceId) {
-        FixMessagesStoreSettings settings;
         switch (options.getFixMessageStoreType()) {
             case VOID:
-                settings = MemoryMessageStoreSettings.builder()
+                return MemoryMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .maxEntriesInMemory(0).build();
-                break;
             case MEMORY:
-                settings = MemoryMessageStoreSettings.builder()
+                return MemoryMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .maxEntriesInMemory(8 * 1024).build();
-                break;
             case FILE:
-                settings = FileMessageStoreSettings.builder()
+                return FileMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .storageDirectoryPath("./target/messages-store")
                         .blocksCount(FileMessageStoreSettings.calculateBlocksCount(FileMessageStoreSettings.DEFAULT_BLOCKS_SIZE, 128 * 1024, 256))
                         .build();
-                break;
             case JDBC:
-                settings = JdbcMessageStoreSettings.builder()
+                return JdbcMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .dataSource(EmbeddedDbSetup.setupDatabase())
                         .build();
-                break;
             default:
                 throw new IllegalArgumentException("Unknown fix message store type: " + options.getFixMessageStoreType());
         }
-        return settings;
     }
 
-    /**
-     * Registered under the default instance id, so every session goes through it.
-     */
     private AsyncMessagesPipelineSettings getAsyncMessagesPipelineSettings(ExampleOptions options) {
         QueueSizeThresholdsSettings thresholds = QueueSizeThresholdsSettings.builder()
                 .thresholds(Map.of(AlertLevel.WARNING, 2000, AlertLevel.CRITICAL, 4000))

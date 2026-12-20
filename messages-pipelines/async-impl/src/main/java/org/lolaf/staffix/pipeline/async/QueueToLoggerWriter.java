@@ -24,7 +24,6 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.LoggingException;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.session.FixSessionId;
 
-import java.time.Duration;
 
 /**
  * Writes the queue to the session's logger.
@@ -46,17 +45,16 @@ final class QueueToLoggerWriter extends QueueToResourceWriter {
      */
     QueueToLoggerWriter(FixSessionId fixSessionId, SessionQueue queue, QueueReaderThreads threads, LoggerReaderSettings settings,
                         Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings, QueueEntrySerde serde) {
-        super(fixSessionId, "logger", queue.getLoggerReader(), serde, queue.getLoggerBacklog(), threads,
-                settings, logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
-                loggerSettings == null ? Duration.ZERO : loggerSettings.getResourceCheckInterval(),
+        super(fixSessionId, queue.getLoggerReader(), serde, queue.getLoggerBacklog(), threads, settings.isBatching() && loggerSettings != null,
+                settings.getQueueSizeThresholds(), logger::isUnderlyingStorageResourceAvailable, logger::getUnderlyingStorageResourceDescription,
+                loggerSettings == null ? FixMessagesLoggerSettings.DEFAULT_RESOURCE_CHECK_INTERVAL : loggerSettings.getResourceCheckInterval(),
                 loggerSettings == null ? FixMessagesLoggerSettings.DEFAULT_ALERT_CLEAR_DELAY : loggerSettings.getAlertClearDelay());
-        boolean batching = settings.getEventsBatching() > 0;
-        if (batching && loggerSettings != null && !(logger instanceof BatchingLogger)) {
+        if (batching && !(logger instanceof BatchingLogger)) {
             throw new IllegalArgumentException("The async pipeline of FIX session " + fixSessionId + " writes to its logger in batches, but "
                     + logger.getClass().getName() + " is not a " + BatchingLogger.class.getName());
         }
         this.logger = logger;
-        this.batchingLogger = logger instanceof BatchingLogger ? (BatchingLogger) logger : null;
+        this.batchingLogger = batching ? (BatchingLogger) logger : null;
         this.batchMessages = batching ? new LogEvent[settings.getEventsBatching()] : null;
         this.settings = settings;
     }
@@ -101,17 +99,10 @@ final class QueueToLoggerWriter extends QueueToResourceWriter {
     }
 
     /**
-     * The messages go in batches, cut at each event: an event is logged on its own, and in its place. A session without
-     * a logger drops them one by one, its logger taking no batches.
+     * The messages go in batches, cut at each event: an event is logged on its own, and in its place.
      */
     @Override
     void write(QueueEntry[] entries, int count) throws LoggingException {
-        if (batchingLogger == null) {
-            for (int i = 0; i < count; i++) {
-                write(entries[i]);
-            }
-            return;
-        }
         int messages = 0;
         for (int i = 0; i < count; i++) {
             if (entries[i].getLogEventType().isMessageEvent()) {

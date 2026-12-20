@@ -59,7 +59,7 @@ class TestFixSessionReplication {
     }
 
     /**
-     * As {@link ReplicationFixEngineHa#replication} builds it.
+     * As {@link ReplicationFixEngineHa#newReplication} builds it.
      */
     private FixSessionReplication replication(FixSessionSettings settings, RecordingProbes probes) {
         ReplicatedSession session = sessions.register(settings, local);

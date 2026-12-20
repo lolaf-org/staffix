@@ -46,9 +46,6 @@ public class FixSessionRuntimeDependencies {
     FixMessagesStoreSettings fixMessagesStoreSettings;
     FixMessagesLogger fixMessagesLogger;
     FixMessagesLoggerSettings fixMessagesLoggerSettings;
-    /**
-     * What makes the session's pipeline, storing and logging on its own thread unless it named another.
-     */
     MessagesPipelines messagesPipelines;
     FixAlertsPublisher fixAlertsPublisher;
     FixApplicationFactory fixApplicationFactory;

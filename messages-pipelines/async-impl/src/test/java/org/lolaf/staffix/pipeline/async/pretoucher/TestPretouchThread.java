@@ -47,32 +47,13 @@ class TestPretouchThread {
     @Test
     void pretouchesEachAddedQueueUntilRemoved() {
         AtomicLong calls = new AtomicLong();
-        Object owner = new Object();
-        pretouchThread.add(owner, calls::incrementAndGet);
-        pretouchThread.start();
-
-        await().atMost(Duration.ofSeconds(5)).until(() -> calls.get() >= 3);
-
-        pretouchThread.remove(owner);
-        long removedAt = calls.get();
-        await().pollDelay(Duration.ofMillis(50)).atMost(Duration.ofSeconds(5))
-                .untilAsserted(() -> assertThat(calls.get()).isLessThanOrEqualTo(removedAt + 1));
-    }
-
-    @Test
-    void aQueueSharedByTwoOwnersStaysUntilBothAreRemoved() {
-        AtomicLong calls = new AtomicLong();
         Pretouchable queue = calls::incrementAndGet;
-        Object firstOwner = new Object();
-        Object secondOwner = new Object();
-        pretouchThread.add(firstOwner, queue);
-        pretouchThread.add(secondOwner, queue);
-        pretouchThread.remove(firstOwner);
+        pretouchThread.add(queue);
         pretouchThread.start();
 
         await().atMost(Duration.ofSeconds(5)).until(() -> calls.get() >= 3);
 
-        pretouchThread.remove(secondOwner);
+        pretouchThread.remove(queue);
         long removedAt = calls.get();
         await().pollDelay(Duration.ofMillis(50)).atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> assertThat(calls.get()).isLessThanOrEqualTo(removedAt + 1));
@@ -85,7 +66,7 @@ class TestPretouchThread {
     void stopDoesNotInterruptTheThread() {
         AtomicBoolean pretouching = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
-        pretouchThread.add(new Object(), () -> {
+        pretouchThread.add(() -> {
             pretouching.set(true);
             long end = System.nanoTime() + Duration.ofMillis(200).toNanos();
             while (System.nanoTime() < end) {

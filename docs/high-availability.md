@@ -110,7 +110,7 @@ Each session picks one.
   [Latency](high-availability-operations.md#latency).
 - **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store, or with
   the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) on the follower, to have queued it. Each
-  send pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
+  send pays a round trip to the follower and that write: on one machine with a memory store, about 30 µs more than
   `ASYNC` with the defaults, 15 µs with the replication busy spinning; see
   [Latency](high-availability-operations.md#latency).
 

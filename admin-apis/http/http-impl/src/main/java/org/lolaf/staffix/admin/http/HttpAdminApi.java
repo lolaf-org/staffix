@@ -75,8 +75,9 @@ public class HttpAdminApi implements AdminApiExporter {
 
     private void startAnnouncing(String instanceId) {
         try {
-            announcer = new Announcer(settings.getAnnouncement(), instanceId, baseUrl(instanceId), apiToken);
-            announcer.start();
+            Announcer startingAnnouncer = new Announcer(settings.getAnnouncement(), instanceId, baseUrl(instanceId), apiToken);
+            startingAnnouncer.start();
+            announcer = startingAnnouncer;
         } catch (Exception e) {
             log.error("Failed to announce instance {} to {}; its admin API is served but the console will not know it",
                     instanceId, settings.getAnnouncement().getUrl(), e);
@@ -85,7 +86,7 @@ public class HttpAdminApi implements AdminApiExporter {
 
     private synchronized void announceAgain() {
         if (announcer == null) {
-            throw new IllegalStateException("This engine is not set to announce itself to a console");
+            throw new IllegalStateException("This engine does not announce itself to a console");
         }
         announcer.announceAgain();
     }

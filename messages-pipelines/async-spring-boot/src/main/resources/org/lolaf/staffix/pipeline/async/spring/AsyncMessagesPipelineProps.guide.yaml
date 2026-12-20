@@ -12,6 +12,7 @@ failures:
     fix: >-
       Set it under the application's data directory, from an environment variable.
   - symptom: >-
-      The start fails: Two messages pipelines are configured under the instance id '<key>'.
+      The start fails: staffix.messages-pipelines-async.instances.<key> collides with another messages pipeline
+      contributor for the same key.
     fix: >-
       Another pipeline module declares the same key: rename one of them, and the sessions naming it.

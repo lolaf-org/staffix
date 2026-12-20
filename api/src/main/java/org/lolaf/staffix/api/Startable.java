@@ -158,7 +158,7 @@ public interface Startable<T> {
                     state = State.STARTING;
                     try {
                         startMe();
-                    } catch (Exception ex) {
+                    } catch (Throwable ex) {
                         state = State.STOPPED;
                         throw ex;
                     }

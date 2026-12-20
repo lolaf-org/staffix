@@ -241,6 +241,20 @@ class TestPersistentQueueReaders {
     }
 
     @Test
+    void eventsPutBackAcrossFilesAreReadAgain() {
+        restartWith(STORE);
+        offerOnePerFile("a", "b", "c");
+        assertThat(pollAll(STORE)).containsExactly("a", "b", "c");
+
+        queue.getReader(STORE).returnPolled();
+
+        assertThat(pollAll(STORE)).containsExactly("a", "b", "c");
+        assertThat(files()).isEqualTo(3);
+        confirm(STORE);
+        assertThat(files()).isEqualTo(1);
+    }
+
+    @Test
     void theFilesOfAReaderLeftBehindSurviveARestartAndGoOnceItCatchesUp() {
         offerOnePerFile("a", "b", "c");
         assertThat(pollAll(STORE)).containsExactly("a", "b", "c");

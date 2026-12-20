@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
@@ -29,6 +31,7 @@ import java.util.function.BiPredicate;
 /**
  * Queues each message once, for the store and the logger together, when it is on the socket.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
 
     final AsyncSessionStore store;
@@ -36,15 +39,6 @@ class AsyncOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
     private final FixMessagesLogger.Logger logger;
     private final BiPredicate<MessageType, LogEventType> loggerFilter;
     private final Clock clock;
-
-    AsyncOutgoingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                  BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock) {
-        this.store = store;
-        this.queue = queue;
-        this.logger = logger;
-        this.loggerFilter = loggerFilter;
-        this.clock = clock;
-    }
 
     @Override
     public void afterWrite(MessageType messageType, long seqNum, ByteBuffer message) {

@@ -17,6 +17,7 @@ package org.lolaf.staffix.pipeline.async;
 
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NonNull;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -40,9 +41,9 @@ public class StoreReaderSettings extends AsyncReaderSettings {
     private Duration flushPendingMessagesOnStartupDelay = Duration.ofSeconds(120);
     /**
      * The longest reading messages back, to answer a ResendRequest, waits for the ones sent before to be stored. Past
-     * it the read fails, rather than miss messages. {@code null} does not wait.
+     * it the read fails, rather than miss messages.
      */
     @Builder.Default
-    @Nullable
+    @NonNull
     private Duration findWaitTimeout = Duration.ofSeconds(5);
 }

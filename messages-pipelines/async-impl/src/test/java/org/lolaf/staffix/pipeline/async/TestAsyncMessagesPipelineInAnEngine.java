@@ -16,6 +16,7 @@
 package org.lolaf.staffix.pipeline.async;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
@@ -62,10 +63,16 @@ class TestAsyncMessagesPipelineInAnEngine {
     private static final String INITIATOR = "INITIATOR";
     private static final String ACCEPTOR = "ACCEPTOR";
 
-    private final String directory = "./target/engines/" + System.nanoTime();
-    private final int port = TestPorts.findFree();
+    private String directory;
+    private int port;
     private Side initiator;
     private Side acceptor;
+
+    @BeforeEach
+    void setup() {
+        directory = "./target/engines/" + System.nanoTime();
+        port = TestPorts.findFree();
+    }
 
     @AfterEach
     void shutdown() {

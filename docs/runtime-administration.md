@@ -183,11 +183,10 @@ engine's staffix is too old for it ends the announcements: the engine logs the v
 itself again when it restarts or on a `POST announce`. That request needs the API's token, so set `apiToken` to be able
 to send it: a random one is only known to the console.
 
-The announcement is the console's
-protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to `<url>/api/engines/announce` with HTTP
-Basic credentials; another tool can receive it on that path.
-It tells an engine it is too old with an `application/problem+json` answer whose `type` is
-`urn:staffix-admin:engine-too-old`, giving the version it needs as `minimumStaffixVersion`.
+The announcement is the console's protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to
+`<url>/api/engines/announce` with HTTP Basic credentials; another tool can receive it on that path. To refuse an engine
+as too old, it answers an `application/problem+json` whose `type` is `urn:staffix-admin:engine-too-old`, with the version
+it needs as `minimumStaffixVersion`.
 
 Serve it over HTTPS outside a test setup (`sslContext`), and announce to an `https` console: the token travels in
 every request and in the announcement, and the API can send messages on your sessions. An engine announcing to a

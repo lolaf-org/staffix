@@ -50,10 +50,10 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
      *                 while the storage is down
      * @param probes   the session's probes, which the replication adds its own to
      */
-    SessionReplication replication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
+    SessionReplication newReplication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
 
     /**
-     * Called in place of {@link #replication} each time a session whose replication mode is
+     * Called in place of {@link #newReplication} each time a session whose replication mode is
      * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE} is built, so one replicated until its
      * settings changed stops being. Once per build, never per message.
      */
@@ -177,7 +177,7 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
     interface SessionReplication {
 
         /**
-         * The store given to {@link FixEngineHa#replication}, which also replicates what is written to it. The session
+         * The store given to {@link FixEngineHa#newReplication}, which also replicates what is written to it. The session
          * starts and stops this one, and the replication with it. Always the same one.
          */
         FixSessionMessagesStore getStore();

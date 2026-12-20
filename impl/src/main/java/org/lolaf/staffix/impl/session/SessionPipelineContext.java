@@ -96,7 +96,7 @@ final class SessionPipelineContext implements MessagesPipelineContext {
     }
 
     @Override
-    public SessionReplication replication(FixSessionMessagesStore store) {
-        return fixEngineHa.replication(fixSessionSettings, store, probes);
+    public SessionReplication newReplication(FixSessionMessagesStore store) {
+        return fixEngineHa.newReplication(fixSessionSettings, store, probes);
     }
 }
