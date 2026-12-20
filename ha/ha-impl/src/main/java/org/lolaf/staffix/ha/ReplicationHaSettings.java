@@ -256,7 +256,7 @@ public class ReplicationHaSettings extends HaSettings {
 
     /**
      * How long a follower owing an acknowledgement may stay silent before the leader drops it as hung; it reconnects
-     * and is caught up. A slow follower still acknowledges each read, so this does not drop one that keeps up badly.
+     * and is caught up. A slow follower still acknowledges what it applied, so this does not drop one that keeps up badly.
      * Zero never drops.
      */
     @Builder.Default

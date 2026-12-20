@@ -44,9 +44,9 @@
         <maven.compiler.release>11</maven.compiler.release>
 
         <ringos.version>0.9.4</ringos.version>
-        <betty.version>0.9.7</betty.version>
+        <betty.version>0.9.8-SNAPSHOT</betty.version>
         <primos.version>0.9.1</primos.version>
-        <replicos.version>0.9.0</replicos.version>
+        <replicos.version>0.9.1-SNAPSHOT</replicos.version>
         <maven-plugin-api.version>3.10.3</maven-plugin-api.version>
         <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
         <testcontainers.version>2.0.5</testcontainers.version>

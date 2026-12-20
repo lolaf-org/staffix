@@ -32,14 +32,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestStoreWrites extends FixLeaderConnectionHarness {
 
     @Test
-    void storeEventsAreAppliedInOrderAndAcknowledgedOncePerRead() {
+    void storeEventsAreAppliedInOrderAndAcknowledgedOnceTheLeaderAsks() {
         streaming();
         complete();
 
         read(event(EPOCH, 0, 0, StoreEventType.STORE_MESSAGE, 5, MESSAGE),
                 event(EPOCH, 64, 0, StoreEventType.STORE_OUTGOING_SEQ_NUM, 7, null),
                 event(EPOCH, 96, 0, StoreEventType.STORE_INCOMING_SEQ_NUM, 3, null),
-                event(EPOCH, 128, 0, StoreEventType.RESET_SEQ_NUM, 0, null));
+                event(EPOCH, 128, 0, StoreEventType.RESET_SEQ_NUM, 0, null),
+                heartbeat());
 
         assertThat(engine.store(MAIN).writes).as("seqnums coalesced, written before the reset")
                 .containsExactly("message 5 " + MESSAGE, "incoming 3", "outgoing 7", "reset");
@@ -74,7 +75,8 @@ class TestStoreWrites extends FixLeaderConnectionHarness {
         read(event(EPOCH, 0, 0, StoreEventType.STORE_MESSAGE, 5, "five"),
                 event(EPOCH, 64, 0, StoreEventType.STORE_INCOMING_SEQ_NUM, 2, null),
                 event(EPOCH, 96, 0, StoreEventType.STORE_MESSAGE, 6, "six"),
-                event(EPOCH, 160, 0, StoreEventType.STORE_INCOMING_SEQ_NUM, 3, null));
+                event(EPOCH, 160, 0, StoreEventType.STORE_INCOMING_SEQ_NUM, 3, null),
+                heartbeat());
 
         assertThat(engine.store(MAIN).writes).containsExactly("batch 5 five, 6 six", "incoming 3", "outgoing 7");
         assertThat(sent.frames).containsExactly("ACK epoch=7 applied=160 inSync=true");

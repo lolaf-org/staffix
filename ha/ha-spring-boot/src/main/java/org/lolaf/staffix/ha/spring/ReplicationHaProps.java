@@ -225,7 +225,7 @@ public class ReplicationHaProps {
 
     /**
      * How long a follower owing an acknowledgement may stay silent before the leader drops it as hung; it reconnects
-     * and is caught up. Unset keeps 10s. A slow follower still acknowledges each read, so this does not drop one that
+     * and is caught up. Unset keeps 10s. A slow follower still acknowledges what it applied, so this does not drop one that
      * keeps up badly. Zero never drops.
      */
     private Duration followerStallTimeout;
