@@ -173,7 +173,8 @@ final class SessionQueue {
     private void append() {
         try {
             queue.offer(queueEntry);
-        } catch (Exception ex) {
+        } catch (Throwable ex) {
+            // an Error too: a full tmpfs fails the write to its mapped file with an InternalError
             lost(ex);
             return;
         } finally {
@@ -190,7 +191,7 @@ final class SessionQueue {
         }
     }
 
-    private void lost(Exception ex) {
+    private void lost(Throwable ex) {
         if (queueEntry.getTarget().isForStore() && queueEntry.getType() == QueueEntryType.SENT_MESSAGE) {
             lostMessages++;
         }

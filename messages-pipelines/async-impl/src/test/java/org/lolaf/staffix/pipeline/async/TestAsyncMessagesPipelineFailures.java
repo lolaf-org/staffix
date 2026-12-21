@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -217,6 +218,73 @@ class TestAsyncMessagesPipelineFailures {
         assertThat(fixture.store.messages).containsExactly(Map.entry(1L, "m1"));
         fixture.assertLogged("OUT m1");
         assertThat(fixture.lostStoreWrites()).isZero();
+    }
+
+    /**
+     * Message 2 is refused whatever happens, so the batch is written one by one, and the store goes down at message 4.
+     */
+    @Test
+    void anOutageWhileABatchIsWrittenOneByOneCostsOnlyWhatWasRefused() {
+        AtomicBoolean wentDown = new AtomicBoolean();
+        fixture.store.resource.refused = write -> {
+            if (write.startsWith("4:") && fixture.store.messages.containsKey(3L) && wentDown.compareAndSet(false, true)) {
+                fixture.store.resource.available = false;
+                return true;
+            }
+            return write.startsWith("2:");
+        };
+        start(10);
+
+        send(1, 8);
+
+        await().untilTrue(wentDown);
+        await().untilAsserted(() -> assertThat(fixture.alert("async-store-resource")).isPresent());
+        assertThat(fixture.lostStoreWrites()).isZero();
+        fixture.store.resource.available = true;
+        awaitAllStored();
+        assertThat(fixture.store.messages).containsOnlyKeys(1L, 3L, 4L, 5L, 6L, 7L, 8L);
+        assertThat(fixture.lostStoreWrites()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 10})
+    void aResourceCheckThatFailsIsTakenAsDown(int batch) {
+        fixture.store.resource.checkFailsWhenDown = true;
+        start(batch);
+        fixture.store.resource.available = false;
+
+        send(1, 1);
+
+        await().untilAsserted(() -> assertThat(writerLog.getAllLoggingEvents())
+                .anySatisfy(e -> assertThat(e.getFormattedMessage()).contains("taken as down")));
+        fixture.store.resource.available = true;
+        awaitAllStored();
+        assertThat(fixture.store.messages).containsOnlyKeys(1L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 10})
+    void aStoreFailingWithAnErrorIsWrittenAgainAndDoesNotStopTheOthersOfItsThread(int batch) {
+        AtomicBoolean failed = new AtomicBoolean();
+        fixture.store.resource.refused = write -> {
+            if (failed.compareAndSet(false, true)) {
+                throw new NoClassDefFoundError("driver");
+            }
+            return false;
+        };
+        start(batch);
+        PipelineFixture other = fixture.otherSession();
+        other.pipeline.getSession().start();
+        try (other) {
+            send(1, 1);
+            await().untilTrue(failed);
+            other.pipeline.getOutgoing().afterWrite(ORDER, 1, message("other"));
+
+            await().untilAsserted(() -> assertThat(other.store.messages).containsEntry(1L, "other"));
+            awaitAllStored();
+            assertThat(fixture.store.messages).containsOnlyKeys(1L);
+            assertThat(fixture.lostStoreWrites()).isZero();
+        }
     }
 
     @ParameterizedTest
@@ -537,12 +605,20 @@ class TestAsyncMessagesPipelineFailures {
                 .hasMessageContaining("is down");
     }
 
-    @Test
-    void anEntryTheQueueRefusesIsReportedAndNeverReachesTheSession() {
+    /**
+     * An {@link InternalError} is what a write to a mapped file fails with once its tmpfs is full.
+     */
+    static Stream<Throwable> queueFailures() {
+        return Stream.of(new IllegalStateException("cannot be queued"), new InternalError("cannot be queued"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("queueFailures")
+    void anEntryTheQueueRefusesIsReportedAndNeverReachesTheSession(Throwable failure) {
         start(0);
         MessageType broken = mock(MessageType.class);
         when(broken.isStorable()).thenReturn(true);
-        when(broken.serialized()).thenThrow(new IllegalStateException("cannot be queued"));
+        when(broken.serialized()).thenThrow(failure);
 
         fixture.pipeline.getOutgoing().afterWrite(broken, 1, message("broken"));
 

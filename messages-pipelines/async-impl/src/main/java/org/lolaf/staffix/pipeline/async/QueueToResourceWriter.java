@@ -27,6 +27,8 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -81,7 +83,7 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
         this.threads = threads;
         this.resourceAvailable = resourceAvailable;
         this.resourceDescription = resourceDescription;
-        this.resourceWatch = new ResourceWatch(target, resourceAvailable, resourceDescription,
+        this.resourceWatch = new ResourceWatch(target, this::isResourceAvailable, resourceDescription,
                 checkInterval.isZero() ? DEFAULT_CHECK_INTERVAL : checkInterval, alertClearDelay,
                 () -> threads.unregister(reader, Deadline.immediate()), this::onResourceBack);
         this.backlogProbe = backlogProbe(target, backlog, queueSizeThresholds);
@@ -135,7 +137,12 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
     }
 
     final boolean isResourceAvailable() {
-        return resourceAvailable.getAsBoolean();
+        try {
+            return resourceAvailable.getAsBoolean();
+        } catch (RuntimeException ex) {
+            log.warn("The availability check of the {} of FIX session {} failed, taken as down", target, fixSessionId, ex);
+            return false;
+        }
     }
 
     final String getResourceDescription() {
@@ -247,7 +254,7 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
         int writingRun = run;
         try {
             write(queueEntry);
-        } catch (Exception failure) {
+        } catch (Throwable failure) {
             if (!failsWithTheResourceUp()) {
                 retryLater(writingRun, failure);
                 return;
@@ -261,12 +268,16 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
         int writingRun = run;
         try {
             write(entries, count);
-        } catch (Exception failure) {
+        } catch (Throwable failure) {
             if (!failsWithTheResourceUp()) {
                 retryLater(writingRun, failure);
                 return;
             }
-            writeOneByOne(entries, count);
+            Throwable outage = writeOneByOne(entries, count);
+            if (outage != null) {
+                retryLater(writingRun, outage);
+                return;
+            }
         }
         done(writingRun, count);
     }
@@ -290,18 +301,28 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
         return retryingFailedWrite && isResourceAvailable();
     }
 
-    private void writeOneByOne(QueueEntry[] entries, int count) {
+    /**
+     * @return what failed as the resource went down, the whole batch then being for a later write; null when done with it
+     */
+    @Nullable
+    private Throwable writeOneByOne(QueueEntry[] entries, int count) {
+        Map<QueueEntry, Throwable> refused = new LinkedHashMap<>();
         for (int i = 0; i < count; i++) {
             entries[i].rewindMessage();
             try {
                 write(entries[i]);
-            } catch (Exception failure) {
-                giveUp(entries[i], failure);
+            } catch (Throwable failure) {
+                if (!isResourceAvailable()) {
+                    return failure;
+                }
+                refused.put(entries[i], failure);
             }
         }
+        refused.forEach(this::giveUp);
+        return null;
     }
 
-    private void giveUp(QueueEntry queueEntry, Exception failure) {
+    private void giveUp(QueueEntry queueEntry, Throwable failure) {
         if (isAlreadyWritten(queueEntry)) {
             log.info("A {} entry read again for FIX session {} had already reached its {}", queueEntry.getType(), fixSessionId, target);
         } else {
@@ -315,7 +336,7 @@ abstract class QueueToResourceWriter extends Startable.SimpleStartable<QueueToRe
      * While starting or stopping, a first failure is tried again at once rather than at the next check: it is most
      * often a write that a crash left unconfirmed, which the store refuses for good.
      */
-    private void retryLater(int writingRun, Exception failure) {
+    private void retryLater(int writingRun, Throwable failure) {
         int currentRun = run;
         boolean stopped = currentRun == NO_RUN;
         if (!stopped && currentRun != writingRun) {

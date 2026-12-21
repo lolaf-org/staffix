@@ -29,6 +29,10 @@ class RecordingResource {
     final List<String> writes;
     volatile boolean available;
     /**
+     * Whether asking if it is up fails while it is down, as a connection pool may.
+     */
+    volatile boolean checkFailsWhenDown;
+    /**
      * Refused even with the resource up.
      */
     volatile Predicate<String> refused;
@@ -44,6 +48,13 @@ class RecordingResource {
         this.writes = new CopyOnWriteArrayList<>();
         this.available = true;
         this.refused = write -> false;
+    }
+
+    boolean isAvailable() {
+        if (!available && checkFailsWhenDown) {
+            throw new IllegalStateException("check failed");
+        }
+        return available;
     }
 
     void holdNextWrite(boolean thenFail) {

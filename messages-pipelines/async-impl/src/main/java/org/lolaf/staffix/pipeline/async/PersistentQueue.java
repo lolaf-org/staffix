@@ -130,16 +130,21 @@ class PersistentQueue implements Pretouchable {
                 .rollCycle(settings.getRollCycleProvider().apply(fixSessionId));
         settings.getBuilderConfigurer().accept(fixSessionId, builder);
         queue = builder.build();
-        pretouchMissedPagesAtStart = pretouchMissedPages.get();
-        pretoucher = new QueuePretoucher(queue, settings.getPretouchAheadTime(),
-                settings.getPretouchMinAheadBytes(), pretouchMissedPages);
-        long oldestBacklog = 0;
-        for (QueueReader reader : readers) {
-            oldestBacklog = Math.max(oldestBacklog, reader.open(queue, name + "-" + reader.getName()));
-        }
-        offers.set(oldestBacklog);
-        for (QueueReader reader : readers) {
-            reader.countFrom(oldestBacklog);
+        try {
+            pretouchMissedPagesAtStart = pretouchMissedPages.get();
+            pretoucher = new QueuePretoucher(queue, settings.getPretouchAheadTime(),
+                    settings.getPretouchMinAheadBytes(), pretouchMissedPages);
+            long oldestBacklog = 0;
+            for (QueueReader reader : readers) {
+                oldestBacklog = Math.max(oldestBacklog, reader.open(queue, name + "-" + reader.getName()));
+            }
+            offers.set(oldestBacklog);
+            for (QueueReader reader : readers) {
+                reader.countFrom(oldestBacklog);
+            }
+        } catch (Throwable ex) {
+            close();
+            throw ex;
         }
         started.set(true);
         storeFilesCleaner.deleteConfirmedCycles();
@@ -152,15 +157,21 @@ class PersistentQueue implements Pretouchable {
             return;
         }
         started.set(false);
-        pretoucher.close();
-        pretoucher = null;
+        close();
+        log.info("Persistent queue for FIX session {} is stopped with unprocessed elements {} and {} pages the writer reached before the pretoucher",
+                fixSessionId, unprocessedElements(), pretouchMissedPages.get() - pretouchMissedPagesAtStart);
+    }
+
+    private void close() {
+        if (pretoucher != null) {
+            pretoucher.close();
+            pretoucher = null;
+        }
         for (QueueReader reader : readers) {
             reader.close();
         }
         queue.close();
         queue = null;
-        log.info("Persistent queue for FIX session {} is stopped with unprocessed elements {} and {} pages the writer reached before the pretoucher",
-                fixSessionId, unprocessedElements(), pretouchMissedPages.get() - pretouchMissedPagesAtStart);
     }
 
     long offersCount() {

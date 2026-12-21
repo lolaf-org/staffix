@@ -15,12 +15,17 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import com.github.valfirst.slf4jtest.TestLogger;
+import com.github.valfirst.slf4jtest.TestLoggerFactory;
+import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.core.io.BackgroundResourceReleaser;
 import net.openhft.chronicle.queue.rollcycles.TestRollCycles;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -42,6 +47,7 @@ import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.entry;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.text;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.threadsNamed;
@@ -105,6 +111,72 @@ class TestQueueReaderThreads {
 
         await().untilAsserted(() -> assertThat(consumed).hasValue(1000));
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
+    }
+
+    /**
+     * It fails while {@code unreadable}, as on an entry of a later version, or for as long as a tmpfs is full.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anEntryThatCannotBeReadIsKeptAndDoesNotStopTheOthersOfItsThread(boolean batching) {
+        TestLogger log = TestLoggerFactory.getTestLogger(QueueReaderThreads.class);
+        log.clearAll();
+        AtomicBoolean unreadable = new AtomicBoolean(true);
+        AtomicInteger failures = new AtomicInteger();
+        QueueEntrySerde failingSerde = new QueueEntrySerde() {
+            @Override
+            boolean isForTarget(QueueEntry queueEntry) {
+                return true;
+            }
+
+            @Override
+            void readBody(Bytes<?> bytes, QueueEntry queueEntry) {
+                if (unreadable.get()) {
+                    failures.incrementAndGet();
+                    throw new InternalError("cannot be read");
+                }
+                serde.readBody(bytes, queueEntry);
+            }
+        };
+        readerThreads = readerThreads(LoggerReaderSettings.builder().eventsBatching(batching ? 10 : 0)
+                .batchingFlushInterval(Duration.ofMillis(5)).build());
+        PersistentQueue other = new PersistentQueue(FixSessionId.of("other", FixRegularVersion.VERSION_44, "sender", "target"), List.of(READER));
+        List<String> read = Collections.synchronizedList(new ArrayList<>());
+        List<String> otherRead = Collections.synchronizedList(new ArrayList<>());
+        persistentQueue.start(queueSettings);
+        other.start(queueSettings);
+        try {
+            readerThreads.start();
+            register(batching, persistentQueue, read, failingSerde);
+            register(batching, other, otherRead, serde);
+            persistentQueue.offer(entry("a"));
+            persistentQueue.offer(entry("b"));
+            await().untilAtomic(failures, greaterThan(3));
+
+            other.offer(entry("other"));
+
+            await().untilAsserted(() -> assertThat(otherRead).containsExactly("other"));
+            assertThat(read).isEmpty();
+            assertThat(log.getAllLoggingEvents()).hasSize(1);
+            unreadable.set(false);
+            await().untilAsserted(() -> assertThat(read).containsExactly("a", "b"));
+            await().untilAsserted(() -> assertThat(persistentQueue.getReader(READER).getSize()).isZero());
+        } finally {
+            readerThreads.stop(Deadline.of(Duration.ofSeconds(5)));
+            other.stop();
+        }
+    }
+
+    private void register(boolean batching, PersistentQueue queue, List<String> read, QueueEntrySerde queueSerde) {
+        if (batching) {
+            readerThreads.registerBatching(queue.getReader(READER), (entries, count) -> {
+                for (int i = 0; i < count; i++) {
+                    read.add(text(entries[i]));
+                }
+            }, queueSerde);
+        } else {
+            readerThreads.register(queue.getReader(READER), queueEntry -> read.add(text(queueEntry)), queueSerde);
+        }
     }
 
     @Test

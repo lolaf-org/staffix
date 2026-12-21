@@ -81,7 +81,7 @@ public final class QueuePretoucher implements AutoCloseable {
                 pageToucher.touchAhead(writePosition, aheadBytes());
             }
             failing = false;
-        } catch (Exception e) {
+        } catch (Throwable e) {
             if (!failing) {
                 log.warn("Unable to pretouch queue {}, retrying", queue.file(), e);
                 failing = true;

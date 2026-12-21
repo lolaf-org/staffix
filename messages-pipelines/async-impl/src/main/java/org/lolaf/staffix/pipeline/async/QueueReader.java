@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicLong;
 final class QueueReader {
 
     private final PersistentQueue queue;
+    @Getter(AccessLevel.PACKAGE)
     private final FixSessionId fixSessionId;
     @Getter(AccessLevel.PACKAGE)
     private final String name;
@@ -96,10 +97,14 @@ final class QueueReader {
 
     void close() {
         unconfirmedPolls = 0;
-        tailer.close();
-        tailer = null;
-        confirmedTailer.close();
-        confirmedTailer = null;
+        if (tailer != null) {
+            tailer.close();
+            tailer = null;
+        }
+        if (confirmedTailer != null) {
+            confirmedTailer.close();
+            confirmedTailer = null;
+        }
     }
 
     int getSize() {
@@ -117,8 +122,8 @@ final class QueueReader {
                 if (unconfirmedPolls++ == 0) {
                     firstUnconfirmedIndex = dc.index();
                 }
-                serde.deserialize(dc, target);
                 polls.getAndIncrement();
+                serde.deserialize(dc, target);
                 return true;
             }
         }

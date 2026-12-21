@@ -179,9 +179,9 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             idleStrategy.assignToThread(Thread.currentThread());
             while (thread.isRunning()) {
                 int readOperations = 0;
-                long now = System.currentTimeMillis();
+                long nowInNanos = System.nanoTime();
                 for (Registration registration : registrationsArray) {
-                    readOperations += registration.read(now);
+                    readOperations += registration.readIfActive(nowInNanos);
                 }
                 threadOperationsCounter.getAndIncrement();
                 idleStrategy.idle(readOperations);
@@ -193,6 +193,7 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
         final QueueReader queueReader;
         final QueueEntrySerde serde;
         private final AtomicBoolean active;
+        private boolean failing;
 
         Registration(QueueReader queueReader, QueueEntrySerde serde) {
             this.queueReader = queueReader;
@@ -201,12 +202,39 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
         }
 
         /**
+         * What fails here, such as an entry that cannot be read, stays in the queue and is read again each time, so that
+         * neither the thread nor its other readers stop with it.
+         */
+        final int readIfActive(long nowInNanos) {
+            if (!isActive()) {
+                return 0;
+            }
+            try {
+                if (failing && !queueReader.returnPolled()) {
+                    return 0;
+                }
+                int reads = read(nowInNanos);
+                if (reads > 0) {
+                    failing = false;
+                }
+                return reads;
+            } catch (Throwable ex) {
+                if (!failing) {
+                    log.error("Unable to read the queue of FIX session {} for its {}, retrying", queueReader.getFixSessionId(),
+                            queueReader.getName(), ex);
+                    failing = true;
+                }
+                return 0;
+            }
+        }
+
+        /**
          * Hands what is due to the consumer.
          *
-         * @param now the time in milliseconds
+         * @param nowInNanos {@link System#nanoTime()}
          * @return how many reads it took, for the idle strategy
          */
-        abstract int read(long now);
+        abstract int read(long nowInNanos);
 
         void onUnregistered() {
             active.set(false);
@@ -240,7 +268,7 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
         }
 
         @Override
-        int read(long now) {
+        int read(long nowInNanos) {
             int reads = 0;
             while (isActive() && reads < maxEntries && queueReader.poll(serde, queueEntry)) {
                 reads++;
@@ -256,7 +284,7 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
     private static final class BatchingRegistration extends Registration {
         private final BatchConsumer consumer;
         private final int batchSize;
-        private final long flushIntervalMillis;
+        private final long flushIntervalNanos;
         private final QueueEntry[] entries;
         private long lastFlushTime;
 
@@ -265,16 +293,16 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             super(queueReader, serde);
             this.consumer = consumer;
             this.batchSize = readerSettings.getEventsBatching();
-            this.flushIntervalMillis = readerSettings.getBatchingFlushInterval().toMillis();
+            this.flushIntervalNanos = readerSettings.getBatchingFlushInterval().toNanos();
             this.entries = new QueueEntry[batchSize];
-            this.lastFlushTime = System.currentTimeMillis();
+            this.lastFlushTime = System.nanoTime();
             for (int i = 0; i < batchSize; i++) {
                 entries[i] = new QueueEntry(entryBuffers.get());
             }
         }
 
         @Override
-        int read(long now) {
+        int read(long nowInNanos) {
             int queued = queueReader.getSize();
             if (queued == 0) {
                 return 0;
@@ -282,11 +310,11 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
             int toRead = 0;
             if (queued >= batchSize) {
                 toRead = batchSize;
-            } else if (lastFlushTime + flushIntervalMillis < now) {
+            } else if (nowInNanos - lastFlushTime > flushIntervalNanos) {
                 toRead = queued;
             }
             if (toRead > 0) {
-                lastFlushTime = now;
+                lastFlushTime = nowInNanos;
                 int count = readEntries(toRead);
                 if (count > 0) {
                     consumer.accept(entries, count);

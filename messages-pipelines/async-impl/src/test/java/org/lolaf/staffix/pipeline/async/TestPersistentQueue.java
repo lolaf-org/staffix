@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.entry;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.entryToReadInto;
@@ -411,6 +412,21 @@ class TestPersistentQueue {
             pretouching.set(false);
             pretoucher.join();
         }
+    }
+
+    @Test
+    void aStartThatFailedHalfwayCanBeDoneAgain() {
+        persistentQueue.start(queueSettings);
+        offer("a");
+        persistentQueue.stop();
+        AsyncQueueSettings readOnly = queueSettings.toBuilder().builderConfigurer((sid, builder) -> builder.readOnly(true)).build();
+        assertThatThrownBy(() -> persistentQueue.start(readOnly)).hasMessageContaining("Read Only");
+
+        persistentQueue.start(queueSettings);
+
+        assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
+        offer("b");
+        assertThat(pollAll()).containsExactly("a", "b");
     }
 
     /**

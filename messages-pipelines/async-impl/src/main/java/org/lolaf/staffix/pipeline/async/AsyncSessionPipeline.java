@@ -109,7 +109,7 @@ final class AsyncSessionPipeline implements SessionPipeline {
         try {
             loggerWriter.start();
             store.start();
-        } catch (RuntimeException ex) {
+        } catch (Throwable ex) {
             loggerWriter.stop(Deadline.immediate());
             queue.stop();
             throw ex;

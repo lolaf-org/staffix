@@ -113,7 +113,7 @@ class RecordingLogger implements FixMessagesLogger.BatchingLogger {
 
     @Override
     public boolean isUnderlyingStorageResourceAvailable() {
-        return resource.available;
+        return resource.isAvailable();
     }
 
     @Override

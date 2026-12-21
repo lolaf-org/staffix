@@ -137,7 +137,7 @@ class RecordingStore implements BatchingFixSessionMessagesStore {
 
     @Override
     public boolean isUnderlyingStorageResourceAvailable() {
-        return resource.available;
+        return resource.isAvailable();
     }
 
     @Override
