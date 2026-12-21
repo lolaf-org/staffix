@@ -10,6 +10,9 @@
     <description>
         The projects the Claude plugin's new-app skill starts from, built against the current staffix.
     </description>
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
     <modules>
         <module>plain-java-initiator</module>
         <module>plain-java-acceptor</module>

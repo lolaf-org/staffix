@@ -23,6 +23,8 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Settings for {@link ThrottlingFixSessionsPlugin}, the wrapper that rate-limits (samples) another
@@ -88,6 +90,16 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
      */
     @Builder.Default
     private final Duration window = Duration.ofSeconds(1);
+
+    /**
+     * A session naming the delegate's type resolves to this wrapper, as {@link ThrottlingFixSessionsPlugin} matches it.
+     */
+    @Override
+    public Set<Class<? extends FixSessionsPlugin<?>>> getPluginTypes() {
+        Set<Class<? extends FixSessionsPlugin<?>>> types = new LinkedHashSet<>(FixSessionsPluginSettings.super.getPluginTypes());
+        types.addAll(delegateSettings.getPluginTypes());
+        return types;
+    }
 
     /**
      * The wrapper is transparent to session configuration and always reports the wrapped plugin's

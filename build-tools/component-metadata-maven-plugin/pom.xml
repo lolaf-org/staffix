@@ -14,6 +14,7 @@
     </description>
     <properties>
         <automatic.module.name>org.lolaf.staffix.buildtools.metadata</automatic.module.name>
+        <maven.deploy.skip>true</maven.deploy.skip>
         <!-- json-schema-validator 3 needs Java 17; this plugin only runs in the build, which already needs 17. -->
         <maven.compiler.release>17</maven.compiler.release>
     </properties>

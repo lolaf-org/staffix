@@ -33,7 +33,7 @@ import java.nio.ByteBuffer;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class DirectOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
 
-    final FixSessionMessagesStore store;
+    private final FixSessionMessagesStore fixSessionMessagesStore;
     private final FixMessagesLogger.Logger logger;
     private final Clock clock;
 
@@ -67,7 +67,7 @@ class DirectOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
     final void store(MessageType messageType, long seqNum, ByteBuffer message) {
         int position = message.position();
         int limit = message.limit();
-        if (messageType.isStorable() && !store.filter(messageType, message)) {
+        if (messageType.isStorable() && !fixSessionMessagesStore.filter(messageType, message)) {
             storeMessage(messageType, seqNum, message.limit(limit).position(position));
         } else {
             storeNextOutgoingSeqNum(seqNum + 1);
@@ -76,11 +76,11 @@ class DirectOutgoingMessagesPipeline implements OutgoingMessagesPipeline {
     }
 
     void storeMessage(MessageType messageType, long seqNum, ByteBuffer message) {
-        store.storeMessageSent(seqNum, message);
+        fixSessionMessagesStore.storeMessageSent(seqNum, message);
     }
 
     void storeNextOutgoingSeqNum(long nextOutgoingSeqNum) {
-        store.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
+        fixSessionMessagesStore.storeNextOutgoingSeqNum(nextOutgoingSeqNum);
     }
 
     final void log(MessageType messageType, ByteBuffer message) {

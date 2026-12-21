@@ -36,8 +36,8 @@ public class ThrottlingPluginContributor implements FixSessionsPluginSettingsCon
 
     @Override
     public int order() {
-        // After the default (0) simple plugin contributors, so their entries exist to be wrapped.
-        return 100;
+        // After the async wrapper's 100: wrapping the same plugin, throttling drops messages before they are queued.
+        return 200;
     }
 
     @Override

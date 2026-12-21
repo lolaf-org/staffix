@@ -423,8 +423,10 @@ always reach the delegate.
 **Counts become samples.** A timer behind the wrapper counts the messages it was shown, so its rate is no longer the
 session's throughput. Gauges read at export, `session.logon.status` among them, are unaffected.
 
-The two compose: throttle to reduce the volume, then wrap that in async to get what remains off the message path.
-Under Spring Boot, `staffix.throttling-plugin.instances.<key>.wraps` names the plugin it wraps, as for async.
+The two compose with throttling outside: give it the async settings as its delegate, so the messages it drops never
+reach the queue and async takes what remains off the message path. Under Spring Boot,
+`staffix.throttling-plugin.instances.<key>.wraps` names the plugin it wraps, as for async; when both wrap the same
+plugin, throttling goes outside.
 
 ## Your own metrics backend
 

@@ -33,12 +33,10 @@ interface FixSessionMessageListener {
      * section 4.8 disregards it as if it had never arrived, so it is not the sign of life a heartbeat interval
      * counts.
      */
-    default void onMessageReceived(UTCTime receiveTime) {
-    }
+    void onMessageReceived(UTCTime receiveTime);
 
     /**
      * A message has been written and stored, its MsgSeqNum(34) spent.
      */
-    default void onMessageSent(UTCTime sendingTime) {
-    }
+    void onMessageSent(UTCTime sendingTime);
 }

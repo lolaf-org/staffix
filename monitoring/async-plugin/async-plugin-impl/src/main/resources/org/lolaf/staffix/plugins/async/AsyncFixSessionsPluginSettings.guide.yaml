@@ -7,7 +7,7 @@ production:
   - >-
     Keep queueSize a power of two.
   - >-
-    Combine with throttling: throttle to reduce the volume, then wrap that in async.
+    Combine with throttling, as its delegate: throttling then drops messages before they reach the queue.
 failures:
   - symptom: >-
       Dashboards show gaps under load.

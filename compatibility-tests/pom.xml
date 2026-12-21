@@ -16,6 +16,10 @@
         session conformance cases.
     </description>
 
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
+
     <modules>
         <module>quickfixj</module>
         <module>fix-conformance</module>

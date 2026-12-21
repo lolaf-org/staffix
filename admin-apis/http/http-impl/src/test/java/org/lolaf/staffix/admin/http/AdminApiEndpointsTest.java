@@ -421,11 +421,11 @@ class AdminApiEndpointsTest {
     }
 
     @Test
-    void theEngineTellsTheApiVersionsItServes() throws Exception {
+    void theEngineTellsItsVersionAndTheApiVersionsItServes() throws Exception {
         HttpResponse<String> engine = call("GET", "/engines/alpha-engine/", null);
 
         assertThat(engine.statusCode()).isEqualTo(200);
-        assertThat(engine.body()).contains("\"engineId\":\"alpha-engine\"", "\"apiVersions\":[\"v1\"]");
+        assertThat(engine.body()).contains("\"engineId\":\"alpha-engine\"", "\"staffixVersion\":\"0.0.0-test\"", "\"apiVersions\":[\"v1\"]");
         HttpResponse<String> unknownVersion = call("GET", "/engines/alpha-engine/v2/status", null);
         assertThat(unknownVersion.statusCode()).isEqualTo(404);
         assertThat(unknownVersion.body()).contains("this engine serves v1");

@@ -18,6 +18,7 @@
     </description>
 
     <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
         <sonar.skip>true</sonar.skip>
         <!-- Each generator has its own directory under target/generated-sources, never that directory itself: it
              also holds javac's annotations output, and JMH's stale generated sources fed back to javac as inputs

@@ -19,10 +19,12 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
+import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.stores.messages.testkit.AbstractFixSessionMessagesStoreTest;
 
 import javax.sql.DataSource;
@@ -41,9 +43,13 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
 
 
 abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTest<JdbcFixSessionMessagesStore> {
+
+    private static final FixSessionId PRUNED_SESSION = FixSessionId.of("pruned", FixRegularVersion.VERSION_44, "PRUNED", "TARGET");
+    private static final String PRUNING_THREAD = "staffix-jdbc-store-messages-pruning";
 
     private HikariDataSource dataSource;
     private ScheduledExecutorService scheduledExecutorService;
@@ -415,6 +421,48 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
             ResultSet rs = stmt.executeQuery();
             assertThat(rs.next()).isTrue();
             return List.of(rs.getLong("incoming_seq_num"), rs.getLong("outgoing_seq_num"));
+        }
+    }
+
+    @Test
+    void prunesOnItsOwnThreadWhenNoExecutorIsGivenAndStopsItWithTheStore() throws Exception {
+        JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().build());
+
+        prunePrunedSessionThrough(store);
+
+        Awaitility.await().until(() -> Thread.getAllStackTraces().keySet().stream()
+                .noneMatch(thread -> thread.getName().equals(PRUNING_THREAD)));
+    }
+
+    @Test
+    void prunesOnTheExecutorItIsGivenAndLeavesItRunning() throws Exception {
+        JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().scheduledExecutorService(scheduledExecutorService).build());
+
+        prunePrunedSessionThrough(store);
+
+        assertThat(scheduledExecutorService.isShutdown()).isFalse();
+    }
+
+    private JdbcMessageStoreSettings.JdbcMessageStoreSettingsBuilder pruningSettings() {
+        return JdbcMessageStoreSettings.builder()
+                .dataSource(dataSource)
+                .maxMessagesPerSession(3)
+                .pruningCheckInterval(java.time.Duration.ofMillis(200));
+    }
+
+    private void prunePrunedSessionThrough(JdbcMessagesStore store) throws SQLException {
+        for (long seqNum = 1; seqNum <= 6; seqNum++) {
+            insertMessageDirectly(PRUNED_SESSION.getQualifiedName(), seqNum);
+        }
+        store.start();
+        FixMessagesStore.FixSessionMessagesStore sessionStore = store.getStore(PRUNED_SESSION, mock(Probes.class));
+        sessionStore.start();
+        try {
+            Awaitility.await().untilAsserted(() -> assertThat(countMessagesInDatabase(PRUNED_SESSION.getQualifiedName())).isEqualTo(3));
+            assertThat(getMinMaxSequenceNumbers(PRUNED_SESSION.getQualifiedName())).containsExactly(4, 6);
+        } finally {
+            sessionStore.stop(Deadline.unlimited());
+            store.stop(Deadline.unlimited());
         }
     }
 

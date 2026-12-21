@@ -15,6 +15,10 @@
 
     <artifactId>staffix-build-tools-parent</artifactId>
 
+    <properties>
+        <sonar.skip>true</sonar.skip>
+    </properties>
+
     <modules>
         <module>settings-schema-tools</module>
         <module>component-metadata-maven-plugin</module>

@@ -46,6 +46,15 @@ public class FixSessionLayerComponents {
 
     private static final FixSessionLayerComponent[] NONE = new FixSessionLayerComponent[0];
     private static final FixSessionMessageListener NOTHING_LISTENING = new FixSessionMessageListener() {
+        @Override
+        public void onMessageReceived(UTCTime receiveTime) {
+            // nothing to do
+        }
+
+        @Override
+        public void onMessageSent(UTCTime sendingTime) {
+            // nothing to do
+        }
     };
 
     private FixSessionLayerComponent[] components = NONE;

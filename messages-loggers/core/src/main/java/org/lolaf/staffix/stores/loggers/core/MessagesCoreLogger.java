@@ -155,7 +155,7 @@ public abstract class MessagesCoreLogger extends Startable.SimpleStartable<FixMe
             return wrappedLogger.getUnderlyingStorageResourceDescription();
         }
 
-        private ByteBuffer obfuscateLogIfNeeded(ByteBuffer message, MessageType messageType) {
+        ByteBuffer obfuscateLogIfNeeded(ByteBuffer message, MessageType messageType) {
             if (obfuscators == null) {
                 return message;
             }
