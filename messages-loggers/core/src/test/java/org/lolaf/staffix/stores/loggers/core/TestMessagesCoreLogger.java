@@ -110,16 +110,18 @@ class TestMessagesCoreLogger {
     }
 
     /**
-     * What the session's fail-safe wrapper and the async logger check before skipping or holding log calls: answered
+     * What the session's fail-safe wrapper and the async pipeline check before skipping or holding log calls: answered
      * by the wrapper's own defaults, a logger whose endpoint is down was always taken as up.
      */
     @Test
     void reportsTheWrappedLoggersResource() {
         when(testLogger.isUnderlyingStorageResourceAvailable()).thenReturn(false);
         when(testLogger.getUnderlyingStorageResourceDescription()).thenReturn("http://collector:4318/v1/logs");
+        when(testLogger.getShortName()).thenReturn("OTLP");
 
         assertThat(coreLogger.isUnderlyingStorageResourceAvailable()).isFalse();
         assertThat(coreLogger.getUnderlyingStorageResourceDescription()).isEqualTo("http://collector:4318/v1/logs");
+        assertThat(coreLogger.getShortName()).isEqualTo("OTLP");
     }
 
     @Test

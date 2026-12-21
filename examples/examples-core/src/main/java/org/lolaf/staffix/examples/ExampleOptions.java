@@ -55,12 +55,10 @@ public class ExampleOptions {
     private String otlpEndpointUrl;
     @CommandLine.Option(names = "-oa", description = "OTLP endpoint auth header", defaultValue = "")
     private String monitoringAuthHeader;
-    @CommandLine.Option(names = "-as", description = "Enabling asynchronous messages store", defaultValue = "false")
-    private boolean asyncMessagesStore;
+    @CommandLine.Option(names = "-ap", description = "Storing and logging through the async messages pipeline", defaultValue = "false")
+    private boolean asyncMessagesPipeline;
     @CommandLine.Option(names = "-st", description = "Fix messages store type: VOID,MEMORY,FILE,JDBC", defaultValue = "VOID")
     private FixMessageStoreType fixMessageStoreType;
-    @CommandLine.Option(names = "-al", description = "Enabling asynchronous messages logger", defaultValue = "false")
-    private boolean asyncMessagesLogger;
     @CommandLine.Option(names = "-lt", description = "Fix messages logger type: VOID,SLF4j,FILE,OTLP", defaultValue = "FILE")
     private FixMessageLoggerType fixMessageLoggerType;
     @CommandLine.Option(names = "-lf", description = "Line format of the FILE logger: PLAIN, or LOGFMT for a log shipper", defaultValue = "PLAIN")

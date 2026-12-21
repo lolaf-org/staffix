@@ -208,6 +208,23 @@ public class ReplicationHaSettings extends HaSettings {
     private final int snapshotChunkBytes = 64 << 10;
 
     /**
+     * How long the leader may hold the writes of {@code ASYNC} sessions, to send more of them at once: less CPU on both
+     * nodes under load, for a follower up to the delay further behind, so a failover may lose up to the delay more of
+     * them. A {@code SYNC} send is never held, and takes along what is. Zero sends every write at once.
+     */
+    @Builder.Default
+    private final Duration asyncBatchDelay = Duration.ZERO;
+
+    /**
+     * How often the leader asks a follower to acknowledge the writes of {@code ASYNC} sessions, which no send waits for:
+     * longer spares CPU on both nodes, and the leader sees a follower fall behind up to the interval later. Never longer
+     * than {@link #getHeartbeatInterval() heartbeatInterval}, nor than half of
+     * {@link #getFollowerStallTimeout() followerStallTimeout}. Zero asks with every batch of writes.
+     */
+    @Builder.Default
+    private final Duration asyncAckInterval = Duration.ofMillis(1);
+
+    /**
      * How far a node that becomes leader moves the outgoing MsgSeqNum(34) of every replicated session: past what the
      * old leader may have sent without this node receiving it, which the counterparty would refuse as too low. It
      * then asks for the gap and gets a gap fill. Must exceed the messages a session can send while unreplicated; 0
@@ -256,7 +273,7 @@ public class ReplicationHaSettings extends HaSettings {
 
     /**
      * How long a follower owing an acknowledgement may stay silent before the leader drops it as hung; it reconnects
-     * and is caught up. A slow follower still acknowledges each read, so this does not drop one that keeps up badly.
+     * and is caught up. A slow follower still acknowledges what it applied, so this does not drop one that keeps up badly.
      * Zero never drops.
      */
     @Builder.Default
@@ -320,6 +337,12 @@ public class ReplicationHaSettings extends HaSettings {
         }
         if (snapshotChunkBytes < 1) {
             throw new IllegalArgumentException("snapshotChunkBytes must be positive, got " + snapshotChunkBytes);
+        }
+        if (asyncBatchDelay.isNegative()) {
+            throw new IllegalArgumentException("asyncBatchDelay must not be negative, got " + asyncBatchDelay);
+        }
+        if (asyncAckInterval.isNegative()) {
+            throw new IllegalArgumentException("asyncAckInterval must not be negative, got " + asyncAckInterval);
         }
         if (logFullTimeout.isNegative() || logFullTimeout.isZero()) {
             throw new IllegalArgumentException("logFullTimeout must be positive, got " + logFullTimeout);

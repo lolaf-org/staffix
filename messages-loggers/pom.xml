@@ -19,7 +19,6 @@
         <module>core</module>
         <module>slf4j</module>
         <module>file</module>
-        <module>async</module>
         <module>demux</module>
         <module>otlp</module>
     </modules>

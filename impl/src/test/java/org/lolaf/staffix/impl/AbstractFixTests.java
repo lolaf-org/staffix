@@ -469,6 +469,12 @@ abstract class AbstractFixTests {
         await().untilAsserted(() -> verify(fixAcceptorApplication).onLogon(any(FixSession.class), any(DecodedFixMessage.class)));
     }
 
+    void logonThenDisconnectClient() {
+        logonClient();
+        fixInitiatorSession.logoutPermanently("disconnecting for the test");
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+    }
+
     /**
      * Ends the initiator's dialling on its first rejection, so that a rejected-logon test sees exactly one attempt.
      * Call it before the logon it is about to reject.

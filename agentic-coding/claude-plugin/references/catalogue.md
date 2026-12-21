@@ -31,7 +31,8 @@ Below, `<catalogue>` is `target/staffix-catalogue/META-INF/staffix` or the bundl
 `<catalogue>/catalogue.v1.json` is small: read it whole before choosing anything.
 
 **`kinds`**, one entry per kind of component (`messages-store`, `messages-logger`, `sessions-settings-store`,
-`session-plugin`, `alerts-publisher`, `admin-api-exporter`, `application-factory`):
+`messages-pipeline`, `session-plugin`, `alerts-publisher`, `admin-api-exporter`, `application-factory`,
+`high-availability`):
 
 - `cardinality`: how many the engine takes. `AT_LEAST_ONE`: the engine refuses to start without one, so a component
   is replaced, never only removed. `AT_MOST_ONE`: adding a second fails; with Spring Boot, two such modules on the
@@ -43,7 +44,8 @@ Below, `<catalogue>` is `target/staffix-catalogue/META-INF/staffix` or the bundl
     writes a session setting in kebab case; `springSetting`, when present, is the full Spring property instead.
     No `setting`: nothing names an instance.
   - `whenUnnamed`: what is picked when nothing is named. `DEFAULT_INSTANCE`: the instance registered under
-    `default`. `NONE`: none at all. `ALL`: every instance is searched in turn, the first holding the session wins.
+    `default`. `DEFAULT_INSTANCE_IF_REGISTERED`: the same, and none without one, even when named `default`. `NONE`:
+    none at all. `ALL`: every instance is searched in turn, the first holding the session wins.
   - `whenUnknown`: what a name the engine does not register does. `REFUSED`: the session, acceptor or initiator is
     refused when created. `REFUSED_ONCE_ANY_REGISTERED`: it runs without one while none of the kind is registered,
     and is refused once any is.

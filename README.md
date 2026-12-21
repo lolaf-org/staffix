@@ -27,8 +27,8 @@ See [Performance](docs/performance.md) for the full measurements and how they ar
 - **Protocol**: FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, and the FIXT.1.1 session layer, with
   type-safe generated encoders.
 - **Session layer**: initiator and acceptor, resend handling, gap fill, heartbeats, cancel-on-disconnect.
-- **Persistence and logging**: in memory, file, JDBC, SLF4J and OTLP, each optionally behind an off-heap async
-  handoff that keeps the I/O off the session thread.
+- **Persistence and logging**: in memory, file, JDBC, SLF4J and OTLP, optionally behind one off-heap async handoff that
+  keeps the I/O of both off the session thread.
 - **High availability**: Election leader based on Raft and sessions replication
 - **Configuration**: in memory, YAML files or a database table, with a JSON schema your editor validates against.
 - **Admin API**: logon, logout, sequence resets, sending messages, adding, editing and removing sessions,

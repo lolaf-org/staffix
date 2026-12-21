@@ -35,7 +35,7 @@ updates:
       # What staffix is measured and tested against: JMH, and the two engines the benchmarks and the
       # compatibility tests run beside it. Nothing published depends on them, so they move together.
       # net.openhft is deliberately not here: chronicle-queue is a compile dependency of the published
-      # staffix-messages-core-async, so its updates arrive on their own.
+      # staffix-messages-pipeline-async-impl, so its updates arrive on their own.
       benchmark-libraries:
         patterns:
           - "org.openjdk.jmh:*"

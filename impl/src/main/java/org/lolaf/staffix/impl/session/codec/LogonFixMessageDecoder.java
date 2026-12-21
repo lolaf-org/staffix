@@ -28,11 +28,11 @@ import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.CancelOnDisconnectType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.version.ApplVerID;
 import org.lolaf.staffix.codec.decoders.FixMessageResendTransformer;
 import org.lolaf.staffix.codec.decoders.MessageReject;
@@ -121,8 +121,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
      * @see org.lolaf.staffix.codec.decoders.FixMessageParserEventsListener#onMessageDecoded
      */
     private void countThisLogonAsFirstOfTheNewNumbering() {
-        FixMessagesStore.FixSessionMessagesStore store = getFixSessionMessagesStore();
-        store.storeNextIncomingSeqNum(store.getIncomingSeqNum() + 1);
+        getIncomingPipeline().storeNextIncomingSeqNum(getSessionPipeline().getIncomingSeqNum() + 1);
         incomingSequenceNumberManaged = true;
     }
 
@@ -187,7 +186,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
         // the decoding of the Logon: finishLogon may run later on a task, once FixSessionImpl has already stored
         // the incoming sequence number, and would then read a value one too high. An out of sequence Logon leaves
         // the gap unfilled, so what we expect next is unchanged.
-        long nextExpectedIncomingSeqNum = getFixSessionMessagesStore().getIncomingSeqNum()
+        long nextExpectedIncomingSeqNum = getSessionPipeline().getIncomingSeqNum()
                 + (wrongSeqNumException == null ? 1 : 0);
         boolean testMessageIndicatorFlag = testMessageIndicator != null && testMessageIndicator;
         CompletableFuture<Optional<String>> logonRejectionMessageFuture = validateOnLogon(fixSessionImpl, logonMessage, testMessageIndicatorFlag, peerMaxMessageSize);
@@ -223,7 +222,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
     private void finishLogon(WrongSeqNumException wrongSeqNumException, FixSessionImpl fixSession, int heartbeatInterval, Boolean resetSeqNumFlag,
                              Long nextExpectedMsgSeqNum, long nextExpectedIncomingSeqNum, DecodedFixMessage logonMessage) {
         FixSessionSettings fixSessionSettings = getFixSessionSettings();
-        FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore = getFixSessionMessagesStore();
+        SessionPipeline sessionPipeline = getSessionPipeline();
         FixSessionStateComponent fixSessionStateComponent = getFixSessionStateComponent();
 
         // Section 4.4.2, a reset carried out over a session that is already up. Two Logons carrying
@@ -244,7 +243,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
         long retransmitFromSeqNum = NOTHING_TO_RETRANSMIT;
         long retransmitToSeqNum = NOTHING_TO_RETRANSMIT;
         if (nextExpectedMsgSeqNum != null && (resetSeqNumFlag == null || !resetSeqNumFlag)) {
-            long currentOutgoingSeqNum = fixSessionMessagesStore.getOutgoingSeqNum();
+            long currentOutgoingSeqNum = sessionPipeline.getOutgoingSeqNum();
             if (nextExpectedMsgSeqNum > currentOutgoingSeqNum) {
                 // the peer expects a message we have never sent: its view of the session is broken beyond recovery
                 String msg = String.format("NextExpectedMsgSeqNum is higher than expected: expected %d, received %d", currentOutgoingSeqNum, nextExpectedMsgSeqNum);
@@ -318,7 +317,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
     private boolean resetSequenceAndAcknowledgeLogon(FixSessionImpl fixSession, int heartbeatInterval, Boolean resetSeqNumFlag,
                                                      Long nextExpectedMsgSeqNum, long nextExpectedIncomingSeqNum) {
         FixSessionSettings fixSessionSettings = getFixSessionSettings();
-        FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore = getFixSessionMessagesStore();
+        SessionPipeline sessionPipeline = getSessionPipeline();
         boolean sequenceResetDone = false;
         boolean shouldResetSequenceOnLogon = fixSessionSettings.getResetSeqNumOnLogon() != null && fixSessionSettings.getResetSeqNumOnLogon();
         if (Boolean.TRUE.equals(resetSeqNumFlag)) {
@@ -334,7 +333,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
             // sequence numbers have just been reset the captured value belongs to the previous numbering, so it
             // is recomputed the same way the reset below does.
             nextExpectedMsgSeqNum = sequenceResetDone
-                    ? fixSessionMessagesStore.getIncomingSeqNum() + 1
+                    ? sessionPipeline.getIncomingSeqNum() + 1
                     : nextExpectedIncomingSeqNum;
         }
         fixSession.send(getFixAdminMessagesCodec().generateLogin(heartbeatInterval, sequenceResetDone,
@@ -357,7 +356,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
     private void settleInSessionResetNumbering(FixSessionImpl fixSession, Boolean resetSeqNumFlag,
                                                boolean acknowledgesOwnInSessionReset, boolean inSessionReset) {
         FixSessionSettings fixSessionSettings = getFixSessionSettings();
-        FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore = getFixSessionMessagesStore();
+        SessionPipeline sessionPipeline = getSessionPipeline();
         if (acknowledgesOwnInSessionReset) {
             // closing the exchange this side started: the numbering was put back to 1 before the proposal went out and
             // that Logon was message 1 of it, so NextNumOut is already 2. All that is left is this acknowledgement,
@@ -373,7 +372,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
             // the Logon we had already sent as message 1 of the new numbering, so ours has to carry on at 2 rather
             // than restart at 1. NextNumIn is left to the usual processing of this acknowledgement, which is its own
             // message 1.
-            fixSessionMessagesStore.storeNextOutgoingSeqNum(fixSessionMessagesStore.getOutgoingSeqNum() + 1);
+            sessionPipeline.storeNextOutgoingSeqNum(sessionPipeline.getOutgoingSeqNum() + 1);
             // this acknowledgement is message 1 of the new numbering, so what we expect next is 2
             countThisLogonAsFirstOfTheNewNumbering();
         }
@@ -389,14 +388,14 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
         AtomicReference<CancelOnDisconnectType> codTypeEnum = new AtomicReference<>();
         AtomicInteger codTimeoutWindowInMillis = new AtomicInteger();
         handleCancelOnDisconnectLogonInstructions(getFixSessionSettings(), fixSession, logonMessage,
-                getFixSessionMessagesStore(), codTypeEnum, codTimeoutWindowInMillis);
+                getSessionPipeline(), codTypeEnum, codTimeoutWindowInMillis);
         getFixSessionLayerComponents().onLogonCompleted(new FixSessionLayerComponent.LogonCompleted(heartbeatInterval,
                 codTypeEnum.get(), codTimeoutWindowInMillis.get(), logonMessage));
     }
 
     private MessagesResender getMessagesResender() {
         if (messagesResender == null) {
-            messagesResender = new MessagesResender(getFixSessionMessagesStore(),
+            messagesResender = new MessagesResender(getSessionPipeline(),
                     getFieldsRegistry().find(CoreFields.MESSAGE_TYPE),
                     getFieldsRegistry().find(CoreFields.MESSAGE_SEQ_NUM),
                     new FixMessageResendTransformer(getFixSessionSettings().getSendingTimeAccuracy(),
@@ -412,7 +411,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
     }
 
     private void handleCancelOnDisconnectLogonInstructions(FixSessionSettings fixSessionSettings, FixSessionImpl fixSession, DecodedFixMessage logonMessage,
-                                                           FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore,
+                                                           SessionPipeline sessionPipeline,
                                                            AtomicReference<CancelOnDisconnectType> codTypeEnum, AtomicInteger codTimeoutWindowInMillis) {
         if (fixSessionSettings.getFixSessionType().equals(FixSession.FixSessionType.INITIATOR)) {
             return;
@@ -427,7 +426,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
                             .refTagId(codTypeField.getCode())
                             .sessionRejectReasonCode(SessionRejectReasonCodes.VALUE_IS_INCORRECT)
                             .build();
-                    getMessageRejects().onMessageRejects(getMessageType(), fixSessionMessagesStore.getIncomingSeqNum(), List.of(reject));
+                    getMessageRejects().onMessageRejects(getMessageType(), sessionPipeline.getIncomingSeqNum(), List.of(reject));
                 }
             }
             TimeUnit codWindowScale = getFixSessionSettings().getCancelOnDisconnectSettings().getCodTimeoutWindowScale();
@@ -443,7 +442,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
                         .refTagId(codWindowField.getCode())
                         .sessionRejectReasonCode(SessionRejectReasonCodes.VALUE_IS_INCORRECT)
                         .build();
-                getMessageRejects().onMessageRejects(getMessageType(), fixSessionMessagesStore.getIncomingSeqNum(), List.of(reject));
+                getMessageRejects().onMessageRejects(getMessageType(), sessionPipeline.getIncomingSeqNum(), List.of(reject));
                 codTypeEnum.set(null);
                 codTimeoutWindowInMillis.set(0);
             } else {
@@ -517,7 +516,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
                 .refTagId(CoreFields.DEFAULT_APPL_VER_ID)
                 .sessionRejectReasonCode(SessionRejectReasonCodes.INVALID_UNSUPPORTED_APPL_VER)
                 .build();
-        getMessageRejects().onMessageRejects(getMessageType(), getFixSessionMessagesStore().getIncomingSeqNum(), List.of(reject));
+        getMessageRejects().onMessageRejects(getMessageType(), getSessionPipeline().getIncomingSeqNum(), List.of(reject));
         getLogonLogoutComponent().sendLogoutRequest(rejectText, true);
         return true;
     }
@@ -544,7 +543,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
                 .refTagId(CoreFields.ENCRYPT_METHOD)
                 .sessionRejectReasonCode(SessionRejectReasonCodes.DECRYPTION_PROBLEM)
                 .build();
-        getMessageRejects().onMessageRejects(getMessageType(), getFixSessionMessagesStore().getIncomingSeqNum(), List.of(reject));
+        getMessageRejects().onMessageRejects(getMessageType(), getSessionPipeline().getIncomingSeqNum(), List.of(reject));
         getLogonLogoutComponent().sendLogoutRequest(rejectText, true);
         return true;
     }
@@ -565,6 +564,6 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
 
     private void resetSequence(FixSessionImpl fixSession, String message) {
         fixSession.logEvent("Resetting sequence: %s", message);
-        getFixSessionMessagesStore().resetSequenceNumbers();
+        getSessionPipeline().resetSequenceNumbers();
     }
 }

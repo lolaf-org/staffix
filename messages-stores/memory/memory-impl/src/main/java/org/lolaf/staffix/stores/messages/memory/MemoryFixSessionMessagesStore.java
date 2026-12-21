@@ -60,6 +60,11 @@ class MemoryFixSessionMessagesStore extends Startable.VoidStartable<FixMessagesS
     }
 
     @Override
+    public String getShortName() {
+        return "memory";
+    }
+
+    @Override
     public Optional<String> getStorageIdentity() {
         return Optional.of(storageIdentity);
     }

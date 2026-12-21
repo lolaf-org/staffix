@@ -88,6 +88,7 @@ public class FixSessionSettingsDocument {
     private String fixApplicationInstanceId;
     private String fixMessageStoreInstanceId;
     private String fixMessageLoggerInstanceId;
+    private String fixMessagesPipelineInstanceId;
     private String fixAlertsPublisherInstanceId;
     private Map<String, String> fixSessionPluginsInstanceIds;
     @Valid

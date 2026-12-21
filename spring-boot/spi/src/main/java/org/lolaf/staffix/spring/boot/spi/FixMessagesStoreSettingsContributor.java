@@ -23,18 +23,16 @@ import java.util.Map;
  * SPI implemented by per-impl Spring Boot modules (e.g. {@code staffix-messages-store-memory-spring-boot}).
  *
  * <p>Each contributor mutates a shared {@code registry} (key -> {@link FixMessagesStoreSettings}).
- * Simple-store contributors only add entries and should fail on collisions. Wrapper contributors
- * (e.g. async) look up the wrapped target by key and replace it in-place — they intentionally
- * overwrite an entry contributed by an earlier-order contributor.
+ * Most contributors only add entries and should fail on collisions. One whose store wraps another looks the wrapped
+ * one up by key and replaces it, overwriting what an earlier contributor added.
  *
- * <p>Wrappers must override {@link #order()} so they run after the simple stores they reference.
+ * <p>Such a wrapper must override {@link #order()} to run after the stores it references.
  */
 public interface FixMessagesStoreSettingsContributor {
 
     /**
-     * Lower runs first. Simple stores should keep the default; wrappers (e.g. async) should
-     * return a higher value so their {@code wraps:} keys can resolve against already-registered
-     * contributions.
+     * Lower runs first. Keep the default, unless this contributor's stores wrap others: return a higher value, so that
+     * those are already registered.
      */
     default int order() {
         return 0;

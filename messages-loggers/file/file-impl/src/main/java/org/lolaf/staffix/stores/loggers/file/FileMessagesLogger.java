@@ -214,6 +214,11 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
         }
 
         @Override
+        public String getShortName() {
+            return "file";
+        }
+
+        @Override
         public String getUnderlyingStorageResourceDescription() {
             return "log directory " + logsDir.getAbsolutePath();
         }

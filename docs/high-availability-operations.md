@@ -134,7 +134,8 @@ the FIX side busy spinning. Round trip in µs, mean / p99:
 | sender and waiter | 35 / 41 | 73 / 86 |
 | sender, waiter and network threads | 28 / 31 | 51 / 56 |
 
-For comparison, the same round trip is 11 µs without replication and 15 µs with `ASYNC`.
+For comparison, the same round trip is 11 µs without replication and 12 µs with `ASYNC`, 12 and 15 µs beside a busy
+session.
 
 - **Spin all three, or none.** Spinning the sender or the waiter alone saves a few µs; spinning the network threads
   too is what pays. Each spinning thread needs a core of its own: pin them, or keep their count below the free cores,
@@ -187,12 +188,13 @@ In production, `ha.follower.ack.latency` times the follower's part (a batch sent
   follower, names the cipher of an encrypted replication, and is absent in clear. With several followers,
   `syncFollowers`, `appliedOffset` and `lanePositions` tell them apart: see
   [Promoting a disaster-recovery copy](#promoting-a-disaster-recovery-copy).
-- **A follower in sync may still have writes to store.** With the async store, in sync means queued: `pendingWrites` in
-  `GET v1/ha/sessions` counts what it has not stored yet, and it must store all of it before it can lead, so a large
+- **A follower in sync may still have writes to store.** With the async pipeline, in sync means queued: `pendingWrites`
+  in `GET v1/ha/sessions` counts what it has not stored yet, and it must store all of it before it can lead, so a large
   count delays a takeover, a snapshot after a restart above all. A switchover waits for it; a failover cannot, and past
-  `flushPendingMessagesOnStartupDelay` a session fails to start. So set `eventsBatching` on an async store in front of a
-  database: on one machine with Postgres, a snapshot of about 58,000 messages took 126 s to store one at a time and
-  under 3 s with `eventsBatching` 1000, and a leader killed during it left no leader for 123 s, against 2 s.
+  `storeReader.flushPendingMessagesOnStartupDelay` a session fails to start. So set `storeReader.eventsBatching` in
+  front of a database: on one machine with Postgres, a snapshot of about 58,000 messages took 126 s to store one at a
+  time and under 3 s with `eventsBatching` 1000, and a leader killed during it left no leader for 123 s, against 2 s. A
+  follower logs nothing: the log entries its node left queued when it last led the session are dropped, with a warning.
 - **A store can lose a write and the node stay in sync.** A write failing with its resource up, a bug or a message the
   store refuses, is given up rather than stopping the session or the replication of the others, on either node.
   `lostWrites` in `GET v1/ha/sessions` counts them, per node, and a resend gap fills them. Clearing `messages-lost` on

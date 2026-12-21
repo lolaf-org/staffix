@@ -19,8 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.impl.session.codec.FixAdminMessagesCodec;
 import org.lolaf.staffix.impl.threading.SchedulerThread;
 
@@ -43,7 +43,7 @@ public class LogonLogoutComponent implements FixSessionLayerComponent {
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final FixSessionSettings fixSessionSettings;
     private final FixAdminMessagesCodec fixAdminMessagesCodec;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
     private final FixApplication fixApplication;
     private final ScheduledExecutorService scheduler;
     private final CodecsComponent codecs;
@@ -69,7 +69,7 @@ public class LogonLogoutComponent implements FixSessionLayerComponent {
 
     void sendLoginMessage(int hbIntervalInSeconds, Boolean resetSequenceNumber) {
         fixSession.send(fixAdminMessagesCodec.generateLogin(hbIntervalInSeconds, resetSequenceNumber, fixSessionSettings,
-                fixApplication.getFixApiVersion(), fixSessionMessagesStore.getIncomingSeqNum(),
+                fixApplication.getFixApiVersion(), sessionPipeline.getIncomingSeqNum(),
                 codecs.getIncomingMessageTypes(), codecs.getOutgoingMessageTypes()), null);
     }
 

@@ -35,7 +35,7 @@ public enum JvmFlagSet {
             "-XX:AutoBoxCacheMax=65536")),
 
     /**
-     * Chronicle Queue, behind the async store and logger, fails to start without them.
+     * Chronicle Queue, behind the async messages pipeline, fails to start without them.
      */
     CHRONICLE(List.of(
             "--add-opens java.base/jdk.internal.ref=ALL-UNNAMED",

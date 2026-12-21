@@ -570,6 +570,33 @@ class TestFixMessagesSending extends AbstractFixTests {
         assertMessageReceived(messagesReceiverList, Subject.get(), "test-subject");
     }
 
+    @Test
+    void theStoreFilterIsGivenTheWholeMessageSent() {
+        List<String> filtered = new CopyOnWriteArrayList<>();
+        initiatorMessagesStore = new TestingFixSessionMessagesStore((messageType, message) -> {
+            filtered.add(StandardCharsets.UTF_8.decode(message).toString());
+            return false;
+        });
+        initiatorFixEngine.stop(Deadline.of(ENGINE_STOP_DEADLINE));
+        initiatorFixEngine = initiatorFixEngineBuilder.toBuilder()
+                .clearFixMessagesStores()
+                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                        .testingFixSessionMessagesStore(initiatorMessagesStore)
+                        .build())
+                .build()
+                .instance().start();
+        fixInitiator = initiatorFixEngine.newInitiator(fixInitiatorBuilder);
+        logonClient();
+
+        long seqNum = initiatorMessagesStore.getOutgoingSeqNum();
+        EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
+        encoder.begin().setSubject("test-subject");
+        fixInitiatorSession.send(encoder, null);
+
+        await().untilAsserted(() -> assertThat(storedMessage(seqNum)).contains("test-subject"));
+        assertThat(filtered).containsExactly(storedMessage(seqNum));
+    }
+
     /**
      * Sending on a session whose connection is down is not an error: the message is numbered and stored, and the
      * peer gets it on the next connection through the gap it leaves behind. It only works because the store belongs
@@ -579,10 +606,7 @@ class TestFixMessagesSending extends AbstractFixTests {
      */
     @Test
     void aMessageSentWhileDisconnectedIsStoredAndOutlivesTheReconnection() {
-                logonClient();
-
-        fixInitiatorSession.logoutPermanently("sending while down");
-        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        logonThenDisconnectClient();
 
         long seqNumOfOfflineMessage = getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum();
         EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
@@ -604,15 +628,40 @@ class TestFixMessagesSending extends AbstractFixTests {
         assertMessageReceived(decodedAcceptorMessages, Subject.get(), "sent-after-reconnect");
     }
 
+    @Test
+    void aFailedSendIsLoggedWithItsMessage() {
+        sendWhileDisconnected("kept-in-the-log");
+
+        await().untilAsserted(() -> assertThat(initiatorLogger.getEvents())
+                .anyMatch(event -> event.startsWith("Failed to send message") && event.contains("kept-in-the-log")));
+    }
+
+    @Test
+    void aFailedSendIsLoggedWithoutItsMessageWhenOutgoingMessagesAreNotLogged() {
+        initiatorLogger.setLoggingOutgoing(false);
+
+        sendWhileDisconnected("not-to-be-logged");
+
+        await().untilAsserted(() -> assertThat(initiatorLogger.getEvents())
+                .anyMatch(event -> event.startsWith("Failed to send message")));
+        assertThat(initiatorLogger.getEvents()).noneMatch(event -> event.contains("not-to-be-logged"));
+        assertThat(initiatorLogger.getOutgoingMessages()).isEmpty();
+    }
+
+    private void sendWhileDisconnected(String subject) {
+        logonThenDisconnectClient();
+        EmailEncoder encoder = fixInitiatorSession.newEncoder(EmailEncoder.class);
+        encoder.begin().setSubject(subject);
+        fixInitiatorSession.send(encoder, null);
+    }
+
     /**
      * A send while disconnected is handed to the session's owner, in an encoder the session owns: the caller's reusable
      * encoder is free when {@code send} returns, and each message is stored with its own content.
      */
     @Test
     void aReusableEncoderSentWhileDisconnectedIsFreeWhenSendReturns() {
-        logonClient();
-        fixInitiatorSession.logoutPermanently("sending while down");
-        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        logonThenDisconnectClient();
         long firstSeqNum = getFixMessagesStore(ConnectorType.INITIATOR).getOutgoingSeqNum();
         EmailEncoder reusable = fixInitiatorSession.newEncoder(EmailEncoder.class).asReusable();
 

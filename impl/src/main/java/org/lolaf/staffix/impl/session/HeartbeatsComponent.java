@@ -177,7 +177,7 @@ class HeartbeatsComponent implements FixSessionLayerComponent, FixSessionMessage
 
     private void sendTimedTestRequest(String testRequestId, Runnable onSent) {
         WriteTime writeTime = new WriteTime(clock);
-        outgoingMessages.sendStoredAndLoggedBeforeWrite(fixAdminMessagesCodec.generateTestRequest(testRequestId), null, writeTime, (sendingError, sentAt, unused) -> {
+        outgoingMessages.sendTimed(fixAdminMessagesCodec.generateTestRequest(testRequestId), null, writeTime, (sendingError, sentAt, unused) -> {
             if (sendingError == null) {
                 rttEstimator.recordTestRequestSent(testRequestId, sentAt.nanos, sentAt.epochNanos);
                 onSent.run();

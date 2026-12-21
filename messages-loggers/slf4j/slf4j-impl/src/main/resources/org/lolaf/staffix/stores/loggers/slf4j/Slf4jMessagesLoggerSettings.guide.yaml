@@ -7,7 +7,7 @@ production:
     Route by session in the logging configuration: the session's group and name are in the MDC as fixSessionGroup and
     fixSessionName.
   - >-
-    Put it behind the async logger once logging shows in a latency profile.
+    Send its sessions through the async messages pipeline once logging shows in a latency profile.
 behaviour:
   - >-
     Its backend reports a failing appender only through its own status messages, so staffix sees no failure and raises

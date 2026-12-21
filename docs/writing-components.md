@@ -90,7 +90,9 @@ holds the line `com.example.RedisMessagesStore$Factory`.
 
 ### The session's store
 
-`FixSessionMessagesStore` is where the contract is. The session calls it on its I/O thread, for every message:
+`FixSessionMessagesStore` is where the contract is. It is written to for every message, on the session's I/O thread, or
+on the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread)'s threads for a session going through
+it. Resend requests read it on a thread of their own:
 
 - **The sequence number getters read memory and never fail**: `getIncomingSeqNum`, `getOutgoingSeqNum`, and
   `getNextOutgoingSeqNum`, which returns the outgoing number and increments it. The session relies on them while the
@@ -110,12 +112,13 @@ Optional methods, all with defaults:
 
 | method | override it when |
 |---|---|
+| `getShortName` | the class name does not tell what the store is: a short name for the logs and alerts, such as `JDBC` |
 | `getUnderlyingStorageResourceDescription` | to name the resource in alerts and logs |
 | `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage |
 | `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
 | `onSessionMeters` | the store records meters of its own |
 
-To be batched behind the [async wrapper](async-queue-tuning.md#reading-the-queue), implement
+To be batched by the [async pipeline](async-queue-tuning.md#reading-the-queue), implement
 `BatchingFixSessionMessagesStore` as well: `storeSentFixMessages` takes many messages at once and, unlike
 `storeMessageSent`, does not move the outgoing number; `storeSentFixMessagesAndSeqNums` can make messages and numbers
 one transaction.
@@ -207,8 +210,8 @@ public class RedisMessagesStoreContributor implements FixMessagesStoreSettingsCo
 Declare the contributor as a `@Bean` of an `@AutoConfiguration` listed in
 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. A session then names
 `fix-message-store-instance-id=<id>` as for a shipped store. `@ConfiguresComponent`, from `staffix-api`, links the
-properties to the settings class for Staffix's tooling. A wrapper such as the async store returns a higher `order()`,
-so the stores it wraps are already registered. The
+properties to the settings class for Staffix's tooling. A contributor wrapping other stores returns a higher
+`order()`, so the stores it wraps are already registered. The
 [`memory-spring-boot`](../messages-stores/memory/memory-spring-boot/src/main/java/org/lolaf/staffix/stores/messages/memory/spring)
 module is the whole pattern in four classes.
 

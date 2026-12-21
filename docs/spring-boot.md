@@ -19,8 +19,9 @@ the module of every namespace you use; a namespace whose module is missing is si
 | namespace | module |
 |---|---|
 | `staffix.sessions-settings-stores-memory`, `-file`, `-jdbc` | `staffix-sessions-settings-store-memory-spring-boot`, `-file-`, `-jdbc-` |
-| `staffix.messages-stores-memory`, `-file`, `-jdbc`, `-async` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-`, `-async-` |
-| `staffix.messages-loggers-slf4j`, `-file`, `-otlp`, `-async` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-`, `-async-` |
+| `staffix.messages-stores-memory`, `-file`, `-jdbc` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-` |
+| `staffix.messages-loggers-slf4j`, `-file`, `-otlp` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-` |
+| `staffix.messages-pipelines-async` | `staffix-messages-pipeline-async-spring-boot` |
 | `staffix.monitoring`, `staffix.monitoring.otlp` | `staffix-monitoring-micrometer-spring-boot`, `staffix-monitoring-micrometer-otlp-spring-boot` |
 | `staffix.tracing.otel` | `staffix-monitoring-tracing-otlp-spring-boot` |
 | `staffix.async-plugin`, `staffix.throttling-plugin` | `staffix-monitoring-async-plugin-spring-boot`, `staffix-monitoring-throttling-plugin-spring-boot` |
@@ -208,10 +209,11 @@ staffix.ha-replication.fencing-margin=50ms
 **`node-id` and the `peers` keys are the primos node ids**, as in
 [Setting it up](high-availability.md#setting-it-up). The other `ReplicationHaSettings` settings bind the same way
 (`pair-name`, `log-capacity`, `replication-lanes`, `heartbeat-interval`, `reconnect-interval`, `send-buffers`,
-`snapshot-chunk-bytes`, `promotion-outgoing-seq-num-jump`, `hand-over-timeout`, `switchover-timeout`,
-`switchover-max-pending-writes`, `follower-check-interval`, `follower-lag-alert-threshold`, `follower-stall-timeout`,
-`log-full-timeout`, `slow-follower-hold-off`, `session-settings-replicated`, `replicated-settings-stores`,
-`sync-followers`); their defaults are in [High availability settings](high-availability-settings.md).
+`snapshot-chunk-bytes`, `async-batch-delay`, `async-ack-interval`, `promotion-outgoing-seq-num-jump`,
+`hand-over-timeout`, `switchover-timeout`, `switchover-max-pending-writes`, `follower-check-interval`,
+`follower-lag-alert-threshold`, `follower-stall-timeout`, `log-full-timeout`, `slow-follower-hold-off`,
+`session-settings-replicated`, `replicated-settings-stores`, `sync-followers`); their
+defaults are in [High availability settings](high-availability-settings.md).
 `sender-idle-strategy`, `sync-ack-idle-strategy` and `select-strategy` take `default` or `busy-spin`, and
 `select-strategy` also `busy-poll`; see [Latency](high-availability-operations.md#latency). `encryption.mode` takes
 `disabled`, `preferred` or `required`, beside `encryption.cipher`, `encryption.key-bits`, `encryption.mac` and

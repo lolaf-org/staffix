@@ -20,7 +20,6 @@
         <module>test-kit</module>
         <module>memory</module>
         <module>file</module>
-        <module>async</module>
         <module>jdbc</module>
     </modules>
 

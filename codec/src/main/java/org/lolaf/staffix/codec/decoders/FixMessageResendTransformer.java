@@ -21,7 +21,6 @@ import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.fields.FieldLocation;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
-import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -81,7 +80,7 @@ public class FixMessageResendTransformer {
         messageSeqNum = fieldsRegistry.find(CoreFields.MESSAGE_SEQ_NUM);
         this.sendingTimeAccuracy = sendingTimeAccuracy;
         parser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                VoidMessageLogger.getInstance(), DISABLED_VALIDATION, clock,
+                DISABLED_VALIDATION, clock,
                 FixMessageParserEventsListener.VoidFixMessageParserEventsListener.getInstance());
     }
 

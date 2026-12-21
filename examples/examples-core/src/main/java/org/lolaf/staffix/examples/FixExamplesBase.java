@@ -20,7 +20,6 @@ import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
 import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
 import lombok.extern.slf4j.Slf4j;
 import net.openhft.affinity.Affinity;
-import net.openhft.chronicle.queue.RollCycles;
 import org.apache.logging.log4j.LogManager;
 import org.lolaf.betty.api.settings.IOWorkersGroupSettings;
 import org.lolaf.betty.api.ss.IdleStrategySelectStrategy;
@@ -34,8 +33,8 @@ import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.ringos.timer.WheelTimer;
 import org.lolaf.staffix.admin.jmx.JmxAdminApiSettings;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
-import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
@@ -56,16 +55,14 @@ import org.lolaf.staffix.http.jetty.JettyGrpcSender;
 import org.lolaf.staffix.http.jetty.JettyHttpSender;
 import org.lolaf.staffix.impl.FixEngineVersion;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.pipeline.async.*;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.throttling.ThrottlingFixSessionsPluginSettings;
-import org.lolaf.staffix.stores.core.async.AsyncStoreSettings;
-import org.lolaf.staffix.stores.loggers.async.AsyncMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.file.LogfmtFileLogLineFormat;
 import org.lolaf.staffix.stores.loggers.file.PlainFileLogLineFormat;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
-import org.lolaf.staffix.stores.messages.async.AsyncMessagesStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
@@ -321,16 +318,19 @@ class FixExamplesBase {
 
         FixEngineBuilder.FixEngineBuilderBuilder<?, ?> fixEngineBuilder = FixEngineBuilder.builder()
                 .adminApiExporter(JmxAdminApiSettings.builder().instanceId("demo-fix-jmx-admin").build())
-                .fixMessagesStore(getFixMessagesStoreSettings(options, ACCEPTOR, options.getClientsCount()))
-                .fixMessagesStore(getFixMessagesStoreSettings(options, INITIATOR, 1))
-                .fixMessagesLogger(getLoggerSettings(options, ACCEPTOR, options.getClientsCount()))
-                .fixMessagesLogger(getLoggerSettings(options, INITIATOR, 1))
+                .fixMessagesStore(getFixMessagesStoreSettings(options, ACCEPTOR))
+                .fixMessagesStore(getFixMessagesStoreSettings(options, INITIATOR))
+                .fixMessagesLogger(getLoggerSettings(options, ACCEPTOR))
+                .fixMessagesLogger(getLoggerSettings(options, INITIATOR))
                 .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId(ALERTS_PUBLISHER).build())
                 .fixApplicationFactory(acceptorAppFactoryBuilder.build())
                 .fixApplicationFactory(initiatorAppFactoryBuilder.build())
                 .fixSessionsSettingsStore(acceptorSessionsSettingsBuilder.build())
                 .fixSessionsSettingsStore(initiatorSessionsSettingsBuilder.build());
 
+        if (options.isAsyncMessagesPipeline()) {
+            fixEngineBuilder.messagesPipeline(getAsyncMessagesPipelineSettings(options));
+        }
         if (options.isEnableMonitoring()) {
             fixEngineBuilder.fixSessionsPlugin(getMonitoringSettings(ACCEPTOR, options));
             fixEngineBuilder.fixSessionsPlugin(getMonitoringSettings(INITIATOR, options));
@@ -414,18 +414,16 @@ class FixExamplesBase {
         return builder.build();
     }
 
-    public FixMessagesLoggerSettings getLoggerSettings(ExampleOptions options, String instanceId, int asyncReaderThreadsCount) {
-        FixMessagesLoggerSettings loggerSettings;
+    public FixMessagesLoggerSettings getLoggerSettings(ExampleOptions options, String instanceId) {
         switch (options.getFixMessageLoggerType()) {
             case VOID:
-                loggerSettings = Slf4jMessagesLoggerSettings.builder()
+                return Slf4jMessagesLoggerSettings.builder()
                         .instanceId(instanceId)
                         .logOutgoing(false)
                         .logIncoming(false)
                         .build();
-                break;
             case FILE:
-                loggerSettings = FileMessagesLoggerSettings.builder()
+                return FileMessagesLoggerSettings.builder()
                         .instanceId(instanceId)
                         .logDirectory("./target/logs/")
                         .compressFileTimeUnit(TimeUnit.MINUTES)
@@ -434,7 +432,6 @@ class FixExamplesBase {
                         .lineFormat(options.getFileLogLineFormat() == ExampleOptions.FileLogLineFormat.LOGFMT
                                 ? LogfmtFileLogLineFormat.builder().build() : PlainFileLogLineFormat.builder().build())
                         .build();
-                break;
             case OTLP:
                 OtlpMessagesLoggerSettings.OtlpMessagesLoggerSettingsBuilder<?, ?> otlpLogger =
                         OtlpMessagesLoggerSettings.builder()
@@ -452,77 +449,57 @@ class FixExamplesBase {
                     otlpLogger.transport(OtlpMessagesLoggerSettings.OtlpTransport.GRPC)
                             .grpcSenderFactory(JettyGrpcSender::new);
                 }
-                loggerSettings = otlpLogger.build();
-                break;
+                return otlpLogger.build();
             case SLF4J:
-                loggerSettings = Slf4jMessagesLoggerSettings.builder()
+                return Slf4jMessagesLoggerSettings.builder()
                         .instanceId(instanceId)
                         .messageFieldsDelimiter('|')
                         .build();
-                break;
             default:
                 throw new IllegalArgumentException("Unsupported logger type: " + options.getFixMessageLoggerType());
         }
-
-        if (!options.isAsyncMessagesLogger()) {
-            return loggerSettings;
-        }
-        return AsyncMessagesLoggerSettings.builder()
-                .wrappedLoggerSettings(loggerSettings)
-                .asyncStoreSettings(getAsyncStoreSettings().toBuilder().readerThreadsCount(asyncReaderThreadsCount).build())
-                .useDirectByteBuffer(true)
-                .build();
     }
 
-    public FixMessagesStoreSettings getFixMessagesStoreSettings(ExampleOptions options, String instanceId, int asyncReaderThreadsCount) {
-        FixMessagesStoreSettings settings;
+    public FixMessagesStoreSettings getFixMessagesStoreSettings(ExampleOptions options, String instanceId) {
         switch (options.getFixMessageStoreType()) {
             case VOID:
-                settings = MemoryMessageStoreSettings.builder()
+                return MemoryMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .maxEntriesInMemory(0).build();
-                break;
             case MEMORY:
-                settings = MemoryMessageStoreSettings.builder()
+                return MemoryMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .maxEntriesInMemory(8 * 1024).build();
-                break;
             case FILE:
-                settings = FileMessageStoreSettings.builder()
+                return FileMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .storageDirectoryPath("./target/messages-store")
                         .blocksCount(FileMessageStoreSettings.calculateBlocksCount(FileMessageStoreSettings.DEFAULT_BLOCKS_SIZE, 128 * 1024, 256))
                         .build();
-                break;
             case JDBC:
-                settings = JdbcMessageStoreSettings.builder()
+                return JdbcMessageStoreSettings.builder()
                         .instanceId(instanceId)
                         .dataSource(EmbeddedDbSetup.setupDatabase())
                         .build();
-                break;
             default:
                 throw new IllegalArgumentException("Unknown fix message store type: " + options.getFixMessageStoreType());
         }
-
-        if (!options.isAsyncMessagesStore()) {
-            return settings;
-        }
-        return AsyncMessagesStoreSettings.builder()
-                .wrappedFixMessagesStoreSettings(settings)
-                .asyncStoreSettings(getAsyncStoreSettings().toBuilder().readerThreadsCount(asyncReaderThreadsCount).build())
-                .useDirectByteBuffer(true)
-                .build();
     }
 
-    private AsyncStoreSettings getAsyncStoreSettings() {
-        return AsyncStoreSettings.builder()
-                .asyncQueueDirectory("./target/async-queue/")
-                .rollCycleProvider(sid -> RollCycles.FAST_HOURLY)
-                .eventsBatching(1024)
-                .queueSizeThresholdsSettings(AsyncStoreSettings.QueueSizeThresholdsSettings.builder()
-                        .thresholds(Map.of(AlertLevel.WARNING, 2000, AlertLevel.CRITICAL, 4000))
+    private AsyncMessagesPipelineSettings getAsyncMessagesPipelineSettings(ExampleOptions options) {
+        QueueSizeThresholdsSettings thresholds = QueueSizeThresholdsSettings.builder()
+                .thresholds(Map.of(AlertLevel.WARNING, 2000, AlertLevel.CRITICAL, 4000))
+                .build();
+        return AsyncMessagesPipelineSettings.builder()
+                .queue(AsyncQueueSettings.builder().directory("./target/async-queue/").build())
+                .storeReader(StoreReaderSettings.builder()
+                        .readerThreadsCount(options.getClientsCount())
+                        .queueSizeThresholds(thresholds)
                         .build())
-                .batchingFlushInterval(Duration.ofMillis(250))
+                .loggerReader(LoggerReaderSettings.builder()
+                        .readerThreadsCount(options.getClientsCount())
+                        .queueSizeThresholds(thresholds)
+                        .build())
                 .build();
     }
 

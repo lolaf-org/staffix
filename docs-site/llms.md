@@ -40,7 +40,7 @@ and on its threads, and its message path does not allocate.
 - [High availability settings](high-availability-settings.md): What does every high availability setting decide, and what is its default?
 - [Performance](performance.md): What are the measured latency and allocation figures, and how is that latency achieved?
 - [Tuning for latency](tuning-for-latency.md): What do I actually change to get the numbers in [Performance](performance.md), and what does each one cost?
-- [Tuning the async queue](async-queue-tuning.md): Where do I put the async store's and logger's queue, should it use huge pages, and what do the pretouch, batching and reader settings change?
+- [Tuning the async queue](async-queue-tuning.md): Where do I put the async messages pipeline's queue, should it use huge pages, and what do the pretouch, batching and reader settings change?
 - [JVM warmup](jvm-warmup.md): How do I get the message path compiled before the first real message arrives?
 - [Session plugins](session-plugins.md): How do I attach my own behaviour to every message (stamp a field, audit, measure) without touching the application?
 - [Writing your own components](writing-components.md): How do I write my own message store, logger, settings store, publisher or admin exporter, test it and plug it into Spring Boot?

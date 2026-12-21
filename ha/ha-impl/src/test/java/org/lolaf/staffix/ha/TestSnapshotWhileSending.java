@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.ha;
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.msg.MessageType;
 
@@ -53,7 +52,7 @@ class TestSnapshotWhileSending extends HaPairFixture {
     @Test
     void aMessageNumberedButNotStoredYetWhenTheSnapshotReadsUpToItReachesTheFollower() {
         ReadableStore leaderStore = new ReadableStore();
-        ReplicatingStore store = a.ha.replicatingStore(MAIN, leaderStore, new RecordingProbes());
+        ReplicatingTestStore store = ReplicatingTestStore.of(a.ha, MAIN, leaderStore, new RecordingProbes());
         store.start();
         for (int i = 0; i < STORED_BEFORE; i++) {
             send(store, store.getNextOutgoingSeqNum());
@@ -71,7 +70,7 @@ class TestSnapshotWhileSending extends HaPairFixture {
                 .containsExactlyElementsOf(LongStream.rangeClosed(1, last).boxed().collect(Collectors.toList()));
     }
 
-    private static void send(ReplicatingStore store, long seqNum) {
+    private static void send(ReplicatingTestStore store, long seqNum) {
         byte[] message = new byte[MESSAGE_LENGTH];
         Arrays.fill(message, (byte) 'x');
         byte[] header = "8=FIX.4.4\u00019=5\u000135=D\u000158=".getBytes(StandardCharsets.US_ASCII);

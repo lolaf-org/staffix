@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -34,6 +35,7 @@ class TestUnderlyingResourceBreaker {
     private final AtomicBoolean available = new AtomicBoolean(true);
     private final AtomicInteger checks = new AtomicInteger();
     private final AtomicInteger opened = new AtomicInteger();
+    private final AtomicInteger closed = new AtomicInteger();
 
     @AfterEach
     void stopChecker() {
@@ -44,7 +46,7 @@ class TestUnderlyingResourceBreaker {
         return UnderlyingResourceBreaker.of("Test store", () -> {
             checks.incrementAndGet();
             return available.get();
-        }, () -> "test resource", checkInterval, checker, opened::incrementAndGet);
+        }, () -> "test resource", checkInterval, checker, opened::incrementAndGet, closed::incrementAndGet);
     }
 
     @Test
@@ -58,6 +60,7 @@ class TestUnderlyingResourceBreaker {
         assertThat(breaker.isOpen()).isFalse();
         assertThat(checks).hasValue(1);
         assertThat(opened).hasValue(0);
+        assertThat(closed).hasValue(0);
     }
 
     @Test
@@ -79,6 +82,7 @@ class TestUnderlyingResourceBreaker {
         await().pollDelay(CHECK_INTERVAL.multipliedBy(3)).until(() -> true);
         assertThat(checks).hasValue(checksWhenClosed);
         assertThat(opened).hasValue(1);
+        assertThat(closed).hasValue(1);
     }
 
     @Test
@@ -90,7 +94,7 @@ class TestUnderlyingResourceBreaker {
             checkStarted.countDown();
             awaitQuietly(releaseCheck);
             return true;
-        }, () -> "test resource", CHECK_INTERVAL, checker, opened::incrementAndGet);
+        }, () -> "test resource", CHECK_INTERVAL, checker, opened::incrementAndGet, closed::incrementAndGet);
 
         breaker.callFailed();
         checkStarted.await();
@@ -111,7 +115,7 @@ class TestUnderlyingResourceBreaker {
     void aThrowingAvailabilityCheckCountsAsDown() {
         UnderlyingResourceBreaker breaker = UnderlyingResourceBreaker.of("Test store", () -> {
             throw new IllegalStateException("check failed");
-        }, () -> "test resource", CHECK_INTERVAL, checker, opened::incrementAndGet);
+        }, () -> "test resource", CHECK_INTERVAL, checker, opened::incrementAndGet, closed::incrementAndGet);
 
         breaker.callFailed();
 
@@ -130,8 +134,23 @@ class TestUnderlyingResourceBreaker {
         assertThat(breaker.isOpen()).isFalse();
         int checksWhenStopped = checks.get();
         await().pollDelay(CHECK_INTERVAL.multipliedBy(3)).until(() -> true);
-        assertThat(checks.get()).isLessThanOrEqualTo(checksWhenStopped + 1);
+        assertThat(checks).hasValue(checksWhenStopped);
         assertThat(breaker.isOpen()).isFalse();
+    }
+
+    @Test
+    void aStopWhileItOpensEndsTheChecks() {
+        AtomicReference<UnderlyingResourceBreaker> breaker = new AtomicReference<>();
+        breaker.set(UnderlyingResourceBreaker.of("Test store", () -> {
+            checks.incrementAndGet();
+            return false;
+        }, () -> "test resource", CHECK_INTERVAL, checker, () -> breaker.get().stop(), closed::incrementAndGet));
+
+        breaker.get().callFailed();
+
+        await().until(() -> checks.get() == 1);
+        await().pollDelay(CHECK_INTERVAL.multipliedBy(3)).until(() -> true);
+        assertThat(checks).hasValue(1);
     }
 
     @Test

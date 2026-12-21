@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.impl.session;
 
-import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.betty.api.io.IOSession;
@@ -27,29 +26,27 @@ import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
-import org.lolaf.staffix.api.ha.FixEngineHa.ReplicatingStore;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.encoders.DetachedFixMessageEncoder;
 import org.lolaf.staffix.codec.encoders.FixMessageEncoderImpl;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.function.LongSupplier;
 
 /**
- * Everything a message goes through on its way out: the context it is encoded into, the write itself, and what
- * happens once it is on the wire - stored under its MsgSeqNum(34), logged, and the sender told.
+ * Everything a message goes through on its way out: the context it is encoded into, the write itself, what its
+ * pipeline records around that write, and the sender told.
  *
  * <p>The contexts are pooled because a send must not allocate. The pool is bounded, which is the backpressure a
  * session applies to an application sending faster than the socket drains, and the IO thread is the one caller that
@@ -61,20 +58,9 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     private final FixSessionImpl fixSession;
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final FixApplication fixApplication;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
-    /**
-     * A {@code SYNC} session's store, null for any other: its messages are stored, so replicated, as they are built,
-     * before the write, so the follower has them before the counterparty does.
-     */
-    private final ReplicatingStore syncReplicatingStore;
-    private final SentMessageStore sentMessageStore;
-    /**
-     * Does nothing for a {@code SYNC} session, whose message was stored as it was built.
-     */
-    private final SentMessageStore storeUnlessStored;
-    private final Consumer<FixSessionFixMessageContext> beforeWrite;
-    private final Consumer<FixSessionBufferedFixMessageContext> beforeBufferedWrite;
-    private final FixMessagesLogger.Logger fixMessagesLogger;
+    private final OutgoingMessagesPipeline outgoingPipeline;
+    private final boolean loggingOutgoing;
+    private final LongSupplier nextOutgoingSeqNumSupplier;
     private final FixSessionId fixSessionId;
     private final Clock clock;
     private final TimeUnit sendingTimeAccuracy;
@@ -84,32 +70,25 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     private final List<FixSessionFixMessageContext> bufferedMessageSendingContexts;
     private final RingBuffer<DetachedFixMessageEncoder> detachedEncoders;
     private final IOWriter.MessageSentCallback<FixSessionFixMessageContext> messageSentCallback;
-    private final IOWriter.MessageSentCallback<FixSessionFixMessageContext> storedAndLoggedMessageSentCallback;
+    private final IOWriter.MessageSentCallback<FixSessionFixMessageContext> timedMessageSentCallback;
     private final IOWriter.MessageSentCallback<FixSessionBufferedFixMessageContext> bufferedMessageSentCallback;
     private IntFunction<ByteBuffer> byteBufferBorrower;
 
     OutgoingMessagesComponent(FixSessionImpl fixSession, FixSessionLayerComponents fixSessionLayerComponents,
-                              FixApplication fixApplication, FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore,
-                              ReplicatingStore syncReplicatingStore, FixMessagesLogger.Logger fixMessagesLogger,
+                              FixApplication fixApplication, SessionPipeline sessionPipeline,
+                              OutgoingMessagesPipeline outgoingPipeline, boolean loggingOutgoing,
                               FixSessionId fixSessionId, Clock clock, TimeUnit sendingTimeAccuracy, IOSettings ioSettings) {
         this.pollBlockingIdleStrategy = new BackoffIdleStrategy();
         this.messageSentCallback = this::messageSentCallback;
-        this.storedAndLoggedMessageSentCallback = this::storedAndLoggedMessageSentCallback;
+        this.timedMessageSentCallback = this::timedMessageSentCallback;
         this.bufferedMessageSentCallback = this::bufferedMessagesSentCallback;
         this.byteBufferBorrower = ByteBuffer::allocate;
         this.fixSession = fixSession;
         this.fixSessionLayerComponents = fixSessionLayerComponents;
         this.fixApplication = fixApplication;
-        this.fixSessionMessagesStore = fixSessionMessagesStore;
-        this.syncReplicatingStore = syncReplicatingStore;
-        this.sentMessageStore = fixSessionMessagesStore instanceof ReplicatingStore
-                ? ((ReplicatingStore) fixSessionMessagesStore)::storeMessageSent
-                : (messageType, outgoingSeqNum, message) -> fixSessionMessagesStore.storeMessageSent(outgoingSeqNum, message);
-        this.storeUnlessStored = syncReplicatingStore == null ? this::storeSent : (messageType, outgoingSeqNum, message) -> {
-        };
-        this.beforeWrite = syncReplicatingStore == null ? null : this::storeAndAwaitReplicated;
-        this.beforeBufferedWrite = syncReplicatingStore == null ? null : this::storeAndAwaitReplicated;
-        this.fixMessagesLogger = fixMessagesLogger;
+        this.outgoingPipeline = outgoingPipeline;
+        this.loggingOutgoing = loggingOutgoing;
+        this.nextOutgoingSeqNumSupplier = sessionPipeline::takeNextOutgoingSeqNum;
         this.fixSessionId = fixSessionId;
         this.clock = clock;
         this.sendingTimeAccuracy = sendingTimeAccuracy;
@@ -122,7 +101,7 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         }
         this.bufferMessageSendingContexts = RingBufferFactory.build(accessType, ioSettings.getTasksRingBufferSize());
         while (!bufferMessageSendingContexts.isFull()) {
-            bufferMessageSendingContexts.offer(new FixSessionBufferedFixMessageContext(bufferMessageSendingContexts, fixSession, beforeBufferedWrite));
+            bufferMessageSendingContexts.offer(new FixSessionBufferedFixMessageContext(bufferMessageSendingContexts, fixSession, outgoingPipeline));
         }
         this.bufferedMessageSendingContexts = new ArrayList<>(messageSendingContexts.getSize());
         // filled as carriers come back, so a session whose sends never wait never builds one
@@ -179,13 +158,16 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         try {
             ByteBuffer message;
             try {
-                message = ctx.build().flip(); // very important do not forget to flip message
-            } catch (IOException | RuntimeException notStored) {
+                message = ctx.encode().flip(); // very important do not forget to flip message
+            } catch (RuntimeException notStored) {
                 // terminal state don't care if we do not return the eventually allocated ByteBuffer to the pool
-                messageSentCallback.onMessageWriteCallback(null, notStored, ctx);
+                callOnMessageCallbackIfNeeded(notStored, ctx);
                 return;
             }
-            messageSentCallback.onMessageWriteCallback(message, FixSessionImpl.NO_CONNECTED_SESSION, ctx);
+            notifySendingFailure(message, FixSessionImpl.NO_CONNECTED_SESSION, ctx);
+            outgoingPipeline.withoutConnection(ctx.getMessageType(), ctx.getOutgoingSeqNum(), message.position(0));
+            logSendingFailure(message, FixSessionImpl.NO_CONNECTED_SESSION);
+            onMessageDone(FixSessionImpl.NO_CONNECTED_SESSION, ctx);
         } finally {
             // what the IO session does after the callback of every message it is handed
             ctx.release();
@@ -219,22 +201,21 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
     }
 
     /**
-     * As {@link #send}, for a message whose answer must be read as soon as it arrives: the message is stored and
-     * logged before it is written instead of after, so that a slow store or logger does not hold the IO thread
-     * while the answer comes in. A write that then fails is logged as an event, after the message.
+     * As {@link #send}, for a message whose answer is timed, see {@link OutgoingMessagesPipeline#beforeTimedWrite}.
      * {@code rightBeforeWrite} runs on the IO thread as the last thing before the write. Without a connection there
      * is no write, and {@code rightBeforeWrite} is not called.
      */
-    <P1, P2> void sendStoredAndLoggedBeforeWrite(FixMessageEncoder<?> encoder, UTCTime sendingTime, Runnable rightBeforeWrite,
-                                                 FixSession.MessageSendOperationCallback<P1, P2> messageSendOperationCallback, P1 param1, P2 param2) {
+    <P1, P2> void sendTimed(FixMessageEncoder<?> encoder, UTCTime sendingTime, Runnable rightBeforeWrite,
+                            FixSession.MessageSendOperationCallback<P1, P2> messageSendOperationCallback, P1 param1, P2 param2) {
         IOSession ioSession = fixSession.currentIOSession();
         if (ioSession == null) {
             send(encoder, sendingTime, messageSendOperationCallback, param1, param2);
             return;
         }
         FixSessionFixMessageContext ctx = takeMessageSendingContext(ioSession);
-        ctx.setup(byteBufferBorrower, encoder, sendingTime, messageSendOperationCallback, param1, param2);
-        ioSession.send(new StoredAndLoggedBeforeWrite(ctx, rightBeforeWrite), ctx, storedAndLoggedMessageSentCallback);
+        ctx.setup(byteBufferBorrower, encoder, sendingTime, messageSendOperationCallback, param1, param2)
+                .timeAnswer(rightBeforeWrite);
+        ioSession.send(ctx, ctx, timedMessageSentCallback);
     }
 
     /**
@@ -266,7 +247,20 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         FixSessionFixMessageSendingContext ctx = new FixSessionFixMessageResendingContext(encoder.getMessageType(), clock.now().asImmutable());
         connection.send(encoder.encode(connection::borrow, outgoingSequenceNumber, fixSessionId, fixApplication,
                         sendingTimeAccuracy, ctx.getSendingTime(), fixSession), ctx,
-                (byteBuffer, e, messageType) -> logOutgoingFixMessage(byteBuffer.position(0), ctx, e), true);
+                (byteBuffer, sendingError, unused) -> onMessageResent(byteBuffer.position(0), sendingError, ctx), true);
+    }
+
+    private void onMessageResent(ByteBuffer message, Exception sendingError, FixSessionFixMessageSendingContext ctx) {
+        if (sendingError == null) {
+            outgoingPipeline.afterResend(ctx.getMessageType(), message);
+        } else {
+            logSendingFailure(message, sendingError);
+        }
+    }
+
+    private void callOnMessageCallbackIfNeeded(Exception sendingError, FixSessionFixMessageContext ctx) {
+        callOnMessageCallbackIfNeeded(sendingError, ctx.getMessageSendOperationCallback(),
+                ctx.getMessageSendOperationCallbackParam1(), ctx.getMessageSendOperationCallbackParam2());
     }
 
     void callOnMessageCallbackIfNeeded(Exception sendingError, FixSession.MessageSendOperationCallback callback,
@@ -317,79 +311,50 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
             return ctx;
         }
         if (fixSession.isWithinSessionOwnerThread(currentIOSession)) {
-            return new FixSessionBufferedFixMessageContext(bufferMessageSendingContexts, fixSession, beforeBufferedWrite);
+            return new FixSessionBufferedFixMessageContext(bufferMessageSendingContexts, fixSession, outgoingPipeline);
         }
         return bufferMessageSendingContexts.pollBlocking(pollBlockingIdleStrategy);
     }
 
     private FixSessionFixMessageContext newMessageSendingContext() {
-        return new FixSessionFixMessageContext(fixSessionMessagesStore::getNextOutgoingSeqNum, fixApplication,
-                sendingTimeAccuracy, clock, fixSession, fixSessionId, messageSendingContexts, this::detach, beforeWrite);
+        return new FixSessionFixMessageContext(nextOutgoingSeqNumSupplier, fixApplication,
+                sendingTimeAccuracy, clock, fixSession, fixSessionId, messageSendingContexts, this::detach, outgoingPipeline);
     }
 
-    private void messageSentCallback(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext context) {
-        messageSentCallbackInternal(message, sendingError, context, true);
-    }
-
-    private void storedAndLoggedMessageSentCallback(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext context) {
-        messageSentCallbackInternal(message, sendingError, context, false);
-    }
-
-    private void messageSentCallbackInternal(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext context,
-                                             boolean storeAndLogMessage) {
-        MessageType sentMessageType = context.getEncoder().getMessageType();
-        long outgoingSeqNum = context.getOutgoingSeqNum();
-        FixSession.MessageSendOperationCallback<?, ?> callback = context.getMessageSendOperationCallback();
-        Object messageSendOperationCallbackParam1 = context.getMessageSendOperationCallbackParam1();
-        Object messageSendOperationCallbackParam2 = context.getMessageSendOperationCallbackParam2();
+    private void messageSentCallback(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext ctx) {
         if (message == null) {
-            callOnMessageCallbackIfNeeded(sendingError, callback, messageSendOperationCallbackParam1, messageSendOperationCallbackParam2);
+            callOnMessageCallbackIfNeeded(sendingError, ctx);
+            return;
+        }
+        if (sendingError == null) {
+            outgoingPipeline.afterWrite(ctx.getMessageType(), ctx.getOutgoingSeqNum(), message.position(0));
+        } else {
+            notifySendingFailure(message, sendingError, ctx);
+            outgoingPipeline.afterFailedWrite(ctx.getMessageType(), ctx.getOutgoingSeqNum(), message.position(0));
+            logSendingFailure(message, sendingError);
+        }
+        onMessageDone(sendingError, ctx);
+    }
+
+    private void timedMessageSentCallback(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext ctx) {
+        if (message == null) {
+            callOnMessageCallbackIfNeeded(sendingError, ctx);
             return;
         }
         if (sendingError != null) {
-            fixApplication.onMessageSendingFailure(fixSession, sentMessageType, message.position(0), sendingError);
+            notifySendingFailure(message, sendingError, ctx);
+            logSendingFailure(message, sendingError);
         }
-        if (storeAndLogMessage) {
-            storeUnlessStored.store(sentMessageType, outgoingSeqNum, message);
-            logOutgoingFixMessage(message.position(0), context, sendingError);
-        } else if (sendingError != null) {
-            logSendingFailure(message.position(0), sendingError);
-        }
-
-        callOnMessageCallbackIfNeeded(sendingError, callback, messageSendOperationCallbackParam1, messageSendOperationCallbackParam2);
-        fixSessionLayerComponents.onMessageSent(context.getSendingTime());
+        onMessageDone(sendingError, ctx);
     }
 
-    private void storeSent(MessageType sentMessageType, long outgoingSeqNum, ByteBuffer message) {
-        if (sentMessageType.isStorable() && !fixSessionMessagesStore.filter(sentMessageType, message)) {
-            sentMessageStore.store(sentMessageType, outgoingSeqNum, message.position(0));
-        } else {
-            fixSessionMessagesStore.storeNextOutgoingSeqNum(outgoingSeqNum + 1);
-        }
+    private void notifySendingFailure(ByteBuffer message, Exception sendingError, FixSessionFixMessageContext ctx) {
+        fixApplication.onMessageSendingFailure(fixSession, ctx.getMessageType(), message.position(0), sendingError);
     }
 
-    private void storeAndAwaitReplicated(FixSessionFixMessageContext ctx) {
-        storeBeforeWrite(ctx);
-        syncReplicatingStore.awaitReplicated();
-    }
-
-    private void storeAndAwaitReplicated(FixSessionBufferedFixMessageContext batch) {
-        FixSessionFixMessageContext[] sendingContexts = batch.getSendingContexts();
-        for (int i = 0; i < batch.getSendingContextsCount(); i++) {
-            storeBeforeWrite(sendingContexts[i]);
-        }
-        syncReplicatingStore.awaitReplicated();
-    }
-
-    /**
-     * The message is written up to its position, not yet flipped by the IO session.
-     */
-    private void storeBeforeWrite(FixSessionFixMessageContext ctx) {
-        ByteBuffer message = ctx.getMessage();
-        int end = message.position();
-        int limit = message.limit();
-        storeSent(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
-        message.limit(limit).position(end);
+    private void onMessageDone(Exception sendingError, FixSessionFixMessageContext ctx) {
+        callOnMessageCallbackIfNeeded(sendingError, ctx);
+        fixSessionLayerComponents.onMessageSent(ctx.getSendingTime());
     }
 
     private void bufferedMessagesSentCallback(ByteBuffer bufferedWritesMessage, Exception sendingError, FixSessionBufferedFixMessageContext bufferedMessagesSendingContext) {
@@ -401,69 +366,24 @@ public class OutgoingMessagesComponent implements FixSessionLayerComponent {
         }
     }
 
-    private void logOutgoingFixMessage(ByteBuffer message, FixSessionFixMessageSendingContext ctx, Exception sendingError) {
-        if (sendingError != null) {
-            logSendingFailure(message, sendingError);
-        } else if (fixMessagesLogger.isLoggingOutgoing()) {
-            try {
-                fixMessagesLogger.logOutgoing(clock.now(), ctx.getMessageType(), message);
-            } catch (Exception ex) {
-                log.warn("Failed to log message", ex);
-            }
-        }
-    }
-
+    /**
+     * Leaves the message out for a session that does not log what it sends, as its content is then not to be logged.
+     */
     private void logSendingFailure(ByteBuffer message, Exception sendingError) {
-        if (fixMessagesLogger.isLoggingOutgoing()) {
-            byte[] dst = new byte[message.limit()];
-            message.get(dst);
-            fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection: %s",
-                    sendingError.getMessage(), new String(dst, SerDe.CHARSET));
+        if (!loggingOutgoing) {
+            fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection",
+                    sendingError.getMessage());
+            return;
         }
+        byte[] dst = new byte[message.limit()];
+        message.position(0).get(dst);
+        fixSession.logEvent("Failed to send message: (%s), will be eventually resent on remote session reconnection: %s",
+                sendingError.getMessage(), new String(dst, SerDe.CHARSET));
     }
 
     @Value
     private static class FixSessionFixMessageResendingContext implements FixSessionFixMessageSendingContext {
         MessageType messageType;
         UTCTime sendingTime;
-    }
-
-    @RequiredArgsConstructor
-    private final class StoredAndLoggedBeforeWrite implements IOWriter.ByteBufferBuilder {
-        private final FixSessionFixMessageContext ctx;
-        private final Runnable rightBeforeWrite;
-
-        @Override
-        public ByteBuffer build() throws IOException {
-            ByteBuffer message = ctx.build();
-            int end = message.position();
-            int limit = message.limit();
-            storeUnlessStored.store(ctx.getEncoder().getMessageType(), ctx.getOutgoingSeqNum(), message.limit(end).position(0));
-            logOutgoingFixMessage(message.position(0), ctx, null);
-            message.limit(limit).position(end);
-            rightBeforeWrite.run();
-            return message;
-        }
-
-        @Override
-        public boolean isPooledByteBuffer() {
-            return ctx.isPooledByteBuffer();
-        }
-
-        @Override
-        public int getEstimatedByteBufferSize() {
-            return ctx.getEstimatedByteBufferSize();
-        }
-
-        @Override
-        public void onQueued() {
-            ctx.onQueued();
-        }
-    }
-
-    @FunctionalInterface
-    private interface SentMessageStore {
-
-        void store(MessageType messageType, long outgoingSeqNum, ByteBuffer message);
     }
 }

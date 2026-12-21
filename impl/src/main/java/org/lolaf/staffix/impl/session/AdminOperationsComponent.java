@@ -20,9 +20,10 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.codec.decoders.AdminFixMessageTransformer;
 import org.lolaf.staffix.codec.encoders.GenericFixMessageEncoder;
@@ -47,7 +48,8 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
     private final FixSessionStateComponent fixSessionStateComponent;
     private final FixSessionSettings fixSessionSettings;
     private final FixAdminMessagesCodec fixAdminMessagesCodec;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
+    private final IncomingMessagesPipeline incomingPipeline;
     private final MessageTypeRegistry messageTypeRegistry;
     private final FieldsRegistry fieldsRegistry;
     private final Clock clock;
@@ -94,24 +96,24 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
 
     @ExternalThread
     long getIncomingSeqNum() {
-        return fixSessionMessagesStore.getIncomingSeqNum();
+        return sessionPipeline.getIncomingSeqNum();
     }
 
     void setIncomingSeqNum(long seqNum) {
         failIfStoreStopped("set incoming sequence number");
         fixSession.logEvent("Admin API set incoming sequence: %s", seqNum);
-        fixSessionMessagesStore.storeNextIncomingSeqNum(seqNum);
+        incomingPipeline.storeNextIncomingSeqNum(seqNum);
     }
 
     @ExternalThread
     long getOutgoingSeqNum() {
-        return fixSessionMessagesStore.getOutgoingSeqNum();
+        return sessionPipeline.getOutgoingSeqNum();
     }
 
     void setOutgoingSeqNum(long seqNum) {
         failIfStoreStopped("set outgoing sequence number");
         fixSession.logEvent("Admin API set outgoing sequence: %s", seqNum);
-        fixSessionMessagesStore.storeNextOutgoingSeqNum(seqNum);
+        sessionPipeline.storeNextOutgoingSeqNum(seqNum);
     }
 
     @ExternalThread
@@ -142,7 +144,7 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
         fixSession.send(fixAdminMessagesCodec.generateSequenceReset(newSeqNum, false), null,
                 (sendingError, unused1, unused2) -> {
                     if (sendingError == null) {
-                        fixSessionMessagesStore.storeNextOutgoingSeqNum(newSeqNum);
+                        sessionPipeline.storeNextOutgoingSeqNum(newSeqNum);
                     }
                 }, null, null);
     }
@@ -185,7 +187,7 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
     }
 
     private void failIfStoreStopped(String operation) {
-        if (!fixSessionMessagesStore.isStarted()) {
+        if (!sessionPipeline.isStarted()) {
             throw new IllegalStateException("Cannot " + operation + " on FIX session " + fixSessionId
                     + ": its resources have been released");
         }

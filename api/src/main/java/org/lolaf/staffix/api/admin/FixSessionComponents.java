@@ -27,8 +27,8 @@ import java.util.Set;
 /**
  * What a session's settings can name, by instance id, so an admin tool offers choices the engine can resolve: see
  * {@link FixSessionSettings#getFixApplicationFactoryInstanceId()}, {@link FixSessionSettings#getFixApplicationInstanceId()},
- * {@link FixSessionSettings#getFixMessageStoreInstanceId()}, {@link FixSessionSettings#getFixMessageLoggerInstanceId()}
- * and {@link FixSessionSettings#getFixSessionPluginsInstanceIds()}.
+ * {@link FixSessionSettings#getFixMessageStoreInstanceId()}, {@link FixSessionSettings#getFixMessageLoggerInstanceId()},
+ * {@link FixSessionSettings#getFixMessagesPipelineInstanceId()} and {@link FixSessionSettings#getFixSessionPluginsInstanceIds()}.
  */
 @Value
 @Builder
@@ -40,6 +40,8 @@ public class FixSessionComponents {
     List<String> messagesStores;
     @Singular
     List<String> messagesLoggers;
+    @Singular
+    List<String> messagesPipelines;
     @Singular
     List<String> alertsPublishers;
     @Singular

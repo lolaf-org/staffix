@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
@@ -212,6 +213,12 @@ public class FixSessionSettings {
      */
     @Builder.Default
     private String fixMessageLoggerInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    /**
+     * Instance id of the messages pipeline this session uses; see {@link MessagesPipelineSettings#getInstanceId()}.
+     * Until the engine has one named {@code default}, that name stores and logs on the session's own thread.
+     */
+    @Builder.Default
+    private String fixMessagesPipelineInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
     /**
      * Instance id of the alerts publisher this session's probes report to; see
      * {@link FixAlertsPublisherSettings#getInstanceId()}.

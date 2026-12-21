@@ -12,7 +12,7 @@ production:
   - >-
     Size logsBufferSize, a power of two, to the sessions' peak message rate per flush.
   - >-
-    Set fixMessageFieldsDelimiter only behind the async logger: it copies every message.
+    Set fixMessageFieldsDelimiter only for sessions going through the async messages pipeline: it copies every message.
 proving:
   - >-
     Stand an in-process HTTP server in for the collector and await a request on /v1/logs holding a message the test

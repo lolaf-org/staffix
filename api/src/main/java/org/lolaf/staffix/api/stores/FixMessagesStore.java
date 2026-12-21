@@ -46,42 +46,37 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
     FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes);
 
     /**
-     * What an entry in an asynchronous store's queue records, with the byte it is written as.
+     * A kind of write to a store, with the byte the high availability replicates it under.
      */
     @Getter
     enum StoreEventType {
 
-        STORE_MESSAGE((byte) 0),
-        STORE_INCOMING_SEQ_NUM((byte) 1),
-        STORE_OUTGOING_SEQ_NUM((byte) 2),
-        RESET_SEQ_NUM((byte) 3);
+        STORE_MESSAGE(0),
+        STORE_INCOMING_SEQ_NUM(1),
+        STORE_OUTGOING_SEQ_NUM(2),
+        RESET_SEQ_NUM(3);
+
+        private static final StoreEventType[] BY_CODE = values();
 
         private final byte code;
 
-        StoreEventType(byte code) {
-            this.code = code;
+        StoreEventType(int code) {
+            this.code = (byte) code;
         }
 
         /**
          * @throws IllegalStateException for a byte that is not one of the codes
          */
         public static StoreEventType from(byte code) {
-            // keep it like that, using Enum.values[] creates an array instance each call
-            if (code == STORE_MESSAGE.getCode()) {
-                return STORE_MESSAGE;
-            } else if (code == STORE_INCOMING_SEQ_NUM.getCode()) {
-                return STORE_INCOMING_SEQ_NUM;
-            } else if (code == STORE_OUTGOING_SEQ_NUM.getCode()) {
-                return STORE_OUTGOING_SEQ_NUM;
-            } else if (code == RESET_SEQ_NUM.getCode()) {
-                return RESET_SEQ_NUM;
+            if (code < 0 || code >= BY_CODE.length) {
+                throw new IllegalStateException("Unknown store event type " + code);
             }
-            throw new IllegalStateException("Unknown code " + code);
+            return BY_CODE[code];
         }
     }
 
     /**
-     * Interface to be implemented by your FixSessionMessagesStore to process store messages in batch in conjunction with an async store
+     * Interface to be implemented by your FixSessionMessagesStore to process store messages in batch, as the async messages pipeline does
      */
     interface BatchingFixSessionMessagesStore extends FixSessionMessagesStore {
 
@@ -145,6 +140,14 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
          */
         default void onSessionMeters(FixSessionsMonitoringContext meters) {
             // no meters by default
+        }
+
+        /**
+         * Returns a short name for the kind of store this is, such as {@code JDBC}, to name it in logs and alerts. The class
+         * name by default.
+         */
+        default String getShortName() {
+            return getClass().getSimpleName();
         }
 
         /**

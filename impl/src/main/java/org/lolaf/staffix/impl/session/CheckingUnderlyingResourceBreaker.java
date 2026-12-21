@@ -41,18 +41,20 @@ final class CheckingUnderlyingResourceBreaker implements UnderlyingResourceBreak
     private final Duration checkInterval;
     private final UnderlyingResourceChecker checker;
     private final Runnable onOpen;
+    private final Runnable onClose;
     private final AtomicInteger state = new AtomicInteger(CLOSED);
     private final AtomicLong skippedCalls = new AtomicLong();
     private volatile ScheduledFuture<?> pendingCheck;
 
     CheckingUnderlyingResourceBreaker(String name, BooleanSupplier resourceAvailable, Supplier<String> resourceDescription,
-                                      Duration checkInterval, UnderlyingResourceChecker checker, Runnable onOpen) {
+                                      Duration checkInterval, UnderlyingResourceChecker checker, Runnable onOpen, Runnable onClose) {
         this.name = name;
         this.resourceAvailable = resourceAvailable;
         this.resourceDescription = resourceDescription;
         this.checkInterval = checkInterval;
         this.checker = checker;
         this.onOpen = onOpen;
+        this.onClose = onClose;
     }
 
     @Override
@@ -86,10 +88,14 @@ final class CheckingUnderlyingResourceBreaker implements UnderlyingResourceBreak
     }
 
     private void check() {
+        if (state.get() == CLOSED) {
+            return;
+        }
         boolean available = isResourceAvailable();
         if (available && state.compareAndSet(OPEN, CLOSED)) {
             log.info("{}: '{}' is back, {} calls were skipped while it was down", name, resourceDescription.get(),
                     skippedCalls.getAndSet(0));
+            onClose.run();
         } else if (available) {
             state.compareAndSet(CHECKING, CLOSED);
         } else if (state.compareAndSet(CHECKING, OPEN)) {

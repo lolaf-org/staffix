@@ -16,6 +16,7 @@
 package org.lolaf.staffix.api.logging;
 
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
 import org.lolaf.staffix.api.InstanceIdSupplier;
@@ -54,40 +55,18 @@ public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMess
      * What a log entry records: a message in, a message out, or a session event.
      */
     @Getter
+    @RequiredArgsConstructor
     enum LogEventType {
-        INCOMING_MSG(true, (byte) 0),
-        OUTGOING_MSG(true, (byte) 1),
-        EVENT(false, (byte) 2),
-        EVENT_WITH_PARAMS(false, (byte) 3);
+        INCOMING_MSG(true),
+        OUTGOING_MSG(true),
+        EVENT(false),
+        EVENT_WITH_PARAMS(false);
 
         private final boolean messageEvent;
-        private final byte code;
-
-        LogEventType(boolean messageEvent, byte code) {
-            this.messageEvent = messageEvent;
-            this.code = code;
-        }
-
-        /**
-         * @throws IllegalStateException for a byte that is not one of the codes
-         */
-        public static LogEventType from(byte code) {
-            // keep it like that, using Enum.values[] creates an array instance each call
-            if (code == INCOMING_MSG.getCode()) {
-                return INCOMING_MSG;
-            } else if (code == OUTGOING_MSG.getCode()) {
-                return OUTGOING_MSG;
-            } else if (code == EVENT.getCode()) {
-                return EVENT;
-            } else if (code == EVENT_WITH_PARAMS.getCode()) {
-                return EVENT_WITH_PARAMS;
-            }
-            throw new IllegalStateException("Unknown code " + code);
-        }
     }
 
     /**
-     * Interface to be implemented by your logger to process logging messages in batch in conjunction with an async logger
+     * Interface to be implemented by your logger to process logging messages in batch, as the async messages pipeline does
      */
     interface BatchingLogger extends Logger {
 
@@ -158,6 +137,14 @@ public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMess
          */
         default void onSessionMeters(FixSessionsMonitoringContext meters) {
             // no meters by default
+        }
+
+        /**
+         * Returns a short name for the kind of logger this is, such as {@code OTLP}, to name it in logs and alerts. The class
+         * name by default.
+         */
+        default String getShortName() {
+            return getClass().getSimpleName();
         }
 
         /**

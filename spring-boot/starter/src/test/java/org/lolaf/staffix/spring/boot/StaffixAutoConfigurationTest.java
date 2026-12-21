@@ -30,7 +30,9 @@ import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesStoreSettingsContributor;
+import org.lolaf.staffix.spring.boot.spi.MessagesPipelineSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.StaffixApplicationFactoryConstants;
 import org.lolaf.staffix.spring.boot.testfixtures.CountingSingleThreadExecutor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestAlertsPublisherContributor;
@@ -38,6 +40,7 @@ import org.lolaf.staffix.spring.boot.testfixtures.TestLoggerContributor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestSessionsSettingsStoreContributor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestStoreContributor;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,6 +49,10 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -102,6 +109,9 @@ class StaffixAutoConfigurationTest {
 
     @Autowired
     private TestAlertsPublisherContributor alertsPublisherContributor;
+
+    @Autowired
+    private AsyncQueues asyncQueues;
 
     @Test
     void initiatorLogsOnToAcceptor() {
@@ -161,6 +171,29 @@ class StaffixAutoConfigurationTest {
         assertThat(entry.getInstanceId()).isEqualTo("OVERWRITTEN");
     }
 
+    @Test
+    void aContributedPipelineCarriesTheSessionsNamingIt() {
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> initiatorApp.getLogonCount().get() >= 1);
+
+        try (var queues = Files.list(asyncQueues.directory)) {
+            assertThat(queues).isNotEmpty();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static final class AsyncQueues {
+        private final Path directory;
+
+        AsyncQueues() {
+            try {
+                this.directory = Files.createTempDirectory(Path.of("target"), "async-pipeline-queues");
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+
     @SpringBootApplication
     static class TestApp {
 
@@ -217,6 +250,19 @@ class StaffixAutoConfigurationTest {
         }
 
         @Bean
+        AsyncQueues asyncQueues() {
+            return new AsyncQueues();
+        }
+
+        @Bean
+        MessagesPipelineSettingsContributor asyncPipeline(AsyncQueues queues) {
+            return registry -> registry.put("ASYNC", AsyncMessagesPipelineSettings.builder()
+                    .instanceId("ASYNC")
+                    .queue(AsyncQueueSettings.builder().directory(queues.directory.toString()).build())
+                    .build());
+        }
+
+        @Bean
         TestLoggerContributor acceptorLogger() {
             return new TestLoggerContributor("ACCEPTOR");
         }
@@ -247,6 +293,7 @@ class StaffixAutoConfigurationTest {
                     .fixSessionType(FixSession.FixSessionType.INITIATOR)
                     .fixMessageStoreInstanceId("INITIATOR")
                     .fixMessageLoggerInstanceId("INITIATOR")
+                    .fixMessagesPipelineInstanceId("ASYNC")
                     .fixApplicationFactoryInstanceId(StaffixApplicationFactoryConstants.SPRING_FACTORY_INSTANCE_ID)
                     .fixApplicationInstanceId("initiatorApp")
                     .resetSeqNumOnLogon(true)

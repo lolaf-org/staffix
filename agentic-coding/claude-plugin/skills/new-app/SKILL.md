@@ -49,10 +49,10 @@ from the request and the defaults, and list the defaults taken when handing over
    1. **Messages store** (`messages-store`, required): file by default; memory only if the user accepts losing
       sequence numbers on a restart.
    2. **Messages logger** (`messages-logger`): file by default, none, or several (fed through the demux logger).
-   3. **Async**: whether the chosen store and the chosen logger each go behind its async wrapper, which takes their
-      writes off the session's thread. Recommend it for the logger and the JDBC store; for the file store, only when
-      latency matters. Not for a store whose messages must be durable before they go on the wire: see
-      `docs/stores-and-loggers.md`, "Taking I/O off the session thread".
+   3. **Async**: whether the sessions store and log through the async messages pipeline (`messages-pipeline`), which
+      takes both off the session's thread; no by default. Recommend it for the JDBC store, or when latency matters.
+      Not for a store whose messages must be durable before they go on the wire: see `docs/stores-and-loggers.md`,
+      "Taking I/O off the session thread".
    4. **Metrics** (the `session-plugin` monitoring components): none by default, or which one.
    5. **Tracing** (the `session-plugin` tracing component): none by default, or yes.
    6. **Alerting** (`alerts-publisher`): none by default, or which publishers.

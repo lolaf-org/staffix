@@ -15,9 +15,10 @@ sessions select it and its guide. This file holds only what is not in the code.
 A component proven here runs in a reference project under `skills/new-app/reference-projects/`, or ran in a project
 built while writing this plugin; for the others, the generated environment test is the proof.
 
-- Messages stores: memory and file (reference projects), JDBC behind async (a scratch copy of
-  `plain-java-initiator`, PostgreSQL in prod and H2 in the test).
-- Messages loggers: SLF4J, file, async (reference projects).
+- Messages stores: memory and file (reference projects), JDBC (a scratch copy of `plain-java-initiator`, PostgreSQL
+  in prod and H2 in the test).
+- Messages loggers: SLF4J and file (reference projects).
+- The async messages pipeline: no reference project; its tests in the staffix repository run it in an engine.
 - Sessions settings stores: memory with Spring Boot, file in plain Java (reference projects).
 - Micrometer over OTLP (a generated project).
 - High availability: no reference project; the staffix repository's `examples/high-availability` runs a pair.
@@ -26,7 +27,7 @@ built while writing this plugin; for the others, the generated environment test 
 
 | kind | doc |
 | :- | :- |
-| `messages-store`, `messages-logger` | `docs/stores-and-loggers.md` |
+| `messages-store`, `messages-logger`, `messages-pipeline` | `docs/stores-and-loggers.md`, and `docs/async-queue-tuning.md` for the async pipeline |
 | `sessions-settings-store` | `docs/session-settings-stores.md`, and `docs/configuring-sessions.md` for what a session holds |
 | `session-plugin` | `docs/monitoring.md`, `docs/tracing.md`, `docs/session-plugins.md` |
 | `alerts-publisher` | `docs/alerting.md` |

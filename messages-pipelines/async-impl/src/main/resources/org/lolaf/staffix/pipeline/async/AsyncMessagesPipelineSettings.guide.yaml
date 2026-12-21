@@ -1,0 +1,37 @@
+summary: >-
+  Moves storing and logging off the session thread, whatever the store and the logger, through one Chronicle Queue per
+  session on local disk. Use it when a store or a logger shows in latency, and always with a JDBC store.
+production:
+  - >-
+    Registered under the default instance id, it takes every session that names no pipeline. Give it another id to choose
+    the sessions, which then name it in fixMessagesPipelineInstanceId.
+  - >-
+    Put the queue directory under the application's data directory: the queue keeps pending writes across a restart, and
+    start waits for those of the store.
+proving:
+  - >-
+    After the round trip, await what the store and the logger wrote; the queue directory alone proves nothing.
+failures:
+  - symptom: >-
+      The start fails with an error from Chronicle Queue (net.openhft).
+    fix: >-
+      Add the Chronicle JVM flags of the schema's jvmFlags to surefire's argLine, the Spring Boot plugin's jvmArguments,
+      exec's arguments and the run command.
+  - symptom: >-
+      The session logs out on a resend request.
+    fix: >-
+      The pending writes did not reach the store within findWaitTimeout, or it is down: fix the store; the
+      peer asks again on its next logon.
+behaviour:
+  - >-
+    A resend first waits for every pending write to reach the store, so it never answers from an incomplete store.
+  - >-
+    The async-store-queue and async-logger-queue alerts report a queue growing deep, async-store-resource and
+    async-logger-resource the store or the logger down, and async-queue messages that could not be queued at all.
+  - >-
+    With SYNC replication a sent message is logged before it goes out, its log time earlier than its departure by the
+    wait for the follower.
+  - >-
+    A follower writes its copy of a session through the session's queue on its node, so its acknowledgements, SYNC_APPLIED
+    included, wait for the queue and not for the store. Log entries the node left queued when it last led the session are
+    then dropped, with a warning.

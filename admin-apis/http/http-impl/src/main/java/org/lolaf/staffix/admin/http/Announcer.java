@@ -15,7 +15,10 @@
  */
 package org.lolaf.staffix.admin.http;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.dto.EngineInfo;
 
@@ -36,17 +39,23 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Announces the engine to the staffix admin console, then again on every interval so a restarted console finds
- * it. A failure is logged once until the next success and never affects the engine.
+ * it. A failure is logged once until the next success and never affects the engine. A console that says the engine is
+ * too old for it ends the announcements, until {@link #announceAgain()}.
  */
 @Slf4j
 class Announcer {
 
     static final String ANNOUNCE_PATH = "/api/engines/announce";
+    /**
+     * The {@code type} of the problem a console answers an engine too old for it.
+     */
+    static final String ENGINE_TOO_OLD = "urn:staffix-admin:engine-too-old";
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final String instanceId;
     private final URI announceUri;
+    private final URI baseUrl;
     private final String authorization;
     private final byte[] announcement;
     private final Duration interval;
@@ -59,6 +68,7 @@ class Announcer {
 
     Announcer(HttpAdminApiSettings.AnnouncementSettings settings, String instanceId, URI baseUrl, String apiToken) throws IOException {
         this.instanceId = instanceId;
+        this.baseUrl = baseUrl;
         this.announceUri = URI.create(settings.getUrl().replaceAll("/+$", "") + ANNOUNCE_PATH);
         if (!"https".equalsIgnoreCase(announceUri.getScheme())) {
             log.warn("Instance {} announces to {} without TLS: its API token and the console password travel in clear",
@@ -92,10 +102,18 @@ class Announcer {
         announcing = scheduler.scheduleWithFixedDelay(this::announce, 0, interval.toMillis(), TimeUnit.MILLISECONDS);
     }
 
+    /**
+     * Announces the engine now, then on every interval again, even after a console found it too old.
+     */
+    synchronized void announceAgain() {
+        announcing.cancel(false);
+        announced = false;
+        failing = false;
+        start();
+    }
+
     synchronized void stop() {
-        if (announcing != null) {
-            announcing.cancel(true);
-        }
+        announcing.cancel(true);
         if (ownsScheduler) {
             scheduler.shutdownNow();
         }
@@ -113,6 +131,11 @@ class Announcer {
             HttpResponse<String> response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 == 2) {
                 succeeded();
+                return;
+            }
+            JsonNode problem = problem(response.body());
+            if (ENGINE_TOO_OLD.equals(problem.path("type").asText())) {
+                refusedAsTooOld(problem);
             } else {
                 failed("HTTP " + response.statusCode() + " " + response.body(), null);
             }
@@ -125,7 +148,22 @@ class Announcer {
         }
     }
 
-    private void succeeded() {
+    private static JsonNode problem(String body) {
+        try {
+            return MAPPER.readTree(body);
+        } catch (JsonProcessingException notAProblem) {
+            return MissingNode.getInstance();
+        }
+    }
+
+    private synchronized void refusedAsTooOld(JsonNode problem) {
+        announcing.cancel(false);
+        log.warn("The staffix admin console at {} refused instance {}: it runs staffix {} and the console needs {} or later."
+                        + " It is not announced again until it restarts, or until asked to with a POST to {}/v1/announce",
+                announceUri, instanceId, EngineInfo.STAFFIX_VERSION, problem.path("minimumStaffixVersion").asText(), baseUrl);
+    }
+
+    private synchronized void succeeded() {
         if (!announced || failing) {
             log.info("Announced instance {} to {}", instanceId, announceUri);
         }
@@ -133,7 +171,7 @@ class Announcer {
         failing = false;
     }
 
-    private void failed(String reason, Exception cause) {
+    private synchronized void failed(String reason, Exception cause) {
         if (!failing) {
             log.warn("Failed to announce instance {} to {}, retrying every {}: {}", instanceId, announceUri, interval, reason, cause);
         }

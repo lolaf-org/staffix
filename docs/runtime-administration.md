@@ -138,7 +138,7 @@ has every request and response body.
 | `GET session-settings-stores` | the stores, each saying whether a change survives a restart (`persistent`) |
 | `POST session-settings-stores/{id}/reload?restart=` | rereads a store; `restart` as for `PUT settings` |
 | `POST session-settings-stores/{id}/sessions` | adds a session, a settings document, which starts it; `201` with its `Location` |
-| `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, plugins and the plugin types they serve |
+| `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, messages pipelines, alerts publishers, plugins and the plugin types they serve |
 
 **Alerts and meters**
 
@@ -166,6 +166,7 @@ has every request and response body.
 |---|---|
 | `GET components` | the loggers and plugins the engine was built with, their types and plain settings (credentials masked); follows the settings classes, so may change with them |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
+| `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 
 A session switching config while an operation on it runs answers 409: retry. The read-only token gets 403 for
 anything but a `GET`.
@@ -177,9 +178,15 @@ follower, `GET ha` lists what still differs in `sessionSettingsDifferences`.
 An error answers with its status and an `application/problem+json` body, `{"status": 409, "detail": "..."}`. The
 OpenAPI 3.1 document is served without a token.
 
-A failed announcement is logged and retried; it never stops the engine or the API. The announcement is the console's
-protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to `<url>/api/engines/announce` with HTTP
-Basic credentials; another tool can receive it on that path.
+A failed announcement is logged and retried; it never stops the engine or the API. Only a console answering that the
+engine's staffix is too old for it ends the announcements: the engine logs the version the console needs, and announces
+itself again when it restarts or on a `POST announce`. That request needs the API's token, so set `apiToken` to be able
+to send it: a random one is only known to the console.
+
+The announcement is the console's protocol: a `POST` of `{"engineId", "baseUrl", "token", "staffixVersion"}` to
+`<url>/api/engines/announce` with HTTP Basic credentials; another tool can receive it on that path. To refuse an engine
+as too old, it answers an `application/problem+json` whose `type` is `urn:staffix-admin:engine-too-old`, with the version
+it needs as `minimumStaffixVersion`.
 
 Serve it over HTTPS outside a test setup (`sslContext`), and announce to an `https` console: the token travels in
 every request and in the announcement, and the API can send messages on your sessions. An engine announcing to a

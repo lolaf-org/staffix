@@ -564,6 +564,23 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /v1/announce:
+    post:
+      summary: Announces the engine to its console again
+      description: >
+        An engine announces itself on an interval on its own, except once its console answered that it is too old. This
+        makes it announce itself at once, then on the interval again unless it is refused again. The engine logs what
+        the console answered.
+      operationId: announceAgain
+      responses:
+        '202':
+          description: The engine is announcing itself.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/dictionaries/{dictionaryId}:
     get:
       summary: A dictionary a session config lists in sessions
@@ -1489,7 +1506,7 @@ components:
           description: Messages this node's store gave up on since its last reset, which a resend gap fills. Clearing the messages-lost alert acknowledges them on a leader; a re-sync clears them on the follower, by copying the leader's store, holes included.
     SessionComponents:
       type: object
-      required: [applicationFactories, messagesStores, messagesLoggers, alertsPublishers, sessionsPlugins]
+      required: [applicationFactories, messagesStores, messagesLoggers, messagesPipelines, alertsPublishers, sessionsPlugins]
       properties:
         applicationFactories:
           type: array
@@ -1512,6 +1529,11 @@ components:
         messagesLoggers:
           type: array
           description: For fixMessageLoggerInstanceId.
+          items:
+            type: string
+        messagesPipelines:
+          type: array
+          description: For fixMessagesPipelineInstanceId. Always holds default, the session's own thread when no pipeline is registered under it.
           items:
             type: string
         alertsPublishers:

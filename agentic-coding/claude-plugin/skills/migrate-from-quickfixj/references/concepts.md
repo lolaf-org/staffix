@@ -23,7 +23,7 @@ silently dropped.
 | `MessageStoreFactory`: `MemoryStoreFactory` | the memory messages store |
 | `NoopStoreFactory` | the memory messages store with `maxEntriesInMemory` 0, which keeps no messages |
 | `FileStoreFactory`, `CachedFileStoreFactory` | the file messages store |
-| `JdbcStoreFactory` | the JDBC messages store, behind the async store |
+| `JdbcStoreFactory` | the JDBC messages store, through the async messages pipeline |
 | `SleepycatStoreFactory` | **no equivalent**: the file store, or JDBC |
 | `LogFactory`: `ScreenLogFactory`, `SLF4JLogFactory` | the SLF4J messages logger |
 | `FileLogFactory` | the file messages logger |

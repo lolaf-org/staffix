@@ -80,6 +80,7 @@ public class ToFixSessionSettingsDocumentTransformer {
         mergeIfNeeded(settings::getFixApplicationInstanceId, builder::fixApplicationInstanceId);
         mergeIfNeeded(settings::getFixMessageStoreInstanceId, builder::fixMessageStoreInstanceId);
         mergeIfNeeded(settings::getFixMessageLoggerInstanceId, builder::fixMessageLoggerInstanceId);
+        mergeIfNeeded(settings::getFixMessagesPipelineInstanceId, builder::fixMessagesPipelineInstanceId);
         mergeIfNeeded(settings::getFixAlertsPublisherInstanceId, builder::fixAlertsPublisherInstanceId);
         if (settings.getFixSessionPluginsInstanceIds() != null && !settings.getFixSessionPluginsInstanceIds().isEmpty()) {
             builder.fixSessionPluginsInstanceIds(settings.getFixSessionPluginsInstanceIds().entrySet().stream()

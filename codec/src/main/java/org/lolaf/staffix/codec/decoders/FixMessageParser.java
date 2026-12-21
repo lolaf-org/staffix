@@ -20,12 +20,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.codec.*;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.fields.FieldType;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageFieldsRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -89,7 +89,7 @@ public class FixMessageParser {
     private final FixField checksumField;
     private final MessageParsingState messageParsingState;
     private final SerDe.DeserializationContext deserializationContext;
-    private final FixMessagesLogger.Logger fixMessagesLogger;
+    private final FixMessageParserEventsListener fixMessageParserEventsListener;
     private final ChecksumCalculator checksumCalculator;
     private final long maxSendingTimeInNanos;
     private final Clock clock;
@@ -107,7 +107,6 @@ public class FixMessageParser {
     public FixMessageParser(FixSessionId fixSessionId,
                             MessageTypeRegistry messageTypeRegistry,
                             FieldsRegistry fieldsRegistry,
-                            FixMessagesLogger.Logger fixMessagesLogger,
                             FixSessionSettings.ValidationSettings validationSettings,
                             Clock clock,
                             FixMessageParserEventsListener fixMessageParserEventsListener) {
@@ -118,7 +117,7 @@ public class FixMessageParser {
                 fixSessionId, MessageFieldsRegistry.Registry.getInstance(messageTypeRegistry.getTargetDictionary()), validationSettings.getMaxMessageSize(),
                 validationSettings.isValidateFieldsOutOfOrder());
         this.deserializationContext = new DeserializationContextImpl();
-        this.fixMessagesLogger = fixMessagesLogger;
+        this.fixMessageParserEventsListener = fixMessageParserEventsListener;
         this.checksumCalculator = validationSettings.isValidateChecksum() ? ActiveChecksumCalculator.INSTANCE : VoidChecksumCalculator.INSTANCE;
         this.maxSendingTimeInNanos = validationSettings.getMaxSendingTime() != null ? validationSettings.getMaxSendingTime().toNanos() : 0;
         this.clock = clock;
@@ -271,7 +270,7 @@ public class FixMessageParser {
                         new DecodingException("Decoding exception on message: " + new String(messageContent, startPosition, length, SerDe.CHARSET), ex);
                 if (messageParsingState.isDecoderReady()) {
                     messageParsingState.markAsFailed(dcEx);
-                    messageParsingState.completeDecoding();
+                    messageParsingState.completeDecoding(null);
                 }
                 throw dcEx;
             }
@@ -329,13 +328,7 @@ public class FixMessageParser {
                     new DecodingException("Application level decoding exception", ex), "Application level decoding exception",
                     fieldTag, SessionRejectReasonCodes.OTHER, BusinessRejectReasonCodes.APPLICATION_NOT_AVAILABLE);
             log.error("Failed to process message {} field {} on session {}", messageParsingState.messageType, fieldTag, messageParsingState.getFixSessionId(), ex);
-            if (fixMessagesLogger.isLoggingEvents()) {
-                try {
-                    fixMessagesLogger.logEvent(clock.now(), "Failed to process field %s:%s: %s", messageParsingState.messageType, fieldTag, ex.getMessage());
-                } catch (FixMessagesLogger.LoggingException ex2) {
-                    log.info("Failed to log event", ex2);
-                }
-            }
+            fixMessageParserEventsListener.onFieldProcessingFailed(messageParsingState.messageType, fieldTag, ex);
         }
     }
 
@@ -397,18 +390,11 @@ public class FixMessageParser {
             validateMessageAndDetectSeqNumGap(message, nextDelimiterPosition, currentSequenceNumber);
         }
 
-        MessageType messageType = messageParsingState.messageType;
-        if (messageType.isAdmin()) {
-            // always log admin message first before calling onDecoded may trigger events that makes it difficult to follow sequence of events
-            logMessageIfNeeded(messageParsingState.localReceiveTime, messageType, message, nextDelimiterPosition);
-        }
-        messageParsingState.completeDecoding();
-
-        if (!messageType.isAdmin()) {
-            // for non admin message types we log it after calling onDecoded() to make sure we don't add additional latency for nothing
-            logMessageIfNeeded(messageParsingState.localReceiveTime, messageType, message, nextDelimiterPosition);
-        }
-        message.position(nextDelimiterPosition);
+        int limit = message.limit();
+        message.limit(nextDelimiterPosition);
+        fixMessageParserEventsListener.onMessageReceived(messageParsingState.messageType, messageParsingState.localReceiveTime, message);
+        messageParsingState.completeDecoding(message);
+        message.limit(limit).position(nextDelimiterPosition);
         messageParsingState.onMessageDecoded(nextDelimiterPosition);
     }
 
@@ -474,7 +460,7 @@ public class FixMessageParser {
                 message.position(messageParsingState.beginStringPosition != MessageParsingState.NOT_SET ? messageParsingState.beginStringPosition : currentPosition);
                 if (messageParsingState.isDecoderReady()) {
                     messageParsingState.markAsFailed(NOT_ENOUGH_DATA_EXCEPTION);
-                    messageParsingState.completeDecoding();
+                    messageParsingState.completeDecoding(null);
                 }
                 messageParsingState.reset();
             } else {
@@ -484,23 +470,6 @@ public class FixMessageParser {
             return true;
         }
         return false;
-    }
-
-    private void logMessageIfNeeded(UTCTime localReceiveTime, MessageType msgType, ByteBuffer message, int bufferLogLimit) {
-        if (fixMessagesLogger.isLoggingIncoming()) {
-            logIncoming(localReceiveTime, msgType, message, bufferLogLimit);
-        }
-    }
-
-    private void logIncoming(UTCTime localReceiveTime, MessageType msgType, ByteBuffer message, int bufferLogLimit) {
-        int currentLimit = message.limit();
-        message.limit(bufferLogLimit);
-        try {
-            fixMessagesLogger.logIncoming(localReceiveTime, msgType, message);
-        } catch (Exception ex) {
-            log.warn("Failed to log incoming FIX message", ex);
-        }
-        message.limit(currentLimit);
     }
 
     private int getNextDelimiterPosition(byte[] messageContent, int nextEqualsPosition, int limit) {
@@ -911,17 +880,20 @@ public class FixMessageParser {
             }
         }
 
-        void completeDecoding() {
+        /**
+         * @param message null unless it was read whole
+         */
+        void completeDecoding(@Nullable ByteBuffer message) {
             if (failedDecoder != null) {
-                fixMessageParserEventsListener.onMessageDecodingFailed(messageType, failedDecoder, msgSeqNum, failureException, localReceiveTimeInNanos, localReceiveTime);
+                fixMessageParserEventsListener.onMessageDecodingFailed(messageType, failedDecoder, msgSeqNum, failureException, localReceiveTimeInNanos, localReceiveTime, message);
                 return;
             }
-            fixMessageParserEventsListener.onMessageDecoded(messageType, fixMessageDecoder, msgSeqNum, possDupFlag, possResend, localReceiveTimeInNanos, localReceiveTime);
+            fixMessageParserEventsListener.onMessageDecoded(messageType, fixMessageDecoder, msgSeqNum, possDupFlag, possResend, localReceiveTimeInNanos, localReceiveTime, message);
         }
 
         void processRejectsIfNeeded() {
             if (messageRejects != null) {
-                fixMessageParserEventsListener.onMessageRejects(messageType, fixMessageDecoder, msgSeqNum, messageRejects);
+                fixMessageParserEventsListener.onMessageRejects(messageType, msgSeqNum, messageRejects);
             }
         }
 

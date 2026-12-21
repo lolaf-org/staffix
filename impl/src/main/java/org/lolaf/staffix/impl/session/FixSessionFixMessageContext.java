@@ -18,12 +18,14 @@ package org.lolaf.staffix.impl.session;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.betty.api.io.IOWriter;
 import org.lolaf.betty.api.io.ReleasableMessageSendingContext;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.Clock;
@@ -32,7 +34,6 @@ import org.lolaf.staffix.api.time.UTCTime;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
@@ -49,7 +50,7 @@ class FixSessionFixMessageContext implements IOWriter.ByteBufferBuilder, Releasa
     private final FixSessionId fixSessionId;
     private final RingBuffer<FixSessionFixMessageContext> ctxPool;
     private final UnaryOperator<FixMessageEncoder<?>> detacher;
-    private final Consumer<FixSessionFixMessageContext> beforeWrite;
+    private final OutgoingMessagesPipeline outgoingPipeline;
 
     private IntFunction<ByteBuffer> allocator;
     @Getter
@@ -60,11 +61,14 @@ class FixSessionFixMessageContext implements IOWriter.ByteBufferBuilder, Releasa
     private Object messageSendOperationCallbackParam2;
     private long outgoingSeqNum;
     private ByteBuffer message;
+    @Nullable
+    private Runnable rightBeforeTimedWrite;
     private int approxMessageSize;
 
     @Override
     public void release() {
         message = null;
+        rightBeforeTimedWrite = null;
         allocator = null;
         messageSendOperationCallback = null;
         messageSendOperationCallbackParam1 = null;
@@ -96,17 +100,33 @@ class FixSessionFixMessageContext implements IOWriter.ByteBufferBuilder, Releasa
         return this;
     }
 
+    /**
+     * @param rightBeforeTimedWrite runs on the IO thread as the last thing before the write
+     */
+    void timeAnswer(Runnable rightBeforeTimedWrite) {
+        this.rightBeforeTimedWrite = rightBeforeTimedWrite;
+    }
+
     @Override
     public ByteBuffer build() throws IOException {
         encode();
-        if (beforeWrite != null) {
-            beforeWrite.accept(this);
+        int end = message.position();
+        int limit = message.limit();
+        message.limit(end).position(0);
+        if (rightBeforeTimedWrite == null) {
+            outgoingPipeline.beforeWrite(getMessageType(), outgoingSeqNum, message);
+            outgoingPipeline.awaitReplicated();
+            return message.limit(limit).position(end);
         }
+        outgoingPipeline.beforeTimedWrite(getMessageType(), outgoingSeqNum, message);
+        message.limit(limit).position(end);
+        rightBeforeTimedWrite.run();
         return message;
     }
 
     /**
-     * Builds the message without its {@code beforeWrite}, which a batch calls once for all of its messages.
+     * Builds the message without recording it: a batch records all of its messages at once, and a message with no
+     * connection is not written.
      */
     ByteBuffer encode() {
         outgoingSeqNum = nextOutgoingSeqNumSupplier.getAsLong();

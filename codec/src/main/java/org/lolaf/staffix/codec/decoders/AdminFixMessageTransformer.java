@@ -22,7 +22,6 @@ import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.fields.FieldLocation;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
-import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageFieldsRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -103,9 +102,9 @@ public class AdminFixMessageTransformer {
         this.beginString = new String(fixSessionId.getFixVersion().getBeginString(), SerDe.CHARSET);
         this.rejects = new ArrayList<>();
         this.parser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                VoidMessageLogger.getInstance(), validationSettings, clock, new FixMessageParserEventsListener() {
+                validationSettings, clock, new FixMessageParserEventsListener() {
             @Override
-            public void onMessageRejects(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum, List<MessageReject> messageRejects) {
+            public void onMessageRejects(MessageType messageType, long incomingSeqNum, List<MessageReject> messageRejects) {
                 rejects.addAll(messageRejects);
             }
         });

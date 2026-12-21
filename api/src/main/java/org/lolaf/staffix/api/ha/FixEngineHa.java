@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.api.ha;
 
+import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
@@ -38,20 +39,21 @@ import java.util.function.Consumer;
 public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
 
     /**
-     * The store a session uses in place of {@code store}, replicating what is written to it. Called each time the
-     * session is built, which a restart repeats, and only for a session whose
+     * Makes the replication of a session, which its pipeline writes through. Called each time the session is
+     * built, which a restart repeats, and only for a session whose
      * {@link FixSessionSettings.HaSessionSettings#getReplicationMode()} is not
-     * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE}: other sessions keep their store
-     * unwrapped, so replication costs them nothing.
+     * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE}: replication costs the others nothing.
      *
-     * <p>{@code store} reports a storage failure rather than throwing it, so a write reaching it can always be
-     * replicated, and every write comes from the session's own thread, one at a time. {@code probes} are the session's,
-     * which the replication adds its own to.
+     * @param settings the session's settings
+     * @param store    the session's store, which {@link SessionReplication#getStore()} wraps and the followers'
+     *                 snapshots read; it reports a storage failure rather than throwing it, so the replication goes on
+     *                 while the storage is down
+     * @param probes   the session's probes, which the replication adds its own to
      */
-    ReplicatingStore replicatingStore(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
+    SessionReplication newReplication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes);
 
     /**
-     * Called in place of {@link #replicatingStore} each time a session whose replication mode is
+     * Called in place of {@link #newReplication} each time a session whose replication mode is
      * {@link FixSessionSettings.HaSessionSettings.ReplicationMode#NONE NONE} is built, so one replicated until its
      * settings changed stops being. Once per build, never per message.
      */
@@ -122,9 +124,9 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
         Clock getClock();
 
         /**
-         * The store the session would use, opened outside any session and not started, its probes evaluated while it
-         * runs. The caller starts it, and stops it before the session starts, so the session never shares its store
-         * with a replica.
+         * The store the session would use, behind its messages pipeline, opened outside any session and not started,
+         * its probes evaluated while it runs. The caller starts it, and stops it before the session starts, so the
+         * session never shares its store with a replica.
          */
         FixSessionMessagesStore openStore(FixSessionSettings settings);
 
@@ -168,21 +170,47 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
     }
 
     /**
-     * A replicated session's store.
+     * One session's replication, called from the session's thread. A write must be replicated after it is stored, so
+     * that a snapshot reading the store covers what the replication has not sent yet. {@link #getStore()} does both; a
+     * pipeline that stores a write some other way then calls the method here that replicates it.
      */
-    interface ReplicatingStore extends FixSessionMessagesStore {
+    interface SessionReplication {
 
         /**
-         * {@link #storeMessageSent(long, ByteBuffer)} with the message's type, which a session gives its replicating
-         * store so the replication can tell its messages apart without reading them.
+         * The store given to {@link FixEngineHa#newReplication}, which also replicates what is written to it. The session
+         * starts and stops this one, and the replication with it. Always the same one.
          */
-        void storeMessageSent(MessageType messageType, long outgoingSeqNum, ByteBuffer message);
+        FixSessionMessagesStore getStore();
 
         /**
-         * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session once it stored
-         * a message, before the message goes out, from the session's thread. Returns when the follower has every write
-         * replicated so far, when {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or
-         * at once while no follower is in sync, so that a lost follower never stops the session sending.
+         * A message sent, once stored.
+         *
+         * @param messageType    its type, which tells the replication whether to encrypt it without reading it; null
+         *                       for none, which is then encrypted
+         * @param outgoingSeqNum its MsgSeqNum(34)
+         * @param message        the message, left as given
+         */
+        void messageStored(@Nullable MessageType messageType, long outgoingSeqNum, ByteBuffer message);
+
+        /**
+         * The sequence number expected next from the peer, once stored.
+         *
+         * @param nextIncomingSeqNum that MsgSeqNum(34)
+         */
+        void nextIncomingSeqNumStored(long nextIncomingSeqNum);
+
+        /**
+         * The sequence number the next message goes out with, once stored without a message.
+         *
+         * @param nextOutgoingSeqNum that MsgSeqNum(34)
+         */
+        void nextOutgoingSeqNumStored(long nextOutgoingSeqNum);
+
+        /**
+         * Called by a {@link FixSessionSettings.HaSessionSettings.ReplicationMode#isSync() SYNC} session before a
+         * message goes out. Returns when the follower has every write replicated so far, when
+         * {@link FixSessionSettings.HaSessionSettings#getReplicationAckTimeout()} runs out, or at once while no follower
+         * is in sync, so that a lost follower never stops the session sending.
          */
         void awaitReplicated();
     }

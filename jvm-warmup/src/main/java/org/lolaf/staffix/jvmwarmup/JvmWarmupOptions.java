@@ -93,9 +93,9 @@ public final class JvmWarmupOptions {
     private final boolean fixt = false;
 
     /**
-     * Optional engine builder whose store/logger/plugin settings should be exercised during warmup.
+     * Optional engine builder whose store/logger/pipeline/plugin settings should be exercised during warmup.
      * When provided, the warmup clones the builder and creates fresh instances of the same
-     * store, logger and plugin types, ensuring those code paths are JIT-warmed.
+     * store, logger, pipeline and plugin types, ensuring those code paths are JIT-warmed.
      * When null, the warmup uses a void MemoryMessageStore and disabled Slf4jMessagesLogger.
      */
     @Builder.Default

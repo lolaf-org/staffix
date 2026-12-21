@@ -17,6 +17,7 @@ package org.lolaf.staffix.tests;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import org.jspecify.annotations.NonNull;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -44,6 +45,11 @@ public class TestingLogger extends Startable.VoidStartable<FixMessagesLogger.Log
     private final List<String> callingThreads = new CopyOnWriteArrayList<>();
     private final List<String> concurrentCalls = new CopyOnWriteArrayList<>();
     private final AtomicReference<Thread> threadInside = new AtomicReference<>();
+    /**
+     * Read when the session is built.
+     */
+    @Setter
+    private volatile boolean loggingOutgoing = true;
 
     private static @NonNull LocalDateTime getLocalDateTime(UTCTime logTime) {
         return LocalDateTime.ofInstant(logTime.asInstant(), ZoneId.systemDefault()).truncatedTo(ChronoUnit.MILLIS);
@@ -117,7 +123,7 @@ public class TestingLogger extends Startable.VoidStartable<FixMessagesLogger.Log
 
     @Override
     public boolean isLoggingOutgoing() {
-        return true;
+        return loggingOutgoing;
     }
 
     @Override

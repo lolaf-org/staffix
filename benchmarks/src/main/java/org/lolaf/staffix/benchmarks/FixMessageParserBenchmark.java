@@ -21,7 +21,6 @@ import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.codec.DecodingException;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
-import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -89,7 +88,7 @@ public class FixMessageParserBenchmark {
             MessageTypeRegistry messageTypeRegistry = MessageTypeRegistry.Registry.getInstance(dictionaryId);
             FixSessionId sessionId = FixSessionId.of("benchmarks", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
             parser = new FixMessageParser(sessionId, messageTypeRegistry, FieldsRegistry.Registry.getInstance(dictionaryId),
-                    VoidMessageLogger.getInstance(), FixSessionSettings.ValidationSettings.builder().build(),
+                    FixSessionSettings.ValidationSettings.builder().build(),
                     ClockImpl.get(), new CountingListener(this));
             Map<MessageType, FixMessageDecoder> decodersByType = new HashMap<>();
             decoders = messageType -> decodersByType.computeIfAbsent(messageType, NoOpDecoder::new);
@@ -149,7 +148,7 @@ public class FixMessageParserBenchmark {
         @Override
         public void onMessageDecoded(MessageType messageType, FixMessageDecoder fixMessageDecoder, long incomingSeqNum,
                                      boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos,
-                                     UTCTime localReceiveTime) {
+                                     UTCTime localReceiveTime, ByteBuffer message) {
             state.decodedMessages++;
         }
     }

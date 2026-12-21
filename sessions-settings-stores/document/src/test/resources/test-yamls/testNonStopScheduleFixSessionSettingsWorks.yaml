@@ -33,6 +33,7 @@ fixApplicationFactoryInstanceId: "default"
 fixApplicationInstanceId: "default"
 fixMessageStoreInstanceId: "default"
 fixMessageLoggerInstanceId: "default"
+fixMessagesPipelineInstanceId: "default"
 fixAlertsPublisherInstanceId: "default"
 validationSettings:
   validateChecksum: true

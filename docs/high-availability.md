@@ -108,14 +108,16 @@ Each session picks one.
   that fails is replaced by a follower that first writes everything it received. A send does not wait for the
   follower's store write, so a durable follower store costs it nothing, given `followerStoreWriterThreads`; see
   [Latency](high-availability-operations.md#latency).
-- **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store. Each send
-  pays a round trip to the follower and its store write: on one machine with a memory store, about 30 µs more than
+- **`SYNC_APPLIED`**: as `SYNC_RECEIVED`, but the send waits for the follower to have applied it to its store, or with
+  the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread) on the follower, to have queued it. Each
+  send pays a round trip to the follower and that write: on one machine with a memory store, about 30 µs more than
   `ASYNC` with the defaults, 15 µs with the replication busy spinning; see
   [Latency](high-availability-operations.md#latency).
 
 A `SYNC` message is written to the leader's own store before it goes out, where any other is written after: a store that
-forces its writes to disk, not behind the [async wrapper](stores-and-loggers.md#taking-io-off-the-session-thread), then
-adds that write to the latency of each send.
+forces its writes to disk, without the [async pipeline](stores-and-loggers.md#taking-io-off-the-session-thread), then
+adds that write to the latency of each send. Through the async pipeline a `SYNC` message is also logged before it goes
+out, so its log time is earlier than its departure by the wait for the follower.
 
 What each mode loses when a node fails:
 
@@ -124,6 +126,10 @@ What each mode loses when a node fails:
 | `ASYNC` | The last messages sent, if the follower had not received them yet; the new leader moves its sequence numbers ahead | Nothing | The same, plus what the follower had received but not yet written |
 | `SYNC_RECEIVED` | Nothing | Nothing | What the follower had received but not yet written: milliseconds of messages with a store forcing its writes |
 | `SYNC_APPLIED` | Nothing | Nothing | Nothing the follower's store keeps across a crash |
+
+A message sent while its session has no connection is replicated without waiting, in the `SYNC` modes too: a leader that
+fails before the follower received it loses it, though the counterparty never had it. The next Logon waits for
+everything sent before it.
 
 A lost follower loses nothing because the leader still has every message: the follower is caught up by snapshot when it
 returns. In every mode, the follower is only as durable as its store: a memory store keeps nothing across a crash, a

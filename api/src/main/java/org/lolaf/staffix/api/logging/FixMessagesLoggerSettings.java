@@ -40,8 +40,8 @@ public interface FixMessagesLoggerSettings extends InstanceProvider<FixMessagesL
     Duration DEFAULT_ALERT_CLEAR_DELAY = Duration.ofSeconds(30);
 
     /**
-     * The obfuscators applied to each logged message. They run on the session's thread unless the logger is
-     * asynchronous, so each one adds to the message path.
+     * The obfuscators applied to each logged message. They run on the session's thread, so add to the message
+     * path, unless the session goes through the async messages pipeline.
      */
     List<LogObfuscator> getLogObfuscators();
 

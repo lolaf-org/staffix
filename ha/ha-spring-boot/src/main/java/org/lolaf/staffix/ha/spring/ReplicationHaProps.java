@@ -133,6 +133,21 @@ public class ReplicationHaProps {
     private Integer snapshotChunkBytes;
 
     /**
+     * How long the leader may hold the writes of {@code ASYNC} sessions, to send more of them at once; unset holds none.
+     * Less CPU on both nodes under load, for a follower up to the delay further behind, so a failover may lose up to the
+     * delay more of them. A {@code SYNC} send is never held, and takes along what is.
+     */
+    private Duration asyncBatchDelay;
+
+    /**
+     * How often the leader asks a follower to acknowledge the writes of {@code ASYNC} sessions, which no send waits for;
+     * unset keeps 1ms. Longer spares CPU on both nodes, and the leader sees a follower fall behind up to the interval
+     * later. Never longer than {@code heartbeatInterval}, nor than half of {@code followerStallTimeout}. Zero asks with
+     * every batch of writes.
+     */
+    private Duration asyncAckInterval;
+
+    /**
      * How the leader's sender, a thread per follower, waits for writes to send. Unset backs off from spinning to
      * parking, and a write wakes it; {@code busy-spin}, at the cost of a core per follower, saves the wake-up.
      */
@@ -225,7 +240,7 @@ public class ReplicationHaProps {
 
     /**
      * How long a follower owing an acknowledgement may stay silent before the leader drops it as hung; it reconnects
-     * and is caught up. Unset keeps 10s. A slow follower still acknowledges each read, so this does not drop one that
+     * and is caught up. Unset keeps 10s. A slow follower still acknowledges what it applied, so this does not drop one that
      * keeps up badly. Zero never drops.
      */
     private Duration followerStallTimeout;

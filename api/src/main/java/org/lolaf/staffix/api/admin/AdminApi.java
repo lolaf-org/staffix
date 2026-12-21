@@ -268,8 +268,8 @@ public interface AdminApi extends InstanceIdSupplier {
     List<FixSessionsPluginSettings<?>> getFixSessionsPluginsSettings();
 
     /**
-     * The application factories (with the applications each serves), message stores, messages loggers and session
-     * plugins a session's settings can name.
+     * The application factories (with the applications each serves), message stores, messages loggers, messages
+     * pipelines and session plugins a session's settings can name.
      */
     FixSessionComponents getFixSessionComponents();
 

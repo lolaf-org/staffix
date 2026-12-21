@@ -31,8 +31,10 @@ import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
 import org.lolaf.staffix.api.FixInitiatorTarget;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -52,6 +54,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * In-process FIX 4.4 warmup driver. Spins up an acceptor and an initiator on loopback, exchanges
@@ -205,8 +208,14 @@ public final class JvmWarmup {
                     pluginInstanceIds.put(pluginClass, ps.getInstanceId());
                 }
 
-                int pairsCount = Math.max(pluginSettings.size(),
+                int componentsPairsCount = Math.max(pluginSettings.size(),
                         Math.max(storeSettings.size(), Math.max(1, loggerSettings.size())));
+                // the other pairs name no pipeline, so go through the default one
+                List<String> namedPipelineInstanceIds = sourceBuilder.getMessagesPipelines().stream()
+                        .map(MessagesPipelineSettings::getInstanceId)
+                        .filter(instanceId -> !InstanceProvider.DEFAULT_INSTANCE_ID.equals(instanceId))
+                        .collect(Collectors.toList());
+                int pairsCount = componentsPairsCount + namedPipelineInstanceIds.size();
 
                 SimpleApplicationFactorySettings.SimpleApplicationFactorySettingsBuilder appFactoryBuilder =
                         SimpleApplicationFactorySettings.builder();
@@ -248,12 +257,18 @@ public final class JvmWarmup {
                     appFactoryBuilder.application(acceptorSid.getQualifiedName(), acceptorApp);
                     appFactoryBuilder.application(initiatorSid.getQualifiedName(), initiatorApp);
 
-                    String storeInstanceId = storeSettings.get(i % storeSettings.size()).getInstanceId();
+                    // a pipeline may refuse some of the application's stores and loggers, such as one that takes no batches
+                    boolean pipelinePair = i >= componentsPairsCount;
+                    String pipelineInstanceId = pipelinePair ? namedPipelineInstanceIds.get(i - componentsPairsCount)
+                            : InstanceProvider.DEFAULT_INSTANCE_ID;
+                    String storeInstanceId = pipelinePair ? DroppingMessagesStore.INSTANCE_ID
+                            : storeSettings.get(i % storeSettings.size()).getInstanceId();
                     FixSessionSettings.FixSessionSettingsBuilder<?, ?> acceptorSettings = FixSessionSettings.builder()
                             .fixSessionId(acceptorSid)
                             .fixSessionType(FixSession.FixSessionType.ACCEPTOR)
                             .fixApplicationInstanceId(acceptorSid.getQualifiedName())
                             .fixMessageStoreInstanceId(storeInstanceId)
+                            .fixMessagesPipelineInstanceId(pipelineInstanceId)
                             .rttMeasurementSettings(FixSessionSettings.RttMeasurementSettings.builder().probeInterval(Duration.ofSeconds(2)).build())
                             .resetSeqNumOnLogon(true);
                     FixSessionSettings.FixSessionSettingsBuilder<?, ?> initiatorSettings = FixSessionSettings.builder()
@@ -261,11 +276,13 @@ public final class JvmWarmup {
                             .fixSessionType(FixSession.FixSessionType.INITIATOR)
                             .fixApplicationInstanceId(initiatorSid.getQualifiedName())
                             .fixMessageStoreInstanceId(storeInstanceId)
+                            .fixMessagesPipelineInstanceId(pipelineInstanceId)
                             .rttMeasurementSettings(FixSessionSettings.RttMeasurementSettings.builder().probeInterval(Duration.ofSeconds(2)).build())
                             .resetSeqNumOnLogon(true);
 
                     if (!loggerSettings.isEmpty()) {
-                        String loggerInstanceId = loggerSettings.get(i % loggerSettings.size()).getInstanceId();
+                        String loggerInstanceId = pipelinePair ? DroppingMessagesLogger.INSTANCE_ID
+                                : loggerSettings.get(i % loggerSettings.size()).getInstanceId();
                         acceptorSettings.fixMessageLoggerInstanceId(loggerInstanceId);
                         initiatorSettings.fixMessageLoggerInstanceId(loggerInstanceId);
                     }
@@ -283,7 +300,14 @@ public final class JvmWarmup {
                     sessionsBuilder.fixSessionSetting(initiatorSettings.build());
                 }
 
-                engine = sourceBuilder.toBuilder()
+                FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engineBuilder = sourceBuilder.toBuilder();
+                if (!namedPipelineInstanceIds.isEmpty()) {
+                    engineBuilder.fixMessagesStore(new DroppingMessagesStore.Settings());
+                    if (!loggerSettings.isEmpty()) {
+                        engineBuilder.fixMessagesLogger(new DroppingMessagesLogger.Settings());
+                    }
+                }
+                engine = engineBuilder
                         .instanceId(options.getAcceptorInstanceId())
                         .clearFixApplicationFactories()
                         .fixApplicationFactory(appFactoryBuilder.build())

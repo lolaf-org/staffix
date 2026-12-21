@@ -61,6 +61,7 @@ class TestGuardedFixSessionMessagesStore {
     @BeforeEach
     void stubTheStore() {
         when(store.isUnderlyingStorageResourceAvailable()).thenAnswer(invocation -> available.get());
+        when(store.getShortName()).thenReturn("test store");
         when(store.getUnderlyingStorageResourceDescription()).thenReturn("test resource");
     }
 
@@ -96,6 +97,15 @@ class TestGuardedFixSessionMessagesStore {
 
     private static Optional<AlertLevel> alertLevel(GuardedFixSessionMessagesStore guarded) {
         return guarded.getProbe().getEvaluator().evaluate().map(Alert::getLevel);
+    }
+
+    private void readsFail() {
+        doThrow(new FixSessionMessagesStore.StoreException("refusing to read")).when(store).find(anyLong(), anyLong(), any());
+    }
+
+    private static void readExpectingAFailure(GuardedFixSessionMessagesStore guarded) {
+        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
+                .isInstanceOf(FixSessionMessagesStore.StoreException.class);
     }
 
     @Test
@@ -213,6 +223,105 @@ class TestGuardedFixSessionMessagesStore {
                 .isInstanceOf(FixSessionMessagesStore.StoreException.class)
                 .hasMessageContaining("is down");
         verify(store, never()).find(anyLong(), anyLong(), any());
+    }
+
+    /**
+     * A store that queues its writes, as behind the async pipeline, still stores them later when a read finds it down.
+     */
+    @Test
+    void theAlertOfAReadFindingTheResourceDownDoesNotSayMessagesAreLost() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        readsFail();
+        available.set(false);
+
+        readExpectingAFailure(guarded);
+
+        await().until(() -> alertLevel(guarded).equals(Optional.of(AlertLevel.MAJOR)));
+        assertThat(guarded.getProbe().getEvaluator().evaluate()).hasValueSatisfying(alert -> assertThat(alert.getMessage())
+                .startsWith("'test resource' is down, find() failed").contains("refusing to read").doesNotContain("not stored"));
+        assertThat(guarded.getLostWrites()).isZero();
+    }
+
+    @Test
+    void theProbeAndAFailedReadNameTheStoreByItsShortName() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        doThrow(new IllegalStateException("corrupted")).when(store).find(anyLong(), anyLong(), any());
+
+        assertThat(guarded.getShortName()).isEqualTo("test store");
+        assertThat(guarded.getProbe().getDescription()).isEqualTo("test store messages store");
+        assertThatThrownBy(() -> guarded.find(1, 2, (seqNum, message) -> true))
+                .isInstanceOf(FixSessionMessagesStore.StoreException.class)
+                .hasMessageStartingWith("Failed to call find() on messages store 'test store' of FIX session ");
+    }
+
+    /**
+     * Behind the async pipeline nothing but a read may ever be called again, so no later call is there to clear it.
+     */
+    @Test
+    void theAlertOfAFailedReadIsReportedThenEndsWithoutAnotherCall() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        readsFail();
+
+        readExpectingAFailure(guarded);
+
+        assertThat(alertLevel(guarded)).contains(AlertLevel.WARNING);
+        assertThat(alertLevel(guarded)).isEmpty();
+    }
+
+    @Test
+    void theAlertOfAReadFindingTheResourceDownEndsOnceItIsBackWithoutAnotherCall() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        readsFail();
+        available.set(false);
+        readExpectingAFailure(guarded);
+        await().until(() -> alertLevel(guarded).equals(Optional.of(AlertLevel.MAJOR)));
+        await().pollDelay(CHECK_INTERVAL.multipliedBy(3)).until(() -> true);
+        assertThat(alertLevel(guarded)).as("still down").contains(AlertLevel.MAJOR);
+
+        available.set(true);
+
+        await().untilAsserted(() -> assertThat(alertLevel(guarded)).isEmpty());
+    }
+
+    @Test
+    void aFailedReadDoesNotEndTheAlertOfAFailedWrite() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        readsFail();
+        doThrow(new FixSessionMessagesStore.StoreException("refused")).when(store).storeMessageSent(anyLong(), any());
+
+        guarded.storeMessageSent(1, MESSAGE);
+        readExpectingAFailure(guarded);
+
+        assertThat(alertLevel(guarded)).contains(AlertLevel.WARNING);
+        assertThat(alertLevel(guarded)).contains(AlertLevel.WARNING);
+    }
+
+    @Test
+    void aSequenceNumberWriteFailingWhileTheResourceIsDownKeepsTheMajorAlert() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        storeBlocksThenFails();
+        doThrow(new FixSessionMessagesStore.StoreException("connection refused")).when(store).storeNextIncomingSeqNum(3);
+        available.set(false);
+        guarded.storeMessageSent(1, MESSAGE);
+        await().until(() -> alertLevel(guarded).equals(Optional.of(AlertLevel.MAJOR)));
+
+        guarded.storeNextIncomingSeqNum(3);
+
+        assertThat(alertLevel(guarded)).contains(AlertLevel.MAJOR);
+    }
+
+    @Test
+    void aStartEndsTheAlertTheLastRunLeft() {
+        GuardedFixSessionMessagesStore guarded = guarded(CHECK_INTERVAL);
+        readsFail();
+        available.set(false);
+        readExpectingAFailure(guarded);
+        await().until(() -> alertLevel(guarded).equals(Optional.of(AlertLevel.MAJOR)));
+
+        guarded.stop(Deadline.immediate());
+        guarded.start();
+
+        assertThat(alertLevel(guarded)).isEmpty();
     }
 
     @Test

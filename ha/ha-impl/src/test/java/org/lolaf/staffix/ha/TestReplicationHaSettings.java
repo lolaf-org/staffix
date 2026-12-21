@@ -89,6 +89,22 @@ class TestReplicationHaSettings {
     }
 
     @Test
+    void theAsyncBatchDelayMustNotBeNegative() {
+        ReplicationHaSettings settings = ReplicationHaSettings.builder().asyncBatchDelay(Duration.ofMillis(-1)).build();
+
+        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("asyncBatchDelay");
+    }
+
+    @Test
+    void theAsyncAckIntervalMustNotBeNegative() {
+        ReplicationHaSettings settings = ReplicationHaSettings.builder().asyncAckInterval(Duration.ofMillis(-1)).build();
+
+        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("asyncAckInterval");
+    }
+
+    @Test
     void followerStoreWriterThreadsMustNotBeNegative() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().followerStoreWriterThreads(-1).build();
 

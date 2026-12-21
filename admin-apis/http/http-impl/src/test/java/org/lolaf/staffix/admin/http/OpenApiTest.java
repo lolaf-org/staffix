@@ -61,7 +61,8 @@ class OpenApiTest {
         }
 
         assertThat(documented).containsExactlyInAnyOrderElementsOf(
-                new AdminApiHandler(mock(AdminApi.class), "alpha-token", null).routeTemplates());
+                new AdminApiHandler(mock(AdminApi.class), "alpha-token", null, () -> {
+                }).routeTemplates());
     }
 
     @Test

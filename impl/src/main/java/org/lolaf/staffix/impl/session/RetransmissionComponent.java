@@ -21,11 +21,11 @@ import org.lolaf.betty.api.io.IOSession;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
+import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
+import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.codec.decoders.FixMessageParser;
 import org.lolaf.staffix.impl.session.codec.FixAdminMessagesCodec;
@@ -51,7 +51,7 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
     private final FixSessionImpl fixSession;
     private final FixSessionSettings fixSessionSettings;
     private final FixAdminMessagesCodec fixAdminMessagesCodec;
-    private final FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore;
+    private final SessionPipeline sessionPipeline;
     private final FixApplication fixApplication;
     private final String fixInstanceId;
     private final FixSessionId fixSessionId;
@@ -59,7 +59,6 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
     private final Clock clock;
     private final MessageTypeRegistry messageTypeRegistry;
     private final FieldsRegistry fieldsRegistry;
-    private final FixMessagesLogger.Logger fixMessagesLogger;
     /**
      * The gap recovery, which is a session state of its own and large enough to be kept as one: what the peer still
      * owes this session, and what arrived on top of it meanwhile.
@@ -74,15 +73,15 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
 
     RetransmissionComponent(FixSessionImpl fixSession, FixSessionSettings fixSessionSettings,
                             FixAdminMessagesCodec fixAdminMessagesCodec,
-                            FixMessagesStore.FixSessionMessagesStore fixSessionMessagesStore,
+                            SessionPipeline sessionPipeline, IncomingMessagesPipeline incomingPipeline,
                             FixApplication fixApplication, String fixInstanceId, FixSessionId fixSessionId,
                             ScheduledExecutorService scheduler, Clock clock, MessageTypeRegistry messageTypeRegistry,
-                            FieldsRegistry fieldsRegistry, FixMessagesLogger.Logger fixMessagesLogger,
+                            FieldsRegistry fieldsRegistry,
                             HeldOutgoingMessagesComponent heldOutgoingMessages, LogonLogoutComponent logonLogout) {
         this.fixSession = fixSession;
         this.fixSessionSettings = fixSessionSettings;
         this.fixAdminMessagesCodec = fixAdminMessagesCodec;
-        this.fixSessionMessagesStore = fixSessionMessagesStore;
+        this.sessionPipeline = sessionPipeline;
         this.fixApplication = fixApplication;
         this.fixInstanceId = fixInstanceId;
         this.fixSessionId = fixSessionId;
@@ -90,8 +89,7 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
         this.clock = clock;
         this.messageTypeRegistry = messageTypeRegistry;
         this.fieldsRegistry = fieldsRegistry;
-        this.fixMessagesLogger = fixMessagesLogger;
-        this.resendRecovery = new ResendRecovery(fixSession, this, heldOutgoingMessages, logonLogout, fixSessionMessagesStore);
+        this.resendRecovery = new ResendRecovery(fixSession, this, heldOutgoingMessages, logonLogout, sessionPipeline, incomingPipeline);
     }
 
     /**
@@ -179,7 +177,7 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
         }
         // whatever is left of it: the part already answered is behind NextNumIn and asking for it again would have
         // the peer retransmit messages this session has processed
-        requestRetransmission(fixSessionMessagesStore.getIncomingSeqNum(), pending.getToSeqNum(),
+        requestRetransmission(sessionPipeline.getIncomingSeqNum(), pending.getToSeqNum(),
                 String.format("No answer to the ResendRequest from %s to %s for %ss",
                         pending.getFromSeqNum(), pending.getToSeqNum(), timeoutSeconds));
     }
@@ -221,7 +219,7 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
     boolean replayOutOfSequenceMessage(long msgSeqNum, byte[] rawMessage) {
         try {
             outOfSequenceMessagesParser().parseMessages(ByteBuffer.wrap(rawMessage), codecs::getTargetDecoder,
-                    fixSessionMessagesStore::getIncomingSeqNum, clock.nanoTime());
+                    sessionPipeline::getIncomingSeqNum, clock.nanoTime());
             return true;
         } catch (Exception ex) {
             log.warn("Failed to replay out of order message with MsgSeqNum {} on session {}", msgSeqNum, fixSessionId, ex);
@@ -239,7 +237,7 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
     private FixMessageParser outOfSequenceMessagesParser() {
         if (outOfSequenceMessagesParser == null) {
             outOfSequenceMessagesParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
-                    fixMessagesLogger, fixSessionSettings.getValidationSettings(), clock, incomingMessages);
+                    fixSessionSettings.getValidationSettings(), clock, incomingMessages);
         }
         return outOfSequenceMessagesParser;
     }
