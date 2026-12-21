@@ -148,8 +148,11 @@ final class QueueReader {
             }
         }
         unconfirmedPolls = 0;
-        confirmedCycle = localTailer.cycle();
-        queue.onConfirmed();
+        int cycle = localTailer.cycle();
+        if (cycle != confirmedCycle) {
+            confirmedCycle = cycle;
+            queue.deleteFilesEveryReaderIsPast();
+        }
     }
 
     /**

@@ -101,19 +101,16 @@ final class SessionQueue {
      * @param loggedAt the time to log it with; null not to log it
      */
     void sent(MessageType messageType, long seqNum, boolean kept, ByteBuffer message, @Nullable UTCTime loggedAt) {
-        QueueEntryTarget target = loggedAt != null ? QueueEntryTarget.STORE_AND_LOGGER : QueueEntryTarget.STORE;
-        if (kept) {
-            queueEntry.setHeader(QueueEntryType.SENT_MESSAGE, target);
-            queueEntry.setSequenceNumber(seqNum);
-        } else {
-            queueEntry.setHeader(loggedAt != null ? QueueEntryType.SENT_MESSAGE_NOT_KEPT : QueueEntryType.OUTGOING_SEQ_NUM, target);
-            queueEntry.setSequenceNumber(seqNum + 1);
+        if (!kept && loggedAt == null) {
+            nextOutgoingSeqNum(seqNum + 1);
+            return;
         }
+        queueEntry.setHeader(kept ? QueueEntryType.SENT_MESSAGE : QueueEntryType.SENT_MESSAGE_NOT_KEPT,
+                loggedAt != null ? QueueEntryTarget.STORE_AND_LOGGER : QueueEntryTarget.STORE);
+        queueEntry.setSequenceNumber(kept ? seqNum : seqNum + 1);
+        queueEntry.setMessage(messageType, message);
         if (loggedAt != null) {
             queueEntry.setLogTime(loggedAt);
-        }
-        if (kept || loggedAt != null) {
-            queueEntry.setMessage(messageType, message);
         }
         append();
     }

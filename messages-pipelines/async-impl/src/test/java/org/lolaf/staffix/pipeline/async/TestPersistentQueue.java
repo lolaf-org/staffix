@@ -127,14 +127,11 @@ class TestPersistentQueue {
     }
 
     /**
-     * Restarting on a backlog makes {@link PersistentQueue#start} probe the queue size, and Chronicle answers that with
-     * a release notification for the cycle the backlog sits in, ie the live one, delivered on its background releaser
-     * thread once the queue is started again. That cycle cannot be deleted, and with a roll cycle of an hour the tailer
-     * will not move past it for the rest of the hour, so it stays pending: draining the backlog must not sweep the
-     * cleaner once per event.
+     * Restarting on a backlog makes Chronicle report the live cycle as released, from its background thread: its file
+     * must stay, as it is still read and written.
      */
     @Test
-    void testReleasedLiveCycleIsNotSweptOnEveryPoll() {
+    void aReleasedLiveCycleKeepsItsFile() {
         File chronicleDir = new File("./target/chronicle-" + System.currentTimeMillis());
         File fixSessionDir = new File(chronicleDir, "messages-" + fixSessionId.forFileName(""));
 
@@ -164,8 +161,6 @@ class TestPersistentQueue {
         }
         assertThat(polled).isEqualTo(500);
 
-        // the released cycle is the live one, no poll may have swept for it and its file must still be there
-        assertThat(persistentQueue.pendingDeletionSweepsCount()).isZero();
         assertThat(queueFiles(fixSessionDir)).hasSize(1);
     }
 

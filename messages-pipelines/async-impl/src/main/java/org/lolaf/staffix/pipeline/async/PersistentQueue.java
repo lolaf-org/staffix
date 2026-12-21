@@ -18,7 +18,6 @@ package org.lolaf.staffix.pipeline.async;
 import lombok.extern.slf4j.Slf4j;
 import net.openhft.chronicle.queue.ChronicleQueue;
 import net.openhft.chronicle.queue.ExcerptAppender;
-import net.openhft.chronicle.queue.impl.StoreFileListener;
 import net.openhft.chronicle.queue.impl.single.SingleChronicleQueue;
 import net.openhft.chronicle.queue.impl.single.SingleChronicleQueueBuilder;
 import net.openhft.chronicle.queue.impl.single.ThreadLocalAppender;
@@ -32,9 +31,10 @@ import org.lolaf.staffix.pipeline.async.pretoucher.QueuePretoucher;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -50,31 +50,10 @@ class PersistentQueue implements Pretouchable {
 
     private final AtomicLong offers;
     private final FixSessionId fixSessionId;
-    private final AtomicBoolean started;
     private final Map<String, QueueReader> readersByName;
-    private final QueueReader[] readers;
-    /**
-     * Incremented on every {@link #start(AsyncQueueSettings)}, so that a {@link StoreFilesCleaner} can tell
-     * whether a release notification belongs to the queue instance it was created for. Chronicle delivers those
-     * notifications asynchronously on its {@code background~resource~releaser} thread, hence they can be received
-     * after the queue has been stopped and restarted.
-     */
-    private final AtomicInteger generation;
-    /**
-     * Sweeps {@link #onConfirmed()} triggered on the cleaner. Only bumped when every reader has actually rolled past a
-     * pending cycle, ie when a sweep can delete something, so draining a backlog behind a released-but-not-yet-deletable
-     * cycle leaves it untouched. Visible for testing.
-     */
-    private final AtomicLong pendingDeletionSweeps;
+    private final Map<Integer, File> releasedFiles;
     private final AtomicLong pretouchMissedPages;
     private SingleChronicleQueue queue;
-    /**
-     * Non-null when the current {@link StoreFilesCleaner} holds cycles waiting for the readers to move past them, so
-     * that a reader's thread can complete the deletions Chronicle notified too early. Reading this single reference
-     * is all {@link #onConfirmed()} does for the cleanup when there is nothing pending.
-     */
-    @SuppressWarnings("java:S3077")
-    private volatile StoreFilesCleaner pendingDeletions;
     @SuppressWarnings("java:S3077")
     private volatile QueuePretoucher pretoucher;
     private long pretouchMissedPagesAtStart;
@@ -86,15 +65,12 @@ class PersistentQueue implements Pretouchable {
     PersistentQueue(FixSessionId fixSessionId, Collection<String> readerNames) {
         this.offers = new AtomicLong();
         this.fixSessionId = fixSessionId;
-        this.started = new AtomicBoolean();
-        this.generation = new AtomicInteger();
-        this.pendingDeletionSweeps = new AtomicLong();
+        this.releasedFiles = new ConcurrentHashMap<>();
         this.pretouchMissedPages = new AtomicLong();
         this.readersByName = new LinkedHashMap<>();
         for (String readerName : readerNames) {
             readersByName.put(readerName, new QueueReader(this, fixSessionId, readerName));
         }
-        this.readers = readersByName.values().toArray(new QueueReader[0]);
     }
 
     QueueReader getReader(String name) {
@@ -121,12 +97,9 @@ class PersistentQueue implements Pretouchable {
         QueueMountCheck.INSTANCE.check(new File(queueDir).toPath(), settings.isPretouching());
 
         String name = "messages-" + fixSessionId.forFileName("");
-        // bump the generation first, so that a cleaner of the previous generation can no longer publish itself here
-        StoreFilesCleaner storeFilesCleaner = new StoreFilesCleaner(generation.incrementAndGet());
-        pendingDeletions = null;
         SingleChronicleQueueBuilder builder = ChronicleQueue.singleBuilder(new File(queueDir, name))
                 .wireType(WireType.FIELDLESS_BINARY)
-                .storeFileListener(storeFilesCleaner)
+                .storeFileListener(this::onFileReleased)
                 .rollCycle(settings.getRollCycleProvider().apply(fixSessionId));
         settings.getBuilderConfigurer().accept(fixSessionId, builder);
         queue = builder.build();
@@ -135,28 +108,26 @@ class PersistentQueue implements Pretouchable {
             pretoucher = new QueuePretoucher(queue, settings.getPretouchAheadTime(),
                     settings.getPretouchMinAheadBytes(), pretouchMissedPages);
             long oldestBacklog = 0;
-            for (QueueReader reader : readers) {
+            for (QueueReader reader : readersByName.values()) {
                 oldestBacklog = Math.max(oldestBacklog, reader.open(queue, name + "-" + reader.getName()));
             }
             offers.set(oldestBacklog);
-            for (QueueReader reader : readers) {
+            for (QueueReader reader : readersByName.values()) {
                 reader.countFrom(oldestBacklog);
             }
         } catch (Throwable ex) {
             close();
             throw ex;
         }
-        started.set(true);
-        storeFilesCleaner.deleteConfirmedCycles();
+        deleteFilesEveryReaderIsPast();
         log.info("Persistent queue for FIX session {} started with unprocessed elements {} and oldest cycle in use {}",
-                fixSessionId, unprocessedElements(), oldestConfirmedCycle());
+                fixSessionId, unprocessedElements(), slowestReaderCycle());
     }
 
     void stop() {
         if (queue == null) {
             return;
         }
-        started.set(false);
         close();
         log.info("Persistent queue for FIX session {} is stopped with unprocessed elements {} and {} pages the writer reached before the pretoucher",
                 fixSessionId, unprocessedElements(), pretouchMissedPages.get() - pretouchMissedPagesAtStart);
@@ -167,7 +138,7 @@ class PersistentQueue implements Pretouchable {
             pretoucher.close();
             pretoucher = null;
         }
-        for (QueueReader reader : readers) {
+        for (QueueReader reader : readersByName.values()) {
             reader.close();
         }
         queue.close();
@@ -214,153 +185,45 @@ class PersistentQueue implements Pretouchable {
     }
 
     /**
-     * Called by a reader once it published its new {@link QueueReader#getConfirmedCycle()}, from its own thread. Two
-     * readers leaving a cycle at once both call this, and the last to publish sees the other's.
+     * The cycle of the reader furthest behind: the files before it are no longer needed. {@link Integer#MIN_VALUE},
+     * which keeps every file, while a reader has no position yet.
      */
-    void onConfirmed() {
-        StoreFilesCleaner cleaner = pendingDeletions;
-        // sweeping is worth its monitor only once every reader has rolled past the oldest pending cycle, otherwise
-        // every entry of a backlog would take the cleaner lock for nothing
-        if (cleaner != null && cleaner.hasDeletableCycle(oldestConfirmedCycle())) {
-            pendingDeletionSweeps.getAndIncrement();
-            cleaner.deleteConfirmedCycles();
-        }
-    }
-
-    /**
-     * Every cycle strictly before it can be deleted. {@link Integer#MIN_VALUE}, which keeps every file, while a reader
-     * has no position yet.
-     */
-    private int oldestConfirmedCycle() {
-        int oldest = Integer.MAX_VALUE;
-        for (QueueReader reader : readers) {
-            oldest = Math.min(oldest, reader.getConfirmedCycle());
-        }
-        return oldest;
+    private int slowestReaderCycle() {
+        return readersByName.values().stream().mapToInt(QueueReader::getConfirmedCycle).min().orElse(Integer.MIN_VALUE);
     }
 
     private String unprocessedElements() {
-        return Arrays.stream(readers)
+        return readersByName.values().stream()
                 .map(reader -> reader.getName() + "=" + reader.getSize())
                 .collect(Collectors.joining(", "));
     }
 
-    /**
-     * Visible for testing, see {@link #pendingDeletionSweeps}.
-     */
-    long pendingDeletionSweepsCount() {
-        return pendingDeletionSweeps.get();
+    private void onFileReleased(int cycle, File file) {
+        releasedFiles.put(cycle, file);
+        deleteFilesEveryReaderIsPast();
     }
 
-    private final class StoreFilesCleaner implements StoreFileListener {
-
-        private static final int MAX_DELETED_CYCLES = 32;
-        private final int cleanerGeneration;
-        /**
-         * Cycles Chronicle has released but whose file cannot be deleted yet because a reader is not past them, or the
-         * queue is still starting: Chronicle reports a release each time a tailer leaves a cycle, even if another one
-         * is still in it or has yet to open it. They are re-evaluated at the end of the start, on every subsequent
-         * release and from {@link #onConfirmed()} once the slowest reader moves on.
-         */
-        private final Map<Integer, File> pendingCycles;
-        /**
-         * The last cycles deleted, as Chronicle may report a release twice.
-         */
-        private final Set<Integer> deletedCycles;
-        /**
-         * Lowest cycle of {@link #pendingCycles}, {@link Integer#MAX_VALUE} when there is none. Read without the
-         * monitor by {@link #hasDeletableCycle(int)} so a reader's thread can tell whether a sweep would delete
-         * anything before paying for the lock.
-         */
-        private volatile int minPendingCycle;
-
-        private StoreFilesCleaner(int cleanerGeneration) {
-            this.cleanerGeneration = cleanerGeneration;
-            this.pendingCycles = new HashMap<>();
-            this.deletedCycles = new HashSet<>();
-            this.minPendingCycle = Integer.MAX_VALUE;
-        }
-
-        @Override
-        public void onReleased(int cycle, File file) {
-            if (cleanerGeneration != generation.get()) {
-                // released by a queue instance that has already been stopped and replaced by a newer one, its files
-                // are not ours to delete anymore
-                return;
+    /**
+     * Called when a file is released and when a reader moves to another file, each once it is recorded: whichever comes
+     * last deletes the file.
+     */
+    void deleteFilesEveryReaderIsPast() {
+        int slowestReaderCycle = slowestReaderCycle();
+        releasedFiles.forEach((cycle, file) -> {
+            if (cycle < slowestReaderCycle) {
+                releasedFiles.remove(cycle);
+                delete(cycle, file);
             }
-            synchronized (this) {
-                if (deletedCycles.contains(cycle)) {
-                    return;
-                }
-                boolean newlyPending = pendingCycles.put(cycle, file) == null;
-                // publish the gate before the reference, so a poller seeing the cleaner also sees its oldest cycle
-                minPendingCycle = Math.min(minPendingCycle, cycle);
-                if (!started.get()) {
-                    // Chronicle may not notify again: start() deletes it once the readers' positions are known
-                    return;
-                }
-                if (newlyPending && cycle >= oldestConfirmedCycle()) {
-                    // logged here rather than from deleteConfirmedCycles: a cycle can stay pending for a whole roll
-                    // period, especially the live one, and the sweep runs on the readers' path
-                    log.debug("Deferring deletion of cycle {} queue file {} for FIX session {} until every reader is past it, oldest cycle in use is {}",
-                            cycle, file.getName(), fixSessionId, oldestConfirmedCycle());
-                }
-                pendingDeletions = this;
-            }
-            deleteConfirmedCycles();
-        }
+        });
+    }
 
-        /**
-         * @return whether a sweep with the slowest reader at the given cycle would delete at least one of the pending cycles.
-         */
-        boolean hasDeletableCycle(int oldestConfirmedCycle) {
-            return oldestConfirmedCycle > minPendingCycle;
-        }
-
-        /**
-         * Deletes the files of every released cycle all the readers are past. Called from Chronicle's background
-         * releaser thread, from the readers' threads and at the end of the start, as a cycle can be released before a
-         * reader publishes its progress.
-         */
-        void deleteConfirmedCycles() {
-            if (cleanerGeneration != generation.get()) {
-                // superseded by a restart between the read of pendingDeletions and this call, must not publish
-                // ourselves back into it
-                return;
+    private void delete(int cycle, File file) {
+        try {
+            if (Files.deleteIfExists(file.toPath())) {
+                log.info("Deleted cycle {} queue file {} of FIX session {}", cycle, file.getName(), fixSessionId);
             }
-            int oldestConfirmedCycle = oldestConfirmedCycle();
-            synchronized (this) {
-                int minPending = Integer.MAX_VALUE;
-                Iterator<Map.Entry<Integer, File>> pending = pendingCycles.entrySet().iterator();
-                while (pending.hasNext()) {
-                    Map.Entry<Integer, File> released = pending.next();
-                    int cycle = released.getKey();
-                    if (cycle >= oldestConfirmedCycle) {
-                        // still to be read by a reader, and possibly the live cycle still being appended to: keep the
-                        // file and let a later confirmation, once the slowest reader rolled past it, delete it
-                        minPending = Math.min(minPending, cycle);
-                        continue;
-                    }
-                    pending.remove();
-                    delete(cycle, released.getValue());
-                }
-                minPendingCycle = minPending;
-                pendingDeletions = pendingCycles.isEmpty() ? null : this;
-            }
-        }
-
-        private void delete(int cycle, File file) {
-            log.info("Deleting released cycle {} queue file {} for FIX session {}", cycle, file.getName(), fixSessionId);
-            try {
-                Files.deleteIfExists(file.toPath());
-            } catch (IOException e) {
-                log.error("Failed to delete queue file {} of FIX session {}", file, fixSessionId, e);
-            }
-            deletedCycles.add(cycle);
-            if (deletedCycles.size() > MAX_DELETED_CYCLES) {
-                deletedCycles.clear();
-                deletedCycles.add(cycle);
-            }
+        } catch (IOException e) {
+            log.error("Failed to delete queue file {} of FIX session {}", file, fixSessionId, e);
         }
     }
 }
