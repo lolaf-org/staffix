@@ -58,7 +58,7 @@
         <okio.version>3.18.2</okio.version>
         <jetty.version>12.1.16</jetty.version>
         <!-- not 3.x due to java 11 support -->
-        <jackson.version>2.23.0</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <jackson-annotations.version>2.23</jackson-annotations.version>
 
         <surefire.argLine.project>
