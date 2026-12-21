@@ -95,6 +95,8 @@ class FixExamplesBase {
     static final String ALERTS_PUBLISHER = "alerts";
 
     private static final Pattern SECRET_OPTION = Pattern.compile("(?i)auth|password|secret|token|credential");
+    private static final int ASYNC_EVENTS_BATCHING = 1024;
+    private static final Duration ASYNC_BATCHING_FLUSH_INTERVAL = Duration.ofMillis(250);
 
     static String getInitiatorSenderCompId(int i) {
         return INITIATOR + "_" + i;
@@ -494,13 +496,27 @@ class FixExamplesBase {
                 .queue(AsyncQueueSettings.builder().directory("./target/async-queue/").build())
                 .storeReader(StoreReaderSettings.builder()
                         .readerThreadsCount(options.getClientsCount())
+                        .eventsBatching(isBatchingStore(options) ? ASYNC_EVENTS_BATCHING : 0)
+                        .batchingFlushInterval(ASYNC_BATCHING_FLUSH_INTERVAL)
                         .queueSizeThresholds(thresholds)
                         .build())
                 .loggerReader(LoggerReaderSettings.builder()
                         .readerThreadsCount(options.getClientsCount())
+                        .eventsBatching(isBatchingLogger(options) ? ASYNC_EVENTS_BATCHING : 0)
+                        .batchingFlushInterval(ASYNC_BATCHING_FLUSH_INTERVAL)
                         .queueSizeThresholds(thresholds)
                         .build())
                 .build();
+    }
+
+    private static boolean isBatchingStore(ExampleOptions options) {
+        ExampleOptions.FixMessageStoreType type = options.getFixMessageStoreType();
+        return type == ExampleOptions.FixMessageStoreType.FILE || type == ExampleOptions.FixMessageStoreType.JDBC;
+    }
+
+    private static boolean isBatchingLogger(ExampleOptions options) {
+        ExampleOptions.FixMessageLoggerType type = options.getFixMessageLoggerType();
+        return type == ExampleOptions.FixMessageLoggerType.FILE || type == ExampleOptions.FixMessageLoggerType.OTLP;
     }
 
     private FixSessionsPluginSettings<OtelTracing> getTracingSettings(String serviceName, ExampleOptions options) {

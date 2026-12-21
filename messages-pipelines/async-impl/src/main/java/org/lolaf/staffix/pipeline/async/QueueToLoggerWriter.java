@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
@@ -28,6 +29,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 /**
  * Writes the queue to the session's logger.
  */
+@Slf4j
 final class QueueToLoggerWriter extends QueueToResourceWriter {
 
     private final Logger logger;
@@ -52,6 +54,10 @@ final class QueueToLoggerWriter extends QueueToResourceWriter {
         if (batching && !(logger instanceof BatchingLogger)) {
             throw new IllegalArgumentException("The async pipeline of FIX session " + fixSessionId + " writes to its logger in batches, but "
                     + logger.getClass().getName() + " is not a " + BatchingLogger.class.getName());
+        }
+        if (!batching && loggerSettings != null && logger instanceof BatchingLogger) {
+            log.info("The {} logger of FIX session {} can write in batches, but the async pipeline writes to it one message at a time:"
+                    + " set eventsBatching on the pipeline's logger reader to enable batching", logger.getShortName(), fixSessionId);
         }
         this.logger = logger;
         this.batchingLogger = batching ? (BatchingLogger) logger : null;

@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
+import com.github.valfirst.slf4jtest.LoggingEvent;
 import com.github.valfirst.slf4jtest.TestLogger;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,14 +67,17 @@ class TestAsyncMessagesPipelineFailures {
 
     private TestLogger storeLog;
     private TestLogger writerLog;
+    private TestLogger loggerLog;
     private PipelineFixture fixture;
 
     @BeforeEach
     void setup() {
         storeLog = TestLoggerFactory.getTestLogger(QueueToStoreWriter.class);
         writerLog = TestLoggerFactory.getTestLogger(QueueToResourceWriter.class);
+        loggerLog = TestLoggerFactory.getTestLogger(QueueToLoggerWriter.class);
         storeLog.clearAll();
         writerLog.clearAll();
+        loggerLog.clearAll();
         fixture = new PipelineFixture();
     }
 
@@ -601,5 +606,29 @@ class TestAsyncMessagesPipelineFailures {
         fixture.context.setStore(mock(FixSessionMessagesStore.class));
         assertThatThrownBy(() -> fixture.pipelines.newPipeline(fixture.context)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not a").hasMessageContaining("BatchingFixSessionMessagesStore");
+    }
+
+    @Test
+    void aBatchingStoreAndLoggerWrittenOneByOneAreToldAbout() {
+        start(0);
+
+        assertThat(eventsBatchingHints(storeLog)).singleElement().satisfies(m -> assertThat(m).contains("store reader"));
+        assertThat(eventsBatchingHints(loggerLog)).singleElement().satisfies(m -> assertThat(m).contains("logger reader"));
+    }
+
+    @Test
+    void aBatchingStoreAndLoggerWrittenInBatchesAreNotToldAbout() {
+        start(10);
+
+        assertThat(eventsBatchingHints(storeLog)).isEmpty();
+        assertThat(eventsBatchingHints(loggerLog)).isEmpty();
+    }
+
+    private static List<String> eventsBatchingHints(TestLogger log) {
+        return log.getAllLoggingEvents().stream()
+                .filter(e -> e.getLevel() == Level.INFO)
+                .map(LoggingEvent::getFormattedMessage)
+                .filter(m -> m.contains("set eventsBatching"))
+                .collect(Collectors.toList());
     }
 }

@@ -57,6 +57,10 @@ final class QueueToStoreWriter extends QueueToResourceWriter {
             throw new IllegalArgumentException("The async pipeline of FIX session " + fixSessionId + " writes to its store in batches, but "
                     + store.getClass().getName() + " is not a " + BatchingFixSessionMessagesStore.class.getName());
         }
+        if (!batching && store instanceof BatchingFixSessionMessagesStore) {
+            log.info("The {} store of FIX session {} can write in batches, but the async pipeline writes to it one message at a time:"
+                    + " set eventsBatching on the pipeline's store reader to enable batching", store.getShortName(), fixSessionId);
+        }
         this.store = store;
         this.batchingStore = batching ? (BatchingFixSessionMessagesStore) store : null;
         this.batchMessages = batching ? new SentFixMessage[settings.getEventsBatching()] : null;

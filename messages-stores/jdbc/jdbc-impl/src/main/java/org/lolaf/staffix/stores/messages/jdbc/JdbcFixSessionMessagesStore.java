@@ -71,12 +71,12 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     private final String updateSeqNumsSql;
     private final String deleteAllMessagesSql;
     private final JdbcStorageIdentity storageIdentity;
-    private String findCutoffSeqNumSql;
-    private String findBatchEndSeqNumSql;
     /**
      * The most rows one pruning delete removes, so the first prune of a large table is not one huge transaction.
      */
     int pruneBatchRows = 10_000;
+    private String findCutoffSeqNumSql;
+    private String findBatchEndSeqNumSql;
     private ScheduledFuture<?> pruningTask;
     /**
      * Read by finds on the resend and replication threads too, which must not miss a reset pending.
@@ -116,6 +116,16 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         this.findFetchSize = settings.getFindFetchSize();
         this.pruningCheckInterval = settings.getPruningCheckInterval();
         this.scheduledExecutorService = scheduledExecutorService;
+    }
+
+    private static String offsetOneRow(boolean isOracle) {
+        return isOracle ? " OFFSET ? ROWS FETCH NEXT 1 ROWS ONLY" : " LIMIT 1 OFFSET ?";
+    }
+
+    private static void clean(List<CachedInputStream> cachedInputStreams, int count) {
+        for (int i = 0; i < count; i++) {
+            cachedInputStreams.get(i).clean();
+        }
     }
 
     @Override
@@ -174,10 +184,6 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
             this.findBatchEndSeqNumSql = "SELECT sequence_number FROM " + tableName
                     + " WHERE session_id = ? AND sequence_number <= ? ORDER BY sequence_number ASC" + offsetOneRow(isOracle);
         }
-    }
-
-    private static String offsetOneRow(boolean isOracle) {
-        return isOracle ? " OFFSET ? ROWS FETCH NEXT 1 ROWS ONLY" : " LIMIT 1 OFFSET ?";
     }
 
     @Override
@@ -411,7 +417,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     }
 
     private void storeAutocommitted(SentFixMessage[] sentFixMessages, int sentFixMessageCount,
-                                     long nextIncomingSeqNum, long nextOutgoingSeqNum) {
+                                    long nextIncomingSeqNum, long nextOutgoingSeqNum) {
         if (sentFixMessageCount > 0) {
             storeSentFixMessages(sentFixMessages, sentFixMessageCount);
             return;
@@ -430,12 +436,6 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
             cachedInputStreams.add(new CachedInputStream());
         }
         return cachedInputStreams;
-    }
-
-    private static void clean(List<CachedInputStream> cachedInputStreams, int count) {
-        for (int i = 0; i < count; i++) {
-            cachedInputStreams.get(i).clean();
-        }
     }
 
     private void insertMessages(Connection conn, SentFixMessage[] sentFixMessages, int sentFixMessageCount,
