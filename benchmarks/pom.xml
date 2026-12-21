@@ -33,7 +33,7 @@
         <quickfix.version>3.0.2</quickfix.version>
         <artio.version>0.188.2</artio.version>
         <micrometros.version>0.9.0</micrometros.version>
-        <otel.version>1.69.0</otel.version>
+        <otel.version>1.69.1</otel.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <bouncycastle-lts.version>2.73.14</bouncycastle-lts.version>
         <corretto-crypto-provider.version>2.6.0</corretto-crypto-provider.version>
