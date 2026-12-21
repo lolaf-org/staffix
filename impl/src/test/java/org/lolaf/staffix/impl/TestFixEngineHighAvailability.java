@@ -177,6 +177,21 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     @Test
+    void anEngineThatNoLongerLeadsManagesNoSessionUntilItLeadsAgain() {
+        withHighAvailability();
+        setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.ASYNC)).build());
+        logonClient();
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        assertThat(admin.getManagedFixSessions()).hasSize(1);
+
+        engine.deactivate();
+        assertThat(admin.getManagedFixSessions()).isEmpty();
+
+        engine.activate();
+        assertThat(admin.getManagedFixSessions()).hasSize(1);
+    }
+
+    @Test
     void anEngineHandingLeadershipOverLogsItsSessionsOutAndClosesTheirStores() {
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.highAvailability(replicated(ReplicationMode.ASYNC)).build());

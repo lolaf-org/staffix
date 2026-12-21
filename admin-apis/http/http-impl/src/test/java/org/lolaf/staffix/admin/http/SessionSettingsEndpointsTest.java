@@ -21,6 +21,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixInitiatorTarget;
 import org.lolaf.staffix.api.admin.AdminApi;
@@ -144,6 +146,17 @@ class SessionSettingsEndpointsTest {
         assertThat(settings.path("logInOrOutResponseTimeout").asText()).isEqualTo("PT10S");
         assertThat(settings.at("/fixApplicationSessionSettings/endpoints.logon").asText()).isEqualTo(SessionSettingsDocuments.MASK);
         assertThat(settings.at("/fixApplicationSessionSettings/account").asText()).isEqualTo("ACC-1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"venue.apiKey", "venue.api-key", "Authorization", "venue.password"})
+    void aSettingNobodyDeclaredSecretIsMaskedWhenItsNameLooksIt(String id) throws Exception {
+        FixSessionSettings settings = settings(DROP_COPY, FixSessionType.ACCEPTOR).toBuilder()
+                .fixApplicationSessionSetting(FixApplicationSessionSettingDescriptor.of(id), "hunter2")
+                .build();
+
+        assertThat(JSON.readTree(SessionSettingsDocuments.write(settings)).path("fixApplicationSessionSettings").path(id).asText())
+                .isEqualTo(SessionSettingsDocuments.MASK);
     }
 
     @Test

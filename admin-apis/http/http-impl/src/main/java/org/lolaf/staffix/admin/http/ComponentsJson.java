@@ -38,7 +38,6 @@ import java.time.temporal.Temporal;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * The engine's messages loggers and session plugins as JSON, for a tool to see how the engine is built, such as
@@ -48,8 +47,6 @@ import java.util.regex.Pattern;
  * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}.
  */
 public final class ComponentsJson {
-
-    private static final Pattern SECRET_NAME = Pattern.compile("(?i).*(password|passwd|secret|token|credential|private.?key|authorization|api.?key).*");
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -88,7 +85,7 @@ public final class ComponentsJson {
             ObjectNode object = (ObjectNode) json;
             for (Iterator<Map.Entry<String, JsonNode>> fields = object.fields(); fields.hasNext(); ) {
                 Map.Entry<String, JsonNode> field = fields.next();
-                if (SECRET_NAME.matcher(field.getKey()).matches() && !field.getValue().isContainerNode()) {
+                if (SecretNames.looksSecret(field.getKey()) && !field.getValue().isContainerNode()) {
                     field.setValue(object.textNode(SessionSettingsDocuments.MASK));
                 } else if (field.getKey().equals("headers") && field.getValue() instanceof ObjectNode) {
                     ObjectNode headers = (ObjectNode) field.getValue();

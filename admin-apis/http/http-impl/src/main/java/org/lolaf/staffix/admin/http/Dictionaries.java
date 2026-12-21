@@ -39,19 +39,12 @@ public final class Dictionaries {
 
     private static final String DIRECTORY = "staffix-dictionaries/";
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]*");
-    private static final Map<String, Optional<Dictionary>> LOADED = new ConcurrentHashMap<>();
+    /**
+     * Of the dictionaries shipped only, and not their XML: it is large, and a console reads each once.
+     */
+    static final Map<String, String> HASHES = new ConcurrentHashMap<>();
 
     private Dictionaries() {
-    }
-
-    public static final class Dictionary {
-        public final byte[] xml;
-        public final String hash;
-
-        private Dictionary(byte[] xml) {
-            this.xml = xml;
-            this.hash = Sha256.hex(xml);
-        }
     }
 
     /**
@@ -65,21 +58,21 @@ public final class Dictionaries {
         ids.add(applicationDictionaryId.getId());
         List<DictionaryRef> refs = new ArrayList<>();
         for (String id : ids) {
-            get(id).ifPresent(dictionary -> refs.add(new DictionaryRef(id, dictionary.hash)));
+            hash(id).ifPresent(hash -> refs.add(new DictionaryRef(id, hash)));
         }
         return refs;
     }
 
-    public static Optional<Dictionary> get(String id) {
+    public static Optional<String> hash(String id) {
+        return Optional.ofNullable(HASHES.computeIfAbsent(id, shippedId -> xml(shippedId).map(Sha256::hex).orElse(null)));
+    }
+
+    public static Optional<byte[]> xml(String id) {
         if (!VALID_ID.matcher(id).matches() || id.contains("..")) {
             return Optional.empty();
         }
-        return LOADED.computeIfAbsent(id, Dictionaries::load);
-    }
-
-    private static Optional<Dictionary> load(String id) {
         try (InputStream in = Dictionaries.class.getClassLoader().getResourceAsStream(DIRECTORY + id + ".xml")) {
-            return in == null ? Optional.empty() : Optional.of(new Dictionary(in.readAllBytes()));
+            return in == null ? Optional.empty() : Optional.of(in.readAllBytes());
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read dictionary " + id, e);
         }

@@ -63,6 +63,15 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <sun.net.httpserver.maxReqTime>2</sun.net.httpserver.maxReqTime>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-component-metadata-maven-plugin</artifactId>
             </plugin>

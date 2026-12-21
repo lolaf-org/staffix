@@ -17,23 +17,31 @@ package org.lolaf.staffix.admin.http;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.ha.HaAdmin;
+import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -93,6 +101,52 @@ class HttpAdminApiTest {
         } finally {
             https.shutdown(Deadline.of(Duration.ofSeconds(1)));
         }
+    }
+
+    /**
+     * The JDK's limit on a request's time is lowered to 2 s by the module's POM. Asked again as a request waiting behind
+     * the unfinished one can reach the limit too.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aRequestNeverFinishedDoesNotHoldTheOthersForGood(boolean tls) throws Exception {
+        HttpAdminApi stalled = new HttpAdminApi(HttpAdminApiSettings.builder()
+                .bindAddress("127.0.0.1").port(0).sslContext(tls ? TestTls.server() : null).build());
+        stalled.export(adminApi());
+        int port = stalled.getAddress().getPort();
+        HttpClient trustingClient = HttpClient.newBuilder().sslContext(TestTls.trusting()).build();
+        try (Socket neverFinishing = new Socket(InetAddress.getLoopbackAddress(), port)) {
+            neverFinishing.getOutputStream().write(tls ? new byte[]{0x16, 0x03, 0x01} : "GET".getBytes(StandardCharsets.US_ASCII));
+
+            HttpRequest request = HttpRequest.newBuilder(
+                            URI.create((tls ? "https" : "http") + "://127.0.0.1:" + port + HttpAdminServer.OPENAPI_PATH))
+                    .timeout(Duration.ofSeconds(5)).build();
+
+            await().atMost(Duration.ofSeconds(20)).ignoreExceptions().untilAsserted(() ->
+                    assertThat(trustingClient.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200));
+        } finally {
+            stalled.shutdown(Deadline.of(Duration.ofSeconds(1)));
+        }
+    }
+
+    @Test
+    void anOperationLongerThanTheRequestTimeLimitIsAnswered() throws Exception {
+        AdminApi adminApi = adminApi();
+        HaAdmin ha = mock(HaAdmin.class);
+        when(adminApi.getHa()).thenReturn(Optional.of(ha));
+        when(ha.switchover()).then(invocation -> {
+            Thread.sleep(4_000);
+            return SwitchoverOutcome.TRANSFERRED;
+        });
+        exporter.export(adminApi);
+
+        HttpResponse<Void> response = client.send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + "/engines/alpha-engine/v1/ha/switchover"))
+                .header("Authorization", "Bearer " + exporter.getApiToken())
+                .timeout(Duration.ofSeconds(20))
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.discarding());
+
+        assertThat(response.statusCode()).isEqualTo(200);
     }
 
     @Test

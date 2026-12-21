@@ -48,11 +48,15 @@ class HttpAdminServer {
      * engine, the delay stays unless the property is set on the command line.
      */
     private static final String NO_DELAY = "sun.net.httpserver.nodelay";
+    /**
+     * In seconds, none by default: a client that never finishes its request, even one without a token, would hold the
+     * server's only thread. Read once like {@link #NO_DELAY}, and as JVM-wide, hence generous.
+     */
+    private static final String MAX_REQUEST_TIME = "sun.net.httpserver.maxReqTime";
 
     static {
-        if (System.getProperty(NO_DELAY) == null) {
-            System.setProperty(NO_DELAY, "true");
-        }
+        setUnlessConfigured(NO_DELAY, "true");
+        setUnlessConfigured(MAX_REQUEST_TIME, "30");
     }
 
     private final InetSocketAddress requestedAddress;
@@ -84,6 +88,12 @@ class HttpAdminServer {
             return in.readAllBytes();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void setUnlessConfigured(String property, String value) {
+        if (System.getProperty(property) == null) {
+            System.setProperty(property, value);
         }
     }
 

@@ -142,6 +142,14 @@ class EngineStatusTest {
     }
 
     @Test
+    void sessionsTheEngineStoppedRunningSinceTheyWereListedAreLeftOut() {
+        engine();
+        when(adminApi.getIncomingSeqNum(any())).thenThrow(new IllegalStateException("does not lead"));
+
+        assertThat(status().get("sessions")).isEmpty();
+    }
+
+    @Test
     void aSessionCarriesTheWorstLevelOfItsOngoingAlerts() {
         engine();
         when(adminApi.getActiveAlerts()).thenReturn(List.of(

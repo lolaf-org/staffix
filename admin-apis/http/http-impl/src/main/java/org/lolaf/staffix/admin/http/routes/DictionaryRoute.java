@@ -31,10 +31,10 @@ public final class DictionaryRoute extends Route {
     @Override
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
         String id = param(path, "dictionaryId");
-        Dictionaries.Dictionary dictionary = Dictionaries.get(id)
+        String hash = Dictionaries.hash(id)
                 .orElseThrow(() -> new HttpProblemException(404, "No dictionary " + id));
-        if (!notModified(exchange, dictionary.hash)) {
-            send(exchange, 200, "application/xml", dictionary.xml);
+        if (!notModified(exchange, hash)) {
+            send(exchange, 200, "application/xml", Dictionaries.xml(id).orElseThrow());
         }
     }
 }

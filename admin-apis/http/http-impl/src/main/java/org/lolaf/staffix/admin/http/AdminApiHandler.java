@@ -28,6 +28,7 @@ import org.lolaf.staffix.admin.http.dto.Problem;
 import org.lolaf.staffix.admin.http.routes.*;
 import org.lolaf.staffix.api.admin.AdminApi;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -202,7 +203,18 @@ public class AdminApiHandler implements HttpHandler {
         if (access == Access.READ_ONLY && !route.getMethod().equals("GET")) {
             throw new HttpProblemException(403, "The read-only token cannot " + route.getMethod() + " " + exchange.getRequestURI().getPath());
         }
+        if (!route.getMethod().equals("GET")) {
+            readWholeBody(exchange);
+        }
         route.handle(exchange, path);
+    }
+
+    /**
+     * The JDK server's request time limit runs until the body is read to its end, so it would cut off a route that
+     * leaves some of it unread and takes long, such as a switchover.
+     */
+    private static void readWholeBody(HttpExchange exchange) throws IOException {
+        exchange.setStreams(new ByteArrayInputStream(exchange.getRequestBody().readAllBytes()), null);
     }
 
     private HttpProblemException methodNotAllowed(HttpExchange exchange, List<String> path) {

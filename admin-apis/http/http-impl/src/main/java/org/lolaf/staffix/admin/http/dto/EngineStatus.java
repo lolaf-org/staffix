@@ -96,8 +96,8 @@ public class EngineStatus {
                                           Map<ProbeScope, AlertLevel> alertLevels, FixSession session, String name) {
         try {
             sessions.add(status(adminApi, probesVersions, alertLevels, session, name));
-        } catch (IllegalArgumentException removedSinceListed) {
-            // the seqnum and probe lookups refuse a session unregistered after getManagedFixSessions(); it is gone, skip it
+        } catch (IllegalArgumentException | IllegalStateException goneSinceListed) {
+            // the lookups refuse a session unregistered after getManagedFixSessions(), and any once the engine stops leading
         }
     }
 

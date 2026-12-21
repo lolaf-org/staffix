@@ -52,8 +52,15 @@ class DictionariesTest {
 
     @Test
     void anIdCannotReachOtherResources() {
-        assertThat(Dictionaries.get("../logback")).isEmpty();
-        assertThat(Dictionaries.get("..")).isEmpty();
-        assertThat(Dictionaries.get("sub/alpha-FIX.4.4")).isEmpty();
+        assertThat(Dictionaries.xml("../logback")).isEmpty();
+        assertThat(Dictionaries.xml("..")).isEmpty();
+        assertThat(Dictionaries.xml("sub/alpha-FIX.4.4")).isEmpty();
+    }
+
+    @Test
+    void anUnknownIdIsNotRemembered() {
+        assertThat(Dictionaries.hash("no-such-dictionary")).isEmpty();
+
+        assertThat(Dictionaries.HASHES).doesNotContainKey("no-such-dictionary");
     }
 }

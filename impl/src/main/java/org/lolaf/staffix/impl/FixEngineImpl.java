@@ -629,6 +629,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public List<FixSession> getManagedFixSessions() {
+        if (!active) {
+            return List.of();
+        }
         FixSessionAdminControl[] controls = sessionAdminControls;
         int size = 0;
         for (FixSessionAdminControl control : controls) {

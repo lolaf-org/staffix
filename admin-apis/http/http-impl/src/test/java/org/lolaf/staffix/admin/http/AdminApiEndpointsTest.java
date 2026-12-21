@@ -527,7 +527,7 @@ class AdminApiEndpointsTest {
         assertThat(dictionary.headers().firstValue("Content-Type")).hasValue("application/xml");
         assertThat(dictionary.body()).startsWith("<fix major=\"4\"");
         String etag = dictionary.headers().firstValue("ETag").orElseThrow();
-        assertThat(etag).isEqualTo("\"" + Dictionaries.get("alpha-FIX.4.4").orElseThrow().hash + "\"");
+        assertThat(etag).isEqualTo("\"" + Dictionaries.hash("alpha-FIX.4.4").orElseThrow() + "\"");
 
         HttpResponse<String> unchanged = client.send(HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + port + "/engines/alpha-engine/v1/dictionaries/alpha-FIX.4.4"))

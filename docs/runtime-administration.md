@@ -107,6 +107,10 @@ Each engine is served under `/engines/{instanceId}/`, so several engines of one 
 own token. `GET /engines/{instanceId}/` gives the engine's id, its staffix version and the API versions it serves;
 every other request is under one of them, `v1` today, so a later incompatible version can be served next to it.
 
+A request has 30 seconds to arrive before its connection is closed, as requests are served one at a time. This is the
+JDK HTTP server's `sun.net.httpserver.maxReqTime`, in seconds, which applies to every such server of the JVM; set it on
+the command line to choose another limit, or `-1` for none.
+
 A session is always addressed by its name: an acceptor session's, or an initiator's main config's, whichever config
 the initiator is running. An operation answers once the engine has taken it, not once the session reached the new
 state: read `status` again to see it.

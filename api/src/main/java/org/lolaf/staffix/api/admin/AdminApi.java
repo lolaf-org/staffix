@@ -251,7 +251,7 @@ public interface AdminApi extends InstanceIdSupplier {
      * settings-store reload path adds/removes sessions), so callers that need to stay in sync should both take this
      * snapshot and register a {@link SessionLifecycleListener}.
      *
-     * @return the managed sessions; empty if no session is managed
+     * @return the managed sessions; empty if no session is managed, or on an engine that does not lead
      */
     List<FixSession> getManagedFixSessions();
 

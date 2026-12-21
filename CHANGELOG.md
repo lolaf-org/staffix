@@ -185,6 +185,15 @@ could mean.
   clean stop hands leadership over the same way. When the election would refuse every candidate, or the follower
   named, the switchover answers the new outcome `ELECTION_REFUSES_SUCCESSOR` and logs no session out. Needs primos
   0.9.1.
+- **The admin console shows an engine with initiators after it stopped leading.** With high availability, `GET status` on
+  the HTTP admin API answered 409 from then until the engine led again. An engine that does not lead now answers with no
+  session, as `AdminApi.getManagedFixSessions()` does.
+- **A client that never finishes its request no longer blocks the HTTP admin API until it disconnects.** Any connection
+  could, even without a token. A request now has 30 seconds to arrive, a limit that applies to every JDK HTTP server of
+  the JVM. See [Runtime administration](docs/runtime-administration.md#http-for-the-staffix-admin-console).
+- **The HTTP admin API masks application settings whose name contains `apiKey` or `authorization`.** They were shown in
+  clear, to the read-only token too, unless the application had declared them secret.
+- **The HTTP admin API no longer keeps the FIX dictionaries it serves in memory**, several hundred kilobytes for a full one.
 
 ## [0.9.2] - 2026-12-01
 

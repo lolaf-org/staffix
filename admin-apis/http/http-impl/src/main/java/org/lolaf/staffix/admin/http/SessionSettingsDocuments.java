@@ -27,7 +27,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * A session's settings as the JSON document of the settings schema, application settings that are secret masked,
@@ -36,10 +35,6 @@ import java.util.regex.Pattern;
 public final class SessionSettingsDocuments {
 
     static final String MASK = "******";
-    /**
-     * For an application setting no application declared: its name is all there is to go on.
-     */
-    private static final Pattern SECRET_NAME = Pattern.compile("(?i)password|passwd|secret|token|credential|private.?key");
     private static final ObjectMapper MAPPER = FixSessionSettingsDocumentMapper.configure(new ObjectMapper());
 
     private SessionSettingsDocuments() {
@@ -92,7 +87,7 @@ public final class SessionSettingsDocuments {
 
     public static boolean isSecret(String applicationSettingId) {
         return FixApplicationSessionSettingDescriptor.of(applicationSettingId).isSecret()
-                || SECRET_NAME.matcher(applicationSettingId).find();
+                || SecretNames.looksSecret(applicationSettingId);
     }
 
     private static void restoreMaskedSecrets(FixSessionSettingsDocument document, FixSessionSettings current) {
