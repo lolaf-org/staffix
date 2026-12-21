@@ -56,7 +56,8 @@ public class HttpAdminApi implements AdminApiExporter {
         apiToken = settings.getApiToken() != null ? settings.getApiToken() : randomToken();
         try {
             server = HttpAdminServer.acquire(address, settings.getSslContext());
-            AdminApiHandler handler = new AdminApiHandler(adminApi, apiToken, settings.getReadOnlyApiToken(), this::announceAgain);
+            AdminApiHandler handler = new AdminApiHandler(adminApi, apiToken, settings.getReadOnlyApiToken(), this::announceAgain,
+                    server.getBlockingExecutor());
             server.mount(instanceId, handler);
             mountedInstanceId = instanceId;
             exportedAdminApi = adminApi;

@@ -37,6 +37,11 @@ public final class HaElectableRoute extends Route {
     }
 
     @Override
+    public boolean isBlocking() {
+        return true;
+    }
+
+    @Override
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
         boolean electable = mapper.readValue(exchange.getRequestBody(), ElectableRequest.class).getElectable();
         log.info("Admin API: {} elections", electable ? "stand for" : "withdraw from");

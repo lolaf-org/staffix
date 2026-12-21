@@ -45,6 +45,11 @@ public final class HaSwitchoverRoute extends Route {
     }
 
     @Override
+    public boolean isBlocking() {
+        return true;
+    }
+
+    @Override
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
         Optional<String> successor = queryParameter(exchange, "to").map(nodeId -> URLDecoder.decode(nodeId, StandardCharsets.UTF_8));
         log.info("Admin API: switch over{}", successor.map(nodeId -> " to " + nodeId).orElse(""));

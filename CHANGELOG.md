@@ -191,6 +191,9 @@ could mean.
 - **A client that never finishes its request no longer blocks the HTTP admin API until it disconnects.** Any connection
   could, even without a token. A request now has 30 seconds to arrive, a limit that applies to every JDK HTTP server of
   the JVM. See [Runtime administration](docs/runtime-administration.md#http-for-the-staffix-admin-console).
+- **The HTTP admin API answers during a switchover.** It answered nothing else until the switchover ended, up to its
+  timeout, so the admin console showed the leader as not answering. The same went for taking a leader out of elections,
+  which switches over first.
 - **The HTTP admin API masks application settings whose name contains `apiKey` or `authorization`.** They were shown in
   clear, to the read-only token too, unless the application had declared them secret.
 - **The HTTP admin API no longer keeps the FIX dictionaries it serves in memory**, several hundred kilobytes for a full one.

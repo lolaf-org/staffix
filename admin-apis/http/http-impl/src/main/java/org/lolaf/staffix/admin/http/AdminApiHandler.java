@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -53,13 +54,17 @@ public class AdminApiHandler implements HttpHandler {
     private final byte[] readOnlyAuthorization;
     @Getter
     private final ProbesDocuments probesDocuments;
+    private final ObjectMapper mapper;
     private final JsonResponseBuffer json;
     private final Route[] routes;
+    private final Executor blockingExecutor;
 
-    AdminApiHandler(AdminApi adminApi, String apiToken, String readOnlyApiToken, Runnable announceAgain) {
+    AdminApiHandler(AdminApi adminApi, String apiToken, String readOnlyApiToken, Runnable announceAgain,
+                    Executor blockingExecutor) {
         this.fullAuthorization = bearer(apiToken);
         this.readOnlyAuthorization = readOnlyApiToken == null ? null : bearer(readOnlyApiToken);
-        ObjectMapper mapper = newObjectMapper();
+        this.mapper = newObjectMapper();
+        this.blockingExecutor = blockingExecutor;
         this.probesDocuments = new ProbesDocuments(adminApi, mapper);
         this.json = new JsonResponseBuffer(mapper);
         this.routes = routes(adminApi, mapper, probesDocuments, json, announceAgain);
@@ -136,13 +141,32 @@ public class AdminApiHandler implements HttpHandler {
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
-        try {
+        answer(exchange, json, () -> {
             Access access = access(exchange);
             if (access == Access.NONE) {
                 exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
                 throw new HttpProblemException(401, "Missing or wrong bearer token");
             }
-            route(exchange, pathAfterEngine(exchange), access);
+            return route(exchange, pathAfterEngine(exchange), access);
+        });
+    }
+
+    private void handleBlocking(Route route, HttpExchange exchange, List<String> path) {
+        try {
+            answer(exchange, new JsonResponseBuffer(mapper), () -> {
+                route.handle(exchange, path);
+                return true;
+            });
+        } catch (IOException e) {
+            log.warn("Admin API request {} {} ended without its answer reaching the client", exchange.getRequestMethod(),
+                    exchange.getRequestURI(), e);
+        }
+    }
+
+    private static void answer(HttpExchange exchange, JsonResponseBuffer json, Request request) throws IOException {
+        boolean answered = true;
+        try {
+            answered = request.serve();
         } catch (HttpProblemException e) {
             sendProblem(exchange, json, e);
         } catch (JacksonException e) {
@@ -155,7 +179,9 @@ public class AdminApiHandler implements HttpHandler {
             log.error("Admin API request {} {} failed", exchange.getRequestMethod(), exchange.getRequestURI(), e);
             sendProblem(exchange, json, new HttpProblemException(500, "The engine failed to serve the request; see its log"));
         } finally {
-            exchange.close();
+            if (answered) {
+                exchange.close();
+            }
         }
     }
 
@@ -179,7 +205,7 @@ public class AdminApiHandler implements HttpHandler {
                 ? Access.READ_ONLY : Access.NONE;
     }
 
-    private void route(HttpExchange exchange, List<String> path, Access access) throws IOException {
+    private boolean route(HttpExchange exchange, List<String> path, Access access) throws IOException {
         Route route = null;
         boolean pathMatched = false;
         for (Route candidate : routes) {
@@ -206,7 +232,13 @@ public class AdminApiHandler implements HttpHandler {
         if (!route.getMethod().equals("GET")) {
             readWholeBody(exchange);
         }
+        if (route.isBlocking()) {
+            Route blockingRoute = route;
+            blockingExecutor.execute(() -> handleBlocking(blockingRoute, exchange, path));
+            return false;
+        }
         route.handle(exchange, path);
+        return true;
     }
 
     /**
@@ -221,6 +253,15 @@ public class AdminApiHandler implements HttpHandler {
         String allowed = Arrays.stream(routes).filter(route -> route.matches(path)).map(Route::getMethod).collect(Collectors.joining(", "));
         exchange.getResponseHeaders().set("Allow", allowed);
         return new HttpProblemException(405, exchange.getRequestMethod() + " is not allowed here, use " + allowed);
+    }
+
+    @FunctionalInterface
+    private interface Request {
+
+        /**
+         * @return false when another thread answers the request
+         */
+        boolean serve() throws IOException;
     }
 
     private enum Access {

@@ -44,6 +44,14 @@ public abstract class Route {
 
     public abstract void handle(HttpExchange exchange, List<String> path) throws IOException;
 
+    /**
+     * Whether it can block for seconds, as a switchover does: it then runs on another thread than the other routes, so
+     * it must not share a {@link JsonResponseBuffer} with them.
+     */
+    public boolean isBlocking() {
+        return false;
+    }
+
     public boolean matches(List<String> path) {
         if (path.size() != template.size()) {
             return false;

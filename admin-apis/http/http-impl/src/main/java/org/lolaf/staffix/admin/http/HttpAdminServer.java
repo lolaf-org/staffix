@@ -27,6 +27,7 @@ import java.net.InetSocketAddress;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -50,7 +51,7 @@ class HttpAdminServer {
     private static final String NO_DELAY = "sun.net.httpserver.nodelay";
     /**
      * In seconds, none by default: a client that never finishes its request, even one without a token, would hold the
-     * server's only thread. Read once like {@link #NO_DELAY}, and as JVM-wide, hence generous.
+     * thread reading every request. Read once like {@link #NO_DELAY}, and as JVM-wide, hence generous.
      */
     private static final String MAX_REQUEST_TIME = "sun.net.httpserver.maxReqTime";
 
@@ -63,6 +64,10 @@ class HttpAdminServer {
     private final SSLContext sslContext;
     private final HttpServer server;
     private final ExecutorService executor;
+    /**
+     * One thread too, so high availability actions still run one at a time, in the order received.
+     */
+    private final ExecutorService blockingExecutor;
     private final JsonResponseBuffer json;
     private int engines;
 
@@ -70,17 +75,22 @@ class HttpAdminServer {
         this.requestedAddress = requestedAddress;
         this.sslContext = sslContext;
         this.server = sslContext == null ? HttpServer.create(requestedAddress, 0) : httpsServer(requestedAddress, sslContext);
-        ClassLoader staffixClassLoader = HttpAdminServer.class.getClassLoader();
-        this.executor = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "staffix-admin-http-" + requestedAddress.getPort());
-            thread.setDaemon(true);
-            thread.setContextClassLoader(staffixClassLoader);
-            return thread;
-        });
+        String threadName = "staffix-admin-http-" + requestedAddress.getPort();
+        this.executor = singleThread(threadName);
+        this.blockingExecutor = singleThread(threadName + "-blocking");
         this.json = new JsonResponseBuffer(AdminApiHandler.newObjectMapper());
         server.setExecutor(executor);
         server.createContext("/", this::serveRoot);
         server.start();
+    }
+
+    private static ExecutorService singleThread(String name) {
+        return Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, name);
+            thread.setDaemon(true);
+            thread.setContextClassLoader(HttpAdminServer.class.getClassLoader());
+            return thread;
+        });
     }
 
     private static byte[] readOpenApi() {
@@ -146,6 +156,10 @@ class HttpAdminServer {
         }
     }
 
+    Executor getBlockingExecutor() {
+        return blockingExecutor;
+    }
+
     InetSocketAddress getAddress() {
         return server.getAddress();
     }
@@ -162,6 +176,7 @@ class HttpAdminServer {
                 SHARED.remove(requestedAddress, this);
                 server.stop(0);
                 executor.shutdownNow();
+                blockingExecutor.shutdownNow();
             }
         }
     }

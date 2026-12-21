@@ -24,7 +24,8 @@ import java.io.OutputStream;
 
 /**
  * Serializes each response into an array kept across requests, unless one grew it past
- * {@link #RETAINED_CAPACITY}. Not thread safe: the server serves every request on one thread.
+ * {@link #RETAINED_CAPACITY}. Not thread safe: only for the thread serving every request but the
+ * {@linkplain Route#isBlocking() blocking} ones.
  */
 public final class JsonResponseBuffer extends ByteArrayOutputStream {
 

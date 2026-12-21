@@ -18,12 +18,14 @@ package org.lolaf.staffix.admin.http;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
+import org.mockito.stubbing.Answer;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -38,10 +40,14 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -129,6 +135,42 @@ class HttpAdminApiTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"ha/switchover, '', 200", "ha/electable, '{\"electable\":false}', 204"})
+    void theOtherRequestsAreAnsweredDuringASwitchover(String action, String body, int expectedStatus) throws Exception {
+        AdminApi adminApi = adminApi();
+        HaAdmin ha = mock(HaAdmin.class);
+        CountDownLatch switching = new CountDownLatch(1);
+        CountDownLatch switched = new CountDownLatch(1);
+        Answer<SwitchoverOutcome> longSwitchover = invocation -> {
+            switching.countDown();
+            switched.await();
+            return SwitchoverOutcome.TRANSFERRED;
+        };
+        when(adminApi.getHa()).thenReturn(Optional.of(ha));
+        when(ha.switchover()).then(longSwitchover);
+        doAnswer(longSwitchover).when(ha).setElectable(false);
+        exporter.export(adminApi);
+
+        CompletableFuture<HttpResponse<Void>> switchover = client.sendAsync(engineRequest(action)
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
+        try {
+            assertThat(switching.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(client.send(engineRequest("ha/sessions").build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            assertThat(switchover).isNotDone();
+        } finally {
+            switched.countDown();
+        }
+        assertThat(switchover.get(5, TimeUnit.SECONDS).statusCode()).isEqualTo(expectedStatus);
+    }
+
+    private HttpRequest.Builder engineRequest(String resource) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + "/engines/alpha-engine/v1/" + resource))
+                .header("Authorization", "Bearer " + exporter.getApiToken())
+                .timeout(Duration.ofSeconds(5));
+    }
+
     @Test
     void anOperationLongerThanTheRequestTimeLimitIsAnswered() throws Exception {
         AdminApi adminApi = adminApi();
@@ -140,9 +182,7 @@ class HttpAdminApiTest {
         });
         exporter.export(adminApi);
 
-        HttpResponse<Void> response = client.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + "/engines/alpha-engine/v1/ha/switchover"))
-                .header("Authorization", "Bearer " + exporter.getApiToken())
+        HttpResponse<Void> response = client.send(engineRequest("ha/switchover")
                 .timeout(Duration.ofSeconds(20))
                 .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.discarding());
 
