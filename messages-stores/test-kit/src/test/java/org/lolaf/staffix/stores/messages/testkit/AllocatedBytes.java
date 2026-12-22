@@ -26,7 +26,7 @@ import java.lang.management.ManagementFactory;
 public class AllocatedBytes {
 
     private static final com.sun.management.ThreadMXBean THREADS = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-    private static final int ATTEMPTS = 3;
+    private static final int ATTEMPTS = 20;
 
     /**
      * Measures several times and keeps the fewest, so only what every attempt allocates counts.

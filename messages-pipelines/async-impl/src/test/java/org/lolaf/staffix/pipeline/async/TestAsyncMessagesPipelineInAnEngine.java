@@ -41,6 +41,7 @@ import org.lolaf.staffix.tests.TestPorts;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingLogger;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
@@ -114,7 +115,8 @@ class TestAsyncMessagesPipelineInAnEngine {
 
         initiator.session.logoutPermanently("going offline");
         await().untilAsserted(() -> assertThat(initiator.session.isConnected()).isFalse());
-        initiator.send("while offline");
+        assertThat(initiator.send("while offline")).succeedsWithin(Duration.ofSeconds(10))
+                .as("numbered and stored before the session is back").isInstanceOf(IOException.class);
         initiator.session.logon();
         awaitLoggedIn();
 
@@ -174,11 +176,13 @@ class TestAsyncMessagesPipelineInAnEngine {
             engine.start();
         }
 
-        private void send(String subject) {
+        private CompletableFuture<Exception> send(String subject) {
             EmailEncoder email = session.newEncoder(EmailEncoder.class);
             email.begin().setEmailType(EmailType.EmailTypeValues.NEW).setEmailThreadID("thread").setSubject(subject);
             email.addNoLinesOfText(1).setText("text");
-            session.send(email, null);
+            CompletableFuture<Exception> outcome = new CompletableFuture<>();
+            session.send(email, null, (error, sent, unused) -> sent.complete(error), outcome, null);
+            return outcome;
         }
     }
 }
