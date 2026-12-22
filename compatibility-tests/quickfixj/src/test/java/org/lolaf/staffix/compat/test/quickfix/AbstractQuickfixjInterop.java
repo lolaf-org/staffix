@@ -861,6 +861,7 @@ abstract class AbstractQuickfixjInterop extends AbstractQuickfixjSmokeInterop {
 
         sendEmailFromStaffix(1);
         assertQuickfixReceivedEmail(1);
+        awaitSequencesResynchronised();
         staffixLogger.clear();
 
         int expectedTargetNum = quickfixSession().getExpectedTargetNum();
