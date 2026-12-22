@@ -21,30 +21,36 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLevel;
+import org.lolaf.staffix.api.alerting.RaisedAlertEvaluator;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.mockito.MockedConstruction;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestFailSafeFixMessagesLogger {
 
@@ -166,6 +172,41 @@ class TestFailSafeFixMessagesLogger {
             verify(logger, times(3)).logIncoming(any(), any(), any());
         });
         assertThat(alertLevel(failSafe)).isEmpty();
+    }
+
+    @Test
+    void aCallSucceedingWhileTheCheckClearsTheAlertReturnsOnceItIsCleared() throws Exception {
+        CountDownLatch clearStarted = new CountDownLatch(1);
+        CountDownLatch clearProceeds = new CountDownLatch(1);
+        FailSafeFixMessagesLogger failSafe = failSafeWithBlockedClear(clearStarted, clearProceeds);
+        loggerIsDown(failSafe);
+        available.set(true);
+        clearStarted.await();
+
+        AtomicReference<Optional<AlertLevel>> alertAfterTheCall = new AtomicReference<>();
+        Thread session = new Thread(() -> {
+            failSafe.logOutgoing(null, null, MESSAGE);
+            alertAfterTheCall.set(alertLevel(failSafe));
+        });
+        session.start();
+        await().until(() -> session.getState() == Thread.State.BLOCKED || session.getState() == Thread.State.TERMINATED);
+        clearProceeds.countDown();
+        session.join();
+
+        assertThat(alertAfterTheCall.get()).isEmpty();
+    }
+
+    private FailSafeFixMessagesLogger failSafeWithBlockedClear(CountDownLatch clearStarted, CountDownLatch clearProceeds) {
+        RaisedAlertEvaluator evaluator = new RaisedAlertEvaluator();
+        try (MockedConstruction<RaisedAlertEvaluator> ignored = mockConstruction(RaisedAlertEvaluator.class,
+                withSettings().defaultAnswer(delegatesTo(evaluator)),
+                (blockedEvaluator, context) -> doAnswer(invocation -> {
+                    clearStarted.countDown();
+                    clearProceeds.await();
+                    return evaluator.clear();
+                }).when(blockedEvaluator).clear())) {
+            return failSafe(CHECK_INTERVAL);
+        }
     }
 
     @Test
