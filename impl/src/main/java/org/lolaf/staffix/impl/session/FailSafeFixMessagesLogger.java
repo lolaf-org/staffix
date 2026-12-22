@@ -178,8 +178,8 @@ public class FailSafeFixMessagesLogger implements FixMessagesLogger.Logger {
         if (failing) {
             synchronized (alertLock) {
                 if (failing) {
-                    failing = false;
                     alertEvaluator.clear();
+                    failing = false;
                 }
             }
         }
