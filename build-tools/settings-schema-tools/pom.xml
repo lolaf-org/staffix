@@ -14,7 +14,7 @@
     </description>
     <properties>
         <automatic.module.name>org.lolaf.staffix.buildtools.schema</automatic.module.name>
-        <javaparser.version>3.28.2</javaparser.version>
+        <javaparser.version>3.29.0</javaparser.version>
         <!-- Spring Boot's DurationStyle, which the tests check the Spring pattern against, needs Java 17 -->
         <maven.compiler.testRelease>17</maven.compiler.testRelease>
     </properties>
