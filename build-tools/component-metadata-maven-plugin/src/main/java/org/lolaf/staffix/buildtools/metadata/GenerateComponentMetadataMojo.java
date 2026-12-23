@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
  * Describes each component of the module in {@code META-INF/staffix/components/}, packaged in its jar: a JSON Schema of
  * its settings, holding the {@code <settings class>.guide.yaml} written beside the class, which the jar then leaves out.
  * A Spring Boot module gets {@code META-INF/staffix/spring/} instead, from its properties classes. Fails the build when
- * the module breaks a rule of {@link MetadataChecks}.
+ * the module breaks a rule of {@link MetadataChecks}, or a setting refuses its own default.
  */
 @Mojo(name = "generate-component-metadata", defaultPhase = LifecyclePhase.PROCESS_CLASSES,
         requiresDependencyResolution = ResolutionScope.COMPILE, threadSafe = true)
@@ -99,9 +99,11 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
         }
     }
 
-    private void writeComponent(ComponentSchemaGenerator generator, Component component) throws IOException {
+    private void writeComponent(ComponentSchemaGenerator generator, Component component)
+            throws IOException, MojoFailureException {
         Class<?> type = component.getSettingsClass();
         ObjectNode description = generator.generate(component, project.getGroupId(), project.getArtifactId());
+        requireValidDefaults(type, description);
         ComponentGuide.readBeside(type, classesDirectory.toPath())
                 .ifPresent(guide -> ((ObjectNode) description.get("x-staffix")).set("guide", guide));
         write(COMPONENTS + type.getName() + ComponentsCatalogue.SCHEMA_SUFFIX, description);
@@ -109,7 +111,7 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
     }
 
     private void writeSpringComponent(SpringComponentGenerator generator, Class<?> properties, ClassLoader loader)
-            throws IOException {
+            throws IOException, MojoFailureException {
         Class<?> settings = SpringComponentGenerator.configuredComponent(properties);
         String componentSchema = COMPONENTS + settings.getName() + ComponentsCatalogue.SCHEMA_SUFFIX;
         URL schema = loader.getResource(componentSchema);
@@ -119,9 +121,17 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
         }
         ObjectNode description = generator.generate(properties, (ObjectNode) JSON.readTree(schema),
                 project.getGroupId(), project.getArtifactId());
+        requireValidDefaults(properties, (ObjectNode) description.get("properties"));
         ComponentGuide.readBeside(properties, classesDirectory.toPath()).ifPresent(guide -> description.set("guide", guide));
         write(SPRING + settings.getName() + ComponentsCatalogue.SPRING_SUFFIX, description);
         getLog().info("Described the Spring Boot properties of " + settings.getName());
+    }
+
+    private static void requireValidDefaults(Class<?> type, ObjectNode schema) throws MojoFailureException {
+        List<String> problems = DefaultsCheck.problems(schema);
+        if (!problems.isEmpty()) {
+            throw new MojoFailureException(type.getName() + " has invalid defaults:\n- " + String.join("\n- ", problems));
+        }
     }
 
     private void write(String resource, ObjectNode content) throws IOException {

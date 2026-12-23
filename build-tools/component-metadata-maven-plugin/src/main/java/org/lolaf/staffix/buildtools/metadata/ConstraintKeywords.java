@@ -33,13 +33,16 @@ import java.util.stream.Stream;
 @UtilityClass
 class ConstraintKeywords {
 
+    static final String DURATION_MINIMUM = "x-staffix-minimum";
+    static final String DURATION_EXCLUSIVE_MINIMUM = "x-staffix-exclusiveMinimum";
+    static final String POWER_OF_TWO = "x-staffix-powerOfTwo";
+
     private static final String METADATA = "org.lolaf.staffix.api.metadata.";
     private static final String EXCLUSIVE_MINIMUM = "exclusiveMinimum";
     private static final String MINIMUM = "minimum";
-    private static final String STAFFIX = "x-staffix-";
     private static final String NOT_BLANK = "\\S";
     private static final List<String> KEYWORDS = List.of(MINIMUM, EXCLUSIVE_MINIMUM, "maximum", "minLength", "minItems",
-            "minProperties", STAFFIX + MINIMUM, STAFFIX + EXCLUSIVE_MINIMUM, STAFFIX + "powerOfTwo");
+            "minProperties", DURATION_MINIMUM, DURATION_EXCLUSIVE_MINIMUM, POWER_OF_TWO);
 
     static void put(ObjectNode property, Field field) {
         for (Annotation annotation : field.getAnnotations()) {
@@ -53,10 +56,10 @@ class ConstraintKeywords {
     private static void put(ObjectNode property, Field field, Annotation annotation, String constraint) {
         switch (constraint) {
             case "Positive":
-                putZeroBound(property, field, EXCLUSIVE_MINIMUM);
+                putZeroBound(property, field, EXCLUSIVE_MINIMUM, DURATION_EXCLUSIVE_MINIMUM);
                 break;
             case "PositiveOrZero":
-                putZeroBound(property, field, MINIMUM);
+                putZeroBound(property, field, MINIMUM, DURATION_MINIMUM);
                 break;
             case "Min":
                 property.put(MINIMUM, (Long) ComponentScanner.value(annotation, "value"));
@@ -65,7 +68,7 @@ class ConstraintKeywords {
                 property.put("maximum", (Long) ComponentScanner.value(annotation, "value"));
                 break;
             case "PowerOfTwo":
-                property.put(STAFFIX + "powerOfTwo", true);
+                property.put(POWER_OF_TWO, true);
                 break;
             case "NotBlank":
                 property.put("minLength", 1).put("pattern", NOT_BLANK);
@@ -80,9 +83,9 @@ class ConstraintKeywords {
         }
     }
 
-    private static void putZeroBound(ObjectNode property, Field field, String keyword) {
+    private static void putZeroBound(ObjectNode property, Field field, String keyword, String durationKeyword) {
         if (field.getType() == Duration.class) {
-            property.put(STAFFIX + keyword, Duration.ZERO.toString());
+            property.put(durationKeyword, Duration.ZERO.toString());
         } else {
             property.put(keyword, 0);
         }
