@@ -16,6 +16,7 @@
 package org.lolaf.staffix.spring.boot;
 
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.spring.boot.spi.FixSessionSettingsPostProcessor;
@@ -135,6 +136,7 @@ final class PostProcessingSessionsSettingsStore implements FixSessionsSettingsSt
      */
     static final class Settings implements FixSessionsSettingsStoreSettings {
 
+        @Getter
         private final FixSessionsSettingsStoreSettings delegate;
         private final List<FixSessionSettingsPostProcessor> postProcessors;
 

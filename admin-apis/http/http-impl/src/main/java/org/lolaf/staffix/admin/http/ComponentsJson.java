@@ -30,25 +30,41 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
 import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import lombok.RequiredArgsConstructor;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.Temporal;
+import java.util.Collection;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
- * The engine's messages loggers and session plugins as JSON, for a tool to see how the engine is built, such as
- * where sessions' telemetry goes. Introspection, not a stable contract: the fields are those of each settings class.
- * Only plain values are kept: functions, executors and live objects say nothing an admin can act on, and
- * calling their getters could have side effects. Each settings object, nested ones included, carries its
+ * The engine's components as JSON, by kind, for a tool to see how the engine is built, such as where sessions'
+ * telemetry goes. Introspection, not a stable contract: the fields are those of each settings class. A value that is
+ * code, such as a function, an executor or a data source, is only named, as a {@code javaType}: calling its getters could
+ * have side effects. Each component's settings, those of a component it wraps included, carry their
  * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}. A {@link Secret}
  * is masked, and so is a setting named like one, for a component that does not declare its secrets.
  */
@@ -56,33 +72,51 @@ public final class ComponentsJson {
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
-            .registerModule(new SimpleModule().setSerializerModifier(new PlainValuesOnly()))
-            .addMixIn(FixMessagesLoggerSettings.class, Typed.class)
-            .addMixIn(FixSessionsPluginSettings.class, Typed.class)
+            .registerModule(new SimpleModule()
+                    .addSerializer(File.class, ToStringSerializer.instance)
+                    .addSerializer(Path.class, ToStringSerializer.instance)
+                    .setSerializerModifier(new SettingsOnly()))
+            .addMixIn(InstanceProvider.class, Typed.class)
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .disable(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
+
+    private static final Map<String, Class<?>> KINDS = kinds();
 
     private ComponentsJson() {
     }
 
     public static ObjectNode of(AdminApi adminApi) {
         ObjectNode json = MAPPER.createObjectNode();
-        ArrayNode loggers = json.putArray("messagesLoggers");
-        adminApi.getFixMessagesLoggersSettings().forEach(settings -> loggers.add(settings(settings)));
-        ArrayNode plugins = json.putArray("sessionsPlugins");
-        adminApi.getFixSessionsPluginsSettings().forEach(settings -> {
-            ObjectNode plugin = (ObjectNode) settings(settings);
-            ArrayNode pluginTypes = plugin.putArray("pluginTypes");
-            settings.getPluginTypes().forEach(type -> pluginTypes.add(type.getSimpleName()));
-            plugins.add(plugin);
+        List<InstanceProvider<?>> components = adminApi.getComponentsSettings();
+        KINDS.forEach((name, kind) -> {
+            ArrayNode ofKind = json.putArray(name);
+            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings)));
         });
         return json;
     }
 
-    private static JsonNode settings(Object settings) {
-        JsonNode json = MAPPER.valueToTree(settings);
+    private static Map<String, Class<?>> kinds() {
+        Map<String, Class<?>> kinds = new LinkedHashMap<>();
+        kinds.put("applicationFactories", FixApplicationFactorySettings.class);
+        kinds.put("sessionsSettingsStores", FixSessionsSettingsStoreSettings.class);
+        kinds.put("messagesStores", FixMessagesStoreSettings.class);
+        kinds.put("messagesLoggers", FixMessagesLoggerSettings.class);
+        kinds.put("messagesPipelines", MessagesPipelineSettings.class);
+        kinds.put("alertsPublishers", FixAlertsPublisherSettings.class);
+        kinds.put("sessionsPlugins", FixSessionsPluginSettings.class);
+        kinds.put("adminApiExporters", AdminApiExporterSettings.class);
+        kinds.put("highAvailability", HaSettings.class);
+        return kinds;
+    }
+
+    private static JsonNode settings(InstanceProvider<?> settings) {
+        ObjectNode json = MAPPER.valueToTree(settings);
         redact(json);
+        if (settings instanceof FixSessionsPluginSettings) {
+            ArrayNode pluginTypes = json.putArray("pluginTypes");
+            ((FixSessionsPluginSettings<?>) settings).getPluginTypes().forEach(type -> pluginTypes.add(type.getSimpleName()));
+        }
         return json;
     }
 
@@ -124,14 +158,72 @@ public final class ComponentsJson {
         }
     }
 
-    private static final class PlainValuesOnly extends BeanSerializerModifier {
+    @RequiredArgsConstructor
+    private static final class CodeSerializer extends JsonSerializer<Object> {
+
+        private final JavaType declaredType;
+
+        @Override
+        public void serialize(Object value, JsonGenerator json, SerializerProvider serializers) throws IOException {
+            if (value instanceof Map) {
+                json.writeStartObject();
+                for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                    json.writeFieldName(String.valueOf(entry.getKey()));
+                    writeType(entry.getValue(), declaredType.getContentType(), json);
+                }
+                json.writeEndObject();
+            } else if (value instanceof Collection) {
+                json.writeStartArray();
+                for (Object element : (Collection<?>) value) {
+                    writeType(element, declaredType.getContentType(), json);
+                }
+                json.writeEndArray();
+            } else {
+                writeType(value, declaredType, json);
+            }
+        }
+
+        /**
+         * A lambda's own class name says nothing, so it is named by the type it was declared as.
+         */
+        private static void writeType(Object value, JavaType declaredType, JsonGenerator json) throws IOException {
+            if (value == null) {
+                json.writeNull();
+                return;
+            }
+            Class<?> type = value.getClass().isSynthetic() && declaredType != null ? declaredType.getRawClass() : value.getClass();
+            json.writeStartObject();
+            json.writeStringField("javaType", type.getName());
+            json.writeEndObject();
+        }
+    }
+
+    private static final class SettingsOnly extends BeanSerializerModifier {
         @Override
         public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription description,
                                                          List<BeanPropertyWriter> properties) {
-            properties.removeIf(property -> !isPlain(property.getType()));
-            properties.stream().filter(property -> property.getAnnotation(Secret.class) != null)
-                    .forEach(property -> property.assignSerializer(new SecretSerializer()));
+            properties.removeIf(property -> !isPlain(property.getType()) && !isField(property.getName(), description.getBeanClass()));
+            for (BeanPropertyWriter property : properties) {
+                if (property.getAnnotation(Secret.class) != null) {
+                    property.assignSerializer(new SecretSerializer());
+                } else if (!isPlain(property.getType())) {
+                    property.assignSerializer(new CodeSerializer(property.getType()));
+                }
+            }
             return properties;
+        }
+
+        /**
+         * A getter computing its value is no setting. The case is ignored as Jackson names {@code getMBeanServer()}
+         * {@code mbeanServer}.
+         */
+        private static boolean isField(String property, Class<?> settingsClass) {
+            for (Class<?> type = settingsClass; type != null; type = type.getSuperclass()) {
+                if (Stream.of(type.getDeclaredFields()).anyMatch(field -> field.getName().equalsIgnoreCase(property))) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static boolean isPlain(JavaType type) {
@@ -141,7 +233,9 @@ public final class ComponentsJson {
             Class<?> raw = type.getRawClass();
             return raw.isPrimitive() || raw.isEnum() || Number.class.isAssignableFrom(raw) || raw == Boolean.class
                     || raw == Character.class || CharSequence.class.isAssignableFrom(raw) || raw == Duration.class
-                    || Temporal.class.isAssignableFrom(raw) || raw == URI.class || raw.getSimpleName().endsWith("Settings");
+                    || Temporal.class.isAssignableFrom(raw) || raw == URI.class || raw == File.class || raw == Path.class
+                    || raw == InetSocketAddress.class || InstanceProvider.class.isAssignableFrom(raw)
+                    || raw.getSimpleName().endsWith("Settings");
         }
     }
 }

@@ -645,13 +645,21 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public List<FixMessagesLoggerSettings> getFixMessagesLoggersSettings() {
-        return List.copyOf(fixEngineBuilder.getFixMessagesLoggers());
-    }
-
-    @Override
-    public List<FixSessionsPluginSettings<?>> getFixSessionsPluginsSettings() {
-        return List.copyOf(fixEngineBuilder.getFixSessionsPlugins());
+    public List<InstanceProvider<?>> getComponentsSettings() {
+        List<InstanceProvider<?>> settings = new ArrayList<>(fixEngineBuilder.getFixApplicationFactories());
+        settings.addAll(fixEngineBuilder.getFixSessionsSettingsStores());
+        settings.addAll(fixEngineBuilder.getFixMessagesStores());
+        settings.addAll(fixEngineBuilder.getFixMessagesLoggers());
+        settings.addAll(fixEngineBuilder.getMessagesPipelines());
+        settings.addAll(fixEngineBuilder.getFixAlertsPublishers());
+        settings.addAll(fixEngineBuilder.getFixSessionsPlugins());
+        if (fixEngineBuilder.getAdminApiExporter() != null) {
+            settings.add(fixEngineBuilder.getAdminApiExporter());
+        }
+        if (fixEngineBuilder.getHighAvailability() != null) {
+            settings.add(fixEngineBuilder.getHighAvailability());
+        }
+        return settings;
     }
 
     @Override

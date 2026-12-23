@@ -169,7 +169,7 @@ has every request and response body.
 
 | request | does |
 |---|---|
-| `GET components` | the loggers and plugins the engine was built with, their types and plain settings (credentials masked); follows the settings classes, so may change with them |
+| `GET components` | every component the engine was built with, by kind, with its type and settings, read-only; secrets are masked, and a value set in code, such as a data source, only shows its class as `javaType`; follows the settings classes, so may change with them |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
 | `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 

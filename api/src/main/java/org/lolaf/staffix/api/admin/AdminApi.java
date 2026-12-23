@@ -16,6 +16,7 @@
 package org.lolaf.staffix.api.admin;
 
 import org.lolaf.staffix.api.InstanceIdSupplier;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.alerting.ProbeDefinition;
 import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
@@ -25,13 +26,11 @@ import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.ha.HaAdmin;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Collection;
 import java.util.List;
@@ -256,16 +255,10 @@ public interface AdminApi extends InstanceIdSupplier {
     List<FixSession> getManagedFixSessions();
 
     /**
-     * The messages loggers the engine was built with, so an admin tool can tell where sessions' logs go; a session
-     * picks one by {@link FixSessionSettings#getFixMessageLoggerInstanceId()}.
+     * The settings of every component the engine was built with, whatever its kind, the admin API itself and the high
+     * availability included, so an admin tool can show how the engine is set up.
      */
-    List<FixMessagesLoggerSettings> getFixMessagesLoggersSettings();
-
-    /**
-     * The session plugins the engine was built with, monitoring included; a session picks one per plugin type by
-     * {@link FixSessionSettings#getFixSessionPluginsInstanceIds()}.
-     */
-    List<FixSessionsPluginSettings<?>> getFixSessionsPluginsSettings();
+    List<InstanceProvider<?>> getComponentsSettings();
 
     /**
      * The application factories (with the applications each serves), message stores, messages loggers, messages

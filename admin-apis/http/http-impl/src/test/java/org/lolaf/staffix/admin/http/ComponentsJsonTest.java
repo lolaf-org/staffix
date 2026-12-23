@@ -18,6 +18,7 @@ package org.lolaf.staffix.admin.http;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Value;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
@@ -28,10 +29,15 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
+import java.io.File;
+import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -48,9 +54,52 @@ class ComponentsJsonTest {
     private final AdminApi adminApi = mock(AdminApi.class);
 
     private JsonNode emitters(List<FixMessagesLoggerSettings> loggers, List<FixSessionsPluginSettings<?>> plugins) {
-        when(adminApi.getFixMessagesLoggersSettings()).thenReturn(loggers);
-        when(adminApi.getFixSessionsPluginsSettings()).thenReturn(plugins);
+        List<InstanceProvider<?>> components = new ArrayList<>(loggers);
+        components.addAll(plugins);
+        return componentsJson(components);
+    }
+
+    private JsonNode componentsJson(List<InstanceProvider<?>> components) {
+        when(adminApi.getComponentsSettings()).thenReturn(components);
         return ComponentsJson.of(adminApi);
+    }
+
+    @Test
+    void listsEveryKindEvenWithoutAComponentOfIt() {
+        JsonNode json = componentsJson(List.of(HttpAdminApiSettings.builder().instanceId("http").apiToken("alpha-token").build()));
+
+        assertThat(json.fieldNames()).toIterable().containsExactly("applicationFactories", "sessionsSettingsStores",
+                "messagesStores", "messagesLoggers", "messagesPipelines", "alertsPublishers", "sessionsPlugins",
+                "adminApiExporters", "highAvailability");
+        assertThat(json.get("messagesStores")).isEmpty();
+        JsonNode adminApiExporter = json.get("adminApiExporters").get(0);
+        assertThat(adminApiExporter.get("type").asText()).isEqualTo("HttpAdminApiSettings");
+        assertThat(adminApiExporter.get("instanceId").asText()).isEqualTo("http");
+        assertThat(adminApiExporter.get("port").asInt()).isEqualTo(8686);
+        assertThat(adminApiExporter.get("apiToken").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(adminApiExporter.get("sslContext").isNull()).isTrue();
+    }
+
+    @Test
+    void namesWhatIsSetInCode() {
+        JsonNode plugin = emitters(List.of(), List.of(new AlphaCodeSettings())).get("sessionsPlugins").get(0);
+
+        assertThat(plugin.get("random").toString()).isEqualTo("{\"javaType\":\"java.util.Random\"}");
+        assertThat(plugin.get("lambda").toString()).isEqualTo("{\"javaType\":\"java.util.function.Supplier\"}");
+        assertThat(plugin.get("unset").isNull()).isTrue();
+        assertThat(plugin.get("byName").toString()).isEqualTo("{\"alpha\":{\"javaType\":\"java.util.Random\"}}");
+        assertThat(plugin.get("list").toString()).isEqualTo("[{\"javaType\":\"java.util.Random\"}]");
+        assertThat(plugin.get("emptyList").toString()).isEqualTo("[]");
+        assertThat(plugin.has("computed")).isFalse();
+    }
+
+    @Test
+    void showsDirectoriesAndAddressesAsWritten() {
+        JsonNode plugin = emitters(List.of(), List.of(new AlphaPlacesSettings())).get("sessionsPlugins").get(0);
+
+        assertThat(plugin.get("directory").asText()).isEqualTo(new File("sessions").getPath());
+        assertThat(plugin.get("stateDirectory").asText()).isEqualTo(Path.of("state").toString());
+        assertThat(plugin.get("peers").get("beta").asText()).isEqualTo("beta-host:9000");
     }
 
     @Test
@@ -63,7 +112,7 @@ class ComponentsJsonTest {
         assertThat(logger.get("wrappedLoggerSettings").get("type").asText()).isEqualTo("ComponentsJsonTest$AlphaOtlpLoggerSettings");
         assertThat(logger.get("wrappedLoggerSettings").get("otlpEndpointUrl").asText()).isEqualTo("http://collector:4318");
         assertThat(logger.get("wrappedLoggerSettings").get("flushDelay").asText()).isEqualTo("PT1S");
-        assertThat(logger.get("wrappedLoggerSettings").has("flushingExecutor")).isFalse();
+        assertThat(logger.get("wrappedLoggerSettings").get("flushingExecutor").has("javaType")).isTrue();
         assertThat(logger.has("logObfuscators")).isFalse();
     }
 
@@ -82,7 +131,7 @@ class ComponentsJsonTest {
         assertThat(monitoring.get("decodingLatencyEnabled").asBoolean()).isTrue();
         assertThat(monitoring.get("headers").get("Authorization").asText()).isEqualTo(SessionSettingsDocuments.MASK);
         assertThat(monitoring.get("apiToken").asText()).isEqualTo(SessionSettingsDocuments.MASK);
-        assertThat(monitoring.has("registrySupplier")).isFalse();
+        assertThat(monitoring.get("registrySupplier").get("javaType").asText()).isEqualTo("java.util.function.Supplier");
     }
 
     @Test
@@ -101,6 +150,29 @@ class ComponentsJsonTest {
 
         assertThat(plugin.get("unsetPassphrase").isNull()).isTrue();
         assertThat(plugin.get("unsetToken").isNull()).isTrue();
+    }
+
+    @Value
+    static class AlphaCodeSettings implements FixSessionsPluginSettings<FixSessionsPlugin<?>> {
+        String instanceId = "code";
+        Random random = new Random();
+        Supplier<Object> lambda = Object::new;
+        Supplier<Object> unset = null;
+        Map<String, Random> byName = Map.of("alpha", new Random());
+        List<Random> list = List.of(new Random());
+        List<Random> emptyList = List.of();
+
+        public Random getComputed() {
+            throw new IllegalStateException("not a setting");
+        }
+    }
+
+    @Value
+    static class AlphaPlacesSettings implements FixSessionsPluginSettings<FixSessionsPlugin<?>> {
+        String instanceId = "places";
+        File directory = new File("sessions");
+        Path stateDirectory = Path.of("state");
+        Map<String, InetSocketAddress> peers = Map.of("beta", InetSocketAddress.createUnresolved("beta-host", 9000));
     }
 
     @Value
