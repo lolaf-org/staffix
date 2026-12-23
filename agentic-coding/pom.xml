@@ -11,13 +11,15 @@
     <packaging>pom</packaging>
     <name>Staffix Agentic Coding (Parent)</name>
     <description>
-        The Claude Code plugin, its release archive and the reference projects its skills start from.
+        The Claude Code plugin, its release archive, the QuickFIX/J settings converter and the reference projects its skills
+        use.
     </description>
     <properties>
         <maven.deploy.skip>true</maven.deploy.skip>
         <sonar.skip>true</sonar.skip>
     </properties>
     <modules>
+        <module>quickfixj-cfg-converter</module>
         <module>claude-plugin-archive</module>
     </modules>
     <profiles>

@@ -85,10 +85,9 @@
 
     <modules>
         <module>bom</module>
-        <module>build-tools</module>
+        <module>settings</module>
         <module>api</module>
         <module>collections</module>
-        <module>settings-constraints</module>
         <module>test-utils</module>
         <module>codec</module>
         <module>fix-packages</module>
@@ -105,7 +104,6 @@
         <module>ha</module>
         <module>impl</module>
         <module>messages-pipelines</module>
-        <module>components-document</module>
         <module>benchmarks</module>
         <module>examples</module>
         <module>compatibility-tests</module>

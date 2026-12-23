@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.lolaf.staffix</groupId>
-        <artifactId>staffix-build-tools-parent</artifactId>
+        <artifactId>staffix-settings-parent</artifactId>
         <version>0.9.3-SNAPSHOT</version>
     </parent>
     <artifactId>staffix-component-metadata-maven-plugin</artifactId>
@@ -13,6 +13,7 @@
         Describes each staffix component of a module in machine-readable metadata shipped in its jar.
     </description>
     <properties>
+        <sonar.skip>true</sonar.skip>
         <automatic.module.name>org.lolaf.staffix.buildtools.metadata</automatic.module.name>
         <maven.deploy.skip>true</maven.deploy.skip>
         <!-- json-schema-validator 3 needs Java 17; this plugin only runs in the build, which already needs 17. -->

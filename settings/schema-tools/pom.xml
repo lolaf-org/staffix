@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.lolaf.staffix</groupId>
-        <artifactId>staffix-build-tools-parent</artifactId>
+        <artifactId>staffix-settings-parent</artifactId>
         <version>0.9.3-SNAPSHOT</version>
     </parent>
     <artifactId>staffix-settings-schema-tools</artifactId>
@@ -13,6 +13,7 @@
         schemas of the values written as strings.
     </description>
     <properties>
+        <sonar.skip>true</sonar.skip>
         <automatic.module.name>org.lolaf.staffix.buildtools.schema</automatic.module.name>
         <javaparser.version>3.29.0</javaparser.version>
         <!-- Spring Boot's DurationStyle, which the tests check the Spring pattern against, needs Java 17 -->

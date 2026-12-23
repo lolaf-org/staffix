@@ -26,7 +26,7 @@ claude --plugin-dir claude-plugin
 `catalogue` links to the components catalogue the build generates, so build it first:
 
 ```bash
-./mvnw install -pl build-tools/components-catalogue -am -DskipTests
+./mvnw install -pl settings/components-catalogue -am -DskipTests
 ```
 
 `skills/new-app/reference-projects` links to `claude-plugin-reference-projects`, the projects `new-app` starts from.

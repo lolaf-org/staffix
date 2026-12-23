@@ -155,7 +155,7 @@ The same goes for a document sent to the [HTTP admin API](runtime-administration
 The build generates a JSON schema from the session settings document, the model a session file is read into, so an
 editor completes and validates a session file, including `${...}` placeholders in fields that are not strings, and
 shows what each setting does and its default. It is the
-[`fix-session-settings.v1.schema.json`](../sessions-settings-stores/document/etc/fix-session-settings.v1.schema.json)
+[`fix-session-settings.v1.schema.json`](../settings/session-document/etc/fix-session-settings.v1.schema.json)
 in the `staffix-sessions-settings-document` module's `etc` directory, and it can be reached in three other ways:
 
 | where | how |

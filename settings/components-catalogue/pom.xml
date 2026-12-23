@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.lolaf.staffix</groupId>
-        <artifactId>staffix-build-tools-parent</artifactId>
+        <artifactId>staffix-settings-parent</artifactId>
         <version>0.9.3-SNAPSHOT</version>
     </parent>
     <artifactId>staffix-components-catalogue</artifactId>
@@ -12,6 +12,7 @@
         The metadata of every staffix component, indexed in one artifact for tools that configure staffix.
     </description>
     <properties>
+        <sonar.skip>true</sonar.skip>
         <automatic.module.name>org.lolaf.staffix.components.catalogue</automatic.module.name>
     </properties>
     <dependencies>

@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.lolaf.staffix</groupId>
-        <artifactId>staffix-build-tools-parent</artifactId>
+        <artifactId>staffix-agentic-coding-parent</artifactId>
         <version>0.9.3-SNAPSHOT</version>
     </parent>
     <artifactId>staffix-quickfixj-cfg-converter</artifactId>
@@ -14,7 +14,6 @@
     </description>
     <properties>
         <automatic.module.name>org.lolaf.staffix.buildtools.quickfixj</automatic.module.name>
-        <maven.deploy.skip>true</maven.deploy.skip>
         <!-- the tests bind the Spring output with Spring Boot, which needs Java 17 -->
         <maven.compiler.testRelease>17</maven.compiler.testRelease>
         <quickfixj-core.version>3.0.2</quickfixj-core.version>
