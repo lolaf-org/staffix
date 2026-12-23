@@ -22,6 +22,7 @@ import org.jspecify.annotations.NullMarked;
 import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.JvmFlagSet;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 
@@ -65,6 +66,7 @@ public class AsyncMessagesPipelineSettings implements MessagesPipelineSettings {
     /**
      * The size of the buffers messages are read into. One grows when a message does not fit.
      */
+    @Positive
     @Builder.Default
     private int messageByteBufferSize = 2048;
     /**

@@ -23,6 +23,9 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.metadata.Max;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.msg.MessageType;
 
@@ -150,18 +153,22 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * How long a measurement counts towards the rolling distribution.
          */
+        @Positive
         @Builder.Default
         private Duration distributionStatisticExpiry = Duration.ofSeconds(10);
 
         /**
          * How many expiry windows are kept, so the statistics do not reset to nothing at each boundary.
          */
+        @Positive
         @Builder.Default
         private int distributionStatisticBufferLength = 3;
 
         /**
          * Digits of precision for the local percentiles, traded against the memory the histogram takes.
          */
+        @PositiveOrZero
+        @Max(5)
         @Builder.Default
         private int percentilePrecision = 1;
 
@@ -174,12 +181,14 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * The bottom of the histogram range. Measurements below it are still counted, but not resolved.
          */
+        @Positive
         @Builder.Default
         private Duration minExpectedValue = Duration.ofNanos(TimeUnit.MICROSECONDS.toNanos(5));
 
         /**
          * The top of the histogram range, which should be set above the worst latency worth distinguishing.
          */
+        @Positive
         @Builder.Default
         private Duration maxExpectedValue = Duration.ofMillis(3);
 

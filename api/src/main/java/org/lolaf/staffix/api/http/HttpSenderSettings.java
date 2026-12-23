@@ -18,6 +18,7 @@ package org.lolaf.staffix.api.http;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
@@ -77,12 +78,14 @@ public class HttpSenderSettings {
     /**
      * Timeout for establishing a connection to the endpoint, one second by default.
      */
+    @Positive
     @Builder.Default
     private final Duration connectTimeout = Duration.ofSeconds(1);
 
     /**
      * Timeout for a whole exchange, ten seconds by default.
      */
+    @Positive
     @Builder.Default
     private final Duration requestTimeout = Duration.ofSeconds(10);
 

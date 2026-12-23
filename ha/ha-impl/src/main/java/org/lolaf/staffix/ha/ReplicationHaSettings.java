@@ -27,6 +27,11 @@ import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
+import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.replicos.ReplicationEncryptionSettings;
 
 import java.net.InetSocketAddress;
@@ -74,6 +79,7 @@ public class ReplicationHaSettings extends HaSettings {
      * replicated is half of it, past an eighth in fragments. Size it to several times the largest message, which
      * otherwise takes most of the log.
      */
+    @PowerOfTwo
     @Builder.Default
     private final int logCapacity = 16 << 20;
 
@@ -83,6 +89,7 @@ public class ReplicationHaSettings extends HaSettings {
      * lane's sessions, and the follower applies the lanes in parallel. Costs a log, a thread and a connection each.
      * Read on the leader, which tells its followers.
      */
+    @Positive
     @Builder.Default
     private final int replicationLanes = 1;
 
@@ -95,6 +102,7 @@ public class ReplicationHaSettings extends HaSettings {
     /**
      * Names this engine to its peer in the replication handshake, and in their logs.
      */
+    @NotBlank
     @Builder.Default
     private final String nodeId = "default";
 
@@ -103,6 +111,7 @@ public class ReplicationHaSettings extends HaSettings {
      * The default keeps staffix apart from other applications only; name each environment's cluster to keep, say, a
      * test engine from following a production leader.
      */
+    @NotBlank
     @Builder.Default
     private final String clusterName = DEFAULT_CLUSTER_NAME;
 
@@ -139,6 +148,7 @@ public class ReplicationHaSettings extends HaSettings {
     /**
      * How long a follower waits between two attempts to connect to its leader.
      */
+    @Positive
     @Builder.Default
     private final Duration reconnectInterval = Duration.ofSeconds(1);
 
@@ -146,6 +156,7 @@ public class ReplicationHaSettings extends HaSettings {
      * How often a leader with nothing to send tells its follower where the log ends, so the follower can tell an idle
      * leader from a dead connection and measure how far behind it is.
      */
+    @Positive
     @Builder.Default
     private final Duration heartbeatInterval = Duration.ofSeconds(1);
 
@@ -172,6 +183,7 @@ public class ReplicationHaSettings extends HaSettings {
      * follower store, while a memory one pays the hand-off for nothing. Lanes sharing a thread wait for each other's
      * writes, so give one per lane.
      */
+    @PositiveOrZero
     @Builder.Default
     private final int followerStoreWriterThreads = 0;
 
@@ -195,6 +207,8 @@ public class ReplicationHaSettings extends HaSettings {
      * off-heap memory per follower, allocated as first needed: the largest event frame, 64 KiB at least, about 2 MiB
      * with the default {@link #getLogCapacity() logCapacity}.
      */
+    @Min(2)
+    @PowerOfTwo
     @Builder.Default
     private final int sendBuffers = 4;
 
@@ -204,6 +218,7 @@ public class ReplicationHaSettings extends HaSettings {
      * while the lane's live writes wait. Larger finishes a snapshot sooner under load, smaller delays the other
      * sessions less. Capped at the largest event frame's batch.
      */
+    @Positive
     @Builder.Default
     private final int snapshotChunkBytes = 64 << 10;
 
@@ -212,6 +227,7 @@ public class ReplicationHaSettings extends HaSettings {
      * nodes under load, for a follower up to the delay further behind, so a failover may lose up to the delay more of
      * them. A {@code SYNC} send is never held, and takes along what is. Zero sends every write at once.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration asyncBatchDelay = Duration.ZERO;
 
@@ -221,6 +237,7 @@ public class ReplicationHaSettings extends HaSettings {
      * than {@link #getHeartbeatInterval() heartbeatInterval}, nor than half of
      * {@link #getFollowerStallTimeout() followerStallTimeout}. Zero asks with every batch of writes.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration asyncAckInterval = Duration.ofMillis(1);
 
@@ -230,6 +247,7 @@ public class ReplicationHaSettings extends HaSettings {
      * then asks for the gap and gets a gap fill. Must exceed the messages a session can send while unreplicated; 0
      * disables it.
      */
+    @PositiveOrZero
     @Builder.Default
     private final long promotionOutgoingSeqNumJump = 10_000;
 
@@ -237,6 +255,7 @@ public class ReplicationHaSettings extends HaSettings {
      * How long a leader stopping cleanly waits to send its follower every event before telling it so, which lets the
      * follower take over without moving its seqnums ahead. A follower not reached in time takes over with the jump.
      */
+    @Positive
     @Builder.Default
     private final Duration handOverTimeout = Duration.ofSeconds(5);
 
@@ -245,6 +264,7 @@ public class ReplicationHaSettings extends HaSettings {
      * it may take from logging them out to leadership leaving this node, past which this node leads them again. Zero does
      * not wait: a follower not ready now is refused, and {@link #getHandOverTimeout() handOverTimeout} bounds the rest.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration switchoverTimeout = Duration.ofSeconds(30);
 
@@ -252,6 +272,7 @@ public class ReplicationHaSettings extends HaSettings {
      * The most a follower may have left to store for a switchover to go ahead: it must store all of it before it can
      * lead, with the sessions down. Never 0 under traffic, whose writes are always in flight.
      */
+    @PositiveOrZero
     @Builder.Default
     private final long switchoverMaxPendingWrites = 1_000;
 
@@ -260,6 +281,7 @@ public class ReplicationHaSettings extends HaSettings {
      * the leader for a switchover to wait on, and whether it can now accept a session it refused because its settings
      * were missing or differed from the leader's. Each check looks at every session of a lane.
      */
+    @Positive
     @Builder.Default
     private final Duration followerCheckInterval = Duration.ofSeconds(1);
 
@@ -268,6 +290,7 @@ public class ReplicationHaSettings extends HaSettings {
      * major alert: a failover then loses what it has not applied. Well above a healthy lag, so it means a stalled or
      * overloaded follower rather than a busy one.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration followerLagAlertThreshold = Duration.ofSeconds(5);
 
@@ -276,6 +299,7 @@ public class ReplicationHaSettings extends HaSettings {
      * and is caught up. A slow follower still acknowledges what it applied, so this does not drop one that keeps up badly.
      * Zero never drops.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration followerStallTimeout = Duration.ofSeconds(10);
 
@@ -284,6 +308,7 @@ public class ReplicationHaSettings extends HaSettings {
      * dropped as too slow and caught up by snapshot. The wait holds the FIX IO thread writing, and every session on
      * it, so it stays short; positive, since a log that never waits would lap its followers.
      */
+    @Positive
     @Builder.Default
     private final Duration logFullTimeout = Duration.ofSeconds(1);
 
@@ -292,6 +317,7 @@ public class ReplicationHaSettings extends HaSettings {
      * that made it too slow; doubled at each drop up to a minute, and started over once it stayed in sync that long.
      * Zero never holds a follower off.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration slowFollowerHoldOff = Duration.ofSeconds(1);
 

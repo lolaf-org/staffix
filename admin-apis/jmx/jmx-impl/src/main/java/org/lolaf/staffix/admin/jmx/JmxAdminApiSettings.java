@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.metadata.NotBlank;
 
 import javax.management.MBeanServer;
 import java.lang.management.ManagementFactory;
@@ -35,6 +36,7 @@ public class JmxAdminApiSettings extends AdminApiExporterSettings {
     /**
      * The JMX domain the MBeans are registered under.
      */
+    @NotBlank
     @Builder.Default
     private final String jmxDomain = "org.lolaf.staffix";
 

@@ -18,6 +18,7 @@ package org.lolaf.staffix.api.grpc;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
@@ -81,12 +82,14 @@ public class GrpcSenderSettings {
     /**
      * How long to wait for the connection itself.
      */
+    @Positive
     @Builder.Default
     private final Duration connectTimeout = Duration.ofSeconds(1);
 
     /**
      * Deadline for one call, sent to the server as {@code grpc-timeout} as well as applied locally.
      */
+    @Positive
     @Builder.Default
     private final Duration requestTimeout = Duration.ofSeconds(10);
 

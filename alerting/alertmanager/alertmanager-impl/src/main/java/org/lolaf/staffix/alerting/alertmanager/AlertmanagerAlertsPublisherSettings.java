@@ -23,6 +23,8 @@ import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.alerting.AbstractFixAlertsPublisherSettings;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
+import org.lolaf.staffix.api.metadata.NotEmpty;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
 import java.net.URI;
@@ -44,12 +46,14 @@ public class AlertmanagerAlertsPublisherSettings extends AbstractFixAlertsPublis
      * Base URLs, {@code /api/v2/alerts} is appended. Every alert is posted to each one, as Prometheus does for a
      * highly available Alertmanager.
      */
+    @NotEmpty
     @Singular
     private final List<URI> alertmanagerUrls;
     /**
      * How often every ongoing alert is posted again, one minute by default as in Prometheus. It also bounds how long an
      * alert outlives an engine that stopped posting: four intervals.
      */
+    @Positive
     @Builder.Default
     private final Duration resendInterval = Duration.ofMinutes(1);
     /**

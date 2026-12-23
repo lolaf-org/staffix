@@ -26,6 +26,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
@@ -72,6 +73,7 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
     /**
      * How often metrics are pushed to the collector.
      */
+    @Positive
     @Builder.Default
     private final Duration step = Duration.ofSeconds(10);
 

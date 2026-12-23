@@ -18,6 +18,7 @@ package org.lolaf.staffix.admin.jmx.spring;
 import lombok.Data;
 import org.lolaf.staffix.admin.jmx.JmxAdminApiSettings;
 import org.lolaf.staffix.api.metadata.ConfiguresComponent;
+import org.lolaf.staffix.api.metadata.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -32,5 +33,6 @@ public class JmxAdminApiProps {
     /**
      * The JMX domain the MBeans are registered under.
      */
+    @NotBlank
     private String domain = "org.lolaf.staffix";
 }

@@ -22,6 +22,8 @@ import org.jspecify.annotations.NullMarked;
 import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
@@ -39,17 +41,20 @@ public abstract class AsyncReaderSettings {
      * How many events are handed over in one write, to a store or a logger that takes batches. Zero, the default, hands
      * them over one by one.
      */
+    @PositiveOrZero
     @Builder.Default
     private int eventsBatching = 0;
     /**
      * The longest an event waits for its batch to reach {@link #eventsBatching}.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration batchingFlushInterval = Duration.ofMillis(100);
     /**
      * The threads sharing the sessions between them, each session being read by one of them. Raise it when a slow write for
      * one session holds back the others.
      */
+    @Positive
     @Builder.Default
     private int readerThreadsCount = 1;
     /**
@@ -62,6 +67,7 @@ public abstract class AsyncReaderSettings {
     /**
      * The most events a thread reads from one session before it moves to the next, when they are not batched.
      */
+    @Positive
     @Builder.Default
     private int readerThreadMaxEventsPerSession = 1024;
 

@@ -73,6 +73,9 @@ property per builder method:
 - `required` lists what must be set; `default` is the value when left out.
 - `writeOnly`: the value is a secret, such as a token: take it from the environment, never write it in a file. On a map's
   values, the keys are not secret.
+- `minimum`, `exclusiveMinimum`, `maximum`, `minItems` and `pattern` bound a value; `x-staffix-minimum` and
+  `x-staffix-exclusiveMinimum` bound a duration, and `x-staffix-powerOfTwo` asks for a power of two. The engine refuses to
+  be built with a value outside them.
 - `x-staffix-codeDefault`: the default is code, such as an executor the component creates.
 - `x-staffix-javaType`: the setting is Java code (a `DataSource`, a callback), set in code, never in a file.
 - `x-staffix-kind`: the setting holds another component's settings, of that kind.

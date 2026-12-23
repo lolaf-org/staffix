@@ -20,6 +20,8 @@ import lombok.Getter;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.msg.MessageType;
 
 import java.time.Duration;
@@ -71,11 +73,13 @@ public abstract class AbstractFixMessageLoggerSettings implements FixMessagesLog
     /**
      * See {@link FixMessagesLoggerSettings#getResourceCheckInterval()}.
      */
+    @Positive
     @Builder.Default
     private Duration resourceCheckInterval = DEFAULT_RESOURCE_CHECK_INTERVAL;
     /**
      * See {@link FixMessagesLoggerSettings#getAlertClearDelay()}.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration alertClearDelay = DEFAULT_ALERT_CLEAR_DELAY;
 }

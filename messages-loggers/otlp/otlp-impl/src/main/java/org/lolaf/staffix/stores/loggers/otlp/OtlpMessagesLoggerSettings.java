@@ -28,6 +28,10 @@ import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
+import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
 import java.time.Duration;
@@ -49,6 +53,7 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     /**
      * The collector's URL; over HTTP, {@code /v1/logs} is appended when missing.
      */
+    @NotBlank
     private final String otlpEndpointUrl;
 
     /**
@@ -114,6 +119,7 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      * You can tune this flush delay to increase the theoretical non blocking logs sending throughput/s
      * ({@link #logsBufferSize} * 1000 / {@link #logsFlushDelay})
      */
+    @Positive
     @Builder.Default
     private final Duration logsFlushDelay = Duration.ofSeconds(1);
 
@@ -124,6 +130,8 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      * and the current thread will enter a busy loop wait state that will use the {@link #logsRecordsFullIdleStrategy} parameter
      * Must be a power of 2 value
      */
+    @Min(2)
+    @PowerOfTwo
     @Builder.Default
     private final int logsBufferSize = 512;
 
@@ -132,6 +140,7 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      * the messages to log, if not big enough compared ot the message to log, a new ByteBuffer instance will be created and increase memory allocation
      * So fine tune this value with your typical incoming/outgoing FIX messages payload size to minimize memory allocation.
      */
+    @Positive
     @Builder.Default
     private final int pooledLogsByteBufferSize = 2 * 1024;
     /**

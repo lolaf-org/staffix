@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 
@@ -50,6 +51,7 @@ public class JdbcSessionsSettingsStoreSettings implements FixSessionsSettingsSto
     /**
      * Table name prefix, letters, digits and underscores only; the table is then {@code <prefix>_fix_sessions_settings}.
      */
+    @Pattern(regexp = "\\w*")
     @Builder.Default
     private final String tablePrefix = "";
 

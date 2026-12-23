@@ -26,6 +26,7 @@ import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
@@ -125,6 +126,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
      * <p>Note: {@link org.lolaf.staffix.api.session.FixSessionSettings.ValidationSettings#isAllowUserDefinedFields()}
      * must be enabled on the session for user-defined fields to be accepted.
      */
+    @Positive
     @Builder.Default
     private final int w3cTraceFieldCode = 7777;
 

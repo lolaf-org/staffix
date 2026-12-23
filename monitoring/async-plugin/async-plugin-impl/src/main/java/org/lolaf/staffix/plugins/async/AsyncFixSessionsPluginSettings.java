@@ -20,6 +20,9 @@ import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
+import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Wrapped;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
@@ -59,12 +62,15 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     /**
      * Number of consumer threads draining per-session queues, round-robin-assigned. Defaults to {@code 1}.
      */
+    @Positive
     @Builder.Default
     private final int consumerThreadPoolSize = 1;
 
     /**
      * Capacity of each per-session ring buffer. Must be a power of two. Defaults to {@code 1024}.
      */
+    @Min(2)
+    @PowerOfTwo
     @Builder.Default
     private final int queueSize = 1024;
 

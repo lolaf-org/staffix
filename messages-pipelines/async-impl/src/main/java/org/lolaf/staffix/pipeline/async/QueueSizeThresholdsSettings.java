@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.alerting.AlertLevel;
+import org.lolaf.staffix.api.metadata.Positive;
 
 import java.time.Duration;
 import java.util.Map;
@@ -41,6 +42,7 @@ public class QueueSizeThresholdsSettings {
     /**
      * How often the depth is measured.
      */
+    @Positive
     @Builder.Default
     private Duration evaluationInterval = Duration.ofSeconds(10);
 }

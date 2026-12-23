@@ -18,6 +18,7 @@ package org.lolaf.staffix.admin.http.spring;
 import lombok.Data;
 import org.lolaf.staffix.admin.http.HttpAdminApiSettings;
 import org.lolaf.staffix.api.metadata.ConfiguresComponent;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -90,5 +91,6 @@ public class HttpAdminApiProps {
     /**
      * How often the engine announces itself again; keep it well under the console's heartbeat timeout.
      */
+    @Positive
     private Duration announceInterval = Duration.ofSeconds(30);
 }

@@ -112,6 +112,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.sessionLifecycleListeners = new CopyOnWriteArraySet<>();
         this.fixSessionRegistry = new FixSessionRegistryImpl();
         this.settingsChangesLock = new Object();
+        SettingsConstraints.check(getComponentsSettings());
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(FixApplicationFactorySettings::instance).collect(Collectors.toList());
         if (fixApplicationFactories.isEmpty()) {

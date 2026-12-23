@@ -20,6 +20,9 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
+import org.lolaf.staffix.api.metadata.Pattern;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.session.FixSessionId;
 
 import java.io.File;
@@ -43,6 +46,7 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     /**
      * The mode the log file is opened with, as {@link java.io.RandomAccessFile} spells it.
      */
+    @Pattern(regexp = "rw[sd]?")
     @Builder.Default
     private final String writeMode = "rw";
     /**
@@ -68,12 +72,14 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     /**
      * Compression period, counted in compressFileTimeUnit: HOURS and 2 compress the log every two hours.
      */
+    @Positive
     @Builder.Default
     private int compressFileValue = 1;
 
     /**
      * Maximum number of compressed logs files to keep, 0 for unlimited count
      */
+    @PositiveOrZero
     @Builder.Default
     private int maxCompressedFiles = 0;
 

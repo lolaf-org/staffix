@@ -18,6 +18,7 @@ package org.lolaf.staffix.stores.messages.memory;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
@@ -40,6 +41,7 @@ public class MemoryMessageStoreSettings implements FixMessagesStoreSettings {
     /**
      * Max entries in memory, set to zero to fully disable messages storage
      */
+    @PositiveOrZero
     @Builder.Default
     private int maxEntriesInMemory = 1024;
     /**

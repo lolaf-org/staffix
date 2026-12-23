@@ -19,6 +19,9 @@ import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.metadata.Pattern;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
@@ -52,6 +55,7 @@ public class JdbcMessageStoreSettings implements FixMessagesStoreSettings {
      * Optional table name prefix for multi-tenant scenarios, letters, digits and underscores only.
      * If not specified, default table name "fix_messages" will be used.
      */
+    @Pattern(regexp = "\\w*")
     @Builder.Default
     private final String tablePrefix = "";
 
@@ -84,6 +88,7 @@ public class JdbcMessageStoreSettings implements FixMessagesStoreSettings {
      * Example: If maxMessagesPerSession=100 and there are 150 messages,
      * pruning will delete the oldest 50 messages, keeping messages 51-150.
      */
+    @PositiveOrZero
     @Builder.Default
     private final int maxMessagesPerSession = 0;
 
@@ -91,6 +96,7 @@ public class JdbcMessageStoreSettings implements FixMessagesStoreSettings {
      * Interval between pruning checks.
      * Default 5 minutes.
      */
+    @Positive
     @Builder.Default
     private final Duration pruningCheckInterval = Duration.ofMinutes(5);
 
@@ -99,18 +105,21 @@ public class JdbcMessageStoreSettings implements FixMessagesStoreSettings {
      * PostgreSQL reads the whole range into memory first, and Oracle makes a round trip per 10 rows; MySQL also needs
      * {@code useCursorFetch=true} in its URL.
      */
+    @Positive
     @Builder.Default
     private final int findFetchSize = 500;
 
     /**
      * See {@link FixMessagesStoreSettings#getResourceCheckInterval()}.
      */
+    @Positive
     @Builder.Default
     private final Duration resourceCheckInterval = DEFAULT_RESOURCE_CHECK_INTERVAL;
 
     /**
      * See {@link FixMessagesStoreSettings#getAlertClearDelay()}.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration alertClearDelay = DEFAULT_ALERT_CLEAR_DELAY;
 
