@@ -1,0 +1,106 @@
+/*
+ * Copyright © 2024-2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.staffix.components.document;
+
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.Factory;
+import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings.FixAlertsPublisherFactory;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings.FixMessagesLoggerFactory;
+import org.lolaf.staffix.api.metadata.ComponentKind;
+import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines.MessagesPipelinesFactory;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings.FixSessionsPluginFactory;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings.FixMessagesStoreFactory;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * The settings classes a document may describe: those of the components on the classpath that an engine can change while
+ * it runs, found through the factories they register.
+ */
+final class ComponentTypes {
+
+    @SuppressWarnings("rawtypes")
+    private static final List<Class<? extends Factory>> FACTORIES = List.of(FixMessagesStoreFactory.class,
+            FixMessagesLoggerFactory.class, MessagesPipelinesFactory.class, FixAlertsPublisherFactory.class,
+            FixSessionsPluginFactory.class, FixSessionMonitoringManagerFactory.class);
+
+    private final Set<Class<?>> settingsClasses;
+
+    ComponentTypes() {
+        this.settingsClasses = new LinkedHashSet<>();
+        FACTORIES.forEach(this::register);
+    }
+
+    @SuppressWarnings("rawtypes")
+    private void register(Class<? extends Factory> factoryClass) {
+        for (ServiceLoader<? extends Factory> factories : List.of(ServiceLoader.load(factoryClass),
+                ServiceLoader.load(factoryClass, factoryClass.getClassLoader()))) {
+            factories.forEach(factory -> settingsClasses.add(factory.getSettingsClass()));
+        }
+    }
+
+    /**
+     * @param type the settings class's simple name, or its full name when two components share the simple one
+     * @param kind the kind the component must be of, any when null
+     * @throws IllegalArgumentException when it names no component, or several
+     */
+    Class<?> find(String type, @Nullable String kind) {
+        List<Class<?>> found = ofKind(kind)
+                .filter(settings -> settings.getSimpleName().equals(type) || settings.getName().equals(type))
+                .collect(Collectors.toList());
+        if (found.isEmpty()) {
+            throw new IllegalArgumentException("no " + (kind == null ? "component" : kind) + " of type '" + type
+                    + "' on the classpath, which has " + names(kind));
+        }
+        if (found.size() > 1) {
+            throw new IllegalArgumentException("several components are of type '" + type + "', give the full name of one: "
+                    + found.stream().map(Class::getName).sorted().collect(Collectors.toList()));
+        }
+        return found.get(0);
+    }
+
+    List<String> names(@Nullable String kind) {
+        return ofKind(kind).map(Class::getSimpleName).distinct().sorted().collect(Collectors.toList());
+    }
+
+    private Stream<Class<?>> ofKind(@Nullable String kind) {
+        return settingsClasses.stream().filter(settings -> kind == null || kindOf(settings).filter(kind::equals).isPresent());
+    }
+
+    /**
+     * @return the kind of component a type holds the settings of, empty when it holds none
+     */
+    static Optional<String> kindOf(@Nullable Class<?> type) {
+        if (type == null) {
+            return Optional.empty();
+        }
+        ComponentKind kind = type.getAnnotation(ComponentKind.class);
+        if (kind != null) {
+            return Optional.of(kind.value());
+        }
+        return Stream.concat(Stream.ofNullable(type.getSuperclass()), Stream.of(type.getInterfaces()))
+                .map(ComponentTypes::kindOf)
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+}

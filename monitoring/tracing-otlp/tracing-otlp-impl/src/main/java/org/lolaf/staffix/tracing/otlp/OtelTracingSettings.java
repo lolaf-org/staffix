@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.metadata.SharedInstance;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
@@ -90,6 +91,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
     /**
      * Otel SDK Sampler supplier
      */
+    @SharedInstance
     @Builder.Default
     private final Supplier<Sampler> otleSamplerSupplier = Sampler::alwaysOn;
 

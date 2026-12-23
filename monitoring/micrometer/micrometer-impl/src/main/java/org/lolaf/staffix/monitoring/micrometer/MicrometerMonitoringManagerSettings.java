@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.SharedInstance;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.msg.MessageType;
 
@@ -131,6 +132,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
      * where its final publish still reports the sessions just destroyed.
      */
     @Nullable
+    @SharedInstance
     private Supplier<MeterRegistry> meterRegistrySupplier;
 
     @Getter

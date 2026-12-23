@@ -104,6 +104,7 @@
         <module>ha</module>
         <module>impl</module>
         <module>messages-pipelines</module>
+        <module>components-document</module>
         <module>benchmarks</module>
         <module>examples</module>
         <module>compatibility-tests</module>

@@ -52,7 +52,7 @@ class ModulePathResolutionTest {
      * the gate: publishing a new module means adding it to this module's POM and raising this, or it is
      * neither managed by the BOM nor checked here.
      */
-    static final int PUBLISHED_MODULES = 76;
+    static final int PUBLISHED_MODULES = 77;
 
     /**
      * {@code PooledBytesString} extends protobuf's {@code ByteString} to serialize OTLP log records

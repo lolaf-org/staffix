@@ -1,0 +1,132 @@
+/*
+ * Copyright © 2024-2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.staffix.components.document;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.NamedObjects;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
+import org.lolaf.staffix.api.session.ConfigValueResolverChain;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Reads the documents of the components an engine can change while it runs: message stores and loggers, messages
+ * pipelines, alerts publishers and session plugins.
+ *
+ * <p>A document only holds what was set, and is itself what a store keeps: settings are never written back to one, so its
+ * placeholders stay and a setting left out follows the default of the staffix version in use.
+ */
+public final class ComponentDocuments {
+
+    /**
+     * The document's format version, required.
+     */
+    public static final String SCHEMA_VERSION = "schemaVersion";
+    /**
+     * The version this staffix reads.
+     */
+    public static final int CURRENT_SCHEMA_VERSION = 1;
+    /**
+     * Names the component by its settings class, also in a component nested in another.
+     */
+    public static final String TYPE = "type";
+    /**
+     * Names, in place of a setting a document cannot hold, one of the {@link NamedObjects}.
+     */
+    public static final String REF = "ref";
+
+    /**
+     * Stands for a secret in a masked document.
+     */
+    public static final String MASK = "******";
+
+    private final ComponentTypes types;
+    private final NamedObjects namedObjects;
+    private final ConfigValueResolverChain resolvers;
+
+    /**
+     * @param namedObjects what documents may refer to
+     * @param resolvers    asked in order for each {@code ${...}} placeholder; empty falls back to system properties then
+     *                     environment variables
+     */
+    public ComponentDocuments(NamedObjects namedObjects, List<ConfigValueResolver> resolvers) {
+        this.types = new ComponentTypes();
+        this.namedObjects = namedObjects;
+        this.resolvers = ConfigValueResolverChain.of(resolvers);
+    }
+
+    /**
+     * Builds the settings a document describes. The limits they declare are left to the engine, which checks them before it
+     * creates the component.
+     *
+     * @param document the document as parsed, which is not modified
+     * @param source   where it comes from, named in the errors
+     * @throws IllegalArgumentException when it names no known component or setting, or gives one a wrong value
+     * @throws IllegalStateException    when a placeholder cannot be resolved
+     */
+    public InstanceProvider<?> toSettings(JsonNode document, String source) {
+        requireCurrentVersion(document, source);
+        return (InstanceProvider<?>) new SettingsBinder(types, namedObjects, resolvers, source)
+                .bindComponent(document, null, Set.of(SCHEMA_VERSION, TYPE), "");
+    }
+
+    /**
+     * Hides the secrets of a document before it leaves the engine. A placeholder stays, unless it has a default.
+     *
+     * @param document a document this reads, which is not modified
+     * @return a copy with {@link #MASK} in place of each secret
+     * @throws IllegalArgumentException when it names no known component
+     */
+    public ObjectNode mask(JsonNode document) {
+        return new DocumentSecrets(types).mask(document);
+    }
+
+    /**
+     * Puts back the secrets of a document that was read masked and is sent again.
+     *
+     * @param document the document sent, which is not modified
+     * @param stored   the one it replaces, unmasked
+     * @param source   named in the errors
+     * @return a copy with each {@link #MASK} replaced by the secret stored for it
+     * @throws IllegalArgumentException when none is stored, as for a new setting or a component of another type
+     */
+    public ObjectNode restoreSecrets(JsonNode document, JsonNode stored, String source) {
+        return new DocumentSecrets(types).restore(document, stored, source);
+    }
+
+    /**
+     * @param type         the component's settings class, as a document names it
+     * @param placeholders whether the schema accepts {@code ${...}} placeholders, as a file may hold; without them it suits
+     *                     a form
+     * @return the JSON Schema of the component's documents, empty for one whose jar holds no staffix metadata
+     * @throws IllegalArgumentException when no component is of that type
+     */
+    public Optional<ObjectNode> getSchema(String type, boolean placeholders) {
+        return ComponentSchemas.ofDocument(types.find(type, null), types, placeholders);
+    }
+
+    private static void requireCurrentVersion(JsonNode document, String source) {
+        JsonNode version = document.path(SCHEMA_VERSION);
+        if (!version.isIntegralNumber() || version.intValue() != CURRENT_SCHEMA_VERSION) {
+            throw new IllegalArgumentException(source + ": " + SCHEMA_VERSION + " must be " + CURRENT_SCHEMA_VERSION
+                    + ", the version this staffix reads" + (version.isMissingNode() ? "" : ", got " + version));
+        }
+    }
+}

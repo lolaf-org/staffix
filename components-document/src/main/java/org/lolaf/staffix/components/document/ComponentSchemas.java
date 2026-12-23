@@ -1,0 +1,148 @@
+/*
+ * Copyright © 2024-2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.staffix.components.document;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.experimental.UtilityClass;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Turns the schema of a component's settings, which its jar holds, into the schema of their document.
+ */
+@UtilityClass
+class ComponentSchemas {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> SCALAR_TYPES = Set.of("string", "integer", "number", "boolean");
+    private static final String PLACEHOLDER_PATTERN = ".*\\$\\{[^}]+}.*";
+    private static final String JAVA_TYPE = "x-staffix-javaType";
+    private static final String KIND = "x-staffix-kind";
+    private static final String DEFINITIONS = "$defs";
+    private static final String PROPERTIES = "properties";
+    private static final String REQUIRED = "required";
+    private static final String TYPE = "type";
+    private static final String STRING = "string";
+
+    /**
+     * @return the schema of the settings as their builder sees them, empty for a component built without metadata
+     */
+    static Optional<ObjectNode> ofSettings(Class<?> settingsClass) {
+        String resource = "/META-INF/staffix/components/" + settingsClass.getName() + ".v1.schema.json";
+        try (InputStream schema = settingsClass.getResourceAsStream(resource)) {
+            return schema == null ? Optional.empty() : Optional.of((ObjectNode) JSON.readTree(schema));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Unable to read " + resource, e);
+        }
+    }
+
+    /**
+     * @param placeholders whether a value may also be written as a {@code ${...}} placeholder, as in a file; without, the
+     *                     schema suits a form
+     */
+    static Optional<ObjectNode> ofDocument(Class<?> settingsClass, ComponentTypes types, boolean placeholders) {
+        return ofSettings(settingsClass).map(schema -> {
+            schema.put("$id", "staffix:component-document:" + settingsClass.getName() + ":v" + ComponentDocuments.CURRENT_SCHEMA_VERSION);
+            describeObject(schema, types, placeholders);
+            schema.path(DEFINITIONS).forEach(definition -> describeObject((ObjectNode) definition, types, placeholders));
+            putHeader(schema, settingsClass);
+            return schema;
+        });
+    }
+
+    private static void putHeader(ObjectNode schema, Class<?> settingsClass) {
+        ObjectNode properties = JsonNodeFactory.instance.objectNode();
+        properties.putObject(ComponentDocuments.SCHEMA_VERSION).put(TYPE, "integer")
+                .put("const", ComponentDocuments.CURRENT_SCHEMA_VERSION)
+                .put("description", "The version of the document format");
+        properties.putObject(ComponentDocuments.TYPE).put(TYPE, STRING).put("const", settingsClass.getSimpleName())
+                .put("description", "The component's settings class");
+        properties.setAll((ObjectNode) schema.get(PROPERTIES));
+        schema.set(PROPERTIES, properties);
+        schema.withArray(REQUIRED).insert(0, ComponentDocuments.TYPE).insert(0, ComponentDocuments.SCHEMA_VERSION);
+    }
+
+    private static void describeObject(ObjectNode object, ComponentTypes types, boolean placeholders) {
+        ObjectNode properties = (ObjectNode) object.get(PROPERTIES);
+        if (properties == null) {
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        properties.fieldNames().forEachRemaining(names::add);
+        names.forEach(name -> properties.set(name, setting((ObjectNode) properties.get(name), types, placeholders)));
+        object.put("additionalProperties", false);
+    }
+
+    private static ObjectNode setting(ObjectNode setting, ComponentTypes types, boolean placeholders) {
+        if (setting.has(JAVA_TYPE)) {
+            return setting.has(KIND) ? nestedComponent(setting, types) : reference(setting);
+        }
+        for (String nested : List.of("items", "additionalProperties")) {
+            if (setting.get(nested) instanceof ObjectNode) {
+                setting.set(nested, setting((ObjectNode) setting.get(nested), types, placeholders));
+            }
+        }
+        return placeholders && isWidenableScalar(setting) ? withPlaceholder(setting) : setting;
+    }
+
+    private static ObjectNode reference(ObjectNode setting) {
+        setting.put(TYPE, "object").put("additionalProperties", false);
+        setting.putArray(REQUIRED).add(ComponentDocuments.REF);
+        setting.putObject(PROPERTIES).putObject(ComponentDocuments.REF).put(TYPE, STRING).put("minLength", 1)
+                .put("description", "The name of an object registered on the engine");
+        return setting;
+    }
+
+    private static ObjectNode nestedComponent(ObjectNode setting, ComponentTypes types) {
+        setting.remove(JAVA_TYPE);
+        setting.put(TYPE, "object");
+        setting.putArray(REQUIRED).add(ComponentDocuments.TYPE);
+        ObjectNode type = setting.putObject(PROPERTIES).putObject(ComponentDocuments.TYPE).put(TYPE, STRING)
+                .put("description", "The settings class of the component it holds, whose settings come beside it");
+        types.names(setting.get(KIND).asText()).forEach(type.putArray("enum")::add);
+        return setting;
+    }
+
+    /**
+     * An enum keeps its exact declaration, so an editor completes it, as in the session settings schema.
+     */
+    private static boolean isWidenableScalar(ObjectNode setting) {
+        JsonNode type = setting.path(TYPE);
+        return SCALAR_TYPES.contains(type.asText()) && !setting.has("enum");
+    }
+
+    private static ObjectNode withPlaceholder(ObjectNode setting) {
+        ObjectNode widened = JsonNodeFactory.instance.objectNode();
+        ObjectNode placeholder = JsonNodeFactory.instance.objectNode().put(TYPE, STRING).put("pattern", PLACEHOLDER_PATTERN)
+                .put("description", "A ${...} placeholder, resolved when the document is read");
+        for (String annotation : List.of("description", "default", "writeOnly")) {
+            if (setting.has(annotation)) {
+                widened.set(annotation, setting.remove(annotation));
+            }
+        }
+        widened.putArray("anyOf").add(setting).add(placeholder);
+        return widened;
+    }
+}
