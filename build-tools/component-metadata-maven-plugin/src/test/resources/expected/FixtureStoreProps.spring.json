@@ -48,6 +48,17 @@
           },
           "queue": {
             "$ref": "#/$defs/FixtureQueueProps"
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "writeOnly": true
+            }
           }
         }
       },

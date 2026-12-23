@@ -22,6 +22,7 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
 import java.time.Duration;
@@ -55,6 +56,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
      * console it is announced to.
      */
     @Nullable
+    @Secret
     private final String apiToken;
 
     /**
@@ -62,6 +64,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
      * null serves none.
      */
     @Nullable
+    @Secret
     private final String readOnlyApiToken;
 
     /**
@@ -94,6 +97,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
         private final String username;
 
         @Nullable
+        @Secret
         private final String password;
 
         /**

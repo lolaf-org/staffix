@@ -19,6 +19,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import java.util.Set;
 
@@ -32,6 +34,9 @@ public class StrictSettings implements PluginSettings<String> {
 
     @Builder.Default
     private final int retries = 3;
+
+    @Secret
+    private final @Nullable String token;
 
     @Override
     public Set<Class<?>> getPluginTypes() {

@@ -210,7 +210,8 @@ public class RedisMessagesStoreContributor implements FixMessagesStoreSettingsCo
 Declare the contributor as a `@Bean` of an `@AutoConfiguration` listed in
 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. A session then names
 `fix-message-store-instance-id=<id>` as for a shipped store. `@ConfiguresComponent`, from `staffix-api`, links the
-properties to the settings class for Staffix's tooling. A contributor wrapping other stores returns a higher
+properties to the settings class for Staffix's tooling. Put `@Secret`, from the same package, on a field holding a
+password or a token, in both classes: the admin API then masks it. A contributor wrapping other stores returns a higher
 `order()`, so the stores it wraps are already registered. The
 [`memory-spring-boot`](../messages-stores/memory/memory-spring-boot/src/main/java/org/lolaf/staffix/stores/messages/memory/spring)
 module is the whole pattern in four classes.

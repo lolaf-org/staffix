@@ -16,12 +16,15 @@
 package org.lolaf.staffix.admin.http;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.BeanDescription;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationConfig;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -30,8 +33,10 @@ import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.temporal.Temporal;
@@ -44,7 +49,8 @@ import java.util.Map;
  * where sessions' telemetry goes. Introspection, not a stable contract: the fields are those of each settings class.
  * Only plain values are kept: functions, executors and live objects say nothing an admin can act on, and
  * calling their getters could have side effects. Each settings object, nested ones included, carries its
- * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}.
+ * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}. A {@link Secret}
+ * is masked, and so is a setting named like one, for a component that does not declare its secrets.
  */
 public final class ComponentsJson {
 
@@ -85,7 +91,7 @@ public final class ComponentsJson {
             ObjectNode object = (ObjectNode) json;
             for (Iterator<Map.Entry<String, JsonNode>> fields = object.fields(); fields.hasNext(); ) {
                 Map.Entry<String, JsonNode> field = fields.next();
-                if (SecretNames.looksSecret(field.getKey()) && !field.getValue().isContainerNode()) {
+                if (SecretNames.looksSecret(field.getKey()) && !field.getValue().isContainerNode() && !field.getValue().isNull()) {
                     field.setValue(object.textNode(SessionSettingsDocuments.MASK));
                 } else if (field.getKey().equals("headers") && field.getValue() instanceof ObjectNode) {
                     ObjectNode headers = (ObjectNode) field.getValue();
@@ -103,11 +109,28 @@ public final class ComponentsJson {
     private interface Typed {
     }
 
+    private static final class SecretSerializer extends JsonSerializer<Object> {
+        @Override
+        public void serialize(Object secret, JsonGenerator json, SerializerProvider serializers) throws IOException {
+            if (secret instanceof Map) {
+                json.writeStartObject();
+                for (Object key : ((Map<?, ?>) secret).keySet()) {
+                    json.writeStringField(String.valueOf(key), SessionSettingsDocuments.MASK);
+                }
+                json.writeEndObject();
+            } else {
+                json.writeString(SessionSettingsDocuments.MASK);
+            }
+        }
+    }
+
     private static final class PlainValuesOnly extends BeanSerializerModifier {
         @Override
         public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription description,
                                                          List<BeanPropertyWriter> properties) {
             properties.removeIf(property -> !isPlain(property.getType()));
+            properties.stream().filter(property -> property.getAnnotation(Secret.class) != null)
+                    .forEach(property -> property.assignSerializer(new SecretSerializer()));
             return properties;
         }
 

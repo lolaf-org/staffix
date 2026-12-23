@@ -16,6 +16,7 @@
 package org.lolaf.staffix.alerting.alertmanager.spring;
 
 import lombok.Data;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.springframework.boot.context.properties.ConfigurationPropertiesSource;
 
 import java.net.URI;
@@ -46,6 +47,7 @@ public class AlertmanagerAlertsPublisherEntryProps {
     /**
      * Headers sent with every post, such as an authorization.
      */
+    @Secret
     private Map<String, String> headers = new LinkedHashMap<>();
     /**
      * Name of a Spring Boot SSL bundle whose truststore trusts the Alertmanagers' certificates; the JVM's default

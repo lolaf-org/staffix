@@ -123,6 +123,13 @@
     },
     "executor": {
       "x-staffix-javaType": "java.util.concurrent.ScheduledExecutorService"
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "writeOnly": true
+      }
     }
   },
   "$defs": {

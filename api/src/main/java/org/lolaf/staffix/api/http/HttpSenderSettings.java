@@ -18,6 +18,7 @@ package org.lolaf.staffix.api.http;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
 import java.net.Authenticator;
@@ -70,6 +71,7 @@ public class HttpSenderSettings {
      * ones varies by version; an implementation reports such a header rather than dropping it silently.
      */
     @Singular("header")
+    @Secret
     private final Map<String, String> headers;
 
     /**

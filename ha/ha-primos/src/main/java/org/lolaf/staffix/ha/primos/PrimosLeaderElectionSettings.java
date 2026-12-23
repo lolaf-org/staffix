@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.primos.ClusterConfig;
 import org.lolaf.primos.PrimosNode;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
@@ -82,5 +83,6 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      * Signs every datagram of the node staffix runs. Strongly recommended outside a trusted network: without it a
      * forged datagram can make a leader no majority elected.
      */
+    @Secret
     private final byte @Nullable [] clusterSecret;
 }

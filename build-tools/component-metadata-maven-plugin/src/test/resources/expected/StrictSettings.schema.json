@@ -13,6 +13,10 @@
     "retries": {
       "type": "integer",
       "default": 3
+    },
+    "token": {
+      "type": "string",
+      "writeOnly": true
     }
   },
   "x-staffix": {

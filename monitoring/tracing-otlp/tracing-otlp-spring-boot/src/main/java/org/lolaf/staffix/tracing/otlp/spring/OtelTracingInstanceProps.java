@@ -16,6 +16,7 @@
 package org.lolaf.staffix.tracing.otlp.spring;
 
 import lombok.Data;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings.OtlpEndpointType;
 import org.springframework.boot.context.properties.ConfigurationPropertiesSource;
 
@@ -39,6 +40,7 @@ public class OtelTracingInstanceProps {
     /**
      * Headers sent with every export request to the collector, such as an authorization token.
      */
+    @Secret
     private Map<String, String> headers = new LinkedHashMap<>();
     /**
      * Attributes attached to everything this process exports, such as service name and environment.

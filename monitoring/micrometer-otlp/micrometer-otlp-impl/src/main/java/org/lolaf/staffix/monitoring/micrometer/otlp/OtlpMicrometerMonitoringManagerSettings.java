@@ -26,6 +26,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 
@@ -84,6 +85,7 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
      * Extra HTTP headers on each push, typically an API key.
      */
     @Singular
+    @Secret
     private final Map<String, String> headers;
 
     /**

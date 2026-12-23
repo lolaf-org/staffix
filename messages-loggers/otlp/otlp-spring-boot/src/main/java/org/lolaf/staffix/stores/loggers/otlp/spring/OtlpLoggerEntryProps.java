@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.loggers.otlp.spring;
 
 import lombok.Data;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
 import org.springframework.boot.context.properties.ConfigurationPropertiesSource;
 
@@ -82,6 +83,7 @@ public class OtlpLoggerEntryProps {
     /**
      * Extra HTTP headers on each push to the collector, typically an API key.
      */
+    @Secret
     private Map<String, String> requestHeaders = new LinkedHashMap<>();
     /**
      * Replaces the SOH between the fields of the messages sent to the OTLP endpoint. It copies each message byte by byte,

@@ -71,6 +71,8 @@ Once the components to add or change are chosen, read their `file`, relative to 
 property per builder method:
 
 - `required` lists what must be set; `default` is the value when left out.
+- `writeOnly`: the value is a secret, such as a token: take it from the environment, never write it in a file. On a map's
+  values, the keys are not secret.
 - `x-staffix-codeDefault`: the default is code, such as an executor the component creates.
 - `x-staffix-javaType`: the setting is Java code (a `DataSource`, a callback), set in code, never in a file.
 - `x-staffix-kind`: the setting holds another component's settings, of that kind.

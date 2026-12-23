@@ -85,6 +85,7 @@ public class ComponentSchemaGenerator {
             }
             ObjectNode property = propertySchema(field.getGenericType(), definitions);
             JsonTypes.putIfPresent(property, "description", sources.describe(field.getDeclaringClass(), field.getName()));
+            JsonTypes.putWriteOnlyIfSecret(property, field);
             Object value = defaultValue(field, unset);
             if (value == null) {
                 if (isRequired(field)) {

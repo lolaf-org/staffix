@@ -16,10 +16,13 @@
 package org.lolaf.staffix.buildtools.metadata.fixture.spring;
 
 import lombok.Data;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One configured fixture store.
@@ -42,4 +45,10 @@ public class FixtureStoreEntryProps {
     private List<String> tags = new ArrayList<>();
 
     private FixtureQueueProps queue;
+
+    @Secret
+    private String password;
+
+    @Secret
+    private Map<String, String> headers = new LinkedHashMap<>();
 }

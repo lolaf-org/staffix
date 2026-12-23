@@ -19,6 +19,7 @@ import lombok.Data;
 import lombok.ToString;
 import org.lolaf.staffix.api.metadata.ConfiguresComponent;
 import org.lolaf.replicos.EncryptionMode;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -294,6 +295,7 @@ public class ReplicationHaProps {
          * Take it from the environment, such as {@code ${STAFFIX_HA_SECRET}}, rather than writing it in a file.
          */
         @ToString.Exclude
+        @Secret
         private String secret;
 
         /**

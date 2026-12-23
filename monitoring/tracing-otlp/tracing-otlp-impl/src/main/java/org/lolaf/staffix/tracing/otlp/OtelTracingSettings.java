@@ -27,6 +27,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
@@ -101,6 +102,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
      * Headers sent with every export request to the collector, such as an authorization token.
      */
     @Singular
+    @Secret
     private final Map<String, String> headers;
 
     /**

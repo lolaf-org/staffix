@@ -18,6 +18,7 @@ package org.lolaf.staffix.api.grpc;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
 import java.net.Authenticator;
@@ -67,6 +68,7 @@ public class GrpcSenderSettings {
      * {@link GrpcSender#send(byte[], int, int, org.lolaf.staffix.api.http.Header[], GrpcReply)} instead.
      */
     @Singular("header")
+    @Secret
     private final Map<String, String> headers;
 
     /**

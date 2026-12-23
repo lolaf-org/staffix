@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
@@ -82,6 +83,36 @@ class ComponentsJsonTest {
         assertThat(monitoring.get("headers").get("Authorization").asText()).isEqualTo(SessionSettingsDocuments.MASK);
         assertThat(monitoring.get("apiToken").asText()).isEqualTo(SessionSettingsDocuments.MASK);
         assertThat(monitoring.has("registrySupplier")).isFalse();
+    }
+
+    @Test
+    void masksWhatIsDeclaredSecretWhateverItsNameAndShowsWhichHeadersAreSent() {
+        JsonNode plugin = emitters(List.of(), List.of(new AlphaSecretsSettings())).get("sessionsPlugins").get(0);
+
+        assertThat(plugin.get("passphrase").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(plugin.get("requestHeaders").toString())
+                .isEqualTo("{\"X-Scope\":\"" + SessionSettingsDocuments.MASK + "\"}");
+        assertThat(plugin.toString()).doesNotContain("alpha-");
+    }
+
+    @Test
+    void showsASecretThatIsNotSetAsNull() {
+        JsonNode plugin = emitters(List.of(), List.of(new AlphaSecretsSettings())).get("sessionsPlugins").get(0);
+
+        assertThat(plugin.get("unsetPassphrase").isNull()).isTrue();
+        assertThat(plugin.get("unsetToken").isNull()).isTrue();
+    }
+
+    @Value
+    static class AlphaSecretsSettings implements FixSessionsPluginSettings<FixSessionsPlugin<?>> {
+        String instanceId = "secrets";
+        @Secret
+        String passphrase = "alpha-passphrase";
+        @Secret
+        String unsetPassphrase = null;
+        String unsetToken = null;
+        @Secret
+        Map<String, String> requestHeaders = Map.of("X-Scope", "alpha-scope");
     }
 
     @Value

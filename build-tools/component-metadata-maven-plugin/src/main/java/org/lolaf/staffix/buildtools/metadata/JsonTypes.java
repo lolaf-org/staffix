@@ -56,6 +56,8 @@ class JsonTypes {
 
     static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
+    private static final String SECRET = "org.lolaf.staffix.api.metadata.Secret";
+
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /**
@@ -214,6 +216,17 @@ class JsonTypes {
     static Optional<Annotation> annotation(Annotation[] annotations, String name) {
         return Stream.of(annotations).filter(annotation -> annotation.annotationType().getName().equals(name))
                 .findFirst();
+    }
+
+    /**
+     * A map's values are the secrets, not its keys, so they carry the keyword.
+     */
+    static void putWriteOnlyIfSecret(ObjectNode property, Field field) {
+        if (annotation(field.getAnnotations(), SECRET).isPresent()) {
+            ObjectNode secret = property.get("additionalProperties") instanceof ObjectNode
+                    ? (ObjectNode) property.get("additionalProperties") : property;
+            secret.put("writeOnly", true);
+        }
     }
 
     static ObjectNode javaType(Type type) {

@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.metadata.JvmFlagSet;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.metadata.Wrapped;
 
 import java.net.URI;
@@ -93,6 +94,10 @@ public class WrapperSettings extends BaseSettings implements StoreSettings {
     private final Supplier<Object> idleStrategy = Object::new;
 
     private final @Nullable ScheduledExecutorService executor;
+
+    @Secret
+    @Singular
+    private final Map<String, String> headers;
 
     private final int notInBuilder = 0;
 }

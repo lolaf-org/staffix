@@ -84,6 +84,7 @@ public class SpringComponentGenerator {
             ObjectNode property = JsonTypes.schema(field.getGenericType(), ValueSchemas.Syntax.SPRING,
                     raw -> objectSchema(raw, definitions));
             JsonTypes.putIfPresent(property, "description", sources.describe(field.getDeclaringClass(), field.getName()));
+            JsonTypes.putWriteOnlyIfSecret(property, field);
             Object value = unset == null ? null : JsonTypes.read(field, unset);
             if (value != null) {
                 JsonTypes.putDefault(property, value, isNestedProperties(field.getType()));
