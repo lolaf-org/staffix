@@ -42,7 +42,8 @@ and `alertClearDelay` have defaults on the interface; see
 [When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails).
 
 Declare what a setting accepts with the annotations of `org.lolaf.staffix.api.metadata`: `@Positive` and
-`@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@PowerOfTwo`, `@NotBlank`, `@NotEmpty` and `@Pattern`. Here
+`@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@PowerOfTwo`, `@NotNull`, `@NotBlank`, `@NotEmpty` and
+`@Pattern`. Here
 `redisUrl` would be `@NotBlank`. The engine checks them before it creates any component, on nested settings too, and
 refuses to be built with a message naming every invalid setting.
 

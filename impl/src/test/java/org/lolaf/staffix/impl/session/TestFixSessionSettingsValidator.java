@@ -369,7 +369,7 @@ class TestFixSessionSettingsValidator {
 
         assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("highAvailability.replicationAckTimeout must be set and not negative");
+                .hasMessageContaining("highAvailability.replicationAckTimeout must not be negative");
     }
 
     @Test
@@ -449,5 +449,33 @@ class TestFixSessionSettingsValidator {
                 mock(MessageTypeRegistry.class)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("names ZZ, which is no message type of the session's dictionary");
+    }
+
+    @Test
+    void negativeLimitsAreRejected() {
+        FixSessionSettings settings = validSettings()
+                .maxOutOfSequenceMessagesQueued(-1)
+                .maxOutgoingMessagesHeldDuringRecovery(-1)
+                .maxMessagesResentPerRequest(-1)
+                .validationSettings(FixSessionSettings.ValidationSettings.builder().requiredPeerMaxMessageSize(0).build())
+                .build();
+
+        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxOutOfSequenceMessagesQueued must not be negative, got -1")
+                .hasMessageContaining("maxOutgoingMessagesHeldDuringRecovery must not be negative, got -1")
+                .hasMessageContaining("maxMessagesResentPerRequest must not be negative, got -1")
+                .hasMessageContaining("validationSettings.requiredPeerMaxMessageSize must be positive, got 0");
+    }
+
+    @Test
+    void zeroLimitsAndUnsetSizesAreAccepted() {
+        FixSessionSettings settings = validSettings()
+                .maxOutOfSequenceMessagesQueued(0)
+                .maxOutgoingMessagesHeldDuringRecovery(0)
+                .maxMessagesResentPerRequest(0)
+                .build();
+
+        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
     }
 }

@@ -109,7 +109,8 @@
         },
         "cancelOnDisconnectTypeFieldCode" : {
           "anyOf" : [ {
-            "type" : "integer"
+            "type" : "integer",
+            "exclusiveMinimum" : 0
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -133,7 +134,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -144,7 +146,8 @@
         },
         "codTimeoutWindowFieldCode" : {
           "anyOf" : [ {
-            "type" : "integer"
+            "type" : "integer",
+            "exclusiveMinimum" : 0
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -183,7 +186,8 @@
         "type" : "string",
         "format" : "duration",
         "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+        "x-staffix-exclusiveMinimum" : "PT0S"
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -305,7 +309,8 @@
         "name" : {
           "anyOf" : [ {
             "type" : "string",
-            "minLength" : 1
+            "minLength" : 1,
+            "pattern" : "\\S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -316,7 +321,8 @@
         "senderCompID" : {
           "anyOf" : [ {
             "type" : "string",
-            "minLength" : 1
+            "minLength" : 1,
+            "pattern" : "\\S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -347,7 +353,8 @@
         "targetCompID" : {
           "anyOf" : [ {
             "type" : "string",
-            "minLength" : 1
+            "minLength" : 1,
+            "pattern" : "\\S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -396,7 +403,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -410,7 +418,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -424,7 +433,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -444,7 +454,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-minimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -461,7 +472,8 @@
         },
         "replicationQuorum" : {
           "anyOf" : [ {
-            "type" : "integer"
+            "type" : "integer",
+            "minimum" : 0
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -502,7 +514,8 @@
         "type" : "string",
         "format" : "duration",
         "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+        "x-staffix-exclusiveMinimum" : "PT0S"
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -513,7 +526,8 @@
     },
     "maxMessagesResentPerRequest" : {
       "anyOf" : [ {
-        "type" : "integer"
+        "type" : "integer",
+        "minimum" : 0
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -524,7 +538,8 @@
     },
     "maxOutOfSequenceMessagesQueued" : {
       "anyOf" : [ {
-        "type" : "integer"
+        "type" : "integer",
+        "minimum" : 0
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -535,7 +550,8 @@
     },
     "maxOutgoingMessagesHeldDuringRecovery" : {
       "anyOf" : [ {
-        "type" : "integer"
+        "type" : "integer",
+        "minimum" : 0
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -577,7 +593,8 @@
         "type" : "string",
         "format" : "duration",
         "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+        "x-staffix-minimum" : "PT0S"
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -618,7 +635,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -632,7 +650,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -646,13 +665,14 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
             "description" : "A ${...} placeholder, resolved when the file is loaded"
           } ],
-          "description" : "Interval between TestRequest probes used to measure RTT. Null or zero disables continuous probing. Heartbeat-driven TestRequests issued by the standard heartbeat machinery (when the peer goes silent) still feed the estimator."
+          "description" : "Interval between TestRequest probes used to measure RTT. Null disables continuous probing. Heartbeat-driven TestRequests issued by the standard heartbeat machinery (when the peer goes silent) still feed the estimator."
         },
         "probeTestReqIdPrefix" : {
           "anyOf" : [ {
@@ -683,7 +703,8 @@
         "type" : "string",
         "format" : "duration",
         "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+        "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+        "x-staffix-minimum" : "PT0S"
       }, {
         "type" : "string",
         "pattern" : ".*\\$\\{[^}]+}.*",
@@ -737,7 +758,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -807,7 +829,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",
@@ -919,7 +942,8 @@
             "type" : "string",
             "format" : "duration",
             "pattern" : "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
-            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S"
+            "description" : "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
+            "x-staffix-exclusiveMinimum" : "PT0S"
           }, {
             "type" : "string",
             "pattern" : ".*\\$\\{[^}]+}.*",

@@ -46,7 +46,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class TestSettingsConstraints {
+class TestComponentsSettingsValidator {
 
     private static BoundedSettings.BoundedSettingsBuilder valid() {
         return BoundedSettings.builder().threads(1).queueSize(2).ratio(0.5).directory("data").url("http://localhost");
@@ -67,11 +67,11 @@ class TestSettingsConstraints {
                 refused(b -> b.queueSize(1), "queueSize must be at least 2, got 1"),
                 refused(b -> b.queueSize(3), "queueSize must be a power of two, got 3"),
                 refused(b -> b.directory(" "), "directory must be set, got ' '"),
-                refused(b -> b.directory(null), "directory must be set, got null"),
+                refused(b -> b.directory(null), "directory must be set"),
                 refused(b -> b.tablePrefix("a;b"), "tablePrefix must match \\w*, got 'a;b'"),
                 refused(BoundedSettings.BoundedSettingsBuilder::clearUrls, "urls must hold at least one element, got []"),
                 refused(b -> b.queue(QueueSettings.builder().build()), "queue.size must be positive, got 0"),
-                refused(b -> b.namedQueues(Map.of("a", QueueSettings.builder().build())), "namedQueues.size must be positive, got 0"),
+                refused(b -> b.namedQueues(Map.of("a", QueueSettings.builder().build())), "namedQueues.a.size must be positive, got 0"),
                 refused(b -> b.wrapped(BoundedSettings.builder().directory("data").url("u").queueSize(2).ratio(1).build()),
                         "wrapped.threads must be positive, got 0"));
     }
@@ -79,27 +79,27 @@ class TestSettingsConstraints {
     @ParameterizedTest
     @MethodSource
     void refusedSettings(BoundedSettings settings, String message) {
-        assertThatThrownBy(() -> SettingsConstraints.check(List.of(settings)))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': " + message);
     }
 
     @Test
     void acceptsBoundsAndUnsetSettings() {
-        assertThatCode(() -> SettingsConstraints.check(List.of(
+        assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
                 valid().port(65535).delay(Duration.ZERO).tablePrefix("").build(), valid().port(0).build())))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void aRefusedSecretIsNotShown() {
-        assertThatThrownBy(() -> SettingsConstraints.check(List.of(valid().token("not a token").build())))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(valid().token("not a token").build())))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': token must match \\w+");
     }
 
     @Test
     void namesEveryInvalidSettingOfEveryComponent() {
-        assertThatThrownBy(() -> SettingsConstraints.check(List.of(
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
                 valid().threads(0).port(-1).build(), MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build())))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': threads must be positive, got 0; "
                         + "BoundedSettings 'bounded': port must not be negative, got -1; "

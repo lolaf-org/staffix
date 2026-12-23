@@ -25,6 +25,9 @@ import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.NotNull;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
@@ -152,6 +155,8 @@ public class FixSessionSettings {
      * How long a Logon or Logout may go unanswered before the connection is dropped.
      */
     @Builder.Default
+    @NotNull
+    @Positive
     private Duration logInOrOutResponseTimeout = Duration.ofSeconds(10);
 
     /**
@@ -161,6 +166,8 @@ public class FixSessionSettings {
      * trips it. {@link Duration#ZERO} waits forever.
      */
     @Builder.Default
+    @NotNull
+    @PositiveOrZero
     private Duration resendRequestResponseTimeout = Duration.ofSeconds(30);
 
     /**
@@ -169,6 +176,7 @@ public class FixSessionSettings {
      * removes the limit, not the queueing.
      */
     @Builder.Default
+    @PositiveOrZero
     private int maxOutOfSequenceMessagesQueued = 10_000;
 
     /**
@@ -178,6 +186,7 @@ public class FixSessionSettings {
      * through.
      */
     @Builder.Default
+    @PositiveOrZero
     private int maxOutgoingMessagesHeldDuringRecovery = 1_000;
 
     /**
@@ -186,6 +195,7 @@ public class FixSessionSettings {
      * ends up in sync. 0 removes the limit.
      */
     @Builder.Default
+    @PositiveOrZero
     private int maxMessagesResentPerRequest = 10_000;
 
     /**
@@ -258,6 +268,8 @@ public class FixSessionSettings {
      * How long a disconnect waits for messages already queued to be sent before the socket is closed.
      */
     @Builder.Default
+    @NotNull
+    @Positive
     private Duration disconnectMessagesFlushDeadline = Duration.ofSeconds(2);
 
     /**
@@ -266,6 +278,8 @@ public class FixSessionSettings {
      * enough to ride out a reconnect.
      */
     @Builder.Default
+    @NotNull
+    @PositiveOrZero
     private Duration sessionDownAlertDelay = Duration.ofSeconds(10);
 
     /**
@@ -350,12 +364,14 @@ public class FixSessionSettings {
          * COD FIX field mapping in logon message
          */
         @Builder.Default
+        @Positive
         int cancelOnDisconnectTypeFieldCode = 35002;
 
         /**
          * COD timeout window FIX field mapping in a logon message
          */
         @Builder.Default
+        @Positive
         int codTimeoutWindowFieldCode = 35003;
 
         /**
@@ -365,12 +381,15 @@ public class FixSessionSettings {
          * window before triggering {@link FixApplication#onCancelOnDisconnectTriggered(FixSession, CancelOnDisconnectType)}
          */
         @Builder.Default
+        @NotNull
+        @Positive
         Duration codTimeoutWindow = Duration.ofSeconds(10);
         /**
          * Scale of the codTimeoutWindow to be sent in the logon message,
          * I.E with TimeUnit.MILLISECONDS and codTimeoutWindow set to 10s , 10,000 will be sent in the logon message
          */
         @Builder.Default
+        @NotNull
         TimeUnit codTimeoutWindowScale = TimeUnit.MILLISECONDS;
     }
 
@@ -394,6 +413,7 @@ public class FixSessionSettings {
          * session.
          */
         @Builder.Default
+        @NotNull
         ReplicationMode replicationMode = ReplicationMode.NONE;
 
         /**
@@ -402,6 +422,8 @@ public class FixSessionSettings {
          * that missed it is not waited for again until it catches up.
          */
         @Builder.Default
+        @NotNull
+        @PositiveOrZero
         Duration replicationAckTimeout = Duration.ofSeconds(1);
 
         /**
@@ -410,6 +432,7 @@ public class FixSessionSettings {
          * Only for a {@code SYNC} mode.
          */
         @Builder.Default
+        @PositiveOrZero
         int replicationQuorum = 0;
 
         /**
@@ -495,16 +518,22 @@ public class FixSessionSettings {
          * The heartbeat interval used by the initiator on logon requests
          */
         @Builder.Default
+        @NotNull
+        @Positive
         Duration initiatorInterval = Duration.ofSeconds(10);
         /**
          * For acceptors, the lower bound interval that will be accepted by an initiator
          */
         @Builder.Default
+        @NotNull
+        @Positive
         Duration acceptorLowerBoundInterval = Duration.ofSeconds(1);
         /**
          * For acceptors, the upper bound interval that will be accepted by an initiator
          */
         @Builder.Default
+        @NotNull
+        @Positive
         Duration acceptorUpperBoundInterval = Duration.ofSeconds(20);
     }
 
@@ -607,6 +636,7 @@ public class FixSessionSettings {
          * rejected and the session logged out (section 4.2.3). Null, the default, turns the check off and leaves
          * SendingTime unparsed.
          */
+        @Positive
         private Duration maxSendingTime;
 
         /**
@@ -614,6 +644,7 @@ public class FixSessionSettings {
          * MaxMessageSize(383) and larger inbound messages are rejected. Null, the default, sets no limit.
          */
         @Builder.Default
+        @Positive
         private Integer maxMessageSize = null;
 
         /**
@@ -621,6 +652,7 @@ public class FixSessionSettings {
          * may need to send it. A peer advertising less is logged out. Null, the default, requires nothing.
          */
         @Builder.Default
+        @Positive
         private Integer requiredPeerMaxMessageSize = null;
     }
 
@@ -635,10 +667,11 @@ public class FixSessionSettings {
 
         /**
          * Interval between TestRequest probes used to measure RTT.
-         * Null or zero disables continuous probing. Heartbeat-driven TestRequests issued by the
+         * Null disables continuous probing. Heartbeat-driven TestRequests issued by the
          * standard heartbeat machinery (when the peer goes silent) still feed the estimator.
          */
         @Builder.Default
+        @Positive
         private Duration probeInterval = null;
 
         /**
@@ -646,6 +679,8 @@ public class FixSessionSettings {
          * offset. A longer window absorbs more jitter at the cost of slower convergence.
          */
         @Builder.Default
+        @NotNull
+        @Positive
         private Duration emaTimeWindow = Duration.ofSeconds(30);
 
         /**
@@ -653,6 +688,7 @@ public class FixSessionSettings {
          * (e.g. GC pauses, scheduling spikes, network blips). Set to {@code null} to accept any RTT.
          */
         @Builder.Default
+        @Positive
         private Duration maxAcceptedRtt = Duration.ofSeconds(2);
 
         /**
@@ -686,6 +722,8 @@ public class FixSessionSettings {
          * the application can wind down rather than be cut off.
          */
         @Builder.Default
+        @NotNull
+        @Positive
         private Duration outsideSessionTimePreTriggerDelay = Duration.ofSeconds(2);
 
         /**
@@ -699,6 +737,8 @@ public class FixSessionSettings {
          * How often the schedule is re-evaluated, which bounds how late an open or close can be acted on.
          */
         @Builder.Default
+        @NotNull
+        @Positive
         private Duration withinSessionTimeCheckInterval = Duration.ofSeconds(1);
 
         /**

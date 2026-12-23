@@ -24,6 +24,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Map;
+import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 
 /**
  * How a component is configured in Spring Boot properties: the prefix, a JSON Schema of the properties as written

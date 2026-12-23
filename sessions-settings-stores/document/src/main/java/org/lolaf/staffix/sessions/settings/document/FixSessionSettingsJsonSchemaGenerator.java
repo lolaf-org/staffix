@@ -24,13 +24,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.victools.jsonschema.generator.*;
 import com.github.victools.jsonschema.module.jackson.JacksonModule;
 import com.github.victools.jsonschema.module.jackson.JacksonOption;
-import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationModule;
-import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationOption;
 import lombok.experimental.UtilityClass;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 import org.lolaf.staffix.buildtools.schema.SettingsJavadoc;
 import org.lolaf.staffix.buildtools.schema.ValueSchemas;
 
@@ -50,7 +51,7 @@ import java.util.stream.Collectors;
 
 /**
  * Generates a JSON Schema (Draft 2020-12) describing a session settings document, derived from
- * {@link FixSessionSettingsDocument} together with its Jackson and Jakarta Bean Validation annotations.
+ * {@link FixSessionSettingsDocument} together with its annotations and the limits {@link FixSessionSettings} declares.
  * <p>
  * Because the schema is generated from the model rather than maintained by hand, it cannot drift from what the loader
  * actually accepts. The file store copies it next to its {@code *.yaml} session files so editors (IntelliJ, or
@@ -103,18 +104,15 @@ public class FixSessionSettingsJsonSchemaGenerator {
         JacksonModule jacksonModule = new JacksonModule(
                 JacksonOption.RESPECT_JSONPROPERTY_ORDER,
                 JacksonOption.FLATTENED_ENUMS_FROM_JSONVALUE);
-        JakartaValidationModule validationModule = new JakartaValidationModule(
-                JakartaValidationOption.NOT_NULLABLE_FIELD_IS_REQUIRED,
-                JakartaValidationOption.INCLUDE_PATTERN_EXPRESSIONS);
 
         SchemaGeneratorConfigBuilder configBuilder =
                 new SchemaGeneratorConfigBuilder(SchemaVersion.DRAFT_2020_12, OptionPreset.PLAIN_JSON)
-                        .with(jacksonModule)
-                        .with(validationModule);
+                        .with(jacksonModule);
         configBuilder.forTypesInGeneral().withCustomDefinitionProvider(FixSessionSettingsJsonSchemaGenerator::valueDefinition);
 
         SchemaGeneratorConfig config = configBuilder.build();
         ObjectNode schema = new SchemaGenerator(config).generateSchema(FixSessionSettingsDocument.class);
+        constrain(schema, FixSessionSettingsDocument.class);
         enumerateFixVersions(schema);
         pinSchemaVersion(schema);
         if (placeholders) {
@@ -183,7 +181,7 @@ public class FixSessionSettingsJsonSchemaGenerator {
      */
     private static void enumerateFixVersions(ObjectNode schema) {
         ObjectNode fixVersion = (ObjectNode) schema.path("properties").path("fixSessionId").path("properties").path("fixVersion");
-        fixVersion.remove("minLength");
+        fixVersion.remove(List.of("minLength", "pattern"));
         ArrayNode versions = fixVersion.putArray("enum");
         Arrays.stream(FixRegularVersion.values()).map(FixRegularVersion::toString).forEach(versions::add);
     }
@@ -245,6 +243,40 @@ public class FixSessionSettingsJsonSchemaGenerator {
             } else {
                 describe(property, nested, javadoc, fieldDefault);
             }
+        }
+    }
+
+    /**
+     * What is required comes from the document alone: a setting has a default for what a document leaves out.
+     */
+    private static void constrain(ObjectNode objectSchema, Class<?> type) {
+        Set<String> required = new TreeSet<>();
+        for (Field field : type.getDeclaredFields()) {
+            JsonNode property = objectSchema.path("properties").path(field.getName());
+            if (Modifier.isStatic(field.getModifiers()) || !(property instanceof ObjectNode)) {
+                continue;
+            }
+            if (field.isAnnotationPresent(NotNull.class) || field.isAnnotationPresent(NotBlank.class)) {
+                required.add(field.getName());
+            }
+            ConstraintKeywords.put((ObjectNode) property, field);
+            settingsField(type, field.getName()).ifPresent(setting -> ConstraintKeywords.put((ObjectNode) property, setting));
+            Class<?> nested = nestedModelType(field);
+            if (nested != null) {
+                constrain((ObjectNode) (List.class.isAssignableFrom(field.getType()) ? property.path("items") : property), nested);
+            }
+        }
+        if (!required.isEmpty()) {
+            required.forEach(objectSchema.putArray("required")::add);
+        }
+    }
+
+    private static Optional<Field> settingsField(Class<?> documentType, String name) {
+        try {
+            return Optional.of(Class.forName(documentType.getName()
+                    .replace(FixSessionSettingsDocument.class.getName(), FixSessionSettings.class.getName())).getDeclaredField(name));
+        } catch (ReflectiveOperationException onlyInTheDocument) {
+            return Optional.empty();
         }
     }
 

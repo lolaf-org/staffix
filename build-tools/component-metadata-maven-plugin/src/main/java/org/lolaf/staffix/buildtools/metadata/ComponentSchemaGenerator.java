@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 
 /**
  * The JSON Schema of a component's settings as its builder sees them, with the facts the code cannot show in an

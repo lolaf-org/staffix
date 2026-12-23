@@ -15,10 +15,6 @@
     </description>
     <properties>
         <automatic.module.name>org.lolaf.staffix.sessions.settings.document</automatic.module.name>
-        <!-- Pinned to Java 11-compatible releases: hibernate-validator 9.x and jakarta-validation 3.1
-             require Java 17, which would break this library's Java 11 runtime promise. -->
-        <jakarta-validation-api.version>3.1.1</jakarta-validation-api.version>
-        <hibernate-validator.version>8.0.6.Final</hibernate-validator.version>
         <victools-jsonschema.version>4.38.0</victools-jsonschema.version>
         <!-- The generated schema: written here by exec-maven-plugin, then attached as a build artifact by
              build-helper. Both executions read this one property, and FixSessionSettingsJsonSchema#main rejects a path
@@ -37,6 +33,11 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-settings-constraints</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
@@ -45,16 +46,6 @@
             <groupId>com.fasterxml.jackson.datatype</groupId>
             <artifactId>jackson-datatype-jsr310</artifactId>
             <version>${jackson.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>jakarta.validation</groupId>
-            <artifactId>jakarta.validation-api</artifactId>
-            <version>${jakarta-validation-api.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.hibernate.validator</groupId>
-            <artifactId>hibernate-validator</artifactId>
-            <version>${hibernate-validator.version}</version>
         </dependency>
         <!-- JSON Schema generation from the document, and the javadoc it reads its descriptions from. Optional: the
              schema is generated once at build time (see exec-maven-plugin below) and shipped in this jar, so nothing
@@ -68,12 +59,6 @@
         <dependency>
             <groupId>com.github.victools</groupId>
             <artifactId>jsonschema-module-jackson</artifactId>
-            <version>${victools-jsonschema.version}</version>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>com.github.victools</groupId>
-            <artifactId>jsonschema-module-jakarta-validation</artifactId>
             <version>${victools-jsonschema.version}</version>
             <optional>true</optional>
         </dependency>

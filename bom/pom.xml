@@ -349,6 +349,11 @@
             </dependency>
             <dependency>
                 <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-settings-constraints</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-components-document</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -740,6 +745,11 @@
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-monitoring-tracing-otlp-spring-boot</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-settings-constraints</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

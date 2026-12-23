@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.impl;
+package org.lolaf.staffix.settings.constraints;
 
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.InstanceProvider;
@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.NotEmpty;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -34,32 +35,26 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /**
- * Checks components' settings, and the settings nested in them, against the constraints their fields declare.
+ * Checks settings, and the settings nested in them, against the constraints of {@code org.lolaf.staffix.api.metadata} their
+ * fields declare.
  */
 @UtilityClass
-class SettingsConstraints {
+public class SettingsConstraints {
 
     /**
-     * @throws IllegalArgumentException naming every setting that breaks a constraint, not only the first
+     * @param settings an object with a builder, of a component or of a session
+     * @return what breaks a constraint, one message per setting naming it by its path; empty when nothing does
      */
-    static void check(Collection<? extends InstanceProvider<?>> componentsSettings) {
+    public static List<String> violations(Object settings) {
         List<String> violations = new ArrayList<>();
-        Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (InstanceProvider<?> settings : componentsSettings) {
-            List<String> ofComponent = new ArrayList<>();
-            checkFields(settings, "", visited, ofComponent);
-            ofComponent.forEach(violation -> violations.add(settings.getClass().getSimpleName() + " '"
-                    + settings.getInstanceId() + "': " + violation));
-        }
-        if (!violations.isEmpty()) {
-            throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", violations));
-        }
+        checkFields(settings, "", Collections.newSetFromMap(new IdentityHashMap<>()), violations);
+        return violations;
     }
 
     private static void checkFields(Object settings, String path, Set<Object> visited, List<String> violations) {
@@ -76,9 +71,9 @@ class SettingsConstraints {
                 String broken = brokenConstraint(field, value);
                 if (broken != null) {
                     violations.add(name + " must " + broken
-                            + (field.isAnnotationPresent(Secret.class) ? "" : ", got " + describe(value)));
+                            + (value == null || field.isAnnotationPresent(Secret.class) ? "" : ", got " + describe(value)));
                 }
-                nestedSettings(value).forEach(nested -> checkFields(nested, name + ".", visited, violations));
+                nestedSettings(value, name).forEach((nestedName, nested) -> checkFields(nested, nestedName + ".", visited, violations));
             }
         }
     }
@@ -91,11 +86,20 @@ class SettingsConstraints {
         }
     }
 
-    private static Stream<?> nestedSettings(Object value) {
-        Stream<?> values = value instanceof Collection ? ((Collection<?>) value).stream()
-                : value instanceof Map ? ((Map<?, ?>) value).values().stream()
-                : Stream.ofNullable(value);
-        return values.filter(SettingsConstraints::isSettings);
+    private static Map<String, Object> nestedSettings(Object value, String name) {
+        Map<String, Object> nested = new LinkedHashMap<>();
+        if (value instanceof Collection) {
+            int index = 0;
+            for (Object element : (Collection<?>) value) {
+                nested.put(name + "[" + index++ + "]", element);
+            }
+        } else if (value instanceof Map) {
+            ((Map<?, ?>) value).forEach((key, element) -> nested.put(name + "." + key, element));
+        } else {
+            nested.put(name, value);
+        }
+        nested.values().removeIf(element -> !isSettings(element));
+        return nested;
     }
 
     /**
@@ -116,6 +120,9 @@ class SettingsConstraints {
     }
 
     private static String brokenConstraint(Field field, Object value) {
+        if (field.isAnnotationPresent(NotNull.class) && value == null) {
+            return "be set";
+        }
         if (field.isAnnotationPresent(NotBlank.class) && (value == null || value.toString().isBlank())) {
             return "be set";
         }

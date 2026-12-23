@@ -15,49 +15,28 @@
  */
 package org.lolaf.staffix.sessions.settings.document;
 
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
-import jakarta.validation.ValidatorFactory;
 import lombok.experimental.UtilityClass;
-import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
+import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
-import java.util.Set;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Runs Jakarta Bean Validation against a {@link FixSessionSettingsDocument} read, or about to be written,
- * turning constraint violations into a single, readable error instead of a value surfacing as {@code null} much later.
- * <p>
- * Hibernate Validator is configured with a {@link ParameterMessageInterpolator} so that no Expression Language (EL)
- * implementation is required on the classpath.
+ * Checks that a document holds what a session cannot do without. The limits of the values it holds are declared on
+ * {@link org.lolaf.staffix.api.session.FixSessionSettings}, and checked by the engine.
  */
 @UtilityClass
 public class FixSessionSettingsDocumentValidator {
 
-    // Held for the lifetime of the process: the Validator is thread-safe and cheap to reuse, and the factory must
-    // outlive the Validator obtained from it.
-    private static final ValidatorFactory FACTORY = Validation.byDefaultProvider()
-            .configure()
-            .messageInterpolator(new ParameterMessageInterpolator())
-            .buildValidatorFactory();
-
-    private static final Validator VALIDATOR = FACTORY.getValidator();
-
     /**
-     * Validates the given settings, throwing {@link IllegalStateException} listing every violation if any constraint
-     * is broken.
-     *
-     * @param settings the settings to validate
-     * @param source   a human-readable origin (e.g. the file path) included in the error message
+     * @param settings the document to validate
+     * @param source   where it comes from, such as its file, named in the error
+     * @throws IllegalStateException listing everything that is missing
      */
     public static void validate(FixSessionSettingsDocument settings, String source) {
-        Set<ConstraintViolation<FixSessionSettingsDocument>> violations = VALIDATOR.validate(settings);
+        List<String> violations = SettingsConstraints.violations(settings);
         if (!violations.isEmpty()) {
-            String details = violations.stream()
-                    .map(v -> v.getPropertyPath() + " " + v.getMessage())
-                    .sorted()
-                    .collect(Collectors.joining("\n  - ", "\n  - ", ""));
+            String details = violations.stream().sorted().collect(Collectors.joining("\n  - ", "\n  - ", ""));
             throw new IllegalStateException("Invalid FIX session settings in " + source + ":" + details);
         }
     }

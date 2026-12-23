@@ -13,9 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.buildtools.metadata;
+package org.lolaf.staffix.buildtools.schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
 
@@ -31,11 +32,11 @@ import java.util.stream.Stream;
  * has none: a bound on a duration, a power of two.
  */
 @UtilityClass
-class ConstraintKeywords {
+public class ConstraintKeywords {
 
-    static final String DURATION_MINIMUM = "x-staffix-minimum";
-    static final String DURATION_EXCLUSIVE_MINIMUM = "x-staffix-exclusiveMinimum";
-    static final String POWER_OF_TWO = "x-staffix-powerOfTwo";
+    public static final String DURATION_MINIMUM = "x-staffix-minimum";
+    public static final String DURATION_EXCLUSIVE_MINIMUM = "x-staffix-exclusiveMinimum";
+    public static final String POWER_OF_TWO = "x-staffix-powerOfTwo";
 
     private static final String METADATA = "org.lolaf.staffix.api.metadata.";
     private static final String EXCLUSIVE_MINIMUM = "exclusiveMinimum";
@@ -44,7 +45,11 @@ class ConstraintKeywords {
     private static final List<String> KEYWORDS = List.of(MINIMUM, EXCLUSIVE_MINIMUM, "maximum", "minLength", "minItems",
             "minProperties", DURATION_MINIMUM, DURATION_EXCLUSIVE_MINIMUM, POWER_OF_TWO);
 
-    static void put(ObjectNode property, Field field) {
+    /**
+     * @param property the setting's schema, which gets the keywords
+     * @param field    the setting, whose annotations may come from another class loader
+     */
+    public static void put(ObjectNode property, Field field) {
         for (Annotation annotation : field.getAnnotations()) {
             String name = annotation.annotationType().getName();
             if (name.startsWith(METADATA)) {
@@ -62,10 +67,10 @@ class ConstraintKeywords {
                 putZeroBound(property, field, MINIMUM, DURATION_MINIMUM);
                 break;
             case "Min":
-                property.put(MINIMUM, (Long) ComponentScanner.value(annotation, "value"));
+                property.put(MINIMUM, (Long) value(annotation, "value"));
                 break;
             case "Max":
-                property.put("maximum", (Long) ComponentScanner.value(annotation, "value"));
+                property.put("maximum", (Long) value(annotation, "value"));
                 break;
             case "PowerOfTwo":
                 property.put(POWER_OF_TWO, true);
@@ -77,7 +82,7 @@ class ConstraintKeywords {
                 property.put("array".equals(property.path("type").asText()) ? "minItems" : "minProperties", 1);
                 break;
             case "Pattern":
-                property.put("pattern", "^(?:" + ComponentScanner.value(annotation, "regexp") + ")$");
+                property.put("pattern", "^(?:" + value(annotation, "regexp") + ")$");
                 break;
             default:
         }
@@ -95,7 +100,7 @@ class ConstraintKeywords {
      * Copies the constraints of the setting a property fills, which has its name, so they are declared once. A name the
      * component gives to settings with different constraints copies none.
      */
-    static void copyFromSetting(ObjectNode property, String settingName, JsonNode componentSchema) {
+    public static void copyFromSetting(ObjectNode property, String settingName, JsonNode componentSchema) {
         List<ObjectNode> settings = new ArrayList<>();
         Stream.concat(Stream.of(componentSchema), stream(componentSchema.path("$defs")))
                 .map(object -> object.path("properties").path(settingName))
@@ -111,7 +116,7 @@ class ConstraintKeywords {
     }
 
     private static ObjectNode constraints(ObjectNode setting) {
-        ObjectNode constraints = JsonTypes.NODES.objectNode();
+        ObjectNode constraints = JsonNodeFactory.instance.objectNode();
         KEYWORDS.stream().filter(setting::has).forEach(keyword -> constraints.set(keyword, setting.get(keyword)));
         if (!setting.has("format") && setting.has("pattern")) {
             constraints.set("pattern", setting.get("pattern"));
@@ -123,5 +128,13 @@ class ConstraintKeywords {
         List<JsonNode> values = new ArrayList<>();
         object.forEach(values::add);
         return values.stream();
+    }
+
+    private static Object value(Annotation annotation, String attribute) {
+        try {
+            return annotation.annotationType().getMethod(attribute).invoke(annotation);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to read " + attribute + " of " + annotation, e);
+        }
     }
 }

@@ -20,6 +20,7 @@ import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -31,25 +32,20 @@ import java.util.*;
  * validation choke point: the engine runs it for every configured session at start-up and for sessions resolved
  * on-the-fly when an acceptor receives a logon.
  * <p>
- * Shape-level constraints on the file representation (non-blank ids, non-null required fields, ...) remain the
- * responsibility of the file store's own Jakarta-based validator; this class focuses on value ranges and relationships
- * between settings that are not expressible there and that must also hold for programmatically built settings.
+ * The limits of a single setting are declared on {@link FixSessionSettings}; this class adds the rules between settings. What
+ * a document must hold, such as its ids, is checked when it is read.
  * <p>
- * All detected problems are collected and reported together in a single {@link IllegalStateException} so a
+ * All detected problems are collected and reported together in a single {@link IllegalArgumentException} so a
  * misconfiguration surfaces all at once rather than one round-trip at a time.
  */
 @UtilityClass
 public class FixSessionSettingsValidator {
 
     public static void validate(FixSessionSettings settings) {
-        List<String> violations = new ArrayList<>();
+        List<String> violations = new ArrayList<>(SettingsConstraints.violations(settings));
 
-        validateValidationSettings(settings, violations);
         validateHeartbeatInterval(settings, violations);
         validateScheduleSettings(settings, violations);
-        validateTimeouts(settings, violations);
-        validateCancelOnDisconnect(settings, violations);
-        validateRttMeasurement(settings, violations);
         validateHaSessionSettings(settings, violations);
 
         throwIfAny(settings, violations);
@@ -79,28 +75,8 @@ public class FixSessionSettingsValidator {
         }
     }
 
-    private static void validateValidationSettings(FixSessionSettings settings, List<String> violations) {
-        FixSessionSettings.ValidationSettings validationSettings = settings.getValidationSettings();
-
-        Duration maxSendingTime = validationSettings.getMaxSendingTime();
-        // null disables the check; any configured value must be strictly positive
-        if (maxSendingTime != null && (maxSendingTime.isZero() || maxSendingTime.isNegative())) {
-            violations.add("validationSettings.maxSendingTime must be greater than zero when set");
-        }
-
-        Integer maxMessageSize = validationSettings.getMaxMessageSize();
-        // null disables the check; any configured value must be strictly positive
-        if (maxMessageSize != null && maxMessageSize <= 0) {
-            violations.add("validationSettings.maxMessageSize must be greater than zero when set");
-        }
-    }
-
     private static void validateHeartbeatInterval(FixSessionSettings settings, List<String> violations) {
         FixSessionSettings.HeartbeatInterval heartbeat = settings.getHeartBeatInterval();
-        requirePositive(violations, heartbeat.getInitiatorInterval(), "heartBeatInterval.initiatorInterval");
-        requirePositive(violations, heartbeat.getAcceptorLowerBoundInterval(), "heartBeatInterval.acceptorLowerBoundInterval");
-        requirePositive(violations, heartbeat.getAcceptorUpperBoundInterval(), "heartBeatInterval.acceptorUpperBoundInterval");
-
         Duration lower = heartbeat.getAcceptorLowerBoundInterval();
         Duration upper = heartbeat.getAcceptorUpperBoundInterval();
         if (lower != null && upper != null && lower.compareTo(upper) > 0) {
@@ -111,9 +87,6 @@ public class FixSessionSettingsValidator {
 
     private static void validateScheduleSettings(FixSessionSettings settings, List<String> violations) {
         FixSessionSettings.SessionScheduleSettings schedule = settings.getSessionScheduleSettings();
-        requirePositive(violations, schedule.getOutsideSessionTimePreTriggerDelay(), "sessionScheduleSettings.outsideSessionTimePreTriggerDelay");
-        requirePositive(violations, schedule.getWithinSessionTimeCheckInterval(), "sessionScheduleSettings.withinSessionTimeCheckInterval");
-
         Duration preTrigger = schedule.getOutsideSessionTimePreTriggerDelay();
         Duration checkInterval = schedule.getWithinSessionTimeCheckInterval();
         if (preTrigger != null && checkInterval != null && preTrigger.compareTo(checkInterval) < 0) {
@@ -178,54 +151,9 @@ public class FixSessionSettingsValidator {
         return violations;
     }
 
-    private static void validateTimeouts(FixSessionSettings settings, List<String> violations) {
-        requirePositive(violations, settings.getLogInOrOutResponseTimeout(), "logInOrOutResponseTimeout");
-        requirePositive(violations, settings.getDisconnectMessagesFlushDeadline(), "disconnectMessagesFlushDeadline");
-        requireNonNegative(violations, settings.getResendRequestResponseTimeout(), "resendRequestResponseTimeout");
-        requireNonNegative(violations, settings.getSessionDownAlertDelay(), "sessionDownAlertDelay");
-    }
-
-    private static void validateCancelOnDisconnect(FixSessionSettings settings, List<String> violations) {
-        FixSessionSettings.CancelOnDisconnectSettings cod = settings.getCancelOnDisconnectSettings();
-        requirePositive(violations, cod.getCodTimeoutWindow(), "cancelOnDisconnectSettings.codTimeoutWindow");
-        if (cod.getCodTimeoutWindowScale() == null) {
-            violations.add("cancelOnDisconnectSettings.codTimeoutWindowScale must be set");
-        }
-        if (cod.getCancelOnDisconnectTypeFieldCode() <= 0) {
-            violations.add("cancelOnDisconnectSettings.cancelOnDisconnectTypeFieldCode must be a positive FIX tag");
-        }
-        if (cod.getCodTimeoutWindowFieldCode() <= 0) {
-            violations.add("cancelOnDisconnectSettings.codTimeoutWindowFieldCode must be a positive FIX tag");
-        }
-    }
-
-    private static void validateRttMeasurement(FixSessionSettings settings, List<String> violations) {
-        FixSessionSettings.RttMeasurementSettings rtt = settings.getRttMeasurementSettings();
-        // The estimator runs off heartbeat-driven TestRequests even when continuous probing is disabled, so the EMA
-        // window is always required; the probe interval is only relevant when continuous probing is enabled.
-        requirePositive(violations, rtt.getEmaTimeWindow(), "rttMeasurementSettings.emaTimeWindow");
-
-        Duration probeInterval = rtt.getProbeInterval();
-        if (probeInterval != null && (probeInterval.isZero() || probeInterval.isNegative())) {
-            violations.add("rttMeasurementSettings.probeInterval must be greater than zero when set");
-        }
-
-        Duration maxAcceptedRtt = rtt.getMaxAcceptedRtt();
-        // null accepts any RTT; any configured value must be strictly positive
-        if (maxAcceptedRtt != null && (maxAcceptedRtt.isZero() || maxAcceptedRtt.isNegative())) {
-            violations.add("rttMeasurementSettings.maxAcceptedRtt must be greater than zero when set");
-        }
-    }
-
     private static void validateHaSessionSettings(FixSessionSettings settings, List<String> violations) {
         FixSessionSettings.HaSessionSettings ha = settings.getHighAvailability();
-        if (ha.getReplicationMode() == null) {
-            violations.add("highAvailability.replicationMode must be set");
-        }
-        requireNonNegative(violations, ha.getReplicationAckTimeout(), "highAvailability.replicationAckTimeout");
-        if (ha.getReplicationQuorum() < 0) {
-            violations.add("highAvailability.replicationQuorum must not be negative");
-        } else if (ha.getReplicationQuorum() > 0 && ha.getReplicationMode() != null && !ha.getReplicationMode().isSync()) {
+        if (ha.getReplicationQuorum() > 0 && ha.getReplicationMode() != null && !ha.getReplicationMode().isSync()) {
             violations.add("highAvailability.replicationQuorum applies to a SYNC replicationMode only");
         }
         List<String> unencrypted = ha.getUnencryptedMessageTypes();
@@ -254,20 +182,5 @@ public class FixSessionSettingsValidator {
                     entry.getStartDay(), entry.getStartTime()));
         }
         return Optional.empty();
-    }
-
-    private static void requirePositive(List<String> violations, Duration value, String name) {
-        if (value == null || value.isZero() || value.isNegative()) {
-            violations.add(name + " must be set and greater than zero");
-        }
-    }
-
-    /**
-     * For the timeouts that {@link Duration#ZERO} turns off rather than leaves unset.
-     */
-    private static void requireNonNegative(List<String> violations, Duration value, String name) {
-        if (value == null || value.isNegative()) {
-            violations.add(name + " must be set and not negative");
-        }
     }
 }

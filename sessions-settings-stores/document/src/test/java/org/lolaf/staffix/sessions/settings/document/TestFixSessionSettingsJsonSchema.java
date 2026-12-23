@@ -216,6 +216,30 @@ class TestFixSessionSettingsJsonSchema {
         assertThat("10:10:11Z").doesNotMatch(pattern);
     }
 
+    @Test
+    void limitsAreTheOnesTheSettingsDeclare() throws IOException {
+        JsonNode properties = new ObjectMapper().readTree(FixSessionSettingsJsonSchemaGenerator.generateResolved(SOURCE_ROOTS))
+                .path("properties");
+
+        assertThat(properties.at("/maxMessagesResentPerRequest/minimum").intValue()).isZero();
+        assertThat(properties.at("/maxMessagesResentPerRequest").has("minimum")).isTrue();
+        assertThat(properties.at("/validationSettings/properties/maxMessageSize").has("exclusiveMinimum")).isTrue();
+        assertThat(properties.at("/logInOrOutResponseTimeout/x-staffix-exclusiveMinimum").asText()).isEqualTo("PT0S");
+        assertThat(properties.at("/sessionDownAlertDelay/x-staffix-minimum").asText()).isEqualTo("PT0S");
+        assertThat(properties.at("/heartBeatInterval/properties/initiatorInterval/x-staffix-exclusiveMinimum").asText()).isEqualTo("PT0S");
+    }
+
+    @Test
+    void onlyWhatADocumentMustHoldIsRequired() throws IOException {
+        JsonNode schema = new ObjectMapper().readTree(generateSchema());
+
+        assertThat(schema.path("required").toString()).isEqualTo("[\"fixSessionId\",\"fixSessionType\",\"schemaVersion\"]");
+        assertThat(schema.at("/properties/fixSessionId/required").toString())
+                .isEqualTo("[\"fixVersion\",\"name\",\"senderCompID\",\"targetCompID\"]");
+        assertThat(schema.at("/properties/sessionScheduleSettings/properties/sessionSchedules/items/required")).hasSize(4);
+        assertThat(schema.at("/properties/heartBeatInterval").has("required")).isFalse();
+    }
+
     /**
      * Every non-enum scalar also accepts a placeholder, so an editor does not flag one standing in a
      * typed field. Enums keep their exact declaration.

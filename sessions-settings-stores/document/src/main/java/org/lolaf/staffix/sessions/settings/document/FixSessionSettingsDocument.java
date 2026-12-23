@@ -15,11 +15,9 @@
  */
 package org.lolaf.staffix.sessions.settings.document;
 
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import lombok.*;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.session.*;
 
 import java.net.InetAddress;
@@ -55,12 +53,10 @@ public class FixSessionSettingsDocument {
      */
     @NotNull
     private Integer schemaVersion;
-    @Valid
     @NotNull
     private FixSessionId fixSessionId;
     @NotNull
     private FixSession.FixSessionType fixSessionType;
-    @Valid
     private HeartbeatInterval heartBeatInterval;
     private TimeUnit sendingTimeAccuracy;
 
@@ -91,18 +87,13 @@ public class FixSessionSettingsDocument {
     private String fixMessagesPipelineInstanceId;
     private String fixAlertsPublisherInstanceId;
     private Map<String, String> fixSessionPluginsInstanceIds;
-    @Valid
     private ValidationSettings validationSettings;
     private Boolean testingMode;
     private Duration disconnectMessagesFlushDeadline;
     private Duration sessionDownAlertDelay;
-    @Valid
     private CancelOnDisconnectSettings cancelOnDisconnectSettings;
-    @Valid
     private RttMeasurementSettings rttMeasurementSettings;
-    @Valid
     private HaSessionSettings highAvailability;
-    @Valid
     private SessionScheduleSettings sessionScheduleSettings;
     private Boolean messageEncodersDirectByteBuffers;
     private Boolean pooledMessageEncodersDirectByteBuffers;
@@ -171,10 +162,8 @@ public class FixSessionSettingsDocument {
         private Boolean detectGarbledMessages;
         private Duration maxSendingTime;
 
-        @Positive
         private Integer maxMessageSize;
 
-        @Positive
         private Integer requiredPeerMaxMessageSize;
     }
 
@@ -246,9 +235,9 @@ public class FixSessionSettingsDocument {
         private TimeZone timeZone;
         private Duration withinSessionTimeCheckInterval;
         @Singular
-        private List<@Valid ScheduleEntry> sessionSchedules;
+        private List<ScheduleEntry> sessionSchedules;
         @Singular
-        private List<@Valid NonStopScheduleEntry> nonStopSchedules;
+        private List<NonStopScheduleEntry> nonStopSchedules;
 
         @Data
         @Builder
