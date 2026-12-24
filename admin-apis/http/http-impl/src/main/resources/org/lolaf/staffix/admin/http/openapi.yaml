@@ -76,7 +76,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
   /v1/components:
     get:
-      summary: The messages loggers and session plugins the engine was built with
+      summary: The components the engine has now, by kind, and the stores holding those that can change
       description: >
         Introspection, not a stable contract: each settings object has its simple class name as type and the plain
         values of that class, which change with it. Values that look secret, and every headers value, are masked.
@@ -1571,17 +1571,58 @@ components:
           description: Its value is masked in the session's settings.
     Components:
       type: object
-      required: [messagesLoggers, sessionsPlugins]
+      description: Every kind is present, an empty list for one without a component.
+      required: [applicationFactories, sessionsSettingsStores, messagesStores, messagesLoggers, messagesPipelines, alertsPublishers, sessionsPlugins, adminApiExporters, highAvailability, componentsStores]
       properties:
+        applicationFactories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        sessionsSettingsStores:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        messagesStores:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        messagesPipelines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        alertsPublishers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        adminApiExporters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        highAvailability:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        componentsStores:
+          type: array
+          description: The stores a change to the components goes to.
+          items:
+            type: object
+            required: [instanceId, persistent]
+            properties:
+              instanceId:
+                type: string
+              persistent:
+                type: boolean
+                description: False when a change is lost once the engine restarts.
         messagesLoggers:
           type: array
           items:
-            $ref: '#/components/schemas/EmitterSettings'
+            $ref: '#/components/schemas/ComponentSettings'
         sessionsPlugins:
           type: array
           items:
             allOf:
-              - $ref: '#/components/schemas/EmitterSettings'
+              - $ref: '#/components/schemas/ComponentSettings'
               - type: object
                 required: [pluginTypes]
                 properties:
@@ -1590,13 +1631,16 @@ components:
                     description: The simple class names of the plugin types it serves, a wrapper's delegates included.
                     items:
                       type: string
-    EmitterSettings:
+    ComponentSettings:
       type: object
       required: [type]
       properties:
         type:
           type: string
           description: The settings' simple class name.
+        componentsStore:
+          type: string
+          description: The components store holding it; absent from a component that cannot change while the engine runs.
       additionalProperties: true
     ResetRequest:
       type: object

@@ -21,6 +21,7 @@ forced onto a management protocol you do not use.
 | `switchInitiatorSession(FixSessionId)` | move an initiator to another of its [targets](#switching-an-initiator-to-a-backup) |
 | `getInitiatorsTargets()` | each initiator's sessions, and the one it runs |
 | `getAcceptorsSessions()` | each acceptor's sessions |
+| `getComponents()`, `addComponent`, `replaceComponent`, `removeComponent` | see and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
 | `registerSessionLifecycleListener` / `unregister…` | be told as sessions come and go |
 
 **`AdminApiExporter`** is the SPI that publishes that contract over a transport. `JmxAdminApi` and `HttpAdminApi`
@@ -169,7 +170,7 @@ has every request and response body.
 
 | request | does |
 |---|---|
-| `GET components` | every component the engine was built with, by kind, with its type and settings, read-only; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
+| `GET components` | every component the engine has now, by kind, with its type and settings, read-only; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
 | `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 

@@ -145,7 +145,7 @@ final class ComponentChanges {
         startAndSave(component, store, definition, () -> {
             if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
                 List<String> replicas = runsSessions ? List.of() : usageTracker.usersOf(old);
-                requireNoLoss((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
+                requireMessagesKept((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
             }
         });
         registry.replace(old, component, new StoredComponent(definition, store.getInstanceId()));
@@ -153,8 +153,8 @@ final class ComponentChanges {
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
     }
 
-    private static void requireNoLoss(FixMessagesStore old, FixMessagesStore replacement, String name, List<FixSessionSettings> sessions,
-                                      List<String> replicas, boolean acceptMessagesLoss) {
+    private static void requireMessagesKept(FixMessagesStore old, FixMessagesStore replacement, String name, List<FixSessionSettings> sessions,
+                                            List<String> replicas, boolean acceptMessagesLoss) {
         boolean lossAccepted = acceptMessagesLoss && replicas.isEmpty();
         if (lossAccepted || isSameStorage(old, replacement, sessions.get(0).getFixSessionId())) {
             return;

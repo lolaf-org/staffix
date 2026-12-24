@@ -128,7 +128,7 @@ Optional methods, all with defaults:
 |---|---|
 | `getShortName` | the class name does not tell what the store is: a short name for the logs and alerts, such as `JDBC` |
 | `getUnderlyingStorageResourceDescription` | to name the resource in alerts and logs |
-| `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage |
+| `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage; or [replaced](#changing-it-while-the-engine-runs) without losing messages |
 | `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
 | `onSessionMeters` | the store records meters of its own |
 
@@ -171,6 +171,19 @@ class TestRedisFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTe
 
 Each test is a `protected` method: override one to adapt it, keeping `@Test`, or without `@Test` to skip it for a
 store that cannot meet it.
+
+## Changing it while the engine runs
+
+A message store, logger, messages pipeline, alerts publisher or session plugin can be
+[added, replaced or removed](components-stores.md#changing-components-while-the-engine-runs) while the engine runs. The
+engine starts and stops yours as at any other time, which asks two things of it:
+
+- **Two instances of the same id may run at once.** A replacement starts before the old one stops, which waits for the
+  last session using it. Do not hold alone what the other needs, such as a port, a file lock or an MBean name.
+- **`stop` releases everything**, threads and connections included: the application goes on without it.
+
+To be described by a [file](components-stores.md#the-file-store), its settings class needs a public static `builder()`
+with a method per field, named as the field, which Lombok's `@Builder` gives. Annotate secrets with `@Secret`.
 
 ## Registering it
 

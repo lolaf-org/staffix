@@ -33,6 +33,7 @@ import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
@@ -55,6 +56,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.Temporal;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +70,8 @@ import java.util.stream.Stream;
  * a {@code javaType}: calling its getters could have side effects. Each component's settings, those of a component it wraps included, carry their
  * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}. A {@link Secret}
  * is masked, and so is a setting named like one, for a component that does not declare its secrets.
+ *
+ * <p>A component that can change while the engine runs names the {@code componentsStore} holding it.
  */
 public final class ComponentsJson {
 
@@ -91,10 +95,16 @@ public final class ComponentsJson {
     public static ObjectNode of(AdminApi adminApi) {
         ObjectNode json = MAPPER.createObjectNode();
         List<InstanceProvider<?>> components = adminApi.getComponentsSettings();
+        Map<InstanceProvider<?>, String> storesIds = new IdentityHashMap<>();
+        adminApi.getComponents().forEach(component -> storesIds.put(component.getSettings(), component.getComponentsStoreInstanceId()));
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
-            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings)));
+            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, storesIds.get(settings))));
         });
+        ArrayNode stores = json.putArray("componentsStores");
+        adminApi.getComponentsStoresInstanceIds().forEach(id -> stores.addObject()
+                .put("instanceId", id)
+                .put("persistent", adminApi.isComponentsStorePersistent(id)));
         return json;
     }
 
@@ -112,12 +122,15 @@ public final class ComponentsJson {
         return kinds;
     }
 
-    private static JsonNode settings(InstanceProvider<?> settings) {
+    private static JsonNode settings(InstanceProvider<?> settings, @Nullable String componentsStoreId) {
         ObjectNode json = MAPPER.valueToTree(settings);
         redact(json);
         if (settings instanceof FixSessionsPluginSettings) {
             ArrayNode pluginTypes = json.putArray("pluginTypes");
             ((FixSessionsPluginSettings<?>) settings).getPluginTypes().forEach(type -> pluginTypes.add(type.getSimpleName()));
+        }
+        if (componentsStoreId != null) {
+            json.put("componentsStore", componentsStoreId);
         }
         return json;
     }

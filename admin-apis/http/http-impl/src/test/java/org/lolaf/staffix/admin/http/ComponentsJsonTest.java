@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
@@ -45,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -69,7 +71,7 @@ class ComponentsJsonTest {
 
         assertThat(json.fieldNames()).toIterable().containsExactly("applicationFactories", "sessionsSettingsStores",
                 "messagesStores", "messagesLoggers", "messagesPipelines", "alertsPublishers", "sessionsPlugins",
-                "adminApiExporters", "highAvailability");
+                "adminApiExporters", "highAvailability", "componentsStores");
         assertThat(json.get("messagesStores")).isEmpty();
         JsonNode adminApiExporter = json.get("adminApiExporters").get(0);
         assertThat(adminApiExporter.get("type").asText()).isEqualTo("HttpAdminApiSettings");
@@ -77,6 +79,24 @@ class ComponentsJsonTest {
         assertThat(adminApiExporter.get("port").asInt()).isEqualTo(8686);
         assertThat(adminApiExporter.get("apiToken").asText()).isEqualTo(SessionSettingsDocuments.MASK);
         assertThat(adminApiExporter.get("sslContext").isNull()).isTrue();
+    }
+
+    @Test
+    void tellsWhichStoreHoldsAComponentAndWhetherItKeepsChanges() {
+        FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
+        EngineComponent component = mock(EngineComponent.class);
+        doReturn(held).when(component).getSettings();
+        when(component.getComponentsStoreInstanceId()).thenReturn("files");
+        when(adminApi.getComponents()).thenReturn(List.of(component));
+        when(adminApi.getComponentsStoresInstanceIds()).thenReturn(List.of("memory", "files"));
+        when(adminApi.isComponentsStorePersistent("files")).thenReturn(true);
+
+        JsonNode json = componentsJson(List.of(held, HttpAdminApiSettings.builder().build()));
+
+        assertThat(json.get("messagesLoggers").get(0).get("componentsStore").asText()).isEqualTo("files");
+        assertThat(json.get("adminApiExporters").get(0).has("componentsStore")).isFalse();
+        assertThat(json.get("componentsStores").toString())
+                .isEqualTo("[{\"instanceId\":\"memory\",\"persistent\":false},{\"instanceId\":\"files\",\"persistent\":true}]");
     }
 
     @Test
