@@ -19,6 +19,7 @@ the module of every namespace you use; a namespace whose module is missing is si
 | namespace | module |
 |---|---|
 | `staffix.sessions-settings-stores-memory`, `-file`, `-jdbc` | `staffix-sessions-settings-store-memory-spring-boot`, `-file-`, `-jdbc-` |
+| `staffix.components-store-file` | `staffix-components-store-file-spring-boot`, see [Components stores](components-stores.md#in-spring-boot) |
 | `staffix.messages-stores-memory`, `-file`, `-jdbc` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-` |
 | `staffix.messages-loggers-slf4j`, `-file`, `-otlp` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-` |
 | `staffix.messages-pipelines-async` | `staffix-messages-pipeline-async-spring-boot` |
@@ -234,6 +235,7 @@ wired separately. `staffix-spring-boot-spi` defines the contribution points:
 | `FixAlertsPublisherSettingsContributor` | an alerts publisher |
 | `FixSessionsSettingsStoreSettingsContributor` | a session settings store |
 | `FixSessionsPluginSettingsContributor` | a session plugin |
+| `ComponentsStoreSettingsContributor` | a components store |
 | `AdminApiExporterSettingsContributor` | an admin API exporter |
 | `FixSessionSettingsPostProcessor` | a last pass over every session's settings before they are used |
 

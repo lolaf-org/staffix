@@ -40,7 +40,7 @@ public final class ComponentDocuments {
      */
     public static final String SCHEMA_VERSION = "schemaVersion";
     /**
-     * The version this staffix reads.
+     * The version this staffix writes. It reads the earlier ones too, upgraded as they are read.
      */
     public static final int CURRENT_SCHEMA_VERSION = 1;
     /**
@@ -74,9 +74,8 @@ public final class ComponentDocuments {
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
     public InstanceProvider<?> toSettings(JsonNode document, String source) {
-        requireCurrentVersion(document, source);
         return (InstanceProvider<?>) new SettingsBinder(types, resolvers, source)
-                .bindComponent(document, null, Set.of(SCHEMA_VERSION, TYPE), "");
+                .bindComponent(ComponentDocumentUpgrader.upgrade(document, source), null, Set.of(SCHEMA_VERSION, TYPE), "");
     }
 
     /**
@@ -98,11 +97,11 @@ public final class ComponentDocuments {
      * Hides the secrets of a document before it leaves the engine. A placeholder stays, unless it has a default.
      *
      * @param document a document this reads, which is not modified
-     * @return a copy with {@link #MASK} in place of each secret
-     * @throws IllegalArgumentException when it names no known component
+     * @return a copy with {@link #MASK} in place of each secret, at the current version
+     * @throws IllegalArgumentException when it names no known component, or is of a version this staffix cannot read
      */
     public ObjectNode mask(JsonNode document) {
-        return new DocumentSecrets(types).mask(document);
+        return new DocumentSecrets(types).mask(ComponentDocumentUpgrader.upgrade(document, "the document"));
     }
 
     /**
@@ -115,7 +114,19 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when none is stored, as for a new setting or a component of another type
      */
     public ObjectNode restoreSecrets(JsonNode document, JsonNode stored, String source) {
-        return new DocumentSecrets(types).restore(document, stored, source);
+        return new DocumentSecrets(types).restore(ComponentDocumentUpgrader.upgrade(document, source),
+                ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), source);
+    }
+
+    /**
+     * Gives the kind of a component, such as {@code messages-store}.
+     *
+     * @param settings the component's settings
+     * @throws IllegalArgumentException when they are not the settings of a component
+     */
+    public static String getKind(InstanceProvider<?> settings) {
+        return ComponentTypes.kindOf(settings.getClass()).orElseThrow(() ->
+                new IllegalArgumentException(settings.getClass().getName() + " is not the settings class of a component"));
     }
 
     /**
@@ -127,13 +138,5 @@ public final class ComponentDocuments {
      */
     public Optional<ObjectNode> getSchema(String type, boolean placeholders) {
         return ComponentSchemas.ofDocument(types.find(type, null), types, placeholders);
-    }
-
-    private static void requireCurrentVersion(JsonNode document, String source) {
-        JsonNode version = document.path(SCHEMA_VERSION);
-        if (!version.isIntegralNumber() || version.intValue() != CURRENT_SCHEMA_VERSION) {
-            throw new IllegalArgumentException(source + ": " + SCHEMA_VERSION + " must be " + CURRENT_SCHEMA_VERSION
-                    + ", the version this staffix reads" + (version.isMissingNode() ? "" : ", got " + version));
-        }
     }
 }

@@ -25,6 +25,7 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Dialect;
 import com.networknt.schema.dialect.Dialects;
 import com.networknt.schema.keyword.NonValidationKeyword;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -287,13 +288,19 @@ class TestComponentDocuments {
     }
 
     @Test
-    void anotherSchemaVersionIsRefused() throws IOException {
-        for (String version : List.of("", "schemaVersion: 2\n", "schemaVersion: one\n")) {
-            JsonNode document = YAML.readTree(version + "type: MemoryMessageStoreSettings");
-            assertThatThrownBy(() -> documents.toSettings(document, "doc"))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("doc: schemaVersion must be 1");
+    void aSchemaVersionThatCannotBeReadIsRefused() throws IOException {
+        JsonNode document = YAML.readTree("schemaVersion: 2\ntype: MemoryMessageStoreSettings");
+
+        for (ThrowingCallable use : List.<ThrowingCallable>of(() -> documents.toSettings(document, "doc"),
+                () -> documents.mask(document), () -> documents.restoreSecrets(document, document, "doc"))) {
+            assertThatThrownBy(use).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("schemaVersion is 2");
         }
+    }
+
+    @Test
+    void aComponentHasAKind() {
+        assertThat(ComponentDocuments.getKind(MemoryMessageStoreSettings.builder().build())).isEqualTo("messages-store");
+        assertThat(ComponentDocuments.getKind(MicrometerMonitoringManagerSettings.builder().build())).isEqualTo("session-plugin");
     }
 
     @Test

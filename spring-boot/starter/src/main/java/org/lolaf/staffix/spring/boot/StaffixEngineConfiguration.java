@@ -19,6 +19,7 @@ import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -54,6 +55,7 @@ public class StaffixEngineConfiguration {
                                                     ApplicationContext ctx,
                                                     SpringApplicationFactorySettings springApplicationFactorySettings,
                                                     ObjectProvider<FixSessionsSettingsStoreSettingsContributor> sessionsSettingsStoreContributors,
+                                                    ObjectProvider<ComponentsStoreSettingsContributor> componentsStoreContributors,
                                                     ObjectProvider<FixMessagesLoggerSettingsContributor> loggerContributors,
                                                     ObjectProvider<FixMessagesStoreSettingsContributor> storeContributors,
                                                     ObjectProvider<MessagesPipelineSettingsContributor> pipelineContributors,
@@ -142,6 +144,12 @@ public class StaffixEngineConfiguration {
 
         plugins.values().forEach(components::fixSessionsPlugin);
         b.componentsStore(components.build());
+
+        Map<String, ComponentsStoreSettings> componentsStores = new LinkedHashMap<>();
+        componentsStoreContributors.orderedStream()
+                .sorted(Comparator.comparingInt(ComponentsStoreSettingsContributor::order))
+                .forEach(c -> c.contribute(componentsStores));
+        componentsStores.values().forEach(b::componentsStore);
 
         return new ManagedFixEngine(b.build().instance().start(), Duration.ofSeconds(20));
     }

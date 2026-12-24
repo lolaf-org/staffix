@@ -29,7 +29,7 @@ built while writing this plugin; for the others, the generated environment test 
 | :- | :- |
 | `messages-store`, `messages-logger`, `messages-pipeline` | `docs/stores-and-loggers.md`, and `docs/async-queue-tuning.md` for the async pipeline |
 | `sessions-settings-store` | `docs/session-settings-stores.md`, and `docs/configuring-sessions.md` for what a session holds |
-| `components-store` | `docs/getting-started.md`, "The engine" |
+| `components-store` | `docs/components-stores.md` |
 | `session-plugin` | `docs/monitoring.md`, `docs/tracing.md`, `docs/session-plugins.md` |
 | `alerts-publisher` | `docs/alerting.md` |
 | `admin-api-exporter` | `docs/runtime-administration.md` |
@@ -70,9 +70,10 @@ gives the primos settings.
 ## Facts about a whole kind
 
 - **Where a component is declared in plain Java**: the kinds `messages-store`, `messages-logger`, `messages-pipeline`,
-  `alerts-publisher` and `session-plugin` in a components store, `MemoryComponentsStoreSettings`, given to
-  `FixEngineBuilder.componentsStore`; the others on `FixEngineBuilder` itself. Spring Boot's starter has a components
-  store of its own, filled from the properties.
+  `alerts-publisher` and `session-plugin` in a components store, given to
+  `FixEngineBuilder.componentsStore`: `MemoryComponentsStoreSettings`, or `FileComponentsStoreSettings` for YAML files.
+  The others are declared on `FixEngineBuilder` itself. Spring Boot's starter has a components store of its own, filled
+  from the properties.
 - **Replacing a messages store loses its sequence numbers and messages**: the new store starts empty, so the sessions
   start again at 1 unless the counterparty resets too. Switch at a sequence reset agreed with the counterparty.
 - **An environment that drops a component the sessions name** keeps one under that id, or the sessions it shares with

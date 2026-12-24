@@ -162,9 +162,10 @@ FixEngine engine = FixEngineBuilder.builder()
 ```
 
 The message stores, message loggers, [messages pipelines](stores-and-loggers.md#taking-io-off-the-session-thread),
-[alerts publishers](alerting.md) and [session plugins](session-plugins.md) are declared in a **components store**. The
-one in memory holds what you declare in code, and an engine without any does not start. An engine may have several, each
-under an instance id of its own; the ids of the components of one kind are then unique across them all.
+[alerts publishers](alerting.md) and [session plugins](session-plugins.md) are declared in a
+[**components store**](components-stores.md). The one in memory holds what you declare in code, and an engine without
+any does not start. An engine may have several, each under an instance id of its own; the ids of the components of one
+kind are then unique across them all.
 
 The quickstart registers the acceptor's components the same way, under `acceptor`. Then an initiator dials, and an
 acceptor listens for the sessions of the settings stores it targets:

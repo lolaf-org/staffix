@@ -26,6 +26,7 @@ and on its threads, and its message path does not allocate.
 - [Configuring a session](configuring-sessions.md): How do I declare a session, wire it to the engine's parts, and make it behave the way my counterparty expects?
 - [Acceptors and initiators](acceptors-and-initiators.md): How do I connect a session: reconnection, backup targets, TLS, I/O threads, socket options and stopping?
 - [Session settings stores](session-settings-stores.md): Where are my session settings kept, and how do I load them from YAML, the classpath or the environment?
+- [Components stores](components-stores.md): Where are my message stores, loggers and plugins declared, and how do I load them from YAML files?
 - [FIX versions and dictionaries](fix-versions-and-dictionaries.md): Which package do I depend on, how do I run several FIX versions at once, and how do I generate one from a counterparty's dictionary?
 - [Stores and loggers](stores-and-loggers.md): Where do my messages get persisted and logged, and how do I keep that off the latency path?
 - [Spring Boot](spring-boot.md): How do I declare the whole engine in `application.properties`?

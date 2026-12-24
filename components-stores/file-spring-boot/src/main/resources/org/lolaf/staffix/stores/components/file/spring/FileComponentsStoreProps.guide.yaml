@@ -1,0 +1,12 @@
+summary: >-
+  Declares the file components store in Spring Boot properties. Its components join those of the other properties.
+production:
+  - >-
+    Take directory from an environment variable. Unset, the engine has no file components store.
+  - >-
+    A name in a component's file, such as the dataSource of a JDBC store, is the name of a Spring bean.
+failures:
+  - symptom: >-
+      The start fails: multiple instance with the same id.
+    fix: >-
+      A file and a property declare a component of the same kind under the same instance id. Keep one of them.

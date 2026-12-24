@@ -384,6 +384,16 @@
             </dependency>
             <dependency>
                 <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-components-store-file-impl</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-components-store-file-spring-boot</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-components-store-memory-impl</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -785,6 +795,16 @@
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-sessions-settings-store-jdbc-spring-boot</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-components-store-file-impl</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-components-store-file-spring-boot</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
