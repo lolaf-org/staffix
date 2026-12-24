@@ -90,7 +90,7 @@ final class SettingsBinder {
             Object builder = newBuilder.invoke(null);
             Map<String, Setting> settings = Setting.of(settingsClass);
             document.fields().forEachRemaining(entry -> {
-                if (!ignored.contains(entry.getKey()) && !entry.getValue().isNull()) {
+                if (!ignored.contains(entry.getKey())) {
                     set(builder, settings, entry.getKey(), entry.getValue(), schema, path);
                 }
             });
@@ -110,7 +110,10 @@ final class SettingsBinder {
         if (setting == null) {
             throw refused(settingPath, "no such setting, there are " + new TreeSet<>(settings.keySet()));
         }
-        Object converted = convert(value, setting.getType(), schema, settingPath);
+        if (value.isNull() && !setting.isNullable()) {
+            throw refused(settingPath, "null is not one of its values, leave it out for its default");
+        }
+        Object converted = value.isNull() ? null : convert(value, setting.getType(), schema, settingPath);
         try {
             setting.set(builder, converted);
         } catch (InvocationTargetException e) {

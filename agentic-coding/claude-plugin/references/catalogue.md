@@ -77,6 +77,7 @@ property per builder method:
   `x-staffix-exclusiveMinimum` bound a duration, and `x-staffix-powerOfTwo` asks for a power of two. The engine refuses to
   be built with a value outside them.
 - `x-staffix-codeDefault`: the default is code, such as an executor the component creates.
+- `x-staffix-nullable`: null is a value too, which the description explains, and not the default.
 - `x-staffix-ref`: the setting names an object of that Java type (a `DataSource`, a callback): register it with
   `FixEngineBuilder.registerObject(ref, object)`, and give the settings the same `ObjectRef.of("<name>", <type>.class)`.
 - `x-staffix-javaType`: the setting is Java code, set in code, never in a file.

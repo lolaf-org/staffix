@@ -16,6 +16,7 @@
 package org.lolaf.staffix.components.document;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
@@ -26,11 +27,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Reads the documents of the components an engine can change while it runs: message stores and loggers, messages
- * pipelines, alerts publishers and session plugins.
+ * Reads and writes the documents of the components an engine can change while it runs: message stores and loggers,
+ * messages pipelines, alerts publishers and session plugins.
  *
- * <p>A document only holds what was set, and is itself what a store keeps: settings are never written back to one, so its
- * placeholders stay and a setting left out follows the default of the staffix version in use.
+ * <p>A document only holds what was set, so a setting left out follows the default of the staffix version in use. Keep the
+ * one settings were read from rather than writing them again, which would lose its placeholders.
  */
 public final class ComponentDocuments {
 
@@ -76,6 +77,21 @@ public final class ComponentDocuments {
         requireCurrentVersion(document, source);
         return (InstanceProvider<?>) new SettingsBinder(types, resolvers, source)
                 .bindComponent(document, null, Set.of(SCHEMA_VERSION, TYPE), "");
+    }
+
+    /**
+     * Writes settings built in code as the document that {@link #toSettings} reads equal ones from. What has its default
+     * value is left out, and secrets are written in clear: {@link #mask} hides them.
+     *
+     * @param settings the settings of a component documents describe
+     * @throws IllegalArgumentException when a document cannot hold them: settings of an unknown component, or a text
+     *                                  that would be read as a {@code ${...}} placeholder
+     */
+    public ObjectNode toDocument(InstanceProvider<?> settings) {
+        ObjectNode document = JsonNodeFactory.instance.objectNode().put(SCHEMA_VERSION, CURRENT_SCHEMA_VERSION);
+        new SettingsWriter(types, settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "'")
+                .writeComponent(document, settings, "");
+        return document;
     }
 
     /**

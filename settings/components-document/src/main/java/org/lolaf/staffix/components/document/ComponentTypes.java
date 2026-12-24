@@ -79,6 +79,20 @@ final class ComponentTypes {
         return found.get(0);
     }
 
+    /**
+     * @return what a document names a component by, which {@link #find} finds it from
+     * @throws IllegalArgumentException when it is not the settings class of a component documents describe
+     */
+    String nameOf(Class<?> settingsClass) {
+        if (!settingsClasses.contains(settingsClass)) {
+            throw new IllegalArgumentException(settingsClass.getName() + " is not the settings class of a component on the"
+                    + " classpath, which has " + names(null));
+        }
+        boolean shared = settingsClasses.stream()
+                .anyMatch(other -> other != settingsClass && other.getSimpleName().equals(settingsClass.getSimpleName()));
+        return shared ? settingsClass.getName() : settingsClass.getSimpleName();
+    }
+
     List<String> names(@Nullable String kind) {
         return ofKind(kind).map(Class::getSimpleName).distinct().sorted().collect(Collectors.toList());
     }

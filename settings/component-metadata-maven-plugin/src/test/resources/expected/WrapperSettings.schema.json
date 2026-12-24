@@ -60,7 +60,8 @@
       "format": "duration",
       "pattern": "^[-+]?P(?!$)(?:[-+]?\\d+D)?(?:T(?=[-+]?\\d)(?:[-+]?\\d+H)?(?:[-+]?\\d+M)?(?:[-+]?\\d+(?:[.,]\\d+)?S)?)?$",
       "description": "ISO-8601 duration, e.g. PT10S, PT1H30M, P2DT3H, PT0.0000015S",
-      "default": "PT1S"
+      "default": "PT1S",
+      "x-staffix-nullable": true
     },
     "rollTime": {
       "type": "string",

@@ -39,6 +39,7 @@ class ComponentSchemas {
     private static final Set<String> SCALAR_TYPES = Set.of("string", "integer", "number", "boolean");
     private static final String PLACEHOLDER_PATTERN = ".*\\$\\{[^}]+}.*";
     private static final String JAVA_TYPE = "x-staffix-javaType";
+    private static final String NULLABLE = "x-staffix-nullable";
     private static final String KIND = "x-staffix-kind";
     private static final String DEFINITIONS = "$defs";
     private static final String PROPERTIES = "properties";
@@ -111,7 +112,15 @@ class ComponentSchemas {
                 setting.set(nested, setting((ObjectNode) setting.get(nested), types, placeholders));
             }
         }
-        return placeholders && isWidenableScalar(setting) ? withPlaceholder(setting) : setting;
+        List<ObjectNode> alternatives = new ArrayList<>();
+        if (placeholders && isWidenableScalar(setting)) {
+            alternatives.add(JsonNodeFactory.instance.objectNode().put(TYPE, STRING).put("pattern", PLACEHOLDER_PATTERN)
+                    .put("description", "A ${...} placeholder, resolved when the document is read"));
+        }
+        if (setting.has(NULLABLE)) {
+            alternatives.add(JsonNodeFactory.instance.objectNode().put(TYPE, "null"));
+        }
+        return alternatives.isEmpty() ? setting : withAlternatives(setting, alternatives);
     }
 
     private static ObjectNode nestedComponent(ObjectNode setting, ComponentTypes types) {
@@ -132,16 +141,14 @@ class ComponentSchemas {
         return SCALAR_TYPES.contains(type.asText()) && !setting.has("enum");
     }
 
-    private static ObjectNode withPlaceholder(ObjectNode setting) {
+    private static ObjectNode withAlternatives(ObjectNode setting, List<ObjectNode> alternatives) {
         ObjectNode widened = JsonNodeFactory.instance.objectNode();
-        ObjectNode placeholder = JsonNodeFactory.instance.objectNode().put(TYPE, STRING).put("pattern", PLACEHOLDER_PATTERN)
-                .put("description", "A ${...} placeholder, resolved when the document is read");
-        for (String annotation : List.of("description", "default", "writeOnly")) {
+        for (String annotation : List.of("description", "default", "writeOnly", NULLABLE)) {
             if (setting.has(annotation)) {
                 widened.set(annotation, setting.remove(annotation));
             }
         }
-        widened.putArray("anyOf").add(setting).add(placeholder);
+        widened.putArray("anyOf").add(setting).addAll(alternatives);
         return widened;
     }
 }

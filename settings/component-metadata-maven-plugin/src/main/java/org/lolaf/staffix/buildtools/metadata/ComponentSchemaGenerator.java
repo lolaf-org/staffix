@@ -95,6 +95,9 @@ public class ComponentSchemaGenerator {
                 }
             } else {
                 JsonTypes.putDefault(property, value, isNestedSettings(field.getType()));
+                if (isNullable(field)) {
+                    property.put("x-staffix-nullable", true);
+                }
             }
             properties.set(field.getName(), property);
         }
@@ -270,8 +273,12 @@ public class ComponentSchemaGenerator {
      */
     private static boolean isRequired(Field field) {
         return !field.getType().isPrimitive() && isNullMarked(field.getDeclaringClass())
-                && JsonTypes.annotation(field.getAnnotatedType().getAnnotations(), NULLABLE).isEmpty()
-                && JsonTypes.annotation(field.getAnnotations(), NULLABLE).isEmpty();
+                && !isNullable(field);
+    }
+
+    private static boolean isNullable(Field field) {
+        return JsonTypes.annotation(field.getAnnotatedType().getAnnotations(), NULLABLE).isPresent()
+                || JsonTypes.annotation(field.getAnnotations(), NULLABLE).isPresent();
     }
 
     private static boolean isNullMarked(Class<?> type) {

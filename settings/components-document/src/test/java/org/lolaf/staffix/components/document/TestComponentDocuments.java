@@ -36,6 +36,9 @@ import org.lolaf.staffix.api.logging.LogObfuscator;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
+import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
+import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.stores.loggers.demux.DemuxMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
@@ -43,6 +46,7 @@ import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
+import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -55,6 +59,7 @@ import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class TestComponentDocuments {
 
@@ -117,6 +122,67 @@ class TestComponentDocuments {
 
         assertThat(read.keySet()).containsExactlyInAnyOrderElementsOf(described);
         assertThat(read.values()).allMatch(setting -> isData(setting.getType()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("oneOfEach")
+    void everySettingIsWrittenAndReadBack(String yaml) {
+        Class<?> settingsClass = new ComponentTypes().find(document(yaml).get("type").textValue(), null);
+        InstanceProvider<?> settings = (InstanceProvider<?>) NonDefaultSettings.of(settingsClass);
+
+        ObjectNode document = documents.toDocument(settings);
+
+        assertThat(document.fieldNames()).toIterable().startsWith("schemaVersion", "type").containsAll(Setting.of(settingsClass).keySet());
+        assertThat(documents.toSettings(document, "doc")).usingRecursiveComparison().isEqualTo(settings);
+    }
+
+    @ParameterizedTest
+    @MethodSource("oneOfEach")
+    void whatHasItsDefaultIsNotWritten(String yaml) {
+        assertThat(documents.toDocument(read(yaml))).isEqualTo(document(yaml));
+    }
+
+    @Test
+    void nullIsWrittenAndReadWhereItIsNotTheDefault() {
+        AsyncMessagesPipelineSettings pipeline = AsyncMessagesPipelineSettings.builder()
+                .queue(AsyncQueueSettings.builder().directory("/tmp/queue").build())
+                .storeReader(StoreReaderSettings.builder().flushPendingMessagesOnStartupDelay(null).build())
+                .build();
+
+        ObjectNode document = documents.toDocument(pipeline);
+
+        assertThat(document).isEqualTo(document("type: AsyncMessagesPipelineSettings\nqueue: { directory: /tmp/queue }"
+                + "\nstoreReader: { flushPendingMessagesOnStartupDelay: null }"));
+        assertThat(errors("AsyncMessagesPipelineSettings", true, document)).isEmpty();
+        assertThat(errors("AsyncMessagesPipelineSettings", false, document)).isEmpty();
+        assertThat(documents.toSettings(document, "doc")).usingRecursiveComparison().isEqualTo(pipeline);
+    }
+
+    @Test
+    void nullIsRefusedWhereItIsNoValue() {
+        refused("type: MemoryMessageStoreSettings\ninstanceId: null", "doc at instanceId: null is not one of its values");
+        assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\ninstanceId: null"))).isNotEmpty();
+        assertThatThrownBy(() -> documents.toDocument(Slf4jMessagesLoggerSettings.builder().instanceId("audit").logInTemplate(null).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Slf4jMessagesLoggerSettings 'audit' at logInTemplate: null is not one of its values");
+    }
+
+    @Test
+    void textThatWouldBeReadAsAPlaceholderIsNotWritten() {
+        OtelTracingSettings settings = OtelTracingSettings.builder().otlpEndpointUrl("http://collector:4318")
+                .headers(Map.of("Authorization", "s3cret${")).build();
+
+        assertThatThrownBy(() -> documents.toDocument(settings))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("OtelTracingSettings 'default' at headers.Authorization: its value holds ${")
+                .hasMessageNotContaining("s3cret");
+    }
+
+    @Test
+    void onlyAComponentIsWritten() {
+        assertThatThrownBy(() -> documents.toDocument(mock(InstanceProvider.class)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("is not the settings class of a component on the classpath");
     }
 
     private static boolean isData(Type type) {
