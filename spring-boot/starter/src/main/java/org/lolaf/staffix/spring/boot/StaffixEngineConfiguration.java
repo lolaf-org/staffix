@@ -28,6 +28,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.application.factories.spring.SpringApplicationFactorySettings;
 import org.lolaf.staffix.spring.boot.props.StaffixProperties;
 import org.lolaf.staffix.spring.boot.spi.*;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.ApplicationContext;
@@ -109,34 +110,38 @@ public class StaffixEngineConfiguration {
             b.fixSessionsSettingsStore(wrapped);
         });
 
+        MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder components = MemoryComponentsStoreSettings.builder()
+                .configValueResolvers(SpringConfigValueResolvers.of(ctx, ctx.getEnvironment(), List.of()));
+
         Map<String, FixMessagesStoreSettings> stores = new LinkedHashMap<>();
         storeContributors.orderedStream()
                 .sorted(Comparator.comparingInt(FixMessagesStoreSettingsContributor::order))
                 .forEach(c -> c.contribute(stores));
-        stores.values().forEach(b::fixMessagesStore);
+        stores.values().forEach(components::fixMessagesStore);
 
         Map<String, FixMessagesLoggerSettings> loggers = new LinkedHashMap<>();
         loggerContributors.orderedStream()
                 .sorted(Comparator.comparingInt(FixMessagesLoggerSettingsContributor::order))
                 .forEach(c -> c.contribute(loggers));
-        loggers.values().forEach(b::fixMessagesLogger);
+        loggers.values().forEach(components::fixMessagesLogger);
 
         Map<String, MessagesPipelineSettings> pipelines = new LinkedHashMap<>();
         pipelineContributors.orderedStream().forEach(c -> c.contribute(pipelines));
-        pipelines.values().forEach(b::messagesPipeline);
+        pipelines.values().forEach(components::messagesPipeline);
 
         Map<String, FixAlertsPublisherSettings> alertsPublishers = new LinkedHashMap<>();
         alertsPublisherContributors.orderedStream()
                 .sorted(Comparator.comparingInt(FixAlertsPublisherSettingsContributor::order))
                 .forEach(c -> c.contribute(alertsPublishers));
-        alertsPublishers.values().forEach(b::fixAlertsPublisher);
+        alertsPublishers.values().forEach(components::fixAlertsPublisher);
 
         Map<String, FixSessionsPluginSettings<?>> plugins = new LinkedHashMap<>();
         pluginContributors.orderedStream()
                 .sorted(Comparator.comparingInt(FixSessionsPluginSettingsContributor::order))
                 .forEach(c -> c.contribute(plugins));
 
-        plugins.values().forEach(b::fixSessionsPlugin);
+        plugins.values().forEach(components::fixSessionsPlugin);
+        b.componentsStore(components.build());
 
         return new ManagedFixEngine(b.build().instance().start(), Duration.ofSeconds(20));
     }

@@ -28,6 +28,7 @@ import org.lolaf.staffix.api.session.RttMeasurement;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -82,16 +83,17 @@ class TestFixRttMeasurement extends AbstractFixTests {
         slowInitiatorLogger = new SlowLogger();
         initiatorLogger = slowInitiatorLogger;
         initiatorFixEngine = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(slowInitiatorMessagesStore)
-                        .build())
-                .clearFixMessagesLoggers()
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
-                        .testingLogger(slowInitiatorLogger)
-                        .build())
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
-                        .mock(initiatorMonitoringManager)
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(slowInitiatorMessagesStore)
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
+                                .testingLogger(slowInitiatorLogger)
+                                .build())
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
+                                .mock(initiatorMonitoringManager)
+                                .build())
                         .build())
                 .build()
                 .instance().start();

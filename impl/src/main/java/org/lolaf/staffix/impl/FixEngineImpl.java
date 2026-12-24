@@ -25,6 +25,8 @@ import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -112,16 +114,24 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.sessionLifecycleListeners = new CopyOnWriteArraySet<>();
         this.fixSessionRegistry = new FixSessionRegistryImpl();
         this.settingsChangesLock = new Object();
-        ComponentsSettingsValidator.validate(componentsSettings(fixEngineBuilder.getFixMessagesStores(),
-                fixEngineBuilder.getFixMessagesLoggers(), fixEngineBuilder.getMessagesPipelines(),
-                fixEngineBuilder.getFixAlertsPublishers(), fixEngineBuilder.getFixSessionsPlugins()), objects);
+        ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getComponentsStores(), "ComponentsStores");
+        if (fixEngineBuilder.getComponentsStores().isEmpty()) {
+            throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + ComponentsStoreSettings.class.getSimpleName());
+        }
+        DeclaredComponents declared = new DeclaredComponents(fixEngineBuilder.getComponentsStores().stream()
+                .flatMap(settings -> settings.instance(objects).load().stream())
+                .map(ComponentDefinition::getSettings)
+                .collect(Collectors.toList()));
+        ComponentsSettingsValidator.validate(componentsSettings(declared.getFixMessagesStores(),
+                declared.getFixMessagesLoggers(), declared.getMessagesPipelines(),
+                declared.getFixAlertsPublishers(), declared.getFixSessionsPlugins()), objects);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
         if (fixApplicationFactories.isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixApplicationFactorySettings.class.getSimpleName());
         }
-        ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixMessagesStores(), "FixMessagesStores");
-        this.fixMessagesStores = new ComponentRegistry<>(fixEngineBuilder.getFixMessagesStores(), objects);
+        ensureUniqueInstanceIdsAreProvided(declared.getFixMessagesStores(), "FixMessagesStores");
+        this.fixMessagesStores = new ComponentRegistry<>(declared.getFixMessagesStores(), objects);
         if (fixMessagesStores.isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixMessagesStoreSettings.class.getSimpleName());
         }
@@ -131,17 +141,17 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         if (fixSessionsSettingsStores.isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixSessionsSettingsStoreSettings.class.getSimpleName());
         }
-        ensurePluginsUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixSessionsPlugins());
-        this.fixSessionsPlugins = new ComponentRegistry<>(fixEngineBuilder.getFixSessionsPlugins(), objects);
-        ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixMessagesLoggers(), "FixMessagesLoggers");
-        this.fixMessagesLoggers = new ComponentRegistry<>(fixEngineBuilder.getFixMessagesLoggers(), objects);
-        ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getMessagesPipelines(), "MessagesPipelines");
-        this.messagesPipelines = new ComponentRegistry<>(fixEngineBuilder.getMessagesPipelines(), objects);
+        ensurePluginsUniqueInstanceIdsAreProvided(declared.getFixSessionsPlugins());
+        this.fixSessionsPlugins = new ComponentRegistry<>(declared.getFixSessionsPlugins(), objects);
+        ensureUniqueInstanceIdsAreProvided(declared.getFixMessagesLoggers(), "FixMessagesLoggers");
+        this.fixMessagesLoggers = new ComponentRegistry<>(declared.getFixMessagesLoggers(), objects);
+        ensureUniqueInstanceIdsAreProvided(declared.getMessagesPipelines(), "MessagesPipelines");
+        this.messagesPipelines = new ComponentRegistry<>(declared.getMessagesPipelines(), objects);
         if (messagesPipelines.find(InstanceProvider.DEFAULT_INSTANCE_ID).isEmpty()) {
             messagesPipelines.addBuiltIn(new DirectMessagesPipelines());
         }
-        ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixAlertsPublishers(), "FixAlertsPublishers");
-        this.fixAlertsPublishers = new ComponentRegistry<>(fixEngineBuilder.getFixAlertsPublishers(), objects);
+        ensureUniqueInstanceIdsAreProvided(declared.getFixAlertsPublishers(), "FixAlertsPublishers");
+        this.fixAlertsPublishers = new ComponentRegistry<>(declared.getFixAlertsPublishers(), objects);
         this.probesListeners = new ProbesListeners();
         this.probesManager = new ProbesManager(fixEngineBuilder.getInstanceId(), Clock.systemUTC(), probesListeners);
         this.adminApiExporter = fixEngineBuilder.getAdminApiExporter() != null ? fixEngineBuilder.getAdminApiExporter().instance(objects) : null;

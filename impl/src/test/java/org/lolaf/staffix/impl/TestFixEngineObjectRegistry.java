@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 
@@ -38,10 +39,12 @@ class TestFixEngineObjectRegistry {
 
     private static FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine(PublisherSettings publisherSettings) {
         return FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixAlertsPublisher(publisherSettings)
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
-                .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build())
-                .fixAlertsPublisher(publisherSettings);
+                .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build());
     }
 
     @Test

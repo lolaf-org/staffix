@@ -26,7 +26,9 @@ import org.lolaf.staffix.api.session.FixSessionId.FixSessionIdBuilder;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
+import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
@@ -56,12 +58,18 @@ class TestFixInitiatorSwitch extends AbstractFixTests {
     void setupBackupSessions() {
         // one store per session id, as in production: the testing store is a single instance shared by all sessions
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(initiatorLogger).build())
+                        .build())
                 .build();
         acceptorFixEngineBuilder = acceptorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(acceptorLogger).build())
+                        .build())
                 .build();
         // test classes run concurrently in one JVM, and IO threads are named after the initiator
         fixInitiatorBuilder = fixInitiatorBuilder.toBuilder()

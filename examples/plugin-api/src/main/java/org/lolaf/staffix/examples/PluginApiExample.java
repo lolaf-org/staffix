@@ -43,6 +43,7 @@ import org.lolaf.staffix.fix44.fields.EmailThreadID;
 import org.lolaf.staffix.fix44.fields.EmailType;
 import org.lolaf.staffix.fix44.fields.Subject;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import picocli.CommandLine;
 
 import java.time.Duration;
@@ -115,14 +116,18 @@ public class PluginApiExample extends FixExamplesBase implements Callable<Intege
                 sid -> Collections.emptyMap(),
                 sid -> Collections.emptyMap());
 
-        // The plugin is registered on the engine, like a store or a logger, and named by the sessions that want it
+        // The plugin is declared in a components store, like a message store or a logger, here one of its own beside
+        // that of the other components, and named by the sessions that want it
         // in getFixSessionSetting below. One instance serves every session: it is asked per session for a
         // per-session plugin, and declines the sessions that do not send Email — which here is the acceptor's.
-        engineBuilder.fixSessionsPlugin(StampingFixSessionsPluginSettings.builder()
-                .instanceId(STAMPING_PLUGIN_INSTANCE_ID)
-                .stampedMessageType(MessageTypes.Email.code())
-                .stampFieldCode(stampFieldCode)
-                .stampSource(SENDING_DESK_STAMP)
+        engineBuilder.componentsStore(MemoryComponentsStoreSettings.builder()
+                .instanceId("plugins")
+                .fixSessionsPlugin(StampingFixSessionsPluginSettings.builder()
+                        .instanceId(STAMPING_PLUGIN_INSTANCE_ID)
+                        .stampedMessageType(MessageTypes.Email.code())
+                        .stampFieldCode(stampFieldCode)
+                        .stampSource(SENDING_DESK_STAMP)
+                        .build())
                 .build());
         // called on the producing thread, from every session that has the plugin, so it must be
         // thread-safe: reading a thread local is, by construction

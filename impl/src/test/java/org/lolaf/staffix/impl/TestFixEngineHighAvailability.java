@@ -44,7 +44,9 @@ import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
 import org.lolaf.staffix.fix44.fields.Subject;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
+import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingHaSettings;
@@ -417,7 +419,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         when(((FixEngineMonitoringManager) monitoring).engineContext(any())).thenReturn(engineMeters);
         when(engineMeters.getMeterDescriptors()).thenReturn(List.of(role));
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                        .build())
                 .build();
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.build());
@@ -433,7 +437,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     @Test
     void theHighAvailabilityGetsComponentProbesTheEngineEvaluatesAndPublishesToThePublisherItNames() {
         TestingFixAlertsPublisherSettings alerts = TestingFixAlertsPublisherSettings.builder().instanceId("alerts").build();
-        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder().fixAlertsPublisher(alerts).build();
+        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("alerting").fixAlertsPublisher(alerts).build())
+                .build();
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.fixAlertsPublisherInstanceId("alerts").build());
         AdminApi admin = (AdminApi) initiatorFixEngine;
@@ -512,7 +518,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         when(monitoring.matchesPluginClass(FixSessionsMonitoringManager.class)).thenReturn(true);
         doReturn(Optional.of(plugin)).when(monitoring).onSessionCreated(any(), any(), any(), any(), any());
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                        .build())
                 .build();
         withHighAvailability();
 
@@ -607,11 +615,14 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     @Test
     void theProbesOfAStoreOpenedForAReplicaAreEvaluatedWhileItRuns() {
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(initiatorMessagesStore)
-                        .probe(Probe.builder().name("store-queue").description("Store queue full")
-                                .evaluator(() -> Optional.of(Alert.major("full"))).build())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(initiatorMessagesStore)
+                                .probe(Probe.builder().name("store-queue").description("Store queue full")
+                                        .evaluator(() -> Optional.of(Alert.major("full"))).build())
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(initiatorLogger).build())
                         .build())
                 .build();
         withStandbyHighAvailability();

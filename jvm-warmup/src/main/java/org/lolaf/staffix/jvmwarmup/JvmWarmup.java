@@ -32,6 +32,7 @@ import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
 import org.lolaf.staffix.api.FixInitiatorTarget;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -44,6 +45,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixApplVerID;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -176,6 +178,10 @@ public final class JvmWarmup {
             }
         }
 
+        private static <S> List<S> ofKind(Class<S> kind, List<InstanceProvider<?>> settings) {
+            return settings.stream().filter(kind::isInstance).map(kind::cast).collect(Collectors.toList());
+        }
+
         @Override
         public void run() {
             runner = Thread.currentThread();
@@ -190,15 +196,21 @@ public final class JvmWarmup {
                 FixEngineBuilder sourceBuilder = options.getFixEngineBuilder() != null
                         ? options.getFixEngineBuilder()
                         : FixEngineBuilder.builder()
-                        .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build())
-                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder()
-                                .logIncoming(false).logOutgoing(false).build())
+                        .componentsStore(MemoryComponentsStoreSettings.builder()
+                                .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build())
+                                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder()
+                                        .logIncoming(false).logOutgoing(false).build())
+                                .build())
                         .build();
 
-                List<? extends FixMessagesStoreSettings> storeSettings = sourceBuilder.getFixMessagesStores();
-                List<? extends FixMessagesLoggerSettings> loggerSettings = sourceBuilder.getFixMessagesLoggers();
-                List<? extends FixAlertsPublisherSettings> alertsPublisherSettings = sourceBuilder.getFixAlertsPublishers();
-                List<? extends FixSessionsPluginSettings<?>> pluginSettings = sourceBuilder.getFixSessionsPlugins();
+                List<InstanceProvider<?>> declaredSettings = sourceBuilder.getComponentsStores().stream()
+                        .flatMap(store -> store.instance(sourceBuilder.getObjectRegistry()).load().stream())
+                        .map(ComponentDefinition::getSettings)
+                        .collect(Collectors.toList());
+                List<FixMessagesStoreSettings> storeSettings = ofKind(FixMessagesStoreSettings.class, declaredSettings);
+                List<FixMessagesLoggerSettings> loggerSettings = ofKind(FixMessagesLoggerSettings.class, declaredSettings);
+                List<FixAlertsPublisherSettings> alertsPublisherSettings = ofKind(FixAlertsPublisherSettings.class, declaredSettings);
+                List<FixSessionsPluginSettings> pluginSettings = ofKind(FixSessionsPluginSettings.class, declaredSettings);
 
                 Map<Class<? extends FixSessionsPlugin<?>>, String> pluginInstanceIds = new LinkedHashMap<>();
                 for (FixSessionsPluginSettings<?> ps : pluginSettings) {
@@ -211,7 +223,7 @@ public final class JvmWarmup {
                 int componentsPairsCount = Math.max(pluginSettings.size(),
                         Math.max(storeSettings.size(), Math.max(1, loggerSettings.size())));
                 // the other pairs name no pipeline, so go through the default one
-                List<String> namedPipelineInstanceIds = sourceBuilder.getMessagesPipelines().stream()
+                List<String> namedPipelineInstanceIds = ofKind(MessagesPipelineSettings.class, declaredSettings).stream()
                         .map(MessagesPipelineSettings::getInstanceId)
                         .filter(instanceId -> !InstanceProvider.DEFAULT_INSTANCE_ID.equals(instanceId))
                         .collect(Collectors.toList());
@@ -302,10 +314,13 @@ public final class JvmWarmup {
 
                 FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engineBuilder = sourceBuilder.toBuilder();
                 if (!namedPipelineInstanceIds.isEmpty()) {
-                    engineBuilder.fixMessagesStore(new DroppingMessagesStore.Settings());
+                    MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder dropping = MemoryComponentsStoreSettings.builder()
+                            .instanceId("jvm-warmup")
+                            .fixMessagesStore(new DroppingMessagesStore.Settings());
                     if (!loggerSettings.isEmpty()) {
-                        engineBuilder.fixMessagesLogger(new DroppingMessagesLogger.Settings());
+                        dropping.fixMessagesLogger(new DroppingMessagesLogger.Settings());
                     }
+                    engineBuilder.componentsStore(dropping.build());
                 }
                 engine = engineBuilder
                         .instanceId(options.getAcceptorInstanceId())

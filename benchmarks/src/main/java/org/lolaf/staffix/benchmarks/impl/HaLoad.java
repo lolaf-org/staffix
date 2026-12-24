@@ -247,7 +247,8 @@ public class HaLoad {
             acceptors.fixSessionSetting(session(acceptorId(name(i)), FixSession.FixSessionType.ACCEPTOR, APPLICATION, mode,
                     messageEncryption.getUnencryptedMessageTypes()));
         }
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = engine(nodeId, storage.settings())
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = (monitoring.isEnabled()
+                ? engine(nodeId, storage.settings(), HaPair.monitoringSettings()) : engine(nodeId, storage.settings()))
                 .objectRegistry(storage.objects())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
                         .application(APPLICATION, new StaffixEngine.AcceptorApplication()).build())
@@ -262,7 +263,7 @@ public class HaLoad {
                         .leaderElection(StaticLeaderElection.Settings.builder().role(role).leaderId("a").build())
                         .build());
         if (monitoring.isEnabled()) {
-            engine.registerObject(HaPair.METERS, meters).fixSessionsPlugin(HaPair.monitoringSettings());
+            engine.registerObject(HaPair.METERS, meters);
         }
         return start(engine.build().instance());
     }

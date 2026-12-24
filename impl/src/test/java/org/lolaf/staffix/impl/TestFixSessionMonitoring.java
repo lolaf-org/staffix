@@ -31,6 +31,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.mockito.Mockito;
 
@@ -96,8 +97,10 @@ class TestFixSessionMonitoring extends AbstractFixTests {
         initiatorFixEngine.stop(Deadline.unlimited());
         initiatorFixEngine = initiatorFixEngineBuilder
                 .toBuilder()
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
-                        .mock(initiatorFixSessionMonitoringManager)
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
+                                .mock(initiatorFixSessionMonitoringManager)
+                                .build())
                         .build())
                 .build()
                 .instance().start();
@@ -106,8 +109,10 @@ class TestFixSessionMonitoring extends AbstractFixTests {
         acceptorFixEngine.stop(Deadline.unlimited());
         acceptorFixEngine = acceptorFixEngineBuilder
                 .toBuilder()
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
-                        .mock(acceptorFixSessionMonitoringManager)
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
+                                .mock(acceptorFixSessionMonitoringManager)
+                                .build())
                         .build())
                 .build()
                 .instance().start();

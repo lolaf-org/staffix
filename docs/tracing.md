@@ -25,15 +25,17 @@ Three artifacts: the plugin, a sender for the spans, and the API the plugin buil
 **One sender is required.** Without one the engine fails at start with "No HttpSenderProvider found". Which HTTP
 client a sender publishes through is covered in [Choosing an HTTP client](http-clients.md#traces).
 
-Register the plugin on the engine:
+Declare the plugin in [a components store](getting-started.md#the-engine) of the engine:
 
 ```java
 FixEngineBuilder.builder()
-        .fixSessionsPlugin(OtelTracingSettings.builder()
-                .instanceId("tracing")
-                .otlpEndpointUrl("http://localhost:4318")
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(OtelTracingSettings.builder()
+                        .instanceId("tracing")
+                        .otlpEndpointUrl("http://localhost:4318")
+                        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
+                        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+                        .build())
                 .build())
         // …
 ```

@@ -270,6 +270,12 @@
         </dependency>
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-components-store-memory-impl</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-sessions-settings-store-memory-impl</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>

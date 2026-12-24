@@ -275,11 +275,14 @@ a role it does not apply to:
 
 ## Binding a publisher
 
-A publisher is registered on the engine, like a store or a logger, and a session names the one it uses:
+A publisher is declared in [a components store](getting-started.md#the-engine), like a message store or a logger, and a
+session names the one it uses:
 
 ```java
 FixEngineBuilder.builder()
-        .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId("alerts").build())
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId("alerts").build())
+                .build())
         // ...
         .build();
 

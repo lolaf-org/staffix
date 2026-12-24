@@ -44,8 +44,10 @@ import org.lolaf.staffix.fix44.encoders.MarketDataRequestRejectEncoder;
 import org.lolaf.staffix.fix44.fields.Subject;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
+import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 
@@ -344,8 +346,11 @@ class TestFixMessagesSending extends AbstractFixTests {
     private void restartAcceptorEngineWithAStorePerSession() {
         acceptorFixEngine.stop(Deadline.of(ENGINE_STOP_DEADLINE));
         acceptorFixEngine = acceptorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(acceptorLogger).build())
+                        .build())
                 .build()
                 .instance().start();
         fixAcceptor = acceptorFixEngine.newAcceptor(fixAcceptorBuilder);
@@ -500,9 +505,12 @@ class TestFixMessagesSending extends AbstractFixTests {
         // the second initiator needs an engine of its own: one engine may not hold two sessions with the same id, and
         // its settings store carries the second session alone
         FixEngine secondInitiatorEngine = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(initiatorLogger).build())
                         .build())
                 .clearFixSessionsSettingsStores()
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
@@ -579,9 +587,12 @@ class TestFixMessagesSending extends AbstractFixTests {
         });
         initiatorFixEngine.stop(Deadline.of(ENGINE_STOP_DEADLINE));
         initiatorFixEngine = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(initiatorMessagesStore)
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(initiatorMessagesStore)
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(initiatorLogger).build())
                         .build())
                 .build()
                 .instance().start();

@@ -37,7 +37,7 @@ import java.util.Set;
  * Settings for {@link AsyncFixSessionsPlugin}, the wrapper that runs another plugin's fire-and-forget
  * callbacks on a dedicated consumer thread pool off the latency-critical path.
  *
- * <p>Register this <em>instead of</em> the wrapped plugin's own settings on the engine builder, passing
+ * <p>Register this <em>instead of</em> the wrapped plugin's own settings in the components store, passing
  * the wrapped plugin's settings as {@link #delegateSettings}. The wrapper is transparent to session
  * configuration: it reports the delegate's {@code instanceId} and matches the delegate's plugin class,
  * so existing {@code fixSessionPluginsInstanceId(DelegatePlugin.class, id)} references keep working

@@ -29,7 +29,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
  * gets from these settings to an instance of it.
  *
  * <p>Every pluggable part of Staffix is registered this way: a settings object handed to
- * {@code FixEngineBuilder.fixSessionsPlugin(…)}, and an implementation the engine finds through the
+ * a components store of the engine, and an implementation the engine finds through the
  * {@code ServiceLoader}. The declaration lives in
  * {@code src/main/resources/META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory}
  * — without that file the engine throws {@code Unable to find any SPI instance for target settings class} at startup.

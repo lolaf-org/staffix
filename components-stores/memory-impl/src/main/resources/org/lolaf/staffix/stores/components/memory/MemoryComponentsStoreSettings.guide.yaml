@@ -1,0 +1,10 @@
+summary: >-
+  Holds the message stores, message loggers, messages pipelines, alerts publishers and session plugins an application
+  declares in code. An application in plain Java needs one; the Spring Boot starter fills its own from the properties.
+production:
+  - >-
+    Sessions name a component by its instance id, which is unique within a kind across all the components stores of an
+    engine; two session plugins of different types may share one.
+behaviour:
+  - >-
+    A change made while the engine runs is kept in memory only, and lost when it restarts.

@@ -381,7 +381,7 @@
     },
     "fixSessionPluginsInstanceIds" : {
       "$ref" : "#/$defs/Map(String,String)",
-      "description" : "The plugin instance each plugin type uses for this session, keyed by the plugin class; see FixEngineBuilder.getFixSessionsPlugins()."
+      "description" : "The plugin instance each plugin type uses for this session, keyed by the plugin class. The engine's components stores hold the plugins."
     },
     "fixSessionType" : {
       "type" : "string",

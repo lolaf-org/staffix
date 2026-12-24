@@ -62,6 +62,7 @@ import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringMana
 import org.lolaf.staffix.pipeline.async.*;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.throttling.ThrottlingFixSessionsPluginSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
@@ -332,16 +333,30 @@ class FixExamplesBase {
                     resetSequenceOnLogon, initiatorFixApplicationSessionSettings, options));
         }
 
+        MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder components = MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(getFixMessagesStoreSettings(options, ACCEPTOR))
+                .fixMessagesStore(getFixMessagesStoreSettings(options, INITIATOR))
+                .fixMessagesLogger(getLoggerSettings(options, ACCEPTOR))
+                .fixMessagesLogger(getLoggerSettings(options, INITIATOR))
+                .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId(ALERTS_PUBLISHER).build());
+        if (options.isAsyncMessagesPipeline()) {
+            components.messagesPipeline(getAsyncMessagesPipelineSettings(options));
+        }
+        if (options.isEnableMonitoring()) {
+            components.fixSessionsPlugin(getMonitoringSettings(ACCEPTOR, options));
+            components.fixSessionsPlugin(getMonitoringSettings(INITIATOR, options));
+        }
+        if (options.isEnableTracing()) {
+            components.fixSessionsPlugin(getTracingSettings(ACCEPTOR, options));
+            components.fixSessionsPlugin(getTracingSettings(INITIATOR, options));
+        }
+
         FixEngineBuilder.FixEngineBuilderBuilder<?, ?> fixEngineBuilder = FixEngineBuilder.builder()
                 .registerObject(OTLP_HTTP_CLIENT, otlpHttpSenderFactory(options))
                 .registerObject(OTLP_GRPC_CLIENT, JettyGrpcSender::new)
                 .registerObject(JVM_METERS, FixExamplesBase::bindJvmMeters)
                 .adminApiExporter(JmxAdminApiSettings.builder().instanceId("demo-fix-jmx-admin").build())
-                .fixMessagesStore(getFixMessagesStoreSettings(options, ACCEPTOR))
-                .fixMessagesStore(getFixMessagesStoreSettings(options, INITIATOR))
-                .fixMessagesLogger(getLoggerSettings(options, ACCEPTOR))
-                .fixMessagesLogger(getLoggerSettings(options, INITIATOR))
-                .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId(ALERTS_PUBLISHER).build())
+                .componentsStore(components.build())
                 .fixApplicationFactory(acceptorAppFactoryBuilder.build())
                 .fixApplicationFactory(initiatorAppFactoryBuilder.build())
                 .fixSessionsSettingsStore(acceptorSessionsSettingsBuilder.build())
@@ -349,17 +364,6 @@ class FixExamplesBase {
 
         if (options.getFixMessageStoreType() == ExampleOptions.FixMessageStoreType.JDBC) {
             fixEngineBuilder.registerObject(MESSAGES_DB, EmbeddedDbSetup.setupDatabase());
-        }
-        if (options.isAsyncMessagesPipeline()) {
-            fixEngineBuilder.messagesPipeline(getAsyncMessagesPipelineSettings(options));
-        }
-        if (options.isEnableMonitoring()) {
-            fixEngineBuilder.fixSessionsPlugin(getMonitoringSettings(ACCEPTOR, options));
-            fixEngineBuilder.fixSessionsPlugin(getMonitoringSettings(INITIATOR, options));
-        }
-        if (options.isEnableTracing()) {
-            fixEngineBuilder.fixSessionsPlugin(getTracingSettings(ACCEPTOR, options));
-            fixEngineBuilder.fixSessionsPlugin(getTracingSettings(INITIATOR, options));
         }
         return fixEngineBuilder.instanceId("demo-fix-engine");
     }

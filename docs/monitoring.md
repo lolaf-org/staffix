@@ -38,7 +38,8 @@ Both managers publish the same meters; they differ in where the registry comes f
 | closed at stop | yes, after a last push | no, unless you ask |
 | use it when | you run an OpenTelemetry collector | the application already has a registry, or you scrape with Prometheus |
 
-Either way, register it on the engine, then name it from each session to measure:
+Either way, declare it in [a components store](getting-started.md#the-engine) of the engine, then name it from each
+session to measure:
 
 ```java
 FixSessionSettings.builder()
@@ -55,13 +56,15 @@ switching managers is an engine-side change only. Under Spring Boot, the session
 
 ```java
 FixEngineBuilder.builder()
-        .fixSessionsPlugin(OtlpMicrometerMonitoringManagerSettings.builder()
-                .instanceId("metrics")
-                .otlpEndpointUrl("http://localhost:4318")
-                .step(Duration.ofSeconds(1))
-                .baseTimeUnit(TimeUnit.MICROSECONDS)
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(OtlpMicrometerMonitoringManagerSettings.builder()
+                        .instanceId("metrics")
+                        .otlpEndpointUrl("http://localhost:4318")
+                        .step(Duration.ofSeconds(1))
+                        .baseTimeUnit(TimeUnit.MICROSECONDS)
+                        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
+                        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+                        .build())
                 .build())
         // …
 ```
@@ -94,9 +97,11 @@ ObjectRef<MeterRegistry> meters = ObjectRef.of("meters", MeterRegistry.class);
 
 FixEngineBuilder.builder()
         .registerObject(meters, new PrometheusMeterRegistry(PrometheusConfig.DEFAULT))
-        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                .instanceId("metrics")
-                .meterRegistry(meters)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                        .instanceId("metrics")
+                        .meterRegistry(meters)
+                        .build())
                 .build())
         // …
 ```
@@ -138,10 +143,12 @@ MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builde
 FixEngineBuilder.builder()
         .registerObject(meters, registry)
         .registerObject(closeMeters, MeterRegistry::close)
-        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                .instanceId("metrics")
-                .meterRegistry(meters)
-                .stoppingMeterRegistryConsumer(closeMeters)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                        .instanceId("metrics")
+                        .meterRegistry(meters)
+                        .stoppingMeterRegistryConsumer(closeMeters)
+                        .build())
                 .build())
         // …
 ```

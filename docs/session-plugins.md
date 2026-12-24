@@ -49,12 +49,15 @@ plus the `instanceId` sessions will name it by.
 **2. A factory**, `FixSessionsPluginFactory`, declared in
 `META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory`.
 
-**3. Register it on the engine**, and **name it from the sessions that want it**:
+**3. Declare it in [a components store](getting-started.md#the-engine) of the engine**, and **name it from the
+sessions that want it**:
 
 ```java
 FixEngineBuilder.builder()
-        .fixSessionsPlugin(StampingFixSessionsPluginSettings.builder()
-                .instanceId("email-stamping")
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(StampingFixSessionsPluginSettings.builder()
+                        .instanceId("email-stamping")
+                        .build())
                 .build())
         // …
 

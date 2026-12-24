@@ -10,6 +10,7 @@ builds the component. Sessions then select it by its instance id.
 | message store | `FixMessagesStoreSettings` | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
 | message logger | `FixMessagesLoggerSettings` | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
 | session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
+| components store | `ComponentsStoreSettings` | `org.lolaf.staffix.api.components.ComponentsStoreSettings$ComponentsStoreFactory` | none | `MemoryComponentsStore` |
 | session plugin | `FixSessionsPluginSettings` | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
 | alerts publisher | `FixAlertsPublisherSettings` | `org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
 | admin API exporter | `AdminApiExporterSettings` | `org.lolaf.staffix.api.admin.AdminApiExporter$AdminApiExporterFactory` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
@@ -173,13 +174,16 @@ store that cannot meet it.
 
 ## Registering it
 
-On the engine, then by instance id on the sessions:
+In [a components store](getting-started.md#the-engine) of the engine, as message loggers, messages pipelines, alerts
+publishers and session plugins are, then by instance id on the sessions:
 
 ```java
 FixEngineBuilder.builder()
-        .fixMessagesStore(RedisMessageStoreSettings.builder()
-                .instanceId("redis")
-                .redisUrl("redis://localhost:6379")
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(RedisMessageStoreSettings.builder()
+                        .instanceId("redis")
+                        .redisUrl("redis://localhost:6379")
+                        .build())
                 .build())
         // …
 

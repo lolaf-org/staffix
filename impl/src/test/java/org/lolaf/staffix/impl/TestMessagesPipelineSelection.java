@@ -44,6 +44,7 @@ import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -97,13 +98,15 @@ class TestMessagesPipelineSelection {
         if (sessionPipelineId != null) {
             session.fixMessagesPipelineInstanceId(sessionPipelineId);
         }
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = FixEngineBuilder.builder()
+        MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder components = MemoryComponentsStoreSettings.builder()
                 .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
                         .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
-                        .build())
+                        .build());
+        Arrays.stream(pipelineIds).forEach(id -> components.messagesPipeline(new RecordingPipelinesSettings(id, calls)));
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = FixEngineBuilder.builder()
+                .componentsStore(components.build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().application(DEFAULT, application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(session.build()).build());
-        Arrays.stream(pipelineIds).forEach(id -> builder.messagesPipeline(new RecordingPipelinesSettings(id, calls)));
         if (ha != null) {
             builder.highAvailability(TestingHaSettings.builder().mock(ha).build());
         }

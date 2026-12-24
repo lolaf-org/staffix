@@ -49,6 +49,7 @@ import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.ha.ReplicationFixEngineHa;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestPorts;
@@ -115,7 +116,9 @@ class TestReplicationAllocation {
                                                                    FixSessionSettings settings) {
         return FixEngineBuilder.builder()
                 .instanceId(name)
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId("app").application("app", application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build());
     }
@@ -205,8 +208,10 @@ class TestReplicationAllocation {
             if (meters) {
                 ObjectRef<MeterRegistry> meterRegistry = ObjectRef.of("meters", MeterRegistry.class);
                 acceptorEngine.registerObject(meterRegistry, registry);
-                acceptorEngine.fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                        .instanceId("monitoring").meterRegistry(meterRegistry).build());
+                acceptorEngine.componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                                .instanceId("monitoring").meterRegistry(meterRegistry).build())
+                        .build());
                 leader.monitoringInstanceId("monitoring");
             }
             acceptorEngine.highAvailability(leader.build());

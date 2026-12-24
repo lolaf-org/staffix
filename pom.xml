@@ -98,6 +98,7 @@
         <module>http-clients</module>
         <module>messages-loggers</module>
         <module>alerting</module>
+        <module>components-stores</module>
         <module>sessions-settings-stores</module>
         <module>monitoring</module>
         <module>admin-apis</module>

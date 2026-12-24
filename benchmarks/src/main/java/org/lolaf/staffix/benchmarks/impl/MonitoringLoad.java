@@ -32,6 +32,7 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
 import org.lolaf.staffix.benchmarks.impl.MicrometrosConsumerMain.Request;
@@ -110,12 +111,12 @@ public class MonitoringLoad {
         for (int i = 0; i < sessions.getCount(); i++) {
             acceptors.fixSessionSetting(monitored(session(acceptorId(name(i)), FixSession.FixSessionType.ACCEPTOR, APPLICATION, ReplicationMode.NONE)));
         }
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = engine("monitored", MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build())
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = engine("monitored", MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build(),
+                runningMonitoring.getPluginSettings().stream().toArray(FixSessionsPluginSettings<?>[]::new))
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
                         .application(APPLICATION, new DeclaringAcceptorApplication()).build())
                 .fixSessionsSettingsStore(acceptors.build());
         builder.objectRegistry(runningMonitoring.getObjects());
-        runningMonitoring.getPluginSettings().ifPresent(builder::fixSessionsPlugin);
         start(builder).newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", port))
                 .ioWorkersGroup(stockIo()).build()).start();
     }

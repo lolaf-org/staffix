@@ -57,6 +57,10 @@ loggers](stores-and-loggers.md) and [Session settings stores](session-settings-s
     </dependency>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
+        <artifactId>staffix-components-store-memory-impl</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-messages-store-memory-impl</artifactId>
     </dependency>
     <dependency>
@@ -142,8 +146,10 @@ The engine holds the components the sessions name, each registered under its ins
 ```java
 FixEngine engine = FixEngineBuilder.builder()
         .instanceId("quickstart-engine")
-        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("initiator").build())
-        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("initiator").build())
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("initiator").build())
+                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("initiator").build())
+                .build())
         .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                 .instanceId("initiator")
                 .application(sessionId.getQualifiedName(), new InitiatorApplication())
@@ -154,6 +160,11 @@ FixEngine engine = FixEngineBuilder.builder()
                 .build())
         .build().instance().start();
 ```
+
+The message stores, message loggers, [messages pipelines](stores-and-loggers.md#taking-io-off-the-session-thread),
+[alerts publishers](alerting.md) and [session plugins](session-plugins.md) are declared in a **components store**. The
+one in memory holds what you declare in code, and an engine without any does not start. An engine may have several, each
+under an instance id of its own; the ids of the components of one kind are then unique across them all.
 
 The quickstart registers the acceptor's components the same way, under `acceptor`. Then an initiator dials, and an
 acceptor listens for the sessions of the settings stores it targets:
@@ -194,8 +205,10 @@ ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class);
 
 FixEngineBuilder.builder()
         .registerObject(ordersDb, dataSource)
-        .fixMessagesStore(JdbcMessageStoreSettings.builder()
-                .dataSource(ordersDb)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(JdbcMessageStoreSettings.builder()
+                        .dataSource(ordersDb)
+                        .build())
                 .build())
         // …
 ```

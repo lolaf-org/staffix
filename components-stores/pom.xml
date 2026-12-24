@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.lolaf.staffix</groupId>
+        <artifactId>staffix-parent</artifactId>
+        <version>0.9.3-SNAPSHOT</version>
+    </parent>
+    <packaging>pom</packaging>
+
+    <name>Staffix Components Stores</name>
+    <description>
+        Where an engine finds the message stores, loggers, pipelines, alerts publishers and session plugins it runs.
+    </description>
+
+    <artifactId>staffix-components-store-parent</artifactId>
+
+    <modules>
+        <module>memory-impl</module>
+    </modules>
+
+</project>

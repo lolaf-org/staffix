@@ -256,7 +256,8 @@ public interface AdminApi extends InstanceIdSupplier {
 
     /**
      * The settings of every component the engine was built with, whatever its kind, the admin API itself and the high
-     * availability included, so an admin tool can show how the engine is set up.
+     * availability included, so an admin tool can show how the engine is set up. The components stores are left out: what
+     * they hold is listed.
      */
     List<InstanceProvider<?>> getComponentsSettings();
 

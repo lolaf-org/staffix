@@ -31,8 +31,10 @@ import org.lolaf.staffix.fix44.fields.EncryptMethod;
 import org.lolaf.staffix.fix44.fields.HeartBtInt;
 import org.lolaf.staffix.fix44.fields.Text;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.RawFixSocketClient;
+import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 
@@ -115,9 +117,12 @@ class TestScenario1S extends AbstractScenario {
                         .fixSessionSetting(getInitiatorFixSessionSettings()
                                 .desiredSessionState(FixSessionDesiredState.LOGGED_IN)
                                 .build()).build())
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(initiatorLogger).build())
                         .build())
                 .build().instance();
         duplicateIdentityEngine.start();

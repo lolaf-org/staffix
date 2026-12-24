@@ -245,8 +245,8 @@ public class FixSessionSettings {
     private String fixApplicationInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
 
     /**
-     * The plugin instance each plugin type uses for this session, keyed by the plugin class; see
-     * {@link FixEngineBuilder#getFixSessionsPlugins()}.
+     * The plugin instance each plugin type uses for this session, keyed by the plugin class. The
+     * engine's components stores hold the plugins.
      */
     @Singular
     private Map<Class<? extends FixSessionsPlugin<?>>, String> fixSessionPluginsInstanceIds;

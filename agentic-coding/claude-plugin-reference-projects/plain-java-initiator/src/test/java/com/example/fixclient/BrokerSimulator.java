@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -50,8 +51,10 @@ final class BrokerSimulator {
                 .build());
         engine = FixEngineBuilder.builder()
                 .instanceId("broker-simulator")
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .application("broker", new BrokerApplication())
                         .build())

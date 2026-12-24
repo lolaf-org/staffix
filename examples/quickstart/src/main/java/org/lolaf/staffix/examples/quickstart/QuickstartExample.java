@@ -37,6 +37,7 @@ import org.lolaf.staffix.fix44.encoders.QuoteRequestEncoder;
 import org.lolaf.staffix.fix44.fields.QuoteReqID;
 import org.lolaf.staffix.fix44.fields.Symbol;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -85,10 +86,12 @@ public final class QuickstartExample {
         //    are the in-memory ones, which need nothing on disk.
         FixEngine engine = FixEngineBuilder.builder()
                 .instanceId("quickstart-engine")
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(ACCEPTOR).build())
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(INITIATOR).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(ACCEPTOR).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(INITIATOR).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(ACCEPTOR).build())
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(INITIATOR).build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(ACCEPTOR).build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(INITIATOR).build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .instanceId(ACCEPTOR)
                         .application(acceptorSessionId.getQualifiedName(), new AcceptorApplication())

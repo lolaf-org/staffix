@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 
@@ -142,7 +143,9 @@ class TestComponentsSettingsValidator {
     @Test
     void theEngineIsNotBuiltWithInvalidSettings() {
         FixEngineBuilder engine = FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build())
                 .build();

@@ -45,6 +45,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.impl.session.SessionDownEvaluator;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -96,19 +97,21 @@ class TestFixEngineSessionsSettingsWrites {
         when(monitoring.matchesPluginClass(FixSessionsMonitoringManager.class)).thenReturn(true);
         fixEngine = FixEngineBuilder.builder()
                 .instanceId("engine")
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
-                        .probe(STORE_PROBE)
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                                .probe(STORE_PROBE)
+                                .build())
+                        .fixAlertsPublisher(alertsPublisher)
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
+                                .instanceId("metrics")
+                                .mock(monitoring)
+                                .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(new ControllableSettingsStore.Settings(store))
-                .fixAlertsPublisher(alertsPublisher)
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
-                        .instanceId("metrics")
-                        .mock(monitoring)
-                        .build())
                 .build()
                 .instance();
         fixEngine.start();

@@ -38,11 +38,13 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -187,11 +189,15 @@ public class HaPair {
         return settings;
     }
 
-    static FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine(String name, FixMessagesStoreSettings store) {
+    static FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine(String name, FixMessagesStoreSettings store,
+                                                                 FixSessionsPluginSettings<?>... plugins) {
         return FixEngineBuilder.builder()
                 .instanceId(name)
-                .fixMessagesStore(store)
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().logIncoming(false).logOutgoing(false).build());
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(store)
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().logIncoming(false).logOutgoing(false).build())
+                        .fixSessionsPlugins(List.of(plugins))
+                        .build());
     }
 
     static FixSessionSettings session(FixSessionId id, FixSession.FixSessionType type, String application,
@@ -371,7 +377,8 @@ public class HaPair {
     private FixEngine haEngine(String nodeId, Role role, FollowerStorage storage, InetSocketAddress replicationA,
                                InetSocketAddress replicationB, ReplicationEncryptionSettings encryptionSettings) {
         StaffixEngine.AcceptorApplication application = new StaffixEngine.AcceptorApplication();
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = engine(nodeId, storage.settings())
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = (monitoring.isEnabled()
+                ? engine(nodeId, storage.settings(), monitoringSettings()) : engine(nodeId, storage.settings()))
                 .objectRegistry(storage.objects())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
                         .application(APPLICATION, application).build())
@@ -392,7 +399,7 @@ public class HaPair {
                         .leaderElection(StaticLeaderElection.Settings.builder().role(role).leaderId("a").build())
                         .build());
         if (monitoring.isEnabled()) {
-            engine.registerObject(METERS, meters).fixSessionsPlugin(monitoringSettings());
+            engine.registerObject(METERS, meters);
         }
         return start(engine.build().instance());
     }

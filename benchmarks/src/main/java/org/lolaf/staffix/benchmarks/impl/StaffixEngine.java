@@ -46,6 +46,7 @@ import org.lolaf.staffix.benchmarks.fix44.encoders.QuoteEncoder;
 import org.lolaf.staffix.benchmarks.fix44.encoders.QuoteRequestEncoder;
 import org.lolaf.staffix.benchmarks.fix44.fields.*;
 import org.lolaf.staffix.benchmarks.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -99,9 +100,11 @@ public class StaffixEngine extends AbstractBenchmark {
         acceptorApplication = new AcceptorApplication();
         initiatorApplication = new InitiatorApplication();
         engine = FixEngineBuilder.builder()
-                .fixMessagesStore(messagesStoreSettings())
-                .fixMessagesLogger(messagesLoggerSettings())
-                .messagesPipelines(messagesPipelines())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(messagesStoreSettings())
+                        .fixMessagesLogger(messagesLoggerSettings())
+                        .messagesPipelines(messagesPipelines())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .instanceId(ACCEPTOR)
                         .application(ACCEPTOR, acceptorApplication).build())

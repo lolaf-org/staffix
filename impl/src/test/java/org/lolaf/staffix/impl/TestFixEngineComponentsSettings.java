@@ -23,11 +23,13 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
@@ -45,8 +47,10 @@ class TestFixEngineComponentsSettings {
 
     private static FixEngineBuilder.FixEngineBuilderBuilder<?, ?> smallestEngine() {
         return FixEngineBuilder.builder()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                                .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build());
@@ -59,18 +63,20 @@ class TestFixEngineComponentsSettings {
     @Test
     void listsAComponentOfEveryKind() {
         List<InstanceProvider<?>> settings = componentsSettings(smallestEngine()
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().build())
-                .messagesPipeline(new PipelineSettings())
-                .fixAlertsPublisher(TestingFixAlertsPublisherSettings.builder().build())
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
-                        .instanceId("metrics")
-                        .mock(mock(FixSessionsMonitoringManager.class))
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("others")
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().build())
+                        .messagesPipeline(new PipelineSettings())
+                        .fixAlertsPublisher(TestingFixAlertsPublisherSettings.builder().build())
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder()
+                                .instanceId("metrics")
+                                .mock(mock(FixSessionsMonitoringManager.class))
+                                .build())
                         .build())
                 .adminApiExporter(ExporterSettings.builder().build())
                 .highAvailability(TestingHaSettings.builder().build())
                 .build());
 
-        assertThat(TestComponentKindCounts.kinds())
+        assertThat(TestComponentKindCounts.kinds()).filteredOn(kind -> kind != ComponentsStoreSettings.class)
                 .allSatisfy(kind -> assertThat(settings).filteredOn(kind::isInstance).hasSize(1));
     }
 

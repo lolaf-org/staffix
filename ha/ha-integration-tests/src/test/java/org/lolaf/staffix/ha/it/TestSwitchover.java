@@ -23,6 +23,7 @@ import java.sql.Connection;
 import javax.sql.DataSource;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.jdbc.JdbcSessionsSettingsStoreSettings;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -157,8 +158,10 @@ class TestSwitchover {
                                                                    FixSessionSettings settings, FixMessagesStoreSettings store) {
         return FixEngineBuilder.builder()
                 .instanceId(name)
-                .fixMessagesStore(store)
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(store)
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId("app").application("app", application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build());
     }
@@ -244,8 +247,10 @@ class TestSwitchover {
         }
         FixEngineBuilder.FixEngineBuilderBuilder builder = engine(nodeId, new TestingLogger(nodeId), echo, settings[0], storeOf(nodeId));
         if (asyncPipeline) {
-            builder.messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                    .queue(AsyncQueueSettings.builder().directory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
+            builder.componentsStore(MemoryComponentsStoreSettings.builder().instanceId("pipeline")
+                    .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                            .queue(AsyncQueueSettings.builder().directory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
+                            .build())
                     .build());
         }
         FixEngine engine = start(builder
@@ -1095,8 +1100,10 @@ class TestSwitchover {
         haEngine("b", replicationA, replicationB, pairSessions).newAcceptor(FixAcceptorBuilder.builder().bindAddress(fixB).build()).start();
         FixEngine counterpartyFixEngine = start(FixEngineBuilder.builder()
                 .instanceId("counterparty")
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger("counterparty")).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger("counterparty")).build())
+                        .build())
                 .fixApplicationFactory(applications.build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSettings(List.of(counterpartySessions)).build())
                 .build().instance());

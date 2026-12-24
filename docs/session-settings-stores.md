@@ -14,7 +14,7 @@ Three stores ship with Staffix:
 
 ## How the engine uses a store
 
-A store is registered on the engine like every other component, under an instance id:
+A store is registered on the engine builder, under an instance id:
 
 ```java
 FixEngineBuilder.builder()

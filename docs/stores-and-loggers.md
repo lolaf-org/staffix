@@ -16,8 +16,9 @@ They are configured the same way, and the session reaches both through the same
 
 ## Message stores
 
-All are registered on the engine and selected per session by `fixMessageStoreInstanceId`. Every implementation passes
-one shared contract test suite, which [your own store](writing-components.md#testing-it) can run too.
+All are declared in [a components store](getting-started.md#the-engine) of the engine and selected per session by
+`fixMessageStoreInstanceId`. Every implementation passes one shared contract test suite, which
+[your own store](writing-components.md#testing-it) can run too.
 
 | store | settings | module |
 |---|---|---|
@@ -202,13 +203,15 @@ ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class);
 
 FixEngineBuilder.builder()
         .registerObject(ordersDb, dataSource)
-        .fixMessagesStore(JdbcMessageStoreSettings.builder()
-                .instanceId("acceptor")
-                .dataSource(ordersDb)
-                .build())
-        .messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                .queue(AsyncQueueSettings.builder()
-                        .directory("/var/lib/my-app/queues")
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(JdbcMessageStoreSettings.builder()
+                        .instanceId("acceptor")
+                        .dataSource(ordersDb)
+                        .build())
+                .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                        .queue(AsyncQueueSettings.builder()
+                                .directory("/var/lib/my-app/queues")
+                                .build())
                         .build())
                 .build())
 ```

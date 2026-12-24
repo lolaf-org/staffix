@@ -20,11 +20,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.ComponentKind.Cardinality;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -44,8 +46,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestComponentKindCounts {
 
     @Test
-    void everyKindIsFoundOnTheEngineBuilder() {
-        assertThat(kinds()).hasSize(9);
+    void everyKindIsFoundOnTheBuilders() {
+        assertThat(kinds()).hasSize(10);
     }
 
     @ParameterizedTest
@@ -72,10 +74,14 @@ class TestComponentKindCounts {
      */
     private static FixEngineBuilder engineWithout(Class<?> kind) {
         FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = FixEngineBuilder.builder();
+        MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder components = MemoryComponentsStoreSettings.builder();
         if (kind != FixMessagesStoreSettings.class) {
-            builder.fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+            components.fixMessagesStore(TestingFixMessagesStoreSettings.builder()
                     .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
                     .build());
+        }
+        if (kind != ComponentsStoreSettings.class) {
+            builder.componentsStore(components.build());
         }
         if (kind != FixApplicationFactorySettings.class) {
             builder.fixApplicationFactory(SimpleApplicationFactorySettings.builder().build());
@@ -87,17 +93,21 @@ class TestComponentKindCounts {
     }
 
     static List<Class<?>> kinds() {
-        return Stream.of(FixEngineBuilder.class.getDeclaredFields())
+        return builderFields()
                 .map(TestComponentKindCounts::componentType)
                 .filter(type -> type.isAnnotationPresent(ComponentKind.class))
                 .collect(Collectors.toList());
     }
 
     private static Field builderField(Class<?> kind) {
-        return Stream.of(FixEngineBuilder.class.getDeclaredFields())
+        return builderFields()
                 .filter(field -> componentType(field) == kind)
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private static Stream<Field> builderFields() {
+        return Stream.of(FixEngineBuilder.class, MemoryComponentsStoreSettings.class).flatMap(type -> Stream.of(type.getDeclaredFields()));
     }
 
     /**

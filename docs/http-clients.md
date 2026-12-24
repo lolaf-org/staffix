@@ -37,9 +37,11 @@ ObjectRef<HttpSenderFactory> okHttp = ObjectRef.of("okhttp", HttpSenderFactory.c
 
 FixEngineBuilder.builder()
         .registerObject(okHttp, OkHttpSender::new)
-        .fixMessagesLogger(OtlpMessagesLoggerSettings.builder()
-                .otlpEndpointUrl("https://collector:4318")
-                .httpSenderFactory(okHttp)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesLogger(OtlpMessagesLoggerSettings.builder()
+                        .otlpEndpointUrl("https://collector:4318")
+                        .httpSenderFactory(okHttp)
+                        .build())
                 .build())
         // …
 ```

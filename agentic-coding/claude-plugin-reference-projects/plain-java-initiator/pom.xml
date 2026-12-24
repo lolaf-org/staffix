@@ -77,6 +77,10 @@
         </dependency>
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-components-store-memory-impl</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-sessions-settings-store-memory-impl</artifactId>
             <scope>test</scope>
         </dependency>
