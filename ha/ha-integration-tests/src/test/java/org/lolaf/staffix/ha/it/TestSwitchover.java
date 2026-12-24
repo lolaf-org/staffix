@@ -42,6 +42,7 @@ import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
@@ -80,6 +81,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -654,6 +656,42 @@ class TestSwitchover {
 
         await().ignoreExceptions().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(10))
                 .until(() -> ((AdminApi) leader).getOutgoingSeqNum(added.getFixSessionId()) == 1);
+    }
+
+    @org.junit.jupiter.api.Test
+    void aSessionRefusedForLackOfAComponentReachesTheFollowerOnceItHasIt() {
+        fileSettingsStores = true;
+        startPair(Pair.ACCEPTORS, ReplicationMode.ASYNC);
+        awaitNoSettingsDifference();
+        addLogger(leader, "audit");
+        FixSessionSettings added = addedSession(leaderSettings().getSettings().iterator().next()).toBuilder()
+                .fixMessageLoggerInstanceId("audit").build();
+        leaderSettings().add(added);
+        await().untilAsserted(() -> assertThat(b.getStatus().getSessionSettingsDifferences()).singleElement()
+                .satisfies(difference -> assertThat(difference.getKind()).isEqualTo(HaStatus.SessionSettingsDifference.Kind.MISSING_HERE)));
+        await().during(Duration.ofMillis(300)).until(() -> !followerHolds(added));
+
+        addLogger(follower, "audit");
+
+        await().until(() -> followerHolds(added));
+        awaitNoSettingsDifference();
+    }
+
+    private static void addLogger(FixEngine engine, String instanceId) {
+        AdminApi admin = (AdminApi) engine;
+        TestingFixMessagesLoggerSettings logger = TestingFixMessagesLoggerSettings.builder().instanceId(instanceId)
+                .testingLogger(new TestingLogger(instanceId)).build();
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), new ComponentDefinition() {
+            @Override
+            public InstanceProvider<?> getSettings() {
+                return logger;
+            }
+
+            @Override
+            public Optional<String> getDocument() {
+                return Optional.empty();
+            }
+        });
     }
 
     private FixSessionSettings addedAndReplicated() {

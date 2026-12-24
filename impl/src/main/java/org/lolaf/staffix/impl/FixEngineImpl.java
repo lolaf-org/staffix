@@ -733,7 +733,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             requireStartedToChangeComponents();
             toMove = componentChanges.add(componentsStoreInstanceId, component, allFixSessionsSettings());
         }
-        requireNoneFailed(sessionsFailing(toMove, this::refreshSessionComponents));
+        Set<String> failed = sessionsFailing(toMove, this::refreshSessionComponents);
+        fixEngineHa.onComponentAdded();
+        requireNoneFailed(failed);
     }
 
     @Override
@@ -741,7 +743,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         ComponentChanges.Replacement replacement;
         synchronized (settingsChangesLock) {
             requireStartedToChangeComponents();
-            replacement = componentChanges.replace(component, acceptMessagesLoss, allFixSessionsSettings());
+            replacement = componentChanges.replace(component, acceptMessagesLoss, active, allFixSessionsSettings());
         }
         Set<String> failed = sessionsFailing(replacement.getSessions(), this::refreshSessionComponents);
         replacement.getStopOldOnceUnused().run();

@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertEvent;
@@ -29,6 +30,7 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
@@ -49,8 +51,10 @@ import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
+import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingHaSettings;
+import org.lolaf.staffix.tests.TestingLogger;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
@@ -655,6 +659,63 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         store.stop(Deadline.unlimited());
 
         assertThat(admin.getActiveAlerts()).isEmpty();
+    }
+
+    @Test
+    void aFollowersMessageStoreIsNotReplacedByOneStoringElsewhereWhileAReplicaWritesToIt() {
+        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("replicated").fixMessagesStore(storeOn("here")).build())
+                .build();
+        withStandbyHighAvailability();
+        setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        FixSessionMessagesStore replica = engine.openStore(engine.getFixSessionsSettings().get(0)).start();
+        ComponentDefinition elsewhere = definition(storeOn("elsewhere"));
+
+        assertThatThrownBy(() -> admin.replaceComponent(elsewhere, false, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("this node follows");
+
+        admin.replaceComponent(definition(storeOn("here")), false, false);
+        replica.stop(Deadline.unlimited());
+        admin.replaceComponent(elsewhere, false, true);
+        assertThat(component(admin, "replicated").getSettings()).isSameAs(elsewhere.getSettings());
+    }
+
+    private static TestingFixMessagesStoreSettings storeOn(String storageIdentity) {
+        return TestingFixMessagesStoreSettings.builder().instanceId("replicated")
+                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore() {
+                    @Override
+                    public Optional<String> getStorageIdentity() {
+                        return Optional.of(storageIdentity);
+                    }
+                }).build();
+    }
+
+    @Test
+    void theHighAvailabilityIsToldOfAnAddedComponent() {
+        withStandbyHighAvailability();
+        setupInitiatorSessionSettings(FixSessionSettings.FixSessionSettingsBuilder::build);
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        verify(ha, never()).onComponentAdded();
+
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0),
+                definition(TestingFixMessagesLoggerSettings.builder().instanceId("late").testingLogger(new TestingLogger("late")).build()));
+
+        verify(ha).onComponentAdded();
+    }
+
+    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+        return new ComponentDefinition() {
+            @Override
+            public InstanceProvider<?> getSettings() {
+                return settings;
+            }
+
+            @Override
+            public Optional<String> getDocument() {
+                return Optional.empty();
+            }
+        };
     }
 
     @Test

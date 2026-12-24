@@ -167,6 +167,11 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
     }
 
+    @Override
+    public void onComponentAdded() {
+        replicaSessions.getSettingsComparison().applyDifferences();
+    }
+
     private void stopReplicating(FixSessionSettings sessionSettings) {
         ReplicatedSession session = sessions.find(sessionSettings.getFixSessionId(), sessionSettings.getFixSessionType());
         if (session == null || !session.isReplicated()) {

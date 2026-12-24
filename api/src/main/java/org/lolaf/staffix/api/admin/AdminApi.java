@@ -313,8 +313,9 @@ public interface AdminApi extends InstanceIdSupplier {
      * @throws IllegalArgumentException if the engine has no such component, or the settings are invalid or name an object
      *                                  that is not registered
      * @throws IllegalStateException    if the engine is not started, if its high availability uses the component, or if
-     *                                  messages would be lost without {@code acceptMessagesLoss}. Also if a session failed to
-     *                                  restart on the new component, which is then in place all the same
+     *                                  messages would be lost without {@code acceptMessagesLoss}, or with it on a follower
+     *                                  replicating into the old store. Also if a session failed to restart on the new
+     *                                  component, which is then in place all the same
      */
     void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss);
 

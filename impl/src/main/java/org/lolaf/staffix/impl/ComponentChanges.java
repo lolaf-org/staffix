@@ -122,15 +122,17 @@ final class ComponentChanges {
      * Swaps a component for a new one of the same kind and id. The sessions keep the old one until they are moved.
      *
      * @param acceptMessagesLoss whether a message store may be replaced by one storing elsewhere
+     * @param runsSessions       false on a follower, whose replicas would go on in the old store until opened again
      */
-    Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, Collection<FixSessionSettings> sessions) {
+    Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, boolean runsSessions, Collection<FixSessionSettings> sessions) {
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(definition.getSettings()), objects);
-        return replace(registry, definition, acceptMessagesLoss, sessions);
+        return replace(registry, definition, acceptMessagesLoss, runsSessions, sessions);
     }
 
     private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> Replacement replace(
-            ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, Collection<FixSessionSettings> sessions) {
+            ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, boolean runsSessions,
+            Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
         T old = find(registry, definition);
         List<String> engineParts = registry.engineChoicesOf(old);
@@ -141,8 +143,9 @@ final class ComponentChanges {
         ComponentsStore store = storeOf(registry, definition);
         T component = registry.create(definition, objects);
         startAndSave(component, store, definition, () -> {
-            if (!acceptMessagesLoss && old instanceof FixMessagesStore && !toMove.isEmpty()) {
-                requireSameStorage((FixMessagesStore) old, (FixMessagesStore) component, name, toMove);
+            if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
+                List<String> replicas = runsSessions ? List.of() : usageTracker.usersOf(old);
+                requireNoLoss((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
             }
         });
         registry.replace(old, component, new StoredComponent(definition, store.getInstanceId()));
@@ -150,14 +153,25 @@ final class ComponentChanges {
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
     }
 
-    private static void requireSameStorage(FixMessagesStore old, FixMessagesStore replacement, String name, List<FixSessionSettings> sessions) {
-        FixSessionId anySession = sessions.get(0).getFixSessionId();
-        Optional<String> storage = storageOf(old, anySession);
-        if (storage.isEmpty() || !storage.equals(storageOf(replacement, anySession))) {
+    private static void requireNoLoss(FixMessagesStore old, FixMessagesStore replacement, String name, List<FixSessionSettings> sessions,
+                                      List<String> replicas, boolean acceptMessagesLoss) {
+        boolean lossAccepted = acceptMessagesLoss && replicas.isEmpty();
+        if (lossAccepted || isSameStorage(old, replacement, sessions.get(0).getFixSessionId())) {
+            return;
+        }
+        if (replicas.isEmpty()) {
             throw new IllegalStateException("Replacing " + name + " may lose the stored messages and sequence numbers of its sessions, as the"
                     + " new one does not store in a place known to be the same. Accept the loss to replace it all the same. Its sessions: "
                     + sessions.stream().map(session -> session.getFixSessionId().getQualifiedName()).sorted().collect(Collectors.toList()));
         }
+        throw new IllegalStateException("Cannot replace " + name + " by one that does not store in a place known to be the same while"
+                + " this node follows: the leader's messages would still go to the old one, and a failover would run these sessions"
+                + " without them: " + replicas);
+    }
+
+    private static boolean isSameStorage(FixMessagesStore old, FixMessagesStore replacement, FixSessionId anySession) {
+        Optional<String> storage = storageOf(old, anySession);
+        return storage.isPresent() && storage.equals(storageOf(replacement, anySession));
     }
 
     private static Optional<String> storageOf(FixMessagesStore store, FixSessionId fixSessionId) {

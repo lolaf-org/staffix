@@ -77,6 +77,19 @@ public final class SessionSettingsComparison {
         leaders = new HashMap<>(copying);
         copying.clear();
         compare();
+        applyLeaders();
+    }
+
+    /**
+     * Tries again what this node refused, which nothing else does until the leader sends it again.
+     */
+    synchronized void applyDifferences() {
+        if (leaders != null && !differences.isEmpty()) {
+            applyLeaders();
+        }
+    }
+
+    private void applyLeaders() {
         List<Digest> received = List.copyOf(leaders.values());
         applyExecutor.accept(() -> applyIfStillFollowing(received));
     }

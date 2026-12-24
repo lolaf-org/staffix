@@ -192,6 +192,18 @@ status as `sessionSettingsDifferences` (`MISSING_HERE`, `EXTRA_HERE` or `DIFFERE
 raises a `WARNING`, as a failover would run that node's own settings. A follower whose own `replicationMode` for a
 session differs still replicates it: the leader's mode decides how a send waits.
 
+## Components on every node
+
+Components (message stores, loggers, pipelines, alerts publishers, plugins) are set on each node and are not replicated
+nor compared, as they may rightly differ: each node has its own directories and databases. What must match is the
+**instance ids** the session settings name.
+
+- **Add a component on every node before a session names it.** A follower without it refuses the session's settings, logs
+  an error naming the component and reports the session in `sessionSettingsDifferences`. It applies them once the
+  component is added there.
+- **A follower does not replace a message store it replicates into by one that stores elsewhere**, even when the loss of
+  messages is accepted: a failover would run its sessions without them.
+
 ## Each node needs its own storage
 
 Replication gives each node its own copy of every session, so no two nodes may share a message store (session settings

@@ -57,16 +57,20 @@ public final class ComponentUsageTracker {
      * @return the users that prevent it, empty once the component is retired
      */
     synchronized List<String> retire(Object component) {
-        List<String> users = holds.stream()
+        List<String> users = usersOf(component);
+        if (users.isEmpty()) {
+            retired.add(component);
+        }
+        return users;
+    }
+
+    synchronized List<String> usersOf(Object component) {
+        return holds.stream()
                 .filter(hold -> hold.components.contains(component))
                 .map(hold -> hold.user)
                 .distinct()
                 .sorted()
                 .collect(Collectors.toList());
-        if (users.isEmpty()) {
-            retired.add(component);
-        }
-        return users;
     }
 
     synchronized void cancelRetirement(Object component) {
