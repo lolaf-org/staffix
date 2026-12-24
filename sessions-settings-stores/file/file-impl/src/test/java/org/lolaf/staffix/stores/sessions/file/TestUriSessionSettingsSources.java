@@ -18,6 +18,7 @@ package org.lolaf.staffix.stores.sessions.file;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
 import java.io.File;
@@ -105,7 +106,7 @@ class TestUriSessionSettingsSources {
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)
                         .fixSessionSettingsUri(one)
-                        .build()))
+                        .build(), ObjectRegistry.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not both");
     }
@@ -113,7 +114,7 @@ class TestUriSessionSettingsSources {
     @Test
     void refusesNeitherADirectoryNorUris() {
         assertThatThrownBy(() -> new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
-                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").build()))
+                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").build(), ObjectRegistry.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("neither");
     }
@@ -175,7 +176,7 @@ class TestUriSessionSettingsSources {
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsUris(uris)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private List<String> ids(Set<FixSessionSettings> loaded) {

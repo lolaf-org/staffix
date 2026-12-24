@@ -18,6 +18,7 @@ package org.lolaf.staffix.examples.plugins;
 import lombok.Builder;
 import lombok.Getter;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
@@ -81,7 +82,7 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(StampingFixSessionsPluginSettings settings) {
+        public FixSessionsPlugin<?> newInstance(StampingFixSessionsPluginSettings settings, ObjectRegistry objects) {
             return new StampingFixSessionsPlugin(settings);
         }
     }

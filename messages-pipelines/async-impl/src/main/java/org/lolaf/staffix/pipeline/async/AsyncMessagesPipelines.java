@@ -18,6 +18,7 @@ package org.lolaf.staffix.pipeline.async;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
@@ -165,7 +166,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     public static final class AsyncMessagesPipelinesFactoryImpl implements MessagesPipelinesFactory<AsyncMessagesPipelineSettings> {
 
         @Override
-        public MessagesPipelines newInstance(AsyncMessagesPipelineSettings settings) {
+        public MessagesPipelines newInstance(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {
             return new AsyncMessagesPipelines(settings);
         }
 

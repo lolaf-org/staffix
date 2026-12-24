@@ -16,6 +16,7 @@
 package org.lolaf.staffix.application.factories.simple;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
 
@@ -29,7 +30,7 @@ class SimpleApplicationFactoryTest {
         FixApplicationFactory factory = new SimpleApplicationFactory.SimpleApplicationFactoryImpl().newInstance(SimpleApplicationFactorySettings.builder()
                 .application("orders", mock(FixApplication.class))
                 .application("drop-copy", mock(FixApplication.class))
-                .build());
+                .build(), ObjectRegistry.empty());
 
         assertThat(factory.getApplicationIds()).containsExactlyInAnyOrder("drop-copy", "orders");
     }

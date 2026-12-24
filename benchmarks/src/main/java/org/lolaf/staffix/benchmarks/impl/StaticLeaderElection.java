@@ -18,6 +18,7 @@ package org.lolaf.staffix.benchmarks.impl;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 
@@ -93,7 +94,7 @@ public final class StaticLeaderElection implements LeaderElection {
         }
 
         @Override
-        public LeaderElection newInstance(Settings settings) {
+        public LeaderElection newInstance(Settings settings, ObjectRegistry objects) {
             return new StaticLeaderElection(settings);
         }
     }

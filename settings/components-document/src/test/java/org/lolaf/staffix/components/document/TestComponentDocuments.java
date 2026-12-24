@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.NamedObjects;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
@@ -48,7 +48,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
@@ -71,7 +70,7 @@ class TestComponentDocuments {
         registered = new HashMap<>();
         registered.put("ordersDb", mock(DataSource.class));
         registered.put("meters", new SimpleMeterRegistry());
-        documents = new ComponentDocuments(new RegisteredObjects(registered), List.of());
+        documents = new ComponentDocuments(ObjectRegistry.of(registered), List.of());
     }
 
     @AfterEach
@@ -196,6 +195,7 @@ class TestComponentDocuments {
     void aSharedInstanceIsNamedDirectlyOrThroughItsSupplier() {
         Supplier<MeterRegistry> supplier = SimpleMeterRegistry::new;
         registered.put("supplier", supplier);
+        documents = new ComponentDocuments(ObjectRegistry.of(registered), List.of());
 
         MicrometerMonitoringManagerSettings direct = read("type: MicrometerMonitoringManagerSettings\nmeterRegistrySupplier: { ref: meters }");
         MicrometerMonitoringManagerSettings supplied = read("type: MicrometerMonitoringManagerSettings\nmeterRegistrySupplier: { ref: supplier }");
@@ -304,26 +304,6 @@ class TestComponentDocuments {
             return YAML.readTree(yaml);
         } catch (IOException e) {
             throw new IllegalArgumentException(yaml, e);
-        }
-    }
-
-    private static final class RegisteredObjects implements NamedObjects {
-
-        private final Map<String, Object> objects;
-
-        private RegisteredObjects(Map<String, Object> objects) {
-            this.objects = objects;
-        }
-
-        @Override
-        public Optional<Object> find(String name) {
-            return Optional.ofNullable(objects.get(name));
-        }
-
-        @Override
-        public Set<String> getNames(Class<?> type) {
-            return objects.entrySet().stream().filter(entry -> type.isInstance(entry.getValue())).map(Map.Entry::getKey)
-                    .collect(Collectors.toSet());
         }
     }
 }

@@ -18,6 +18,7 @@ package org.lolaf.staffix.api.alerting;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -31,8 +32,8 @@ public interface FixAlertsPublisherSettings extends InstanceProvider<FixAlertsPu
 
     @Override
     @SuppressWarnings("unchecked")
-    default FixAlertsPublisher instance() {
-        return (FixAlertsPublisher) InstanceProvider.getSpiInstance(this, FixAlertsPublisherFactory.class);
+    default FixAlertsPublisher instance(ObjectRegistry objects) {
+        return (FixAlertsPublisher) InstanceProvider.getSpiInstance(this, FixAlertsPublisherFactory.class, objects);
     }
 
     /**

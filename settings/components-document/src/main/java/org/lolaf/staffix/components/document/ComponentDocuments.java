@@ -18,7 +18,7 @@ package org.lolaf.staffix.components.document;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.NamedObjects;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
@@ -48,7 +48,7 @@ public final class ComponentDocuments {
      */
     public static final String TYPE = "type";
     /**
-     * Names, in place of a setting a document cannot hold, one of the {@link NamedObjects}.
+     * Names, in place of a setting a document cannot hold, an object of the {@link ObjectRegistry}.
      */
     public static final String REF = "ref";
 
@@ -58,17 +58,17 @@ public final class ComponentDocuments {
     public static final String MASK = "******";
 
     private final ComponentTypes types;
-    private final NamedObjects namedObjects;
+    private final ObjectRegistry objects;
     private final ConfigValueResolverChain resolvers;
 
     /**
-     * @param namedObjects what documents may refer to
-     * @param resolvers    asked in order for each {@code ${...}} placeholder; empty falls back to system properties then
-     *                     environment variables
+     * @param objects   what documents may refer to
+     * @param resolvers asked in order for each {@code ${...}} placeholder; empty falls back to system properties then
+     *                  environment variables
      */
-    public ComponentDocuments(NamedObjects namedObjects, List<ConfigValueResolver> resolvers) {
+    public ComponentDocuments(ObjectRegistry objects, List<ConfigValueResolver> resolvers) {
         this.types = new ComponentTypes();
-        this.namedObjects = namedObjects;
+        this.objects = objects;
         this.resolvers = ConfigValueResolverChain.of(resolvers);
     }
 
@@ -83,7 +83,7 @@ public final class ComponentDocuments {
      */
     public InstanceProvider<?> toSettings(JsonNode document, String source) {
         requireCurrentVersion(document, source);
-        return (InstanceProvider<?>) new SettingsBinder(types, namedObjects, resolvers, source)
+        return (InstanceProvider<?>) new SettingsBinder(types, objects, resolvers, source)
                 .bindComponent(document, null, Set.of(SCHEMA_VERSION, TYPE), "");
     }
 

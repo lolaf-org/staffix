@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.lolaf.replicos.EncryptionMode;
 import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.replicos.testkit.TestingKeyExchanges;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.slf4j.event.Level;
 
 import java.net.InetSocketAddress;
@@ -52,7 +53,7 @@ class TestCipherAllocationLog {
 
     private static void engine(ReplicationEncryptionSettings encryption) {
         new ReplicationFixEngineHa(ReplicationHaSettings.builder().nodeId("a")
-                .peer("a", new InetSocketAddress("localhost", 0)).encryption(encryption).build())
+                .peer("a", new InetSocketAddress("localhost", 0)).encryption(encryption).build(), ObjectRegistry.empty())
                 .bind(new RecordingEngine());
     }
 

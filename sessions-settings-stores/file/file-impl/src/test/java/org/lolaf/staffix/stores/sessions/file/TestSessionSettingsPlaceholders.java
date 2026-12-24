@@ -18,6 +18,7 @@ package org.lolaf.staffix.stores.sessions.file;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -344,7 +345,7 @@ class TestSessionSettingsPlaceholders {
         FixSessionSettings fromAnotherStore = load().iterator().next();
         File otherDirectory = new File(tempDir, "other");
         FileFixSessionsSettingsStore other = new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
-                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").fixSessionSettingsDirectory(otherDirectory).build());
+                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").fixSessionSettingsDirectory(otherDirectory).build(), ObjectRegistry.empty());
         other.start();
 
         other.add(fromAnotherStore);
@@ -405,7 +406,7 @@ class TestSessionSettingsPlaceholders {
         store.start();
         same.start();
         FileFixSessionsSettingsStore uris = new FileFixSessionsSettingsStore.FileStoreFactoryImpl().newInstance(FileSessionsSettingsStoreSettings.builder()
-                .instanceId("test").fixSessionSettingsUris(List.of(new File(tempDir, "session1.yaml").toURI())).build());
+                .instanceId("test").fixSessionSettingsUris(List.of(new File(tempDir, "session1.yaml").toURI())).build(), ObjectRegistry.empty());
         uris.start();
 
         assertThat(store.getStorageIdentity()).isPresent().isEqualTo(same.getStorageIdentity());
@@ -455,7 +456,7 @@ class TestSessionSettingsPlaceholders {
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)
                         .configValueResolvers(resolvers)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private Set<FixSessionSettings> load(List<ConfigValueResolver> resolvers) {

@@ -19,6 +19,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -102,7 +103,7 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(storeInstanceId)
                         .dataSource(dataSource)
-                        .build());
+                        .build(), ObjectRegistry.empty());
         store.bind(engineId);
         return store;
     }
@@ -264,7 +265,7 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
                         .instanceId(STORE)
                         .dataSource(dataSource)
                         .engineIdOverride(engineIdOverride)
-                        .build());
+                        .build(), ObjectRegistry.empty());
         store.bind(engineId);
         return store;
     }
@@ -450,7 +451,7 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .dataSource(dataSource)
                         .tablePrefix("x; drop table y")
-                        .build()))
+                        .build(), ObjectRegistry.empty()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -20,8 +20,11 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixAcceptor;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixInitiator;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.ProbeId;
+import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.session.FixSession;
@@ -31,6 +34,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
+import org.lolaf.staffix.spring.boot.spi.FixAlertsPublisherSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesStoreSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.MessagesPipelineSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.StaffixApplicationFactoryConstants;
@@ -39,6 +43,7 @@ import org.lolaf.staffix.spring.boot.testfixtures.TestAlertsPublisherContributor
 import org.lolaf.staffix.spring.boot.testfixtures.TestLoggerContributor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestSessionsSettingsStoreContributor;
 import org.lolaf.staffix.spring.boot.testfixtures.TestStoreContributor;
+import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -113,6 +118,9 @@ class StaffixAutoConfigurationTest {
     @Autowired
     private AsyncQueues asyncQueues;
 
+    @Autowired
+    private ObjectsRecordingSettings objectsRecordingSettings;
+
     @Test
     void initiatorLogsOnToAcceptor() {
         assertThat(fixEngine).isNotNull();
@@ -179,6 +187,28 @@ class StaffixAutoConfigurationTest {
             assertThat(queues).isNotEmpty();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void aContributedComponentFindsTheBeansItsSettingsName() {
+        ObjectRef<CountingSingleThreadExecutor> executor = ObjectRef.of("offlineSessionsExecutor", CountingSingleThreadExecutor.class);
+
+        assertThat(objectsRecordingSettings.objects.get(executor)).isSameAs(offlineSessionsExecutor);
+    }
+
+    static final class ObjectsRecordingSettings implements FixAlertsPublisherSettings {
+        private volatile ObjectRegistry objects;
+
+        @Override
+        public String getInstanceId() {
+            return "OBJECTS-RECORDING";
+        }
+
+        @Override
+        public FixAlertsPublisher instance(ObjectRegistry objects) {
+            this.objects = objects;
+            return TestingFixAlertsPublisherSettings.builder().instanceId(getInstanceId()).build().instance(objects);
         }
     }
 
@@ -275,6 +305,16 @@ class StaffixAutoConfigurationTest {
         @Bean
         TestAlertsPublisherContributor alertsPublisher() {
             return new TestAlertsPublisherContributor(FixAlertsPublisherSettings.DEFAULT_INSTANCE_ID);
+        }
+
+        @Bean
+        ObjectsRecordingSettings objectsRecordingSettings() {
+            return new ObjectsRecordingSettings();
+        }
+
+        @Bean
+        FixAlertsPublisherSettingsContributor objectsRecordingPublisher(ObjectsRecordingSettings settings) {
+            return registry -> registry.put(settings.getInstanceId(), settings);
         }
 
         @Bean

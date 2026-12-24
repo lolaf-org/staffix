@@ -23,6 +23,7 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
@@ -304,7 +305,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     public static class JdbcStoreFactoryImpl implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<JdbcSessionsSettingsStoreSettings> {
 
         @Override
-        public FixSessionsSettingsStore newInstance(JdbcSessionsSettingsStoreSettings settings) {
+        public FixSessionsSettingsStore newInstance(JdbcSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
             return new JdbcFixSessionsSettingsStore(settings);
         }
 

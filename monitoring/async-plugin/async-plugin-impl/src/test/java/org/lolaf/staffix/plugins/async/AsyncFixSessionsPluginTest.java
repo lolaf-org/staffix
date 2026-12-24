@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -41,6 +42,7 @@ import java.util.concurrent.locks.LockSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -61,7 +63,7 @@ class AsyncFixSessionsPluginTest {
                 .consumerIdleStrategySupplier(BusySpinIdleStrategy::getInstance)
                 .producerIdleStrategySupplier(BusySpinIdleStrategy::getInstance)
                 .build();
-        this.async = new AsyncFixSessionsPlugin<>(settings);
+        this.async = new AsyncFixSessionsPlugin<>(settings, ObjectRegistry.empty());
     }
 
     @SuppressWarnings("unchecked")
@@ -81,10 +83,10 @@ class AsyncFixSessionsPluginTest {
         FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
         when(monitoring.unwrap(FixSessionsMonitoringManager.class)).thenCallRealMethod();
         FixSessionsPluginSettings<?> delegateSettings = mock(FixSessionsPluginSettings.class);
-        when(delegateSettings.instance()).thenAnswer(invocation -> monitoring);
+        when(delegateSettings.instance(any())).thenAnswer(invocation -> monitoring);
 
         AsyncFixSessionsPlugin<?> asyncFixSessionsPlugin = new AsyncFixSessionsPlugin<>(AsyncFixSessionsPluginSettings.builder()
-                .delegateSettings(delegateSettings).build());
+                .delegateSettings(delegateSettings).build(), ObjectRegistry.empty());
 
         assertThat(asyncFixSessionsPlugin.unwrap(FixSessionsMonitoringManager.class)).containsSame(monitoring);
         assertThat(asyncFixSessionsPlugin.unwrap(AsyncFixSessionsPlugin.class)).containsSame(asyncFixSessionsPlugin);
@@ -95,7 +97,7 @@ class AsyncFixSessionsPluginTest {
     void refusesSettingsWithoutAPluginToWrap() {
         AsyncFixSessionsPluginSettings noDelegate = AsyncFixSessionsPluginSettings.builder().build();
 
-        assertThatThrownBy(() -> new AsyncFixSessionsPlugin<>(noDelegate)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AsyncFixSessionsPlugin<>(noDelegate, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -178,7 +180,7 @@ class AsyncFixSessionsPluginTest {
         }
 
         @Override
-        public RecordingSessionsPlugin instance() {
+        public RecordingSessionsPlugin instance(ObjectRegistry objects) {
             return plugin;
         }
     }

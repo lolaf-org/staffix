@@ -706,7 +706,7 @@ class TestSwitchover {
 
     private static HoldableStore holdableStore(String name) {
         return new HoldableStore(new MemoryMessagesStore.MemoryStoreFactoryImpl()
-                .newInstance(MemoryMessageStoreSettings.builder().build()).getStore(ACCEPTOR_ID, new ProbesImpl(ProbeScope.builder().type("session").name(name).build())));
+                .newInstance(MemoryMessageStoreSettings.builder().build(), ObjectRegistry.empty()).getStore(ACCEPTOR_ID, new ProbesImpl(ProbeScope.builder().type("session").name(name).build())));
     }
 
     private FixMessagesStoreSettings storeOf(String nodeId) {

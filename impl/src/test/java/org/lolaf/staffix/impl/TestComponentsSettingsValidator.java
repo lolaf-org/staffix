@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
@@ -156,7 +157,7 @@ class TestComponentsSettingsValidator {
         }
 
         @Override
-        public Object instance() {
+        public Object instance(ObjectRegistry objects) {
             throw new UnsupportedOperationException();
         }
     }

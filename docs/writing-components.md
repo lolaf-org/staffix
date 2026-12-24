@@ -82,7 +82,7 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
         }
 
         @Override
-        public FixMessagesStore newInstance(RedisMessageStoreSettings settings) {
+        public FixMessagesStore newInstance(RedisMessageStoreSettings settings, ObjectRegistry objects) {
             return new RedisMessagesStore(settings);
         }
     }
@@ -91,6 +91,11 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
 
 and `src/main/resources/META-INF/services/org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory`
 holds the line `com.example.RedisMessagesStore$Factory`.
+
+`objects` gives the objects of the application that settings name with an `ObjectRef`, such as a `DataSource`:
+`objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. They are
+registered on the engine with `FixEngineBuilder.registerObject`; in Spring Boot, a bean is named by its bean name and an SSL
+bundle by `ssl-bundle:<name>`.
 
 `probes` is where a store adds what is worth watching, such as a queue depth (see [Alerting](alerting.md)).
 

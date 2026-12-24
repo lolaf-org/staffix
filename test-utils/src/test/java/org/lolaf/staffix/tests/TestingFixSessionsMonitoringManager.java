@@ -16,6 +16,7 @@
 package org.lolaf.staffix.tests;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
@@ -87,7 +88,7 @@ public class TestingFixSessionsMonitoringManager extends Startable.SimpleStartab
         }
 
         @Override
-        public FixSessionsMonitoringManager newInstance(TestingFixSessionMonitoringManagerSettings settings) {
+        public FixSessionsMonitoringManager newInstance(TestingFixSessionMonitoringManagerSettings settings, ObjectRegistry objects) {
             return new TestingFixSessionsMonitoringManager(settings);
         }
     }

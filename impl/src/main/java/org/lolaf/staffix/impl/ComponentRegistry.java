@@ -19,6 +19,7 @@ import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -40,10 +41,12 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
 
     /**
      * Creates the component of each settings, in their order.
+     *
+     * @param objects gives the objects the settings name
      */
-    ComponentRegistry(List<? extends S> settings) {
+    ComponentRegistry(List<? extends S> settings, ObjectRegistry objects) {
         this.components = new ArrayList<>();
-        settings.forEach(componentSettings -> components.add(new RegisteredComponent<>(componentSettings.instance(), componentSettings)));
+        settings.forEach(componentSettings -> components.add(new RegisteredComponent<>(componentSettings.instance(objects), componentSettings)));
     }
 
     /**

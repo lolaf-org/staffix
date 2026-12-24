@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.sessions.file;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsJsonSchema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,7 +59,7 @@ class TestFixSessionSettingsValidationAndSchema {
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private void writeSessionFile(String name, String content) throws IOException {

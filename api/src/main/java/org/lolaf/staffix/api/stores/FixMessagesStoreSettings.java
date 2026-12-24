@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.stores;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -63,8 +64,8 @@ public interface FixMessagesStoreSettings extends InstanceProvider<FixMessagesSt
     }
 
     @Override
-    default FixMessagesStore instance() {
-        return (FixMessagesStore) InstanceProvider.getSpiInstance(this, FixMessagesStoreFactory.class);
+    default FixMessagesStore instance(ObjectRegistry objects) {
+        return (FixMessagesStore) InstanceProvider.getSpiInstance(this, FixMessagesStoreFactory.class, objects);
     }
 
     /**

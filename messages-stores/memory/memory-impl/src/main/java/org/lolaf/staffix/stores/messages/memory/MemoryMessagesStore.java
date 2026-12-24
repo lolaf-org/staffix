@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.messages.memory;
 
 import lombok.Getter;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -61,7 +62,7 @@ public class MemoryMessagesStore extends Startable.SimpleStartable<FixMessagesSt
     public static class MemoryStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<MemoryMessageStoreSettings> {
 
         @Override
-        public FixMessagesStore newInstance(MemoryMessageStoreSettings settings) {
+        public FixMessagesStore newInstance(MemoryMessageStoreSettings settings, ObjectRegistry objects) {
             return new MemoryMessagesStore(settings);
         }
 

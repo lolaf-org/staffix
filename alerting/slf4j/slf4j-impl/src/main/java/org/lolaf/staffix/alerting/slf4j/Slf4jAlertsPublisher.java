@@ -16,6 +16,7 @@
 package org.lolaf.staffix.alerting.slf4j;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.AlertLevel;
@@ -83,7 +84,7 @@ public class Slf4jAlertsPublisher extends Startable.SimpleStartable<FixAlertsPub
     public static class Slf4jAlertsPublisherFactoryImpl implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<Slf4jAlertsPublisherSettings> {
 
         @Override
-        public FixAlertsPublisher newInstance(Slf4jAlertsPublisherSettings settings) {
+        public FixAlertsPublisher newInstance(Slf4jAlertsPublisherSettings settings, ObjectRegistry objects) {
             return new Slf4jAlertsPublisher(settings);
         }
 

@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.jvmwarmup;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -65,7 +66,7 @@ final class DroppingMessagesLogger extends Startable.VoidStartable<FixMessagesLo
         }
 
         @Override
-        public FixMessagesLogger instance() {
+        public FixMessagesLogger instance(ObjectRegistry objects) {
             return new DroppingMessagesLogger();
         }
     }

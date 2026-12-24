@@ -18,6 +18,7 @@ package org.lolaf.staffix.plugins.async;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.rb.RingBuffer;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -54,12 +55,12 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
     private AsyncPluginConsumerPool consumerPool;
 
     @SuppressWarnings("unchecked")
-    public AsyncFixSessionsPlugin(AsyncFixSessionsPluginSettings settings) {
+    public AsyncFixSessionsPlugin(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
         if (settings.getDelegateSettings() == null) {
             throw new IllegalArgumentException("AsyncFixSessionsPluginSettings.delegateSettings must not be null");
         }
         this.settings = settings;
-        this.delegate = (FixSessionsPlugin<C>) settings.getDelegateSettings().instance();
+        this.delegate = (FixSessionsPlugin<C>) settings.getDelegateSettings().instance(objects);
     }
 
     @Override

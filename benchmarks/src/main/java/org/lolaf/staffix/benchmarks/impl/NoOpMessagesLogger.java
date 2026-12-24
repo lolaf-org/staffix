@@ -17,6 +17,7 @@ package org.lolaf.staffix.benchmarks.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -98,7 +99,7 @@ public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLog
         }
 
         @Override
-        public FixMessagesLogger instance() {
+        public FixMessagesLogger instance(ObjectRegistry objects) {
             return logger;
         }
 

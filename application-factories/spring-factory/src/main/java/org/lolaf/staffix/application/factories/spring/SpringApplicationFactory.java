@@ -19,6 +19,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
@@ -97,7 +98,7 @@ public class SpringApplicationFactory extends Startable.SimpleStartable<FixAppli
     public static class SpringApplicationFactoryImpl implements FixApplicationFactorySettings.FixApplicationFactoryFactory<SpringApplicationFactorySettings> {
 
         @Override
-        public FixApplicationFactory newInstance(SpringApplicationFactorySettings settings) {
+        public FixApplicationFactory newInstance(SpringApplicationFactorySettings settings, ObjectRegistry objects) {
             return new SpringApplicationFactory(settings);
         }
 

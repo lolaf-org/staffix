@@ -262,7 +262,7 @@ class TestReplicationAllocation {
     private ReplicationFixEngineHa follower(FixSessionSettings settings, InetSocketAddress a, InetSocketAddress b) {
         FixMessagesStore memory = MemoryMessageStoreSettings.builder().build().instance();
         memory.start();
-        ReplicationFixEngineHa follower = new ReplicationFixEngineHa(ha("b", Role.FOLLOWER, a, b).build());
+        ReplicationFixEngineHa follower = new ReplicationFixEngineHa(ha("b", Role.FOLLOWER, a, b).build(), ObjectRegistry.empty());
         follower.bind(new EngineAccess() {
             @Override
             public List<FixSessionSettings> getFixSessionsSettings() {

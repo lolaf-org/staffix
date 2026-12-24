@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.messages.file;
 
 import lombok.Getter;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -78,7 +79,7 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
     public static class FileStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<FileMessageStoreSettings> {
 
         @Override
-        public FixMessagesStore newInstance(FileMessageStoreSettings settings) {
+        public FixMessagesStore newInstance(FileMessageStoreSettings settings, ObjectRegistry objects) {
             return new FileMessagesStore(settings);
         }
 

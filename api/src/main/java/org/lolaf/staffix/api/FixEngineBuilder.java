@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.api;
 
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
@@ -29,7 +30,10 @@ import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -41,12 +45,12 @@ import java.util.concurrent.ExecutorService;
  */
 @Getter
 @SuperBuilder(toBuilder = true)
-public class FixEngineBuilder implements InstanceProvider<FixEngine> {
+public class FixEngineBuilder implements InstanceIdSupplier {
     /**
      * Names this engine, so more than one can run in a process and be told apart in metrics and logs.
      */
     @Builder.Default
-    private final String instanceId = DEFAULT_INSTANCE_ID;
+    private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
     /**
      * The admin API to expose the engine through, if any. JMX is the shipped implementation.
      */
@@ -111,9 +115,53 @@ public class FixEngineBuilder implements InstanceProvider<FixEngine> {
      * this exists to remove: sequence numbers taken twice, state written from both sides.
      */
     private ExecutorService disconnectedSessionsExecutor;
+    /**
+     * The objects that components' settings name with an {@link ObjectRef}, by name. See
+     * {@link FixEngineBuilderBuilder#registerObject}.
+     */
+    @Getter(AccessLevel.NONE)
+    private Map<String, Object> registeredObjects;
+    /**
+     * Gives the objects that are not registered on this builder, such as an application context's beans.
+     */
+    @Builder.Default
+    private ObjectRegistry objectRegistry = ObjectRegistry.empty();
 
-    @Override
+    /**
+     * Everything components' settings may name.
+     *
+     * @return the objects registered on this builder, then those of the registry it was given
+     */
+    public ObjectRegistry getObjectRegistry() {
+        return registeredObjects == null ? objectRegistry : ObjectRegistry.of(registeredObjects).orElse(objectRegistry);
+    }
+
+    /**
+     * Builds the engine, which is not started.
+     *
+     * @throws IllegalArgumentException if a component's settings are not valid
+     * @throws IllegalStateException    if a kind of component the engine needs is missing
+     */
     public FixEngine instance() {
-        return InstanceProvider.getSpiInstance(this, FixEngine.FixEngineFactory.class);
+        return InstanceProvider.getSpiInstance(this, FixEngine.FixEngineFactory.class, getObjectRegistry());
+    }
+
+    public abstract static class FixEngineBuilderBuilder<C extends FixEngineBuilder, B extends FixEngineBuilderBuilder<C, B>> {
+
+        /**
+         * Registers an object that components' settings may name.
+         *
+         * @param ref    what the settings name it by
+         * @param object the object, which the engine never closes
+         * @throws IllegalArgumentException if another object has that name
+         */
+        public <T> B registerObject(ObjectRef<T> ref, T object) {
+            Map<String, Object> objects = registeredObjects == null ? new HashMap<>() : new HashMap<>(registeredObjects);
+            if (objects.putIfAbsent(ref.getName(), Objects.requireNonNull(object, ref.getName())) != null) {
+                throw new IllegalArgumentException("Two objects are registered as '" + ref.getName() + "'");
+            }
+            this.registeredObjects = objects;
+            return self();
+        }
     }
 }

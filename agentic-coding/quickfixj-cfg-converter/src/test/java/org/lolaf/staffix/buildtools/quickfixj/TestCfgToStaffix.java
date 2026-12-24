@@ -21,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.impl.session.FixSessionSettingsValidator;
@@ -243,7 +244,7 @@ class TestCfgToStaffix {
                         .newInstance(FileSessionsSettingsStoreSettings.builder()
                                 .instanceId(store.getFileName().toString())
                                 .fixSessionSettingsDirectory(store.toFile())
-                                .build());
+                                .build(), ObjectRegistry.empty());
                 fileStore.start();
                 fileStore.getSettings().forEach(s -> loaded.put(s.getFixSessionId().getName(), s));
                 fileStore.stop(org.lolaf.ringos.Deadline.unlimited());

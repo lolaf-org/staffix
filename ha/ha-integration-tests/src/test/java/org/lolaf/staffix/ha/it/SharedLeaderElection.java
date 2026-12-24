@@ -18,6 +18,7 @@ package org.lolaf.staffix.ha.it;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 
@@ -137,7 +138,7 @@ final class SharedLeaderElection implements LeaderElection {
         }
 
         @Override
-        public LeaderElection newInstance(Settings settings) {
+        public LeaderElection newInstance(Settings settings, ObjectRegistry objects) {
             return new SharedLeaderElection(settings);
         }
     }

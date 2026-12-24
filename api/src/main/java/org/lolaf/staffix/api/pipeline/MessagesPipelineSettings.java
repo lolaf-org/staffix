@@ -16,6 +16,7 @@
 package org.lolaf.staffix.api.pipeline;
 
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -33,7 +34,7 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
 public interface MessagesPipelineSettings extends InstanceProvider<MessagesPipelines> {
 
     @Override
-    default MessagesPipelines instance() {
-        return (MessagesPipelines) InstanceProvider.getSpiInstance(this, MessagesPipelines.MessagesPipelinesFactory.class);
+    default MessagesPipelines instance(ObjectRegistry objects) {
+        return (MessagesPipelines) InstanceProvider.getSpiInstance(this, MessagesPipelines.MessagesPipelinesFactory.class, objects);
     }
 }

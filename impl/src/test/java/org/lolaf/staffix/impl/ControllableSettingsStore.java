@@ -16,6 +16,7 @@
 package org.lolaf.staffix.impl;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -102,7 +103,7 @@ class ControllableSettingsStore extends FixSessionsSettingsStore.AbstractFixSess
         }
 
         @Override
-        public FixSessionsSettingsStore instance() {
+        public FixSessionsSettingsStore instance(ObjectRegistry objects) {
             return store;
         }
     }

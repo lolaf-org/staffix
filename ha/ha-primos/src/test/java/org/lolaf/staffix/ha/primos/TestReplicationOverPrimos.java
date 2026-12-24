@@ -21,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.primos.ClusterConfig;
 import org.lolaf.primos.Peer;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.FixEngineHa.EngineAccess;
 import org.lolaf.staffix.api.ha.LeaderElection;
@@ -157,7 +158,7 @@ class TestReplicationOverPrimos {
                 .heartbeatInterval(Duration.ofMillis(50))
                 .reconnectInterval(Duration.ofMillis(50))
                 .leaderElection(election(nodeId))
-                .build());
+                .build(), ObjectRegistry.empty());
         ha.bind(engines[nodeId]);
         ha.start();
         return ha;

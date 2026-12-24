@@ -18,6 +18,7 @@ package org.lolaf.staffix.application.factories.spring;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
@@ -47,7 +48,7 @@ class SpringApplicationFactoryTest {
 
         FixApplicationFactory factory = new SpringApplicationFactory.SpringApplicationFactoryImpl().newInstance(SpringApplicationFactorySettings.builder()
                 .applicationContext(context)
-                .build());
+                .build(), ObjectRegistry.empty());
 
         assertThat(factory.getApplicationIds()).containsExactlyInAnyOrder("dropCopy", "orders");
     }
@@ -59,7 +60,7 @@ class SpringApplicationFactoryTest {
         context.refresh();
         FixApplicationFactory factory = new SpringApplicationFactory.SpringApplicationFactoryImpl().newInstance(SpringApplicationFactorySettings.builder()
                 .applicationContext(context)
-                .build());
+                .build(), ObjectRegistry.empty());
         factory.start();
         CountedApplication.CREATED.set(0);
         CountedApplication.DESTROYED.set(0);

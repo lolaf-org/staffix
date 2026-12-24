@@ -21,6 +21,7 @@ import io.micrometer.core.instrument.util.NamedThreadFactory;
 import io.micrometer.registry.otlp.*;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
@@ -173,7 +174,7 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
         }
 
         @Override
-        public FixSessionsMonitoringManager newInstance(OtlpMicrometerMonitoringManagerSettings settings) {
+        public FixSessionsMonitoringManager newInstance(OtlpMicrometerMonitoringManagerSettings settings, ObjectRegistry objects) {
             return new OtlpMicrometerMonitoringManager(settings);
         }
     }

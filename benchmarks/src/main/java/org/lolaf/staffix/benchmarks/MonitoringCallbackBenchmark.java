@@ -106,7 +106,7 @@ public class MonitoringCallbackBenchmark {
     @Setup(Level.Trial)
     public void startMonitoring() throws IOException {
         runningMonitoring = monitoring.start(timers);
-        sessionsPlugin = runningMonitoring.getPluginSettings().map(FixSessionsPluginSettings::instance);
+        sessionsPlugin = runningMonitoring.getPluginSettings().map(settings -> settings.instance());
         sessionsPlugin.ifPresent(plugin -> ((Startable<?>) plugin).start());
         plugins = sessionsPlugin.stream()
                 .flatMap(plugin -> plugin.onSessionCreated(INSTANCE, INSTANCE, loggedInSession(), Set.of(RECEIVED), Set.of(SENT)).stream())

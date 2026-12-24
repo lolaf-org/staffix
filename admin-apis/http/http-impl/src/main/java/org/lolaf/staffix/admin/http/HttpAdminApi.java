@@ -17,6 +17,7 @@ package org.lolaf.staffix.admin.http;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
 
@@ -165,7 +166,7 @@ public class HttpAdminApi implements AdminApiExporter {
         }
 
         @Override
-        public AdminApiExporter newInstance(HttpAdminApiSettings settings) {
+        public AdminApiExporter newInstance(HttpAdminApiSettings settings, ObjectRegistry objects) {
             return new HttpAdminApi(settings);
         }
     }

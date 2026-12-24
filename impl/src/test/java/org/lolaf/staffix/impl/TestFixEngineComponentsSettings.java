@@ -19,6 +19,7 @@ import lombok.experimental.SuperBuilder;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
@@ -86,7 +87,7 @@ class TestFixEngineComponentsSettings {
         }
 
         @Override
-        public MessagesPipelines instance() {
+        public MessagesPipelines instance(ObjectRegistry objects) {
             return new DirectMessagesPipelines();
         }
     }
@@ -95,7 +96,7 @@ class TestFixEngineComponentsSettings {
     private static class ExporterSettings extends AdminApiExporterSettings {
 
         @Override
-        public AdminApiExporter instance() {
+        public AdminApiExporter instance(ObjectRegistry objects) {
             return mock(AdminApiExporter.class);
         }
     }

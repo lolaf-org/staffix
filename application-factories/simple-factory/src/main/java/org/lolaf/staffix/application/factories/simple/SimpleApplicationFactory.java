@@ -18,6 +18,7 @@ package org.lolaf.staffix.application.factories.simple;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
@@ -77,7 +78,7 @@ public class SimpleApplicationFactory extends Startable.SimpleStartable<FixAppli
     public static class SimpleApplicationFactoryImpl implements FixApplicationFactorySettings.FixApplicationFactoryFactory<SimpleApplicationFactorySettings> {
 
         @Override
-        public FixApplicationFactory newInstance(SimpleApplicationFactorySettings settings) {
+        public FixApplicationFactory newInstance(SimpleApplicationFactorySettings settings, ObjectRegistry objects) {
             return new SimpleApplicationFactory(settings);
         }
 

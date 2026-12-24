@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.loggers.slf4j;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.fields.CoreFields;
@@ -146,7 +147,7 @@ public class Slf4jMessagesLogger extends MessagesCoreLogger {
     public static class Slf4jMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<Slf4jMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(Slf4jMessagesLoggerSettings settings) {
+        public FixMessagesLogger newInstance(Slf4jMessagesLoggerSettings settings, ObjectRegistry objects) {
             return new Slf4jMessagesLogger(settings);
         }
 

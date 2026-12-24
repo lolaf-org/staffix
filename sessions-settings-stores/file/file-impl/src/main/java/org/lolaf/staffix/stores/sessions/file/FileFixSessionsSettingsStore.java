@@ -23,6 +23,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
@@ -326,7 +327,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     public static class FileStoreFactoryImpl implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<FileSessionsSettingsStoreSettings> {
 
         @Override
-        public FileFixSessionsSettingsStore newInstance(FileSessionsSettingsStoreSettings settings) {
+        public FileFixSessionsSettingsStore newInstance(FileSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
             return new FileFixSessionsSettingsStore(settings);
         }
 

@@ -28,6 +28,7 @@ import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
 import org.lolaf.ringos.threading.NamedThreadFactory;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.http.FastByteArrayOutputStream;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -485,7 +486,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
     public static class OtlpMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<OtlpMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(OtlpMessagesLoggerSettings settings) {
+        public FixMessagesLogger newInstance(OtlpMessagesLoggerSettings settings, ObjectRegistry objects) {
             return new OtlpMessagesLogger(settings);
         }
 

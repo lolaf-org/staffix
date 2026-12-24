@@ -16,6 +16,7 @@
 package org.lolaf.staffix.impl;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 
@@ -23,6 +24,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,7 +37,7 @@ class TestComponentRegistry {
     TestComponentRegistry() {
         this.first = settingsOf(pipelines("first"));
         this.second = settingsOf(pipelines("second"));
-        this.components = new ComponentRegistry<>(List.of(first, second));
+        this.components = new ComponentRegistry<>(List.of(first, second), ObjectRegistry.empty());
     }
 
     private static MessagesPipelines pipelines(String instanceId) {
@@ -46,7 +48,7 @@ class TestComponentRegistry {
 
     private static MessagesPipelineSettings settingsOf(MessagesPipelines pipelines) {
         MessagesPipelineSettings settings = mock(MessagesPipelineSettings.class);
-        when(settings.instance()).thenReturn(pipelines);
+        when(settings.instance(any())).thenReturn(pipelines);
         return settings;
     }
 

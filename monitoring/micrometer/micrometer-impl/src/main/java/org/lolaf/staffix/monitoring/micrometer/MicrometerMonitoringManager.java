@@ -19,6 +19,7 @@ import io.micrometer.core.instrument.*;
 import io.micrometer.core.instrument.Gauge;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.monitoring.*;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -194,7 +195,7 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
         }
 
         @Override
-        public FixSessionsMonitoringManager newInstance(MicrometerMonitoringManagerSettings settings) {
+        public FixSessionsMonitoringManager newInstance(MicrometerMonitoringManagerSettings settings, ObjectRegistry objects) {
             return new MicrometerMonitoringManager(settings);
         }
     }

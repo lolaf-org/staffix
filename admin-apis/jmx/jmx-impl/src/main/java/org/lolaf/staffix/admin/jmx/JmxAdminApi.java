@@ -17,6 +17,7 @@ package org.lolaf.staffix.admin.jmx;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
 import org.lolaf.staffix.api.session.FixSession;
@@ -142,7 +143,7 @@ public class JmxAdminApi implements AdminApiExporter, AdminApi.SessionLifecycleL
         }
 
         @Override
-        public AdminApiExporter newInstance(JmxAdminApiSettings settings) {
+        public AdminApiExporter newInstance(JmxAdminApiSettings settings, ObjectRegistry objects) {
             return new JmxAdminApi(settings);
         }
     }

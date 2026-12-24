@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -130,7 +131,7 @@ public class JdbcMessageStoreSettings implements FixMessagesStoreSettings {
         }
 
         @Override
-        public JdbcMessagesStore newInstance(JdbcMessageStoreSettings settings) {
+        public JdbcMessagesStore newInstance(JdbcMessageStoreSettings settings, ObjectRegistry objects) {
             return new JdbcMessagesStore(settings);
         }
     }

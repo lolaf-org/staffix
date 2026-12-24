@@ -202,7 +202,7 @@ public final class JvmWarmup {
 
                 Map<Class<? extends FixSessionsPlugin<?>>, String> pluginInstanceIds = new LinkedHashMap<>();
                 for (FixSessionsPluginSettings<?> ps : pluginSettings) {
-                    FixSessionsPlugin<?> tmp = ps.instance();
+                    FixSessionsPlugin<?> tmp = ps.instance(sourceBuilder.getObjectRegistry());
                     @SuppressWarnings("unchecked")
                     Class<? extends FixSessionsPlugin<?>> pluginClass = (Class<? extends FixSessionsPlugin<?>>) tmp.getClass();
                     pluginInstanceIds.put(pluginClass, ps.getInstanceId());

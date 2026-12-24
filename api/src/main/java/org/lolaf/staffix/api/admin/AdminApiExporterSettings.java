@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
@@ -40,7 +41,7 @@ public abstract class AdminApiExporterSettings implements InstanceProvider<Admin
 
     @SuppressWarnings("unchecked")
     @Override
-    public AdminApiExporter instance() {
-        return (AdminApiExporter) InstanceProvider.getSpiInstance(this, AdminApiExporter.AdminApiExporterFactory.class);
+    public AdminApiExporter instance(ObjectRegistry objects) {
+        return (AdminApiExporter) InstanceProvider.getSpiInstance(this, AdminApiExporter.AdminApiExporterFactory.class, objects);
     }
 }

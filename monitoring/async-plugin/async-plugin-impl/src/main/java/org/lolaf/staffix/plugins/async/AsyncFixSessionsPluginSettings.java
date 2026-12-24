@@ -20,6 +20,7 @@ import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
@@ -121,8 +122,8 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings) {
-            return new AsyncFixSessionsPlugin<>(settings);
+        public FixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
+            return new AsyncFixSessionsPlugin<>(settings, objects);
         }
     }
 }

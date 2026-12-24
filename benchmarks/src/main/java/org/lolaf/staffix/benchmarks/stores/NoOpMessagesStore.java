@@ -16,6 +16,7 @@
 package org.lolaf.staffix.benchmarks.stores;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -64,7 +65,7 @@ class NoOpMessagesStore extends Startable.SimpleStartable<FixMessagesStore> impl
         }
 
         @Override
-        public FixMessagesStore instance() {
+        public FixMessagesStore instance(ObjectRegistry objects) {
             return new NoOpMessagesStore();
         }
 

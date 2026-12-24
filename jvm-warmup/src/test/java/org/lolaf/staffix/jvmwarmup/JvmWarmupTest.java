@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
 import org.lolaf.staffix.api.FixEngineBuilder;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
@@ -271,7 +272,7 @@ class JvmWarmupTest {
         }
 
         @Override
-        public NoOpPlugin instance() {
+        public NoOpPlugin instance(ObjectRegistry objects) {
             return new NoOpPlugin(instanceId);
         }
     }

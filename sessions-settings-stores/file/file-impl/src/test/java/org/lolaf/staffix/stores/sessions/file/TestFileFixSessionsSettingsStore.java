@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.sessions.file;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocument;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -55,7 +56,7 @@ class TestFileFixSessionsSettingsStore {
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(directory)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private FixSessionSettings session(String senderCompID, String targetCompID) {

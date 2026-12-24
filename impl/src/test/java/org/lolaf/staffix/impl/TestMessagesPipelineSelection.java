@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
@@ -228,7 +229,7 @@ class TestMessagesPipelineSelection {
     public static final class RecordingPipelinesFactory implements MessagesPipelines.MessagesPipelinesFactory<RecordingPipelinesSettings> {
 
         @Override
-        public MessagesPipelines newInstance(RecordingPipelinesSettings settings) {
+        public MessagesPipelines newInstance(RecordingPipelinesSettings settings, ObjectRegistry objects) {
             return new RecordingPipelines(settings);
         }
 

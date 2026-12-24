@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
@@ -39,7 +40,7 @@ public abstract class HaSettings implements InstanceProvider<FixEngineHa> {
 
     @SuppressWarnings("unchecked")
     @Override
-    public FixEngineHa instance() {
-        return (FixEngineHa) InstanceProvider.getSpiInstance(this, FixEngineHa.FixEngineHaFactory.class);
+    public FixEngineHa instance(ObjectRegistry objects) {
+        return (FixEngineHa) InstanceProvider.getSpiInstance(this, FixEngineHa.FixEngineHaFactory.class, objects);
     }
 }

@@ -29,6 +29,7 @@ import org.lolaf.staffix.application.factories.spring.SpringApplicationFactorySe
 import org.lolaf.staffix.spring.boot.props.StaffixProperties;
 import org.lolaf.staffix.spring.boot.spi.*;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,9 +60,12 @@ public class StaffixEngineConfiguration {
                                                     ObjectProvider<FixSessionsPluginSettingsContributor> pluginContributors,
                                                     ObjectProvider<AdminApiExporterSettingsContributor> adminContributors,
                                                     ObjectProvider<HaSettingsContributor> haContributors,
-                                                    ObjectProvider<FixSessionSettingsPostProcessor> sessionSettingsPostProcessors) {
+                                                    ObjectProvider<FixSessionSettingsPostProcessor> sessionSettingsPostProcessors,
+                                                    ObjectProvider<SslBundles> sslBundles) {
 
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> b = FixEngineBuilder.builder().instanceId(props.getEngine().getInstanceId());
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> b = FixEngineBuilder.builder()
+                .instanceId(props.getEngine().getInstanceId())
+                .objectRegistry(new SpringObjectRegistry(ctx, sslBundles.getIfAvailable()));
 
         BeanRef.<ExecutorService>resolveOptional(ctx, props.getEngine().getDisconnectedSessionsExecutorBean(),
                         ExecutorService.class, "staffix.engine.disconnected-sessions-executor-bean")

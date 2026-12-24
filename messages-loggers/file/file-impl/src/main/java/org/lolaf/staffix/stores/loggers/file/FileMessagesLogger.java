@@ -19,6 +19,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -361,7 +362,7 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
     public static class FileMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<FileMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(FileMessagesLoggerSettings settings) {
+        public FixMessagesLogger newInstance(FileMessagesLoggerSettings settings, ObjectRegistry objects) {
             return new FileMessagesLogger(settings);
         }
 

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.loggers.demux;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -225,7 +226,7 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
     public static class DemuxMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<DemuxMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings) {
+        public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {
             return new DemuxMessagesLogger(settings);
         }
 

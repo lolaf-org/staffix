@@ -26,7 +26,7 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.NamedObjects;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
 import java.lang.reflect.InvocationTargetException;
@@ -61,7 +61,7 @@ final class SettingsBinder {
             .build();
 
     private final ComponentTypes types;
-    private final NamedObjects namedObjects;
+    private final ObjectRegistry objects;
     private final ConfigValueResolverChain resolvers;
     /**
      * The document's name, for the errors.
@@ -201,8 +201,8 @@ final class SettingsBinder {
                     + ComponentDocuments.REF + ": <name> }");
         }
         String name = resolvers.resolve(ref.textValue(), source + " at " + path);
-        Object object = namedObjects.find(name).orElseThrow(() -> refused(path, "no object is registered as '" + name + "', the "
-                + type.getSimpleName() + " ones are " + new TreeSet<>(namedObjects.getNames(type))));
+        Object object = objects.find(name).orElseThrow(() -> refused(path, "no object is registered as '" + name + "', the "
+                + type.getSimpleName() + " ones are " + new TreeSet<>(objects.getNames(type))));
         if (!type.isInstance(object) && Stream.of(alternatives).noneMatch(alternative -> alternative.isInstance(object))) {
             throw refused(path, "'" + name + "' is a " + object.getClass().getName() + ", not a " + type.getName());
         }

@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.session.plugins;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -44,8 +45,8 @@ public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> exten
 
 
     @Override
-    default T instance() {
-        return (T) InstanceProvider.getSpiInstance(this, FixSessionsPluginFactory.class);
+    default T instance(ObjectRegistry objects) {
+        return (T) InstanceProvider.getSpiInstance(this, FixSessionsPluginFactory.class, objects);
     }
 
     /**

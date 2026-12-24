@@ -26,6 +26,7 @@ import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
@@ -145,7 +146,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(OtelTracingSettings settings) {
+        public FixSessionsPlugin<?> newInstance(OtelTracingSettings settings, ObjectRegistry objects) {
             return new OtelTracing(settings);
         }
     }
