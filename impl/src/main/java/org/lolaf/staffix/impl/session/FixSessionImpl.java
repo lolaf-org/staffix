@@ -38,6 +38,7 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.decoders.FixMessageParser;
+import org.lolaf.staffix.impl.ComponentUsageTracker;
 import org.lolaf.staffix.impl.FixSessionRuntimeDependencies;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
@@ -110,6 +111,7 @@ public class FixSessionImpl implements FixSession {
     private final ExecutorService disconnectedSessionsExecutor;
     private final PluginsComponent plugins;
     private final ReentrantLock ownershipHandover;
+    private final ComponentUsageTracker.Hold componentsHold;
     @Getter
     private final ProbesImpl probes;
     @Getter
@@ -148,6 +150,7 @@ public class FixSessionImpl implements FixSession {
         this.ownershipHandover = new ReentrantLock();
         this.disconnection = CompletableFuture.completedFuture(null);
         this.fixSessionId = wiring.fixSessionId;
+        this.componentsHold = fixSessionRuntimeDependencies.newComponentsHold(fixSessionId.getQualifiedName());
         this.fixApplication = wiring.fixApplication;
         this.fieldsRegistry = wiring.fieldsRegistry;
         this.clock = wiring.clock;
@@ -175,6 +178,16 @@ public class FixSessionImpl implements FixSession {
 
     @ExternalThread
     public void start(FixSessionRuntimeDependencies fixSessionRuntimeDependencies) {
+        componentsHold.acquire();
+        try {
+            startComponents(fixSessionRuntimeDependencies);
+        } catch (RuntimeException | Error failure) {
+            componentsHold.release();
+            throw failure;
+        }
+    }
+
+    private void startComponents(FixSessionRuntimeDependencies fixSessionRuntimeDependencies) {
         for (FixApplicationSessionSettingDescriptor d : fixApplication.getRequiredFixSessionSettings()) {
             if (!fixSessionSettings.getFixApplicationSessionSettings().containsKey(d)) {
                 throw new IllegalStateException("Fix session application settings " + d + " is missing for session " + fixSessionId.getQualifiedName());
@@ -765,8 +778,12 @@ public class FixSessionImpl implements FixSession {
                     + " in a callback", fixSessionId);
         }
         awaitTheOfflineOwner(stopDeadline);
-        sessionPipeline.stop(stopDeadline);
-        codecs.destroyEncodersPools();
+        try {
+            sessionPipeline.stop(stopDeadline);
+            codecs.destroyEncodersPools();
+        } finally {
+            componentsHold.release();
+        }
     }
 
     private boolean isDisconnectedWithin(Deadline stopDeadline) {

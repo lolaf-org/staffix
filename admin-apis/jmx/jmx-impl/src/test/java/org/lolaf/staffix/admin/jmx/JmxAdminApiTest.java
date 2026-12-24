@@ -33,6 +33,8 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -567,6 +569,31 @@ class JmxAdminApiTest {
         @Override
         public List<InstanceProvider<?>> getComponentsSettings() {
             return List.of();
+        }
+
+        @Override
+        public List<EngineComponent> getComponents() {
+            return List.of();
+        }
+
+        @Override
+        public List<String> getComponentsStoresInstanceIds() {
+            return List.of();
+        }
+
+        @Override
+        public boolean isComponentsStorePersistent(String instanceId) {
+            return false;
+        }
+
+        @Override
+        public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void removeComponent(ComponentDefinition component) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

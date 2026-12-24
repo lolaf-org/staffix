@@ -1,0 +1,107 @@
+/*
+ * Copyright © 2024-2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.staffix.impl;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.stream.Collectors;
+
+/**
+ * What uses the engine's components now, which the settings of the sessions do not tell: a live session keeps the
+ * components of its old settings until it moves to the new ones, and a follower those it opened a store with.
+ */
+public final class ComponentUsageTracker {
+
+    private final Set<Hold> holds;
+    private final Set<Object> retired;
+
+    ComponentUsageTracker() {
+        this.holds = new HashSet<>();
+        this.retired = Collections.newSetFromMap(new WeakHashMap<>());
+    }
+
+    /**
+     * @param user       what to call the user in an error
+     * @param components the components it uses between {@link Hold#acquire} and {@link Hold#release}
+     */
+    Hold newHold(String user, List<Object> components) {
+        return new Hold(this, user, components);
+    }
+
+    /**
+     * Refuses any new use of a component, unless something uses it now.
+     *
+     * @return the users that prevent it, empty once the component is retired
+     */
+    synchronized List<String> retire(Object component) {
+        List<String> users = holds.stream()
+                .filter(hold -> hold.components.contains(component))
+                .map(hold -> hold.user)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+        if (users.isEmpty()) {
+            retired.add(component);
+        }
+        return users;
+    }
+
+    synchronized void cancelRetirement(Object component) {
+        retired.remove(component);
+    }
+
+    private synchronized void acquire(Hold hold) {
+        if (hold.components.stream().anyMatch(retired::contains)) {
+            throw new IllegalStateException(hold.user + " uses a component that was just removed from the engine");
+        }
+        holds.add(hold);
+    }
+
+    private synchronized void release(Hold hold) {
+        holds.remove(hold);
+    }
+
+    /**
+     * What one session, or one store of a follower, has on the components it runs on: it prevents their removal.
+     */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class Hold {
+
+        private final ComponentUsageTracker tracker;
+        private final String user;
+        private final List<Object> components;
+
+        /**
+         * @throws IllegalStateException if one of the components was removed since it was looked up
+         */
+        public void acquire() {
+            tracker.acquire(this);
+        }
+
+        /**
+         * Does nothing when it is not acquired, or already released.
+         */
+        public void release() {
+            tracker.release(this);
+        }
+    }
+}

@@ -18,7 +18,9 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -29,6 +31,8 @@ import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 import org.lolaf.staffix.tests.FixMessageFields;
 import org.lolaf.staffix.tests.TestingClock;
+import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
+import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 
 import java.time.Duration;
 import java.time.LocalTime;
@@ -37,10 +41,15 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
 /**
  * Settings updated or removed through the admin API, as an operator does from the console.
@@ -198,6 +207,33 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
                         .endTime(end)
                         .build())
                 .build();
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void theComponentsALiveSessionLeavesAreRemovableOnlyOnceItHasLeftThem(ConnectorType connectorType) {
+        AtomicBoolean stopped = new AtomicBoolean();
+        InstanceProvider<?> old = TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
+                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore()).build();
+        ComponentDefinition component = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
+        doReturn(old).when(component).getSettings();
+        AdminApi admin = adminApi(connectorType);
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), component);
+        logonClient();
+        FixSessionSettings settings = getFixSessionImpl(connectorType).getFixSessionSettings();
+        FixSessionId id = settings.getFixSessionId();
+        admin.updateFixSessionSettings(id, settings.toBuilder().fixMessageStoreInstanceId("old").build(), true);
+        await().untilAsserted(() -> assertThat(currentSession(connectorType, id).isLoggedIn()).isTrue());
+
+        admin.updateFixSessionSettings(id, settings, false);
+
+        assertThatThrownBy(() -> admin.removeComponent(component)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("which these sessions still run on").hasMessageContaining(id.getQualifiedName());
+        assertThat(stopped).isFalse();
+
+        admin.updateFixSessionSettings(id, settings, true);
+        admin.removeComponent(component);
+        assertThat(stopped).isTrue();
     }
 
     /**

@@ -24,6 +24,9 @@ import org.lolaf.staffix.api.alerting.ProbeId;
 import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentsStore;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
@@ -260,6 +263,50 @@ public interface AdminApi extends InstanceIdSupplier {
      * they hold is listed.
      */
     List<InstanceProvider<?>> getComponentsSettings();
+
+    /**
+     * The message stores, message loggers, messages pipelines, alerts publishers and session plugins of the engine: the
+     * components {@link #addComponent} and {@link #removeComponent} change.
+     *
+     * @return the components as the engine runs them, each with its components store
+     */
+    List<EngineComponent> getComponents();
+
+    /**
+     * Returns the instance ids of the {@link ComponentsStore}s configured in the engine.
+     */
+    List<String> getComponentsStoresInstanceIds();
+
+    /**
+     * @param instanceId the store's instance id
+     * @return false when a change to its components is lost once the engine restarts
+     * @throws IllegalArgumentException if no store with the given instance id is configured
+     * @see ComponentsStore#isPersistent()
+     */
+    boolean isComponentsStorePersistent(String instanceId);
+
+    /**
+     * Creates and starts a component, then saves it to a components store. Sessions can name it from then on.
+     *
+     * @param componentsStoreInstanceId the store to save it to
+     * @param component                 the component; its document, when it has one, is saved as it is, and without one the
+     *                                  settings are, with their secrets in clear
+     * @throws IllegalArgumentException if no store has that instance id, or the settings are invalid or name an object that
+     *                                  is not registered
+     * @throws IllegalStateException    if the engine is not started, already has that component, or has none of its kind
+     *                                  while sessions name another one, which adding this one would stop from being built
+     */
+    void addComponent(String componentsStoreInstanceId, ComponentDefinition component);
+
+    /**
+     * Removes a component from the engine and from its components store, and stops it.
+     *
+     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     * @throws IllegalArgumentException if the engine has no such component
+     * @throws IllegalStateException    if the engine is not started or cannot do without the component, or if a session
+     *                                  names it or still uses it, as one whose changed settings are pending does
+     */
+    void removeComponent(ComponentDefinition component);
 
     /**
      * The application factories (with the applications each serves), message stores, messages loggers, messages

@@ -17,6 +17,7 @@ package org.lolaf.staffix.impl;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 
@@ -25,6 +26,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -37,7 +39,8 @@ class TestComponentRegistry {
     TestComponentRegistry() {
         this.first = settingsOf(pipelines("first"));
         this.second = settingsOf(pipelines("second"));
-        this.components = new ComponentRegistry<>(List.of(first, second), ObjectRegistry.empty());
+        this.components = new ComponentRegistry<>(MessagesPipelineSettings.class, List.of(stored(first), stored(second)),
+                ObjectRegistry.empty(), session -> List.of(ComponentRegistry.named(session.getFixMessagesPipelineInstanceId())));
     }
 
     private static MessagesPipelines pipelines(String instanceId) {
@@ -61,10 +64,31 @@ class TestComponentRegistry {
         assertThat(components.instanceIds()).isEqualTo("first,second");
     }
 
+    private static StoredComponent stored(MessagesPipelineSettings settings) {
+        ComponentDefinition definition = mock(ComponentDefinition.class);
+        doReturn(settings).when(definition).getSettings();
+        return new StoredComponent(definition, "store");
+    }
+
+    @Test
+    void aBuiltInComponentGivesWayToOneOfItsId() {
+        MessagesPipelines builtIn = pipelines("third");
+        components.setBuiltIn(builtIn);
+        MessagesPipelines third = pipelines("third");
+
+        components.add(third, stored(settingsOf(third)));
+        assertThat(components.find("third")).containsSame(third);
+        assertThat(components.isBuiltIn("third")).isFalse();
+
+        components.remove(third);
+        assertThat(components.find("third")).containsSame(builtIn);
+        assertThat(components.isBuiltIn("third")).isTrue();
+    }
+
     @Test
     void aBuiltInComponentHasNoSettings() {
         MessagesPipelines builtIn = pipelines("built-in");
-        components.addBuiltIn(builtIn);
+        components.setBuiltIn(builtIn);
 
         assertThat(components).hasSize(3).contains(builtIn);
         assertThat(components.getSettings()).containsExactly(first, second);

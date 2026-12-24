@@ -15,22 +15,30 @@
  */
 package org.lolaf.staffix.stores.components.file;
 
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import lombok.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.FixEngine;
+import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
+import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
+import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 import org.slf4j.event.Level;
 
@@ -220,6 +228,29 @@ class TestFileComponentsStore {
         assertThat(loaded).hasSize(3);
         assertThat(loaded.get(0)).usingRecursiveComparison()
                 .isEqualTo(MemoryMessageStoreSettings.builder().instanceId("orders").maxEntriesInMemory(5).build());
+    }
+
+    @Test
+    void aSecretAddedToARunningEngineIsSavedAsItsPlaceholder() throws IOException {
+        System.setProperty(PROPERTY, "Bearer s3cret");
+        write("store.yaml", STORE);
+        String document = TRACING + "headers:\n  Authorization: ${sysprop:" + PROPERTY + "}\n";
+        InstanceProvider<?> settings = new ComponentDocuments(List.of()).toSettings(new YAMLMapper().readTree(document), "tracing");
+        FixEngine engine = FixEngineBuilder.builder()
+                .componentsStore(FileComponentsStoreSettings.builder().instanceId("file").directory(directory.toFile()).build())
+                .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
+                .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build())
+                .build().instance();
+        engine.start();
+
+        try {
+            ((AdminApi) engine).addComponent("file", new Definition(settings, Optional.of(document)));
+        } finally {
+            engine.stop(Deadline.unlimited());
+        }
+
+        assertThat(((OtelTracingSettings) settings).getHeaders()).containsEntry("Authorization", "Bearer s3cret");
+        assertThat(directory.resolve("session-plugin.OtelTracingSettings.default.yaml")).hasContent(document);
     }
 
     @Test

@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
@@ -127,6 +128,11 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
                 .highAvailability(TestingHaSettings.builder().mock(ha).build())
                 .build();
+    }
+
+    private static EngineComponent component(AdminApi admin, String instanceId) {
+        return admin.getComponents().stream()
+                .filter(component -> component.getSettings().getInstanceId().equals(instanceId)).findFirst().orElseThrow();
     }
 
     private static boolean listening(InetSocketAddress address) {
@@ -432,6 +438,10 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         assertThat(((AdminApi) initiatorFixEngine).getEngineMeters()).containsExactly(role);
         assertThatThrownBy(() -> engine.monitoring("elsewhere")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("has no engine monitoring manager elsewhere");
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        EngineComponent plugin = component(admin, "monitoring");
+        assertThatThrownBy(() -> admin.removeComponent(plugin)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("[high availability]");
     }
 
     @Test
@@ -465,6 +475,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(alerts.getEvents())
                 .filteredOn(event -> event.getProbeId().getScope().equals(haScope))
                 .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED, AlertEvent.Type.CLEARED));
+        EngineComponent publisher = component(admin, "alerts");
+        assertThatThrownBy(() -> admin.removeComponent(publisher)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("component ha");
         assertThatThrownBy(() -> engine.probes("other", "elsewhere", () -> true)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> admin.getProbeStates(ComponentProbeScope.of("other"))).isInstanceOf(IllegalArgumentException.class);
     }

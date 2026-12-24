@@ -17,54 +17,138 @@ package org.lolaf.staffix.impl;
 
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.metadata.ComponentKind;
+import org.lolaf.staffix.api.session.FixSessionSettings;
 
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * The engine's components of one kind, each with the settings it was created from.
+ * The engine's components of one kind, each with the definition it was created from. Sessions look components up while
+ * others are added or removed.
  *
  * @param <T> the component
  * @param <S> its settings
  */
 final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> implements Iterable<T> {
 
+    private final Class<? super S> kind;
+    private final Function<FixSessionSettings, List<Predicate<T>>> sessionChoices;
+    private final Map<String, Predicate<T>> engineChoices;
     private final List<RegisteredComponent<T, S>> components;
+    private volatile @Nullable T builtIn;
 
     /**
-     * Creates the component of each settings, in their order.
+     * Creates the components of this kind, in their order.
      *
-     * @param objects gives the objects the settings name
+     * @param kind           the interface of their settings
+     * @param definitions    components of any kind
+     * @param objects        gives the objects the settings name
+     * @param sessionChoices what a session names of this kind, each choice accepting the components it can mean
      */
-    ComponentRegistry(List<? extends S> settings, ObjectRegistry objects) {
-        this.components = new ArrayList<>();
-        settings.forEach(componentSettings -> components.add(new RegisteredComponent<>(componentSettings.instance(objects), componentSettings)));
+    ComponentRegistry(Class<? super S> kind, Collection<? extends EngineComponent> definitions, ObjectRegistry objects,
+                      Function<FixSessionSettings, List<Predicate<T>>> sessionChoices) {
+        this.kind = kind;
+        this.sessionChoices = sessionChoices;
+        this.engineChoices = new ConcurrentHashMap<>();
+        this.components = new CopyOnWriteArrayList<>();
+        definitions.stream().filter(this::holds).forEach(definition -> add(create(definition, objects), definition));
+    }
+
+    static <T extends InstanceIdSupplier> Predicate<T> named(String instanceId) {
+        return component -> component.getInstanceId().equals(instanceId);
+    }
+
+    boolean holds(ComponentDefinition definition) {
+        return kind.isInstance(definition.getSettings());
+    }
+
+    T create(ComponentDefinition definition, ObjectRegistry objects) {
+        return settingsIn(definition).instance(objects);
+    }
+
+    void add(T component, EngineComponent definition) {
+        components.add(new RegisteredComponent<>(component, settingsIn(definition), definition));
+    }
+
+    void remove(T component) {
+        components.removeIf(registered -> registered.getComponent() == component);
     }
 
     /**
-     * Adds a component the engine provides itself, which has no settings to show.
+     * Gives the component the engine provides itself, which has no settings to show, for as long as none has its id.
      */
-    void addBuiltIn(T component) {
-        components.add(new RegisteredComponent<>(component, null));
+    void setBuiltIn(T component) {
+        builtIn = component;
+    }
+
+    /**
+     * Records that a part of the engine, rather than a session, names a component of this kind.
+     */
+    void addEngineChoice(String enginePart, Predicate<T> choice) {
+        engineChoices.put(enginePart, choice);
     }
 
     Optional<T> find(String instanceId) {
-        return stream().filter(component -> component.getInstanceId().equals(instanceId)).findFirst();
+        return stream().filter(named(instanceId)).findFirst();
+    }
+
+    Optional<T> find(ComponentDefinition definition) {
+        return components.stream()
+                .filter(registered -> registered.getDefinition().isSameComponent(definition))
+                .map(RegisteredComponent::getComponent)
+                .findFirst();
+    }
+
+    boolean isBuiltIn(String instanceId) {
+        return find(instanceId).filter(component -> component == builtIn).isPresent();
+    }
+
+    /**
+     * @return the sessions and engine parts naming the component, by name
+     */
+    List<String> namedBy(T component, Collection<FixSessionSettings> sessions) {
+        return choosers(sessions, choices -> choices.stream().anyMatch(choice -> choice.test(component)));
+    }
+
+    /**
+     * @return the sessions and engine parts naming anything of this kind but the component, by name
+     */
+    List<String> namingAnother(T component, Collection<FixSessionSettings> sessions) {
+        return choosers(sessions, choices -> !choices.stream().allMatch(choice -> choice.test(component)));
+    }
+
+    private List<String> choosers(Collection<FixSessionSettings> sessions, Predicate<List<Predicate<T>>> matching) {
+        return Stream.concat(
+                        sessions.stream().filter(session -> matching.test(sessionChoices.apply(session)))
+                                .map(session -> session.getFixSessionId().getQualifiedName()),
+                        engineChoices.entrySet().stream().filter(choice -> matching.test(List.of(choice.getValue())))
+                                .map(Map.Entry::getKey))
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
     }
 
     S settingsOf(T component) {
         return components.stream()
                 .filter(registered -> registered.getComponent() == component)
                 .map(RegisteredComponent::getSettings)
-                .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The engine has no settings for " + component.getInstanceId()));
     }
@@ -73,7 +157,14 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
      * @return the settings of the components that have some, in the order the components were added
      */
     List<S> getSettings() {
-        return components.stream().map(RegisteredComponent::getSettings).filter(Objects::nonNull).collect(Collectors.toList());
+        return components.stream().map(RegisteredComponent::getSettings).collect(Collectors.toList());
+    }
+
+    /**
+     * @return the definitions of the components that have one, in the order the components were added
+     */
+    List<EngineComponent> getDefinitions() {
+        return components.stream().map(RegisteredComponent::getDefinition).collect(Collectors.toList());
     }
 
     String instanceIds() {
@@ -81,11 +172,52 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     }
 
     boolean isEmpty() {
-        return components.isEmpty();
+        return stream().findAny().isEmpty();
+    }
+
+    /**
+     * Whether removing a component would leave the engine without one it cannot start without.
+     */
+    boolean isLastRequired() {
+        return components.size() == 1 && componentKind().cardinality() == ComponentKind.Cardinality.AT_LEAST_ONE;
+    }
+
+    /**
+     * @return the kind as the component metadata names it, such as {@code messages-store}
+     */
+    String getKind() {
+        return componentKind().value();
+    }
+
+    private ComponentKind componentKind() {
+        return kind.getAnnotation(ComponentKind.class);
+    }
+
+    void start() {
+        forEach(ComponentRegistry::start);
+    }
+
+    void stop(Deadline deadline) {
+        forEach(component -> stop(component, deadline));
+    }
+
+    static void start(InstanceIdSupplier component) {
+        if (component instanceof Startable) {
+            ((Startable<?>) component).start();
+        }
+    }
+
+    static void stop(InstanceIdSupplier component, Deadline deadline) {
+        if (component instanceof Startable) {
+            ((Startable<?>) component).stop(deadline);
+        }
     }
 
     Stream<T> stream() {
-        return components.stream().map(RegisteredComponent::getComponent);
+        T fallback = builtIn;
+        List<T> registered = components.stream().map(RegisteredComponent::getComponent).collect(Collectors.toList());
+        return fallback == null || registered.stream().anyMatch(named(fallback.getInstanceId()))
+                ? registered.stream() : Stream.concat(registered.stream(), Stream.of(fallback));
     }
 
     @Override
@@ -93,11 +225,16 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
         return stream().iterator();
     }
 
+    @SuppressWarnings("unchecked")
+    private S settingsIn(ComponentDefinition definition) {
+        return (S) kind.cast(definition.getSettings());
+    }
+
     @Value
     private static class RegisteredComponent<T, S> {
 
         T component;
-        @Nullable
         S settings;
+        EngineComponent definition;
     }
 }

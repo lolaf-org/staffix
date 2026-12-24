@@ -31,26 +31,37 @@ class ReplicaStore implements FixSessionMessagesStore {
 
     @Delegate(excludes = Lifecycle.class)
     private final FixSessionMessagesStore store;
+    private final ComponentUsageTracker.Hold componentsHold;
     private final Runnable registerProbes;
     private final Runnable unregisterProbes;
 
-    static ReplicaStore of(FixSessionMessagesStore store, Runnable registerProbes, Runnable unregisterProbes) {
+    static ReplicaStore of(FixSessionMessagesStore store, ComponentUsageTracker.Hold componentsHold, Runnable registerProbes, Runnable unregisterProbes) {
         return store instanceof BatchingFixSessionMessagesStore
-                ? new Batching((BatchingFixSessionMessagesStore) store, registerProbes, unregisterProbes)
-                : new ReplicaStore(store, registerProbes, unregisterProbes);
+                ? new Batching((BatchingFixSessionMessagesStore) store, componentsHold, registerProbes, unregisterProbes)
+                : new ReplicaStore(store, componentsHold, registerProbes, unregisterProbes);
     }
 
     @Override
     public FixSessionMessagesStore start() {
-        store.start();
-        registerProbes.run();
+        componentsHold.acquire();
+        try {
+            store.start();
+            registerProbes.run();
+        } catch (RuntimeException | Error failure) {
+            componentsHold.release();
+            throw failure;
+        }
         return this;
     }
 
     @Override
     public FixSessionMessagesStore stop(Deadline stopDeadline) {
         unregisterProbes.run();
-        store.stop(stopDeadline);
+        try {
+            store.stop(stopDeadline);
+        } finally {
+            componentsHold.release();
+        }
         return this;
     }
 
@@ -58,8 +69,8 @@ class ReplicaStore implements FixSessionMessagesStore {
 
         private final BatchingFixSessionMessagesStore store;
 
-        private Batching(BatchingFixSessionMessagesStore store, Runnable registerProbes, Runnable unregisterProbes) {
-            super(store, registerProbes, unregisterProbes);
+        private Batching(BatchingFixSessionMessagesStore store, ComponentUsageTracker.Hold componentsHold, Runnable registerProbes, Runnable unregisterProbes) {
+            super(store, componentsHold, registerProbes, unregisterProbes);
             this.store = store;
         }
 

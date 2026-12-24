@@ -28,7 +28,9 @@ import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.impl.session.UnderlyingResourceChecker;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -67,5 +69,21 @@ public class FixSessionRuntimeDependencies {
      * The engine's high availability, or {@link NoHighAvailability} when it has none.
      */
     FixEngineHa fixEngineHa;
+    ComponentUsageTracker componentUsageTracker;
 
+    /**
+     * @param user names the session in an error
+     * @return the session's hold on the components that can be removed from the engine, to acquire before it starts them
+     * and release once it has stopped them
+     */
+    public ComponentUsageTracker.Hold newComponentsHold(String user) {
+        List<Object> components = new ArrayList<>(fixSessionsPlugins);
+        components.add(fixMessagesStore);
+        components.add(messagesPipelines);
+        components.add(fixAlertsPublisher);
+        if (fixMessagesLogger != null) {
+            components.add(fixMessagesLogger);
+        }
+        return componentUsageTracker.newHold(user, components);
+    }
 }

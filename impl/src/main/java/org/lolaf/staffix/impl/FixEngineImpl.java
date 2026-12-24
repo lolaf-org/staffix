@@ -26,7 +26,9 @@ import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -56,6 +58,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -71,6 +74,8 @@ import java.util.stream.Stream;
 public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implements FixEngine, AdminApi, FixSessionsObserver {
 
     private static final String PROVIDE_AT_LEAST_ONE = "Provide at least one ";
+    private static final List<Class<?>> CHANGEABLE_KINDS = List.of(FixMessagesStoreSettings.class, FixMessagesLoggerSettings.class,
+            MessagesPipelineSettings.class, FixAlertsPublisherSettings.class, FixSessionsPluginSettings.class);
 
     private final ComponentRegistry<FixMessagesStore, FixMessagesStoreSettings> fixMessagesStores;
     @Getter
@@ -78,6 +83,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private final ComponentRegistry<FixMessagesLogger, FixMessagesLoggerSettings> fixMessagesLoggers;
     private final ComponentRegistry<MessagesPipelines, MessagesPipelineSettings> messagesPipelines;
     private final ComponentRegistry<FixAlertsPublisher, FixAlertsPublisherSettings> fixAlertsPublishers;
+    private final ComponentUsageTracker componentUsageTracker;
+    private final ComponentChanges componentChanges;
     private final ProbesManager probesManager;
     private final ProbesListeners probesListeners;
     private final ComponentRegistry<FixSessionsPlugin<?>, FixSessionsPluginSettings<?>> fixSessionsPlugins;
@@ -97,6 +104,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Getter
     private final FixSessionRegistryImpl fixSessionRegistry;
     private final Object settingsChangesLock;
+    private boolean componentChangesAllowed;
     private volatile boolean active;
     private volatile FixSessionAdminControl[] sessionAdminControls;
     private volatile List<FixInitiatorTargets> initiatorsTargets;
@@ -118,20 +126,22 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         if (fixEngineBuilder.getComponentsStores().isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + ComponentsStoreSettings.class.getSimpleName());
         }
-        DeclaredComponents declared = new DeclaredComponents(fixEngineBuilder.getComponentsStores().stream()
-                .flatMap(settings -> settings.instance(objects).load().stream())
-                .map(ComponentDefinition::getSettings)
-                .collect(Collectors.toList()));
-        ComponentsSettingsValidator.validate(componentsSettings(declared.getFixMessagesStores(),
-                declared.getFixMessagesLoggers(), declared.getMessagesPipelines(),
-                declared.getFixAlertsPublishers(), declared.getFixSessionsPlugins()), objects);
+        List<ComponentsStore> componentsStores = fixEngineBuilder.getComponentsStores().stream()
+                .map(settings -> settings.instance(objects)).collect(Collectors.toList());
+        List<StoredComponent> declared = componentsStores.stream()
+                .flatMap(store -> store.load().stream().map(definition -> new StoredComponent(definition, store.getInstanceId())))
+                .collect(Collectors.toList());
+        requireChangeableKinds(declared);
+        ComponentsSettingsValidator.validate(componentsSettings(declared.stream().map(StoredComponent::getSettings)
+                .collect(Collectors.toList())), objects);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
         if (fixApplicationFactories.isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixApplicationFactorySettings.class.getSimpleName());
         }
-        ensureUniqueInstanceIdsAreProvided(declared.getFixMessagesStores(), "FixMessagesStores");
-        this.fixMessagesStores = new ComponentRegistry<>(declared.getFixMessagesStores(), objects);
+        ensureUniqueInstanceIdsAreProvided(settingsOfKind(FixMessagesStoreSettings.class, declared), "FixMessagesStores");
+        this.fixMessagesStores = new ComponentRegistry<>(FixMessagesStoreSettings.class, declared, objects,
+                session -> List.of(ComponentRegistry.named(session.getFixMessageStoreInstanceId())));
         if (fixMessagesStores.isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixMessagesStoreSettings.class.getSimpleName());
         }
@@ -141,17 +151,21 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         if (fixSessionsSettingsStores.isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixSessionsSettingsStoreSettings.class.getSimpleName());
         }
-        ensurePluginsUniqueInstanceIdsAreProvided(declared.getFixSessionsPlugins());
-        this.fixSessionsPlugins = new ComponentRegistry<>(declared.getFixSessionsPlugins(), objects);
-        ensureUniqueInstanceIdsAreProvided(declared.getFixMessagesLoggers(), "FixMessagesLoggers");
-        this.fixMessagesLoggers = new ComponentRegistry<>(declared.getFixMessagesLoggers(), objects);
-        ensureUniqueInstanceIdsAreProvided(declared.getMessagesPipelines(), "MessagesPipelines");
-        this.messagesPipelines = new ComponentRegistry<>(declared.getMessagesPipelines(), objects);
-        if (messagesPipelines.find(InstanceProvider.DEFAULT_INSTANCE_ID).isEmpty()) {
-            messagesPipelines.addBuiltIn(new DirectMessagesPipelines());
-        }
-        ensureUniqueInstanceIdsAreProvided(declared.getFixAlertsPublishers(), "FixAlertsPublishers");
-        this.fixAlertsPublishers = new ComponentRegistry<>(declared.getFixAlertsPublishers(), objects);
+        ensurePluginsUniqueInstanceIdsAreProvided(settingsOfKind(FixSessionsPluginSettings.class, declared));
+        this.fixSessionsPlugins = new ComponentRegistry<>(FixSessionsPluginSettings.class, declared, objects, FixEngineImpl::pluginsChosenBy);
+        ensureUniqueInstanceIdsAreProvided(settingsOfKind(FixMessagesLoggerSettings.class, declared), "FixMessagesLoggers");
+        this.fixMessagesLoggers = new ComponentRegistry<>(FixMessagesLoggerSettings.class, declared, objects,
+                session -> List.of(ComponentRegistry.named(session.getFixMessageLoggerInstanceId())));
+        ensureUniqueInstanceIdsAreProvided(settingsOfKind(MessagesPipelineSettings.class, declared), "MessagesPipelines");
+        this.messagesPipelines = new ComponentRegistry<>(MessagesPipelineSettings.class, declared, objects,
+                session -> List.of(ComponentRegistry.named(session.getFixMessagesPipelineInstanceId())));
+        messagesPipelines.setBuiltIn(new DirectMessagesPipelines());
+        ensureUniqueInstanceIdsAreProvided(settingsOfKind(FixAlertsPublisherSettings.class, declared), "FixAlertsPublishers");
+        this.fixAlertsPublishers = new ComponentRegistry<>(FixAlertsPublisherSettings.class, declared, objects,
+                session -> List.of(ComponentRegistry.named(session.getFixAlertsPublisherInstanceId())));
+        this.componentUsageTracker = new ComponentUsageTracker();
+        this.componentChanges = new ComponentChanges(componentsStores, List.of(fixMessagesStores, fixMessagesLoggers,
+                messagesPipelines, fixAlertsPublishers, fixSessionsPlugins), componentUsageTracker, objects);
         this.probesListeners = new ProbesListeners();
         this.probesManager = new ProbesManager(fixEngineBuilder.getInstanceId(), Clock.systemUTC(), probesListeners);
         this.adminApiExporter = fixEngineBuilder.getAdminApiExporter() != null ? fixEngineBuilder.getAdminApiExporter().instance(objects) : null;
@@ -159,6 +173,26 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.active = fixEngineBuilder.getHighAvailability() == null;
         this.initiators = new ConcurrentHashMap<>();
         this.acceptors = new ConcurrentHashMap<>();
+    }
+
+    private static void requireChangeableKinds(List<StoredComponent> declared) {
+        declared.stream().map(StoredComponent::getSettings)
+                .filter(settings -> CHANGEABLE_KINDS.stream().noneMatch(kind -> kind.isInstance(settings)))
+                .findFirst()
+                .ifPresent(settings -> {
+                    throw new IllegalArgumentException("A components store cannot hold " + settings.getClass().getName());
+                });
+    }
+
+    private static <S extends InstanceProvider<?>> List<S> settingsOfKind(Class<S> kind, List<StoredComponent> declared) {
+        return declared.stream().map(StoredComponent::getSettings).filter(kind::isInstance).map(kind::cast).collect(Collectors.toList());
+    }
+
+    private static List<Predicate<FixSessionsPlugin<?>>> pluginsChosenBy(FixSessionSettings session) {
+        return session.getFixSessionPluginsInstanceIds().entrySet().stream()
+                .<Predicate<FixSessionsPlugin<?>>>map(choice -> plugin -> plugin.matchesPluginClass(choice.getKey())
+                        && plugin.getInstanceId().equals(choice.getValue()))
+                .collect(Collectors.toList());
     }
 
     private static IllegalArgumentException noStoreHolds(FixSessionId fixSessionId, FixSession.FixSessionType fixSessionType) {
@@ -218,18 +252,14 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         fixEngineHa.stop(stopDeadline);
         stopSelfManagedDisconnectedSessionsExecutor(stopDeadline);
         underlyingResourceChecker.stop();
-        messagesPipelines.forEach(s -> s.stop(stopDeadline));
-
+        allowComponentChanges(false);
+        messagesPipelines.stop(stopDeadline);
         fixSessionsSettingsStores.forEach(s -> s.stop(stopDeadline));
         fixApplicationFactories.forEach(s -> s.stop(stopDeadline));
-        fixMessagesStores.forEach(s -> s.stop(stopDeadline));
-        fixSessionsPlugins.forEach(s -> {
-            if (s instanceof Startable) {
-                ((Startable<?>) s).stop(stopDeadline);
-            }
-        });
-        fixMessagesLoggers.forEach(s -> s.stop(stopDeadline));
-        fixAlertsPublishers.forEach(s -> s.stop(stopDeadline));
+        fixMessagesStores.stop(stopDeadline);
+        fixSessionsPlugins.stop(stopDeadline);
+        fixMessagesLoggers.stop(stopDeadline);
+        fixAlertsPublishers.stop(stopDeadline);
     }
 
     /**
@@ -274,20 +304,26 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         });
         requireUniqueNames(fixSessionsSettingsStores.stream().flatMap(store -> store.getSettings().stream()));
         fixApplicationFactories.forEach(Startable::start);
-        fixMessagesStores.forEach(Startable::start);
-        fixSessionsPlugins.forEach(s -> {
-            if (s instanceof Startable) {
-                ((Startable<?>) s).start();
-            }
-        });
-        fixMessagesLoggers.forEach(Startable::start);
-        messagesPipelines.forEach(Startable::start);
-        fixAlertsPublishers.forEach(Startable::start);
+        fixMessagesStores.start();
+        fixSessionsPlugins.start();
+        fixMessagesLoggers.start();
+        messagesPipelines.start();
+        fixAlertsPublishers.start();
         fixEngineHa.bind(new HaEngineAccess());
         fixEngineHa.start();
         probesManager.start();
         if (adminApiExporter != null) {
             adminApiExporter.export(this);
+        }
+        allowComponentChanges(true);
+    }
+
+    /**
+     * Waits for a change under way, so that the engine stops every component it started.
+     */
+    private void allowComponentChanges(boolean allowed) {
+        synchronized (settingsChangesLock) {
+            componentChangesAllowed = allowed;
         }
     }
 
@@ -325,7 +361,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 findMatchAmongstAlertsPublishers(fixSessionSettings.getFixAlertsPublisherInstanceId()),
                 findMatchAmongstFixApplicationFactories(fixSessionSettings),
                 findMatchAmongstPluginsComponent(fixSessionSettings),
-                fixSessionRegistry, disconnectedSessionsExecutor(), underlyingResourceChecker, fixEngineHa);
+                fixSessionRegistry, disconnectedSessionsExecutor(), underlyingResourceChecker, fixEngineHa, componentUsageTracker);
     }
 
     @Override
@@ -505,8 +541,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         FixSessionsSettingsStore store = store(storeInstanceId);
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
-        requireResolvableComponents(settings);
         synchronized (settingsChangesLock) {
+            requireResolvableComponents(settings);
             requireUnusedName(settings.getFixSessionId(), null);
             store.add(settings);
         }
@@ -527,8 +563,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         FixSessionsSettingsStore store = storeHolding(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
-        requireResolvableComponents(settings);
         synchronized (settingsChangesLock) {
+            requireResolvableComponents(settings);
             FixSessionSettings current = store.find(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
             if (!idChanges) {
                 store.update(settings);
@@ -659,17 +695,13 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public List<InstanceProvider<?>> getComponentsSettings() {
-        return componentsSettings(fixMessagesStores.getSettings(), fixMessagesLoggers.getSettings(), messagesPipelines.getSettings(),
-                fixAlertsPublishers.getSettings(), fixSessionsPlugins.getSettings());
+        return componentsSettings(getComponents().stream().map(EngineComponent::getSettings).collect(Collectors.toList()));
     }
 
-    @SafeVarargs
-    private List<InstanceProvider<?>> componentsSettings(List<? extends InstanceProvider<?>>... changeableComponents) {
+    private List<InstanceProvider<?>> componentsSettings(List<InstanceProvider<?>> changeableComponents) {
         List<InstanceProvider<?>> settings = new ArrayList<>(fixEngineBuilder.getFixApplicationFactories());
         settings.addAll(fixEngineBuilder.getFixSessionsSettingsStores());
-        for (List<? extends InstanceProvider<?>> ofKind : changeableComponents) {
-            settings.addAll(ofKind);
-        }
+        settings.addAll(changeableComponents);
         if (fixEngineBuilder.getAdminApiExporter() != null) {
             settings.add(fixEngineBuilder.getAdminApiExporter());
         }
@@ -677,6 +709,50 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             settings.add(fixEngineBuilder.getHighAvailability());
         }
         return settings;
+    }
+
+    @Override
+    public List<EngineComponent> getComponents() {
+        return componentChanges.getComponents();
+    }
+
+    @Override
+    public List<String> getComponentsStoresInstanceIds() {
+        return fixEngineBuilder.getComponentsStores().stream().map(InstanceIdSupplier::getInstanceId).collect(Collectors.toList());
+    }
+
+    @Override
+    public boolean isComponentsStorePersistent(String instanceId) {
+        return componentChanges.store(instanceId).isPersistent();
+    }
+
+    @Override
+    public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+        synchronized (settingsChangesLock) {
+            requireStartedToChangeComponents();
+            componentChanges.add(componentsStoreInstanceId, component, allFixSessionsSettings());
+        }
+    }
+
+    @Override
+    public void removeComponent(ComponentDefinition component) {
+        synchronized (settingsChangesLock) {
+            requireStartedToChangeComponents();
+            componentChanges.remove(component, allFixSessionsSettings());
+        }
+    }
+
+    private void requireStartedToChangeComponents() {
+        if (!componentChangesAllowed) {
+            throw new IllegalStateException("Engine " + getInstanceId() + " is not started: its components cannot change");
+        }
+    }
+
+    /**
+     * Those no initiator or acceptor runs included, as one may later.
+     */
+    private List<FixSessionSettings> allFixSessionsSettings() {
+        return fixSessionsSettingsStores.stream().flatMap(store -> store.getSettings().stream()).collect(Collectors.toList());
     }
 
     @Override
@@ -977,8 +1053,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         public void applySessionSettings(String storeInstanceId, FixSessionSettings settings) {
             FixSessionsSettingsStore store = store(storeInstanceId);
             validate(settings);
-            requireResolvableComponents(settings);
             synchronized (settingsChangesLock) {
+                requireResolvableComponents(settings);
                 Optional<FixSessionSettings> current = store.find(settings.getFixSessionId(), settings.getFixSessionType());
                 if (current.isEmpty()) {
                     requireUnusedName(settings.getFixSessionId(), null);
@@ -1020,9 +1096,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             ProbesImpl probes = new ProbesImpl(FixSessionProbeScope.of(settings.getFixSessionId()));
             FixAlertsPublisher alertsPublisher = findMatchAmongstAlertsPublishers(settings.getFixAlertsPublisherInstanceId());
             FixMessagesStore stores = findMatchAmongstMessagesStores(settings);
-            FixMessagesStore.FixSessionMessagesStore store = findMatchAmongstMessagesPipelines(settings).newStore(settings.getFixSessionId(),
+            MessagesPipelines pipelines = findMatchAmongstMessagesPipelines(settings);
+            FixMessagesStore.FixSessionMessagesStore store = pipelines.newStore(settings.getFixSessionId(),
                     stores.getStore(settings.getFixSessionId(), probes), fixMessagesStores.settingsOf(stores), probes);
-            return ReplicaStore.of(store, () -> probesManager.register(probes, alertsPublisher, () -> true), () -> probesManager.unregister(probes));
+            return ReplicaStore.of(store,
+                    componentUsageTracker.newHold(settings.getFixSessionId().getQualifiedName(), List.of(stores, pipelines, alertsPublisher)),
+                    () -> probesManager.register(probes, alertsPublisher, () -> true), () -> probesManager.unregister(probes));
         }
 
         @Override
@@ -1034,6 +1113,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                     .orElseThrow(() -> new IllegalArgumentException("Engine " + getInstanceId()
                             + " has no engine monitoring manager " + monitoringInstanceId))
                     .engineContext(getInstanceId());
+            fixSessionsPlugins.addEngineChoice("high availability", plugin -> plugin.getInstanceId().equals(monitoringInstanceId)
+                    && plugin.unwrap(FixEngineMonitoringManager.class).isPresent());
             engineMonitoringContexts.addIfAbsent(context);
             return context;
         }
@@ -1043,6 +1124,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             return componentProbes.computeIfAbsent(component, name -> {
                 ProbesImpl probes = new ProbesImpl(ComponentProbeScope.of(name));
                 probesManager.register(probes, findMatchAmongstAlertsPublishers(alertsPublisherInstanceId), componentActive);
+                fixAlertsPublishers.addEngineChoice("component " + name, ComponentRegistry.named(alertsPublisherInstanceId));
                 return probes;
             });
         }
