@@ -15,15 +15,13 @@
  */
 package org.lolaf.staffix.plugins.async.spring;
 
-import org.lolaf.ringos.idling.IdleStrategy;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
-import org.springframework.context.ApplicationContext;
 
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * Wraps already-contributed sessions plugins with {@link AsyncFixSessionsPluginSettings}. Runs after the
@@ -33,11 +31,9 @@ import java.util.function.Supplier;
 public class AsyncPluginContributor implements FixSessionsPluginSettingsContributor {
 
     private final AsyncPluginProps props;
-    private final ApplicationContext ctx;
 
-    public AsyncPluginContributor(AsyncPluginProps props, ApplicationContext ctx) {
+    public AsyncPluginContributor(AsyncPluginProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -64,11 +60,8 @@ public class AsyncPluginContributor implements FixSessionsPluginSettingsContribu
             if (p.getQueueSize() != null) b.queueSize(p.getQueueSize());
             if (p.getBackpressurePolicy() != null) b.backpressurePolicy(p.getBackpressurePolicy());
 
-            String path = "staffix.async-plugin.instances." + key;
-            BeanRef.<Supplier<IdleStrategy>>resolveOptional(ctx, p.getConsumerIdleStrategySupplierBean(), Supplier.class, path + ".consumer-idle-strategy-supplier-bean")
-                    .ifPresent(b::consumerIdleStrategySupplier);
-            BeanRef.<Supplier<IdleStrategy>>resolveOptional(ctx, p.getProducerIdleStrategySupplierBean(), Supplier.class, path + ".producer-idle-strategy-supplier-bean")
-                    .ifPresent(b::producerIdleStrategySupplier);
+            BeanRef.optional(p.getConsumerIdleStrategyBean(), IdleStrategyFactory.class).ifPresent(b::consumerIdleStrategy);
+            BeanRef.optional(p.getProducerIdleStrategyBean(), IdleStrategyFactory.class).ifPresent(b::producerIdleStrategy);
 
             // Wrapper replaces the wrapped entry in-place: the async settings report the delegate's
             // instance id (unless overridden), so the registry key stays stable.

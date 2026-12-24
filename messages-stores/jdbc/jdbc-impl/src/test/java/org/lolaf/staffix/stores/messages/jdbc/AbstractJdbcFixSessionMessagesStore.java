@@ -19,14 +19,17 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.stores.messages.testkit.AbstractFixSessionMessagesStoreTest;
 
+import java.util.Map;
 import javax.sql.DataSource;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -37,7 +40,6 @@ import java.sql.*;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +49,8 @@ import static org.mockito.Mockito.mock;
 
 
 abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTest<JdbcFixSessionMessagesStore> {
+
+    private static final ObjectRef<DataSource> DATA_SOURCE = ObjectRef.of("orders", DataSource.class);
 
     private static final FixSessionId PRUNED_SESSION = FixSessionId.of("pruned", FixRegularVersion.VERSION_44, "PRUNED", "TARGET");
     private static final String PRUNING_THREAD = "staffix-jdbc-store-messages-pruning";
@@ -70,11 +74,10 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
     }
 
     @Override
-    protected JdbcFixSessionMessagesStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+    protected JdbcFixSessionMessagesStore createSessionStore(FixSessionId sessionId, StoredMessageFilter messagesFilter) {
         return new JdbcFixSessionMessagesStore(JdbcMessageStoreSettings.builder()
-                .dataSource(dataSource)
-                .messageFilter(messagesFilter)
-                .build(), sessionId, scheduledExecutorService);
+                .dataSource(DATA_SOURCE)
+                .build(), dataSource, messagesFilter, sessionId, scheduledExecutorService);
     }
 
     static JdbcStorageIdentity identity(DataSource source, String tablePrefix) {
@@ -241,9 +244,9 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
         assertThat(messageStore.getTableName()).hasToString("fix_messages");
 
         messageStore = new JdbcFixSessionMessagesStore(JdbcMessageStoreSettings.builder()
-                .dataSource(dataSource)
+                .dataSource(DATA_SOURCE)
                 .tablePrefix("test")
-                .build(), sessionId, scheduledExecutorService);
+                .build(), dataSource, messagesFilter, sessionId, scheduledExecutorService);
 
         assertThat(messageStore.getTableName()).hasToString("test_fix_messages");
     }
@@ -401,8 +404,8 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
 
     private FailingDataSource startStoreOn(FailingDataSource database) {
         messageStore.stop(Deadline.unlimited());
-        messageStore = new JdbcFixSessionMessagesStore(JdbcMessageStoreSettings.builder().dataSource(database).build(),
-                sessionId, scheduledExecutorService);
+        messageStore = new JdbcFixSessionMessagesStore(JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).build(),
+                database, messagesFilter, sessionId, scheduledExecutorService);
         messageStore.start();
         return database;
     }
@@ -426,7 +429,7 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
 
     @Test
     void prunesOnItsOwnThreadWhenNoExecutorIsGivenAndStopsItWithTheStore() throws Exception {
-        JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().build());
+        JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource)));
 
         prunePrunedSessionThrough(store);
 
@@ -436,7 +439,9 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
 
     @Test
     void prunesOnTheExecutorItIsGivenAndLeavesItRunning() throws Exception {
-        JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().scheduledExecutorService(scheduledExecutorService).build());
+        ObjectRef<ScheduledExecutorService> executor = ObjectRef.of("pruning", ScheduledExecutorService.class);
+        JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().scheduledExecutorService(executor).build(),
+                ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource, executor.getName(), scheduledExecutorService)));
 
         prunePrunedSessionThrough(store);
 
@@ -445,7 +450,7 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
 
     private JdbcMessageStoreSettings.JdbcMessageStoreSettingsBuilder pruningSettings() {
         return JdbcMessageStoreSettings.builder()
-                .dataSource(dataSource)
+                .dataSource(DATA_SOURCE)
                 .maxMessagesPerSession(3)
                 .pruningCheckInterval(java.time.Duration.ofMillis(200));
     }
@@ -469,12 +474,11 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
     private void getMessageStoreForPruning(int maxMessagesPerSession) {
         messageStore = new JdbcFixSessionMessagesStore(
                 JdbcMessageStoreSettings.builder()
-                        .dataSource(dataSource)
+                        .dataSource(DATA_SOURCE)
                         .maxMessagesPerSession(maxMessagesPerSession)
                         .pruningCheckInterval(java.time.Duration.ofSeconds(1))
                         .build(),
-                sessionId,
-                scheduledExecutorService);
+                dataSource, messagesFilter, sessionId, scheduledExecutorService);
     }
 
     private void insertMessageDirectly(String sessionIdStr, long seqNum) throws SQLException {

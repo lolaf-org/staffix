@@ -16,6 +16,7 @@
 package org.lolaf.staffix.http.okhttp;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.http.testkit.AbstractHttpSenderTest;
@@ -29,7 +30,7 @@ class OkHttpSenderTest extends AbstractHttpSenderTest {
 
     @Override
     protected HttpSender createSender(HttpSenderSettings settings) {
-        return new OkHttpSender(settings);
+        return new OkHttpSender(settings, ObjectRegistry.empty());
     }
 
     /**

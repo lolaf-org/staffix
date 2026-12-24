@@ -19,7 +19,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.metadata.Secret;
-import org.lolaf.staffix.api.metadata.SharedInstance;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -38,7 +37,6 @@ final class Setting {
 
     private final Type type;
     private final boolean secret;
-    private final boolean sharedInstance;
     @Getter(AccessLevel.NONE)
     private final Method setter;
 
@@ -55,7 +53,7 @@ final class Setting {
                                 && method.getParameterTypes()[0].isAssignableFrom(field.getType()))
                         .findFirst()
                         .ifPresent(setter -> settings.putIfAbsent(field.getName(), new Setting(field.getGenericType(),
-                                field.isAnnotationPresent(Secret.class), field.isAnnotationPresent(SharedInstance.class), setter)));
+                                field.isAnnotationPresent(Secret.class), setter)));
             }
         }
         return settings;

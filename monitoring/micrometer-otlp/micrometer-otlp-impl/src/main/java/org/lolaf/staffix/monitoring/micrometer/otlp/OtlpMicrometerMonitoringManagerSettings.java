@@ -24,7 +24,8 @@ import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
@@ -34,7 +35,6 @@ import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettin
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 
 /**
  * The collector endpoint, the push interval, and which HTTP client carries it.
@@ -45,10 +45,9 @@ import java.util.function.Function;
 public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitoringManagerSettings {
 
     /**
-     * Overrides the generated OtlpConfig from settings
+     * Replaces the OtlpConfig these settings would otherwise make.
      */
-    @Nullable
-    private final OtlpConfig otlpConfig;
+    private final @Nullable ObjectRef<OtlpConfig> otlpConfig;
 
     /**
      * The collector's OTLP/HTTP URL, {@code /v1/metrics} appended when missing; unused when {@link #otlpConfig} is set.
@@ -56,13 +55,10 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
     private final String otlpEndpointUrl;
 
     /**
-     * Builds the HTTP sender the metrics are published through, from the settings assembled by the
-     * manager.
-     *
-     * <p>The sender is built when the registry starts and closed when it stops.
+     * Builds the HTTP sender the metrics are published through, when the registry starts; it is closed when the registry
+     * stops. Null, the default, uses {@link JdkHttpSender}.
      */
-    @Builder.Default
-    private final Function<HttpSenderSettings, HttpSender> httpSenderFactory = JdkHttpSender::new;
+    private final @Nullable ObjectRef<HttpSenderFactory> httpSenderFactory;
 
     /**
      * Everything else the HTTP sender binds: timeouts, TLS context, proxy and authenticator.

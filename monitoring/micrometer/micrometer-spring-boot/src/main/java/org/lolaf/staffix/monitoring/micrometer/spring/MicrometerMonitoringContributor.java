@@ -16,16 +16,15 @@
 package org.lolaf.staffix.monitoring.micrometer.spring;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 
 import java.util.Map;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Contributes the Micrometer monitoring plugin's settings to the engine being built, so a session can name it in
@@ -35,14 +34,10 @@ public class MicrometerMonitoringContributor implements FixSessionsPluginSetting
 
     private final MicrometerMonitoringProps props;
     private final ApplicationContext ctx;
-    private final ObjectProvider<MeterRegistry> meterRegistries;
 
-    public MicrometerMonitoringContributor(MicrometerMonitoringProps props,
-                                           ApplicationContext ctx,
-                                           ObjectProvider<MeterRegistry> meterRegistries) {
+    public MicrometerMonitoringContributor(MicrometerMonitoringProps props, ApplicationContext ctx) {
         this.props = props;
         this.ctx = ctx;
-        this.meterRegistries = meterRegistries;
     }
 
     @Override
@@ -50,21 +45,14 @@ public class MicrometerMonitoringContributor implements FixSessionsPluginSetting
         if (props.getInstances().isEmpty()) {
             return;
         }
-        Supplier<MeterRegistry> registrySupplier = () -> {
-            if (props.getMeterRegistryBean() != null && !props.getMeterRegistryBean().isBlank()) {
-                return ctx.getBean(props.getMeterRegistryBean(), MeterRegistry.class);
-            }
-            MeterRegistry mr = meterRegistries.getIfAvailable();
-            if (mr == null) {
-                throw new IllegalStateException("staffix.monitoring is enabled but no MeterRegistry bean was found in the context;"
-                        + " declare one or set staffix.monitoring.meter-registry-bean");
-            }
-            return mr;
-        };
+        ObjectRef<MeterRegistry> meterRegistry = BeanRef.optional(props.getMeterRegistryBean(), MeterRegistry.class)
+                .or(() -> BeanRef.ofType(ctx, MeterRegistry.class))
+                .orElseThrow(() -> new IllegalStateException("staffix.monitoring is enabled but no MeterRegistry bean was found in"
+                        + " the context; declare one or set staffix.monitoring.meter-registry-bean"));
         props.getInstances().forEach((instanceId, ip) -> {
             MicrometerMonitoringManagerSettings.MicrometerMonitoringManagerSettingsBuilder<?, ?> b = MicrometerMonitoringManagerSettings.builder()
                     .instanceId(instanceId)
-                    .meterRegistrySupplier(registrySupplier)
+                    .meterRegistry(meterRegistry)
                     .readLatencyEnabled(ip.isReadLatencyEnabled())
                     .writeLatencyEnabled(ip.isWriteLatencyEnabled())
                     .decodingLatencyEnabled(ip.isDecodingLatencyEnabled())
@@ -75,11 +63,8 @@ public class MicrometerMonitoringContributor implements FixSessionsPluginSetting
             if (ip.getRttTimer() != null) b.rttTimerSettings(ip.getRttTimer().toSettings(MicrometerMonitoringManagerSettings.DEFAULT_RTT_TIMER_SETTINGS));
             ip.getBuiltInTimerSettings().forEach((mt, t) -> b.builtInTimerSetting(mt, t.toSettings()));
             ip.getTimerSettings().forEach((name, t) -> b.timerSetting(name, t.toSettings()));
-            String path = "staffix.monitoring.instances." + instanceId;
-            BeanRef.<Consumer<MeterRegistry>>resolveOptional(ctx, ip.getStoppingMeterRegistryConsumerBean(), Consumer.class, path + ".stopping-meter-registry-consumer-bean")
-                    .ifPresent(b::stoppingMeterRegistryConsumer);
-            BeanRef.<Consumer<MeterRegistry>>resolveOptional(ctx, ip.getStartedMeterRegistryConsumerBean(), Consumer.class, path + ".started-meter-registry-consumer-bean")
-                    .ifPresent(b::startedMeterRegistryConsumer);
+            BeanRef.optional(ip.getStoppingMeterRegistryConsumerBean(), MeterRegistryConsumer.class).ifPresent(b::stoppingMeterRegistryConsumer);
+            BeanRef.optional(ip.getStartedMeterRegistryConsumerBean(), MeterRegistryConsumer.class).ifPresent(b::startedMeterRegistryConsumer);
             if (registry.putIfAbsent(instanceId, b.build()) != null) {
                 throw new IllegalStateException("staffix.monitoring.instances." + instanceId
                         + " collides with another sessions plugin contributor for the same key");

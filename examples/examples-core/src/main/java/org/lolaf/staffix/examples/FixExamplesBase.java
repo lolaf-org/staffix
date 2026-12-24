@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.examples;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics;
 import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
 import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
@@ -34,11 +35,13 @@ import org.lolaf.ringos.timer.WheelTimer;
 import org.lolaf.staffix.admin.jmx.JmxAdminApiSettings;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.http.HttpVersion;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
@@ -54,13 +57,12 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.http.jetty.JettyGrpcSender;
 import org.lolaf.staffix.http.jetty.JettyHttpSender;
 import org.lolaf.staffix.impl.FixEngineVersion;
+import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.pipeline.async.*;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.throttling.ThrottlingFixSessionsPluginSettings;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
-import org.lolaf.staffix.stores.loggers.file.LogfmtFileLogLineFormat;
-import org.lolaf.staffix.stores.loggers.file.PlainFileLogLineFormat;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
@@ -85,6 +87,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
 
 @Slf4j
 class FixExamplesBase {
@@ -97,6 +100,11 @@ class FixExamplesBase {
     private static final Pattern SECRET_OPTION = Pattern.compile("(?i)auth|password|secret|token|credential");
     private static final int ASYNC_EVENTS_BATCHING = 1024;
     private static final Duration ASYNC_BATCHING_FLUSH_INTERVAL = Duration.ofMillis(250);
+
+    private static final ObjectRef<DataSource> MESSAGES_DB = ObjectRef.of("messages-db", DataSource.class);
+    private static final ObjectRef<HttpSenderFactory> OTLP_HTTP_CLIENT = ObjectRef.of("otlp-http-client", HttpSenderFactory.class);
+    private static final ObjectRef<GrpcSenderFactory> OTLP_GRPC_CLIENT = ObjectRef.of("otlp-grpc-client", GrpcSenderFactory.class);
+    private static final ObjectRef<MeterRegistryConsumer> JVM_METERS = ObjectRef.of("jvm-meters", MeterRegistryConsumer.class);
 
     static String getInitiatorSenderCompId(int i) {
         return INITIATOR + "_" + i;
@@ -122,9 +130,15 @@ class FixExamplesBase {
         return settings.build();
     }
 
-    private static Function<HttpSenderSettings, HttpSender> otlpHttpSenderFactory(ExampleOptions options) {
+    private static HttpSenderFactory otlpHttpSenderFactory(ExampleOptions options) {
         HttpVersion version = options.getOtlpHttpVersion();
-        return settings -> new JettyHttpSender(settings, null, version);
+        return (settings, objects) -> new JettyHttpSender(settings, objects, null, version);
+    }
+
+    private static void bindJvmMeters(MeterRegistry registry) {
+        new JvmMemoryMetrics().bindTo(registry);
+        new ProcessorMetrics().bindTo(registry);
+        new JvmThreadMetrics().bindTo(registry);
     }
 
     public static void logConfiguration(Logger log, Object example) {
@@ -319,6 +333,9 @@ class FixExamplesBase {
         }
 
         FixEngineBuilder.FixEngineBuilderBuilder<?, ?> fixEngineBuilder = FixEngineBuilder.builder()
+                .registerObject(OTLP_HTTP_CLIENT, otlpHttpSenderFactory(options))
+                .registerObject(OTLP_GRPC_CLIENT, JettyGrpcSender::new)
+                .registerObject(JVM_METERS, FixExamplesBase::bindJvmMeters)
                 .adminApiExporter(JmxAdminApiSettings.builder().instanceId("demo-fix-jmx-admin").build())
                 .fixMessagesStore(getFixMessagesStoreSettings(options, ACCEPTOR))
                 .fixMessagesStore(getFixMessagesStoreSettings(options, INITIATOR))
@@ -330,6 +347,9 @@ class FixExamplesBase {
                 .fixSessionsSettingsStore(acceptorSessionsSettingsBuilder.build())
                 .fixSessionsSettingsStore(initiatorSessionsSettingsBuilder.build());
 
+        if (options.getFixMessageStoreType() == ExampleOptions.FixMessageStoreType.JDBC) {
+            fixEngineBuilder.registerObject(MESSAGES_DB, EmbeddedDbSetup.setupDatabase());
+        }
         if (options.isAsyncMessagesPipeline()) {
             fixEngineBuilder.messagesPipeline(getAsyncMessagesPipelineSettings(options));
         }
@@ -431,8 +451,7 @@ class FixExamplesBase {
                         .compressFileTimeUnit(TimeUnit.MINUTES)
                         .compressFileValue(1)
                         .maxCompressedFiles(3)
-                        .lineFormat(options.getFileLogLineFormat() == ExampleOptions.FileLogLineFormat.LOGFMT
-                                ? LogfmtFileLogLineFormat.builder().build() : PlainFileLogLineFormat.builder().build())
+                        .lineFormat(options.getFileLogLineFormat())
                         .build();
             case OTLP:
                 OtlpMessagesLoggerSettings.OtlpMessagesLoggerSettingsBuilder<?, ?> otlpLogger =
@@ -442,14 +461,14 @@ class FixExamplesBase {
                                 .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_VERSION, FixEngineVersion.getInstance().getVersion().toString())
                                 .instanceId(instanceId)
                                 .otlpEndpointUrl(options.getOtlpEndpointUrl())
-                                .httpSenderFactory(otlpHttpSenderFactory(options))
+                                .httpSenderFactory(OTLP_HTTP_CLIENT)
                                 .httpSenderSettings(otlpHttpSenderSettings(options))
                                 .fixMessageFieldsDelimiter('|');
                 if (options.getOtlpTransport() == ExampleOptions.OtlpTransport.GRPC) {
-                    // The logs path takes its gRPC client directly, unlike tracing below, because these
+                    // The logs path names its gRPC client, unlike tracing below, because these
                     // settings are ours rather than OpenTelemetry's.
                     otlpLogger.transport(OtlpMessagesLoggerSettings.OtlpTransport.GRPC)
-                            .grpcSenderFactory(JettyGrpcSender::new);
+                            .grpcSenderFactory(OTLP_GRPC_CLIENT);
                 }
                 return otlpLogger.build();
             case SLF4J:
@@ -481,7 +500,7 @@ class FixExamplesBase {
             case JDBC:
                 return JdbcMessageStoreSettings.builder()
                         .instanceId(instanceId)
-                        .dataSource(EmbeddedDbSetup.setupDatabase())
+                        .dataSource(MESSAGES_DB)
                         .build();
             default:
                 throw new IllegalArgumentException("Unknown fix message store type: " + options.getFixMessageStoreType());
@@ -522,7 +541,7 @@ class FixExamplesBase {
     private FixSessionsPluginSettings<OtelTracing> getTracingSettings(String serviceName, ExampleOptions options) {
         // Tracing picks its HTTP client by system property, because OpenTelemetry builds its sender
         // through a ServiceLoader and leaves nowhere to pass a factory in - unlike the logs and metrics
-        // settings above, which take one directly. Set here rather than in the launch scripts so that
+        // settings, which name one registered on the engine. Set here rather than in the launch scripts so that
         // running an example from an IDE behaves the same as running it from its script; a -D on the
         // command line still wins, because an already-set property is left alone.
         boolean grpc = options.getOtlpTransport() == ExampleOptions.OtlpTransport.GRPC;
@@ -554,7 +573,7 @@ class FixExamplesBase {
                 .instanceId("monitoring-" + serviceName)
                 // Metrics stay on OTLP/HTTP whatever -otr says: micrometer's OTLP registry has no gRPC
                 // sender to plug into.
-                .httpSenderFactory(otlpHttpSenderFactory(options))
+                .httpSenderFactory(OTLP_HTTP_CLIENT)
                 .httpSenderSettings(otlpHttpSenderSettings(options))
                 .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, getClass().getSimpleName())
                 .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, serviceName)
@@ -564,11 +583,7 @@ class FixExamplesBase {
                 .otlpEndpointUrl(options.getOtlpEndpointUrl())
                 .clockOffsetEnabled(true)
                 .rttLatencyEnabled(true)
-                .startedMeterRegistryConsumer(registry -> {
-                    new JvmMemoryMetrics().bindTo(registry);
-                    new ProcessorMetrics().bindTo(registry);
-                    new JvmThreadMetrics().bindTo(registry);
-                });
+                .startedMeterRegistryConsumer(JVM_METERS);
 
         if (options.getMonitoringAuthHeader() != null && !options.getMonitoringAuthHeader().trim().isEmpty()) {
             builder.header("Authorization", "Basic " + options.getMonitoringAuthHeader());

@@ -43,14 +43,14 @@ Three things the adapter does that are not obvious from the interfaces:
 
 With nothing set, exports publish through [`jdk`](../../../http-clients/jdk): no third-party dependency, matching what
 the OTLP logs and metrics settings default to. To use another, name a class with a public no-argument constructor
-implementing `Function<HttpSenderSettings, HttpSender>`, and put that client's module on the classpath:
+implementing `HttpSenderFactory`, and put that client's module on the classpath:
 
 ```bash
 -Dorg.lolaf.staffix.otlp.httpSenderFactory=com.example.OkHttpSenderFactory
 ```
 
 A property rather than a setting, because `ServiceLoader` constructs the provider with no arguments: there is nowhere
-to pass a factory in, which is why the logs and metrics sides can take one directly and this cannot.
+to pass a factory in, which is why the logs and metrics settings can name one registered on the engine and this cannot.
 `examples` has a worked example in `JettyOtlpHttpSenderFactory`.
 
 ### When the factory is a bean

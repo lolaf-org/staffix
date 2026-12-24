@@ -18,10 +18,16 @@ package org.lolaf.staffix.tracing.otlp.sender.grpc;
 import io.opentelemetry.sdk.common.export.GrpcSender;
 import io.opentelemetry.sdk.common.export.GrpcSenderConfig;
 import io.opentelemetry.sdk.common.export.GrpcSenderProvider;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.tracing.otlp.sender.StaffixOtelGrpcSender;
 
-import java.util.function.Function;
+import java.util.HashMap;
+import java.util.Map;
+import javax.net.ssl.SSLContext;
 
 /**
  * Makes OpenTelemetry's OTLP/gRPC exporters call through this library's
@@ -34,14 +40,14 @@ import java.util.function.Function;
  * <p>{@link #FACTORY_PROPERTY} is mandatory, there being no client safe to default to - gRPC needs HTTP/2
  * trailers, which {@code java.net.http.HttpResponse} does not expose. Unset, this refuses while the
  * exporter is built, so a misconfiguration stops startup rather than dropping every span. A container-built
- * factory goes to {@link #StaffixGrpcSenderProvider(Function)} instead; see the module README.
+ * factory goes to {@link #StaffixGrpcSenderProvider(GrpcSenderFactory)} instead; see the module README.
  */
 public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
 
     /**
      * Name of the system property selecting which client the exporters call through: the fully
      * qualified name of a class with a no-argument constructor implementing
-     * {@code Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender>}.
+     * {@link GrpcSenderFactory}.
      *
      * <p>There is no default. See the class javadoc for why.
      */
@@ -50,7 +56,7 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
     /**
      * {@code null} resolves {@link #FACTORY_PROPERTY} per call, as the ServiceLoader path does.
      */
-    private final Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> factory;
+    private final GrpcSenderFactory factory;
 
     /**
      * Called by {@link java.util.ServiceLoader}. The client is read from {@link #FACTORY_PROPERTY},
@@ -66,13 +72,11 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
      *
      * @param factory the sender factory, or {@code null} to fall back on {@link #FACTORY_PROPERTY}
      */
-    public StaffixGrpcSenderProvider(
-            Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> factory) {
+    public StaffixGrpcSenderProvider(GrpcSenderFactory factory) {
         this.factory = factory;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> resolveFactory() {
+    private static GrpcSenderFactory resolveFactory() {
         String className = System.getProperty(FACTORY_PROPERTY);
         if (className == null || className.trim().isEmpty()) {
             throw new IllegalStateException("OTLP/gRPC needs an HTTP client that can read HTTP/2 trailers,"
@@ -92,12 +96,11 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
                     + ", which could not be instantiated. It must be on the classpath and have a public"
                     + " no-argument constructor.", e);
         }
-        if (!(factory instanceof Function)) {
+        if (!(factory instanceof GrpcSenderFactory)) {
             throw new IllegalStateException(FACTORY_PROPERTY + " names " + className + ", which is a "
-                    + factory.getClass().getName() + " rather than a Function<GrpcSenderSettings,"
-                    + " org.lolaf.staffix.api.grpc.GrpcSender>.");
+                    + factory.getClass().getName() + " rather than a " + GrpcSenderFactory.class.getName());
         }
-        return (Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender>) factory;
+        return (GrpcSenderFactory) factory;
     }
 
     /**
@@ -110,6 +113,7 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
      */
     @Override
     public GrpcSender createSender(GrpcSenderConfig config) {
+        Map<String, Object> objects = new HashMap<>();
         GrpcSenderSettings settings = GrpcSenderSettings.builder()
                 .endpointUrl(config.getEndpoint().toString())
                 .fullMethodName(config.getFullMethodName())
@@ -117,13 +121,20 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
                 // OTel's timeout is per attempt, which is what ours means too; the retry loop is what
                 // turns several of them into one export.
                 .requestTimeout(config.getTimeout())
-                .sslContext(config.getSslContext())
+                .sslContext(named(objects, "sslContext", SSLContext.class, config.getSslContext()))
                 .compression(config.getCompressor() == null
                         ? GrpcSenderSettings.GrpcCompression.NONE
                         : GrpcSenderSettings.GrpcCompression.GZIP)
                 .build();
-        Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> chosen =
-                factory != null ? factory : resolveFactory();
-        return new StaffixOtelGrpcSender(chosen.apply(settings), config);
+        GrpcSenderFactory chosen = factory != null ? factory : resolveFactory();
+        return new StaffixOtelGrpcSender(chosen.newSender(settings, ObjectRegistry.of(objects)), config);
+    }
+
+    private static <T> @Nullable ObjectRef<T> named(Map<String, Object> objects, String name, Class<T> type, @Nullable T object) {
+        if (object == null) {
+            return null;
+        }
+        objects.put(name, object);
+        return ObjectRef.of(name, type);
     }
 }

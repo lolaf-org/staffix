@@ -23,6 +23,7 @@ import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.HttpClientTransportOverHTTP2;
 import org.eclipse.jetty.io.ClientConnector;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcFraming;
 import org.lolaf.staffix.api.grpc.GrpcReply;
 import org.lolaf.staffix.api.grpc.GrpcSender;
@@ -85,9 +86,10 @@ public class JettyGrpcSender implements GrpcSender {
      * A sender on the given settings.
      *
      * @param settings which method to call, and how
+     * @param objects  gives what the settings name
      * @throws IllegalStateException if the Jetty client cannot be started
      */
-    public JettyGrpcSender(GrpcSenderSettings settings) {
+    public JettyGrpcSender(GrpcSenderSettings settings, ObjectRegistry objects) {
         URI base = URI.create(settings.getEndpointUrl());
         this.endpoint = base.resolve(settings.getFullMethodName());
         this.requestTimeoutMillis = settings.getRequestTimeout().toMillis();
@@ -96,14 +98,14 @@ public class JettyGrpcSender implements GrpcSender {
         this.boundHeaders = boundHeaders(settings);
 
         ClientConnector connector = new ClientConnector();
-        if (settings.getSslContext() != null) {
+        objects.getOptional(settings.getSslContext()).ifPresent(sslContext -> {
             SslContextFactory.Client sslContextFactory = new SslContextFactory.Client();
-            sslContextFactory.setSslContext(settings.getSslContext());
+            sslContextFactory.setSslContext(sslContext);
             connector.setSslContextFactory(sslContextFactory);
-        }
+        });
         this.client = new HttpClient(new HttpClientTransportOverHTTP2(new HTTP2Client(connector)));
         this.client.setConnectTimeout(settings.getConnectTimeout().toMillis());
-        HttpProxy proxy = proxyOf(settings.getProxySelector(), endpoint);
+        HttpProxy proxy = proxyOf(objects.getOptional(settings.getProxySelector()).orElse(null), endpoint);
         if (proxy != null) {
             client.getProxyConfiguration().getProxies().add(proxy);
         }

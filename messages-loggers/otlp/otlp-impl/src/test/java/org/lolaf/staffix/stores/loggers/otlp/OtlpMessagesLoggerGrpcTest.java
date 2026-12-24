@@ -19,7 +19,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcFraming;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -29,6 +32,7 @@ import org.lolaf.staffix.http.okhttp.OkHttpGrpcSender;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings.OtlpTransport;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +49,8 @@ import static org.mockito.Mockito.mock;
  */
 class OtlpMessagesLoggerGrpcTest {
 
+    private static final GrpcSenderFactory OKHTTP = OkHttpGrpcSender::new;
+
     private StubGrpcServer server;
 
     private OtlpMessagesLogger factory;
@@ -53,7 +59,7 @@ class OtlpMessagesLoggerGrpcTest {
      * Starts a logger for one session, which is where the transport is actually built.
      */
     private BatchingLogger startLogger(OtlpMessagesLoggerSettings settings) {
-        factory = new OtlpMessagesLogger(settings);
+        factory = new OtlpMessagesLogger(settings, ObjectRegistry.of(Map.of("okhttp", OKHTTP)));
         factory.start();
         return factory.instanciateLogger("engine", "test",
                 FixSessionId.of("grpcSid", FixRegularVersion.VERSION_44, "SENDER", "TARGET"),
@@ -77,7 +83,7 @@ class OtlpMessagesLoggerGrpcTest {
         return OtlpMessagesLoggerSettings.builder()
                 .otlpEndpointUrl(server.url())
                 .transport(OtlpTransport.GRPC)
-                .grpcSenderFactory(OkHttpGrpcSender::new);
+                .grpcSenderFactory(ObjectRef.of("okhttp", GrpcSenderFactory.class));
     }
 
     /**

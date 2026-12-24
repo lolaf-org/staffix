@@ -34,10 +34,12 @@ import io.opentelemetry.sdk.trace.SdkTracerProviderBuilder;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessorBuilder;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
 import io.opentelemetry.semconv.NetworkAttributes;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.threading.NamedThreadFactory;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixFieldsEncoder;
@@ -75,13 +77,25 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
     private final OtelTracingSettings otelTracingSettings;
     private final Map<FixSessionId, FixSessionPluginImpl> sessionTracers;
 
+    private final GrpcSpanExporterCustomizer grpcSpanExporterCustomizer;
+    private final HttpSpanExporterCustomizer httpSpanExporterCustomizer;
+    private final BatchSpanProcessorCustomizer batchSpanProcessorCustomizer;
+    private final TracerProviderCustomizer tracerProviderCustomizer;
+    private final Sampler sampler;
+    private final Optional<ExecutorService> namedExecutorService;
+
     private ExecutorService executorService;
-    private boolean ownsExecutorService;
     private SpanExporter spanExporter;
     private SdkTracerProvider sdkTracerProvider;
 
-    public OtelTracing(OtelTracingSettings otelTracingSettings) {
+    public OtelTracing(OtelTracingSettings otelTracingSettings, ObjectRegistry objects) {
         this.otelTracingSettings = otelTracingSettings;
+        this.grpcSpanExporterCustomizer = objects.getOptional(otelTracingSettings.getGrpcSpanExporterCustomizer()).orElse(GrpcSpanExporterCustomizer.NONE);
+        this.httpSpanExporterCustomizer = objects.getOptional(otelTracingSettings.getHttpSpanExporterCustomizer()).orElse(HttpSpanExporterCustomizer.NONE);
+        this.batchSpanProcessorCustomizer = objects.getOptional(otelTracingSettings.getBatchSpanProcessorCustomizer()).orElse(BatchSpanProcessorCustomizer.NONE);
+        this.tracerProviderCustomizer = objects.getOptional(otelTracingSettings.getSdkTracerProviderCustomizer()).orElse(TracerProviderCustomizer.NONE);
+        this.sampler = objects.getOptional(otelTracingSettings.getSampler()).orElseGet(Sampler::alwaysOn);
+        this.namedExecutorService = objects.getOptional(otelTracingSettings.getExecutorService());
         this.sessionTracers = new ConcurrentHashMap<>();
     }
 
@@ -99,13 +113,8 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
 
     @Override
     protected void startMe() throws StartStopException {
-        if (otelTracingSettings.getExecutorService() != null) {
-            executorService = otelTracingSettings.getExecutorService();
-            ownsExecutorService = false;
-        } else {
-            executorService = Executors.newSingleThreadExecutor(new NamedThreadFactory("otlp-spans-exporter-client"));
-            ownsExecutorService = true;
-        }
+        executorService = namedExecutorService
+                .orElseGet(() -> Executors.newSingleThreadExecutor(new NamedThreadFactory("otlp-spans-exporter-client")));
 
         String endpoint = otelTracingSettings.getOtlpEndpointUrl();
         if (!endpoint.endsWith("/v1/traces")) {
@@ -121,7 +130,7 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
                     .setRetryPolicy(RetryPolicy.builder().build())
                     .setEndpoint(endpoint);
             otelTracingSettings.getHeaders().forEach(builder::addHeader);
-            otelTracingSettings.getGrpcSpanExporterCustomizer().accept(builder);
+            grpcSpanExporterCustomizer.customize(builder);
             spanExporter = builder.build();
         } else if (otelTracingSettings.getOtlpEndpointType().equals(OtelTracingSettings.OtlpEndpointType.HTTP)) {
             OtlpHttpSpanExporterBuilder builder = OtlpHttpSpanExporter.builder()
@@ -132,7 +141,7 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
                     .setRetryPolicy(RetryPolicy.builder().build())
                     .setEndpoint(endpoint);
             otelTracingSettings.getHeaders().forEach(builder::addHeader);
-            otelTracingSettings.getHttpSpanExporterCustomizer().accept(builder);
+            httpSpanExporterCustomizer.customize(builder);
             spanExporter = builder.build();
         } else {
             throw new IllegalStateException();
@@ -146,13 +155,13 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
                 .setMaxExportBatchSize(512)
                 .setScheduleDelay(Duration.ofMillis(5000))
                 .setExporterTimeout(Duration.ofSeconds(10));
-        otelTracingSettings.getBatchSpanProcessorCustomizer().accept(batchSpanProcessorBuilder);
+        batchSpanProcessorCustomizer.customize(batchSpanProcessorBuilder);
 
         SdkTracerProviderBuilder skdBuilder = SdkTracerProvider.builder()
-                .setSampler(otelTracingSettings.getOtleSamplerSupplier().get())
+                .setSampler(sampler)
                 .setResource(Resource.getDefault().merge(Resource.create(attributes.build())))
                 .addSpanProcessor(batchSpanProcessorBuilder.build());
-        otelTracingSettings.getSdkTracerProviderCustomizer().accept(skdBuilder);
+        tracerProviderCustomizer.customize(skdBuilder);
         sdkTracerProvider = skdBuilder.build();
         log.info("OTLP tracer started with endpoint {}", endpoint);
     }
@@ -173,7 +182,7 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
         sdkTracerProvider.close();
         spanExporter.close();
         spanExporter = null;
-        if (ownsExecutorService) {
+        if (namedExecutorService.isEmpty()) {
             executorService.shutdown();
         }
         executorService = null;

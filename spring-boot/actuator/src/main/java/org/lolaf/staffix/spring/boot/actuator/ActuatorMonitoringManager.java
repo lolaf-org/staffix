@@ -40,12 +40,12 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
     private final ActuatorMonitoringManagerSettings settings;
     private final ActuatorSessionsRegistry registry;
 
-    public ActuatorMonitoringManager(ActuatorMonitoringManagerSettings settings) {
-        this.settings = settings;
-        this.registry = settings.getRegistry();
-        if (this.registry == null) {
+    public ActuatorMonitoringManager(ActuatorMonitoringManagerSettings settings, ObjectRegistry objects) {
+        if (settings.getRegistry() == null) {
             throw new IllegalArgumentException("ActuatorMonitoringManagerSettings.registry must not be null");
         }
+        this.settings = settings;
+        this.registry = objects.get(settings.getRegistry());
     }
 
     @Override
@@ -87,7 +87,7 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
 
         @Override
         public ActuatorMonitoringManager newInstance(ActuatorMonitoringManagerSettings settings, ObjectRegistry objects) {
-            return new ActuatorMonitoringManager(settings);
+            return new ActuatorMonitoringManager(settings, objects);
         }
     }
 }

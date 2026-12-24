@@ -81,7 +81,7 @@ class PersistentQueue implements Pretouchable {
         return reader;
     }
 
-    void start(AsyncQueueSettings settings) {
+    void start(AsyncQueueSettings settings, QueueConfigurer configurer) {
         if (queue != null) {
             return;
         }
@@ -100,8 +100,8 @@ class PersistentQueue implements Pretouchable {
         SingleChronicleQueueBuilder builder = ChronicleQueue.singleBuilder(new File(queueDir, name))
                 .wireType(WireType.FIELDLESS_BINARY)
                 .storeFileListener(this::onFileReleased)
-                .rollCycle(settings.getRollCycleProvider().apply(fixSessionId));
-        settings.getBuilderConfigurer().accept(fixSessionId, builder);
+                .rollCycle(settings.getRollCycle());
+        configurer.configure(fixSessionId, builder);
         queue = builder.build();
         try {
             pretouchMissedPagesAtStart = pretouchMissedPages.get();

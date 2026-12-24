@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BackoffIdleStrategy;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
@@ -69,7 +70,11 @@ class TestQueueReaderThreads {
     PretouchThread pretouchThread;
 
     private QueueReaderThreads readerThreads(AsyncReaderSettings settings) {
-        return new QueueReaderThreads(settings, Thread::new, "test", () -> ByteBuffer.allocate(64));
+        return readerThreads(settings, QueueReaderThreads.DEFAULT_IDLE_STRATEGIES);
+    }
+
+    private QueueReaderThreads readerThreads(AsyncReaderSettings settings, IdleStrategyFactory idleStrategies) {
+        return new QueueReaderThreads(settings, Thread::new, idleStrategies, "test", () -> ByteBuffer.allocate(64));
     }
 
     @BeforeEach
@@ -100,7 +105,7 @@ class TestQueueReaderThreads {
 
     @Test
     void aRegisteredQueueIsDrainedIntoItsConsumer() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         readerThreads.start();
         AtomicInteger consumed = new AtomicInteger();
         readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), serde);
@@ -143,8 +148,8 @@ class TestQueueReaderThreads {
         PersistentQueue other = new PersistentQueue(FixSessionId.of("other", FixRegularVersion.VERSION_44, "sender", "target"), List.of(READER));
         List<String> read = Collections.synchronizedList(new ArrayList<>());
         List<String> otherRead = Collections.synchronizedList(new ArrayList<>());
-        persistentQueue.start(queueSettings);
-        other.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
+        other.start(queueSettings, QueueConfigurer.NONE);
         try {
             readerThreads.start();
             register(batching, persistentQueue, read, failingSerde);
@@ -202,7 +207,7 @@ class TestQueueReaderThreads {
      */
     @Test
     void stopDoesNotInterruptAReaderThread() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         readerThreads.start();
         AtomicBoolean consuming = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
@@ -226,9 +231,7 @@ class TestQueueReaderThreads {
 
     private void createReaderThreadsParkingForLong() {
         long tenSeconds = TimeUnit.SECONDS.toNanos(10);
-        readerThreads = readerThreads(readerSettings.toBuilder()
-                .readerThreadsIdleStrategy(() -> new BackoffIdleStrategy(0, 0, tenSeconds, tenSeconds))
-                .build());
+        readerThreads = readerThreads(readerSettings, () -> new BackoffIdleStrategy(0, 0, tenSeconds, tenSeconds));
     }
 
     private static void awaitAParkedReaderThread() {
@@ -239,7 +242,7 @@ class TestQueueReaderThreads {
     @Test
     void aReaderThreadParksOnAnEmptyQueue() {
         createReaderThreadsParkingForLong();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         readerThreads.register(persistentQueue.getReader(READER), event -> {
         }, serde);
 
@@ -267,9 +270,8 @@ class TestQueueReaderThreads {
         File queueDir = new File(chronicleDir, "messages-" + fixSessionId.forFileName(""));
         queueSettings = queueSettings.toBuilder()
                 .directory(chronicleDir.getPath())
-                .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, (sid, builder) -> builder.rollCycle(TestRollCycles.TEST_SECONDLY));
         pretouchThread = new PretouchThread("test", Thread::new, queueSettings.getPretouchInterval());
         pretouchThread.add(persistentQueue);
         pretouchThread.start();

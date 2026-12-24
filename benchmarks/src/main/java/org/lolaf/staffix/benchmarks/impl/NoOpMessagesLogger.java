@@ -17,12 +17,14 @@ package org.lolaf.staffix.benchmarks.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -32,7 +34,6 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.function.BiPredicate;
 
 /**
  * Drops every message, so that only what is in front of it is measured. It counts them, so that a benchmark can check
@@ -89,13 +90,13 @@ public class NoOpMessagesLogger extends Startable.SimpleStartable<FixMessagesLog
         private final NoOpMessagesLogger logger;
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
             return List.of();
         }
 
         @Override
-        public BiPredicate<MessageType, LogEventType> getMessageFilter() {
-            return (messageType, logEventType) -> false;
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
+            return null;
         }
 
         @Override

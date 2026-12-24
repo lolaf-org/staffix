@@ -26,7 +26,7 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
 import java.lang.reflect.InvocationTargetException;
@@ -43,7 +43,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -61,7 +60,6 @@ final class SettingsBinder {
             .build();
 
     private final ComponentTypes types;
-    private final ObjectRegistry objects;
     private final ConfigValueResolverChain resolvers;
     /**
      * The document's name, for the errors.
@@ -112,8 +110,7 @@ final class SettingsBinder {
         if (setting == null) {
             throw refused(settingPath, "no such setting, there are " + new TreeSet<>(settings.keySet()));
         }
-        Object converted = setting.isSharedInstance() ? supplier(value, setting.getType(), settingPath)
-                : convert(value, setting.getType(), schema, settingPath);
+        Object converted = convert(value, setting.getType(), schema, settingPath);
         try {
             setting.set(builder, converted);
         } catch (InvocationTargetException e) {
@@ -128,6 +125,9 @@ final class SettingsBinder {
         if (SettingType.isScalar(raw)) {
             return scalar(value, raw, path);
         }
+        if (SettingType.isReference(raw)) {
+            return reference(value, SettingType.raw(SettingType.argument(type, 0)), path);
+        }
         if (SettingType.isCollection(type)) {
             return collection(value, type, schema, path);
         }
@@ -138,7 +138,10 @@ final class SettingsBinder {
         if (kind.isPresent()) {
             return bindComponent(value, kind.get(), Set.of(ComponentDocuments.TYPE), path);
         }
-        return SettingType.isNestedSettings(raw) ? bind(value, raw, schema, Set.of(), path) : namedObject(value, raw, path);
+        if (SettingType.isNestedSettings(raw)) {
+            return bind(value, raw, schema, Set.of(), path);
+        }
+        throw refused(path, "a document cannot hold a " + raw.getSimpleName() + ", only an ObjectRef setting naming one");
     }
 
     private Collection<Object> collection(JsonNode value, Type type, Optional<JsonNode> schema, String path) {
@@ -188,25 +191,15 @@ final class SettingsBinder {
         return type == Duration.class ? "an ISO-8601 duration such as PT30S" : "a value of type " + type.getSimpleName();
     }
 
-    private Object supplier(JsonNode value, Type supplierType, String path) {
-        Class<?> supplied = SettingType.raw(SettingType.argument(supplierType, 0));
-        Object object = namedObject(value, supplied, path, Supplier.class);
-        return object instanceof Supplier ? object : (Supplier<Object>) () -> object;
-    }
-
-    private Object namedObject(JsonNode value, Class<?> type, String path, Class<?>... alternatives) {
-        JsonNode ref = value.path(ComponentDocuments.REF);
-        if (!ref.isTextual() || value.size() != 1) {
-            throw refused(path, "a document cannot hold a " + type.getSimpleName() + ": refer to one registered on the engine, as { "
-                    + ComponentDocuments.REF + ": <name> }");
+    /**
+     * The object is looked up by the engine, before it creates the component.
+     */
+    private ObjectRef<?> reference(JsonNode value, Class<?> type, String path) {
+        String name = value.isTextual() ? resolvers.resolve(value.textValue(), source + " at " + path) : "";
+        if (name.isBlank()) {
+            throw refused(path, "expected the name of a " + type.getSimpleName() + " registered on the engine, got " + value);
         }
-        String name = resolvers.resolve(ref.textValue(), source + " at " + path);
-        Object object = objects.find(name).orElseThrow(() -> refused(path, "no object is registered as '" + name + "', the "
-                + type.getSimpleName() + " ones are " + new TreeSet<>(objects.getNames(type))));
-        if (!type.isInstance(object) && Stream.of(alternatives).noneMatch(alternative -> alternative.isInstance(object))) {
-            throw refused(path, "'" + name + "' is a " + object.getClass().getName() + ", not a " + type.getName());
-        }
-        return object;
+        return ObjectRef.of(name, type);
     }
 
     private void requireObject(JsonNode value, String path) {

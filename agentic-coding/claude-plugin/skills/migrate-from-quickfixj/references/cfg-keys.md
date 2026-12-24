@@ -51,7 +51,7 @@ Every key QuickFIX/J 3.0.2 reads from a `.cfg` file, read from its jars, and wha
 | `TimeStampPrecision` | `MILLIS` | `sendingTimeAccuracy` | `sending-time-accuracy` | `SECONDS`, `MILLIS`, `MICROS`, `NANOS` are `SECONDS`, `MILLISECONDS`, `MICROSECONDS`, `NANOSECONDS` | `MILLISECONDS` |
 | `AllowedRemoteAddresses` | any | `allowedAddresses` | `allowed-addresses` | `list` | |
 | `LogonTag`, `LogonTag<n>` | | | | `tag=value` on the Logon: code, `onAdminMessageEncoding` for the Logon (`concepts.md`) | |
-| `PersistMessages` | `Y` | | | `N`: in Java, the store's `messageFilter` `(type, message) -> true`; with Spring, **no equivalent** | |
+| `PersistMessages` | `Y` | | | `N`: in Java, the store's `messageFilter` names a registered `StoredMessageFilter` `(type, message) -> true`; with Spring, **no equivalent** | |
 
 ## Validation
 
@@ -185,11 +185,11 @@ The `.cfg` names no logger: the application's `LogFactory` does (`concepts.md`).
 | :- | :- | :- | :- |
 | `FileLogPath` | required | file logger `logDirectory` | the file format is staffix's own |
 | `FileIncludeMilliseconds`, `FileIncludeTimeStampForMessages` | `N` | file logger `logTimePrecision` | `MILLISECONDS` when `FileIncludeMilliseconds` is `Y` |
-| `FileLogHeartbeats` | `Y` | the logger's `messageFilter` | `N`: in Java, `(type, event) -> "0".equals(type.code())` drops heartbeats; with Spring, **no equivalent** |
+| `FileLogHeartbeats` | `Y` | the logger's `messageFilter` | `N`: in Java, it names a registered `LoggedMessageFilter`, `(type, event) -> "0".equals(type.code())` drops heartbeats; with Spring, **no equivalent** |
 | `ScreenLogShowIncoming`, `ScreenLogShowOutgoing`, `ScreenLogShowEvents` | `Y` | SLF4J logger `logIncoming`, `logOutgoing`, `logEvents` | `bool`; the screen logger becomes the SLF4J logger |
 | `ScreenLogShowHeartBeats` | `Y` | the logger's `messageFilter` | `N` as `FileLogHeartbeats` |
 | `ScreenIncludeMilliseconds` | `N` | | the logging backend's pattern |
-| `SLF4JLogEventCategory`, `SLF4JLogIncomingMessageCategory`, `SLF4JLogOutgoingMessageCategory`, `SLF4JLogErrorEventCategory` | `quickfixj.event`, `quickfixj.msg.incoming`, `quickfixj.msg.outgoing`, `quickfixj.errorEvent` | SLF4J logger `loggerNameForFixSession` | one logger name per session for everything, by default `org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLogger`: the report lists the logging configuration that names the QuickFIX/J categories |
+| `SLF4JLogEventCategory`, `SLF4JLogIncomingMessageCategory`, `SLF4JLogOutgoingMessageCategory`, `SLF4JLogErrorEventCategory` | `quickfixj.event`, `quickfixj.msg.incoming`, `quickfixj.msg.outgoing`, `quickfixj.errorEvent` | SLF4J logger `loggerNameForFixSession`, naming a registered `SessionLoggerNaming` | one logger name per session for everything, by default `org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLogger`: the report lists the logging configuration that names the QuickFIX/J categories |
 | `SLF4JLogPrependSessionID` | `Y` | SLF4J logger `useMDC` | the session is in the MDC (`fixSessionGroup`, `fixSessionName`), for the log pattern to print |
 | `SLF4JLogHeartbeats` | `Y` | the logger's `messageFilter` | `N` as `FileLogHeartbeats` |
 | `JdbcLogHeartBeats`, `JdbcLogIncomingTable`, `JdbcLogOutgoingTable`, `JdbcLogEventTable` | | | **no equivalent** (`concepts.md`) |

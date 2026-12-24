@@ -22,6 +22,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLabel;
 import org.lolaf.staffix.tests.TestPorts;
@@ -71,7 +72,7 @@ class TestAlertmanagerAlertsPublisher {
     }
 
     private void start(AlertmanagerAlertsPublisherSettings settings) {
-        publisher = new AlertmanagerAlertsPublisher(settings);
+        publisher = new AlertmanagerAlertsPublisher(settings, ObjectRegistry.empty());
         publisher.start();
     }
 

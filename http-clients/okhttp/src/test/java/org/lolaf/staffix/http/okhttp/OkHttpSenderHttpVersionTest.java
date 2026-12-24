@@ -23,10 +23,13 @@ import okhttp3.Protocol;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.http.HttpVersion;
 
+import java.util.Map;
 import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -73,14 +76,14 @@ class OkHttpSenderHttpVersionTest {
 
     @Test
     void publishesOverHttp2WhenAskedTo() throws Exception {
-        try (HttpSender sender = new OkHttpSender(settings(), null, HttpVersion.HTTP_2)) {
+        try (HttpSender sender = new OkHttpSender(settings(), ObjectRegistry.empty(), null, HttpVersion.HTTP_2)) {
             assertThat(sender.send(PAYLOAD, 0, PAYLOAD.length, null)).isEqualTo(200);
         }
     }
 
     @Test
     void doesNotSpeakHttp2ByDefault() {
-        try (HttpSender sender = new OkHttpSender(settings())) {
+        try (HttpSender sender = new OkHttpSender(settings(), ObjectRegistry.empty())) {
             assertThatThrownBy(() -> sender.send(PAYLOAD, 0, PAYLOAD.length, null))
                     .isInstanceOf(IOException.class);
         }
@@ -99,10 +102,11 @@ class OkHttpSenderHttpVersionTest {
     void ignoresAnSslContextOnACleartextEndpoint() throws Exception {
         HttpSenderSettings withUnusedContext = HttpSenderSettings.builder()
                 .endpointUrl("http://127.0.0.1:" + server.getPort())
-                .sslContext(SSLContext.getDefault())
+                .sslContext(ObjectRef.of("unused", SSLContext.class))
                 .requestTimeout(Duration.ofSeconds(2))
                 .build();
-        try (HttpSender sender = new OkHttpSender(withUnusedContext, null, HttpVersion.HTTP_2)) {
+        ObjectRegistry objects = ObjectRegistry.of(Map.of("unused", SSLContext.getDefault()));
+        try (HttpSender sender = new OkHttpSender(withUnusedContext, objects, null, HttpVersion.HTTP_2)) {
             assertThat(sender.send(PAYLOAD, 0, PAYLOAD.length, null)).isEqualTo(200);
         }
     }

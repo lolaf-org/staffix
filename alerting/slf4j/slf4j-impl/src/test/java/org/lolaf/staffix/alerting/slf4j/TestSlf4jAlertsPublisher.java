@@ -20,6 +20,8 @@ import com.github.valfirst.slf4jtest.TestLogger;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.ProbeId;
@@ -30,6 +32,7 @@ import org.slf4j.MDC;
 import org.slf4j.event.Level;
 
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,7 +49,7 @@ class TestSlf4jAlertsPublisher {
 
     @Test
     void logsAtTheLevelOfTheAlertAndInfoOnceCleared() {
-        Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder().build());
+        Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder().build(), ObjectRegistry.empty());
 
         publisher.publish(event(AlertEvent.Type.RAISED, Alert.warning("100 queued")));
         publisher.publish(event(AlertEvent.Type.CHANGED, Alert.major("500 queued")));
@@ -62,7 +65,7 @@ class TestSlf4jAlertsPublisher {
 
     @Test
     void saysWhenAnAlertWasClearedManually() {
-        Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder().build());
+        Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder().build(), ObjectRegistry.empty());
 
         publisher.publish(AlertEvent.builder().type(AlertEvent.Type.CLEARED).source("engine").probeId(PROBE_ID)
                 .probeDescription("Orders waiting").alert(Alert.warning("100 queued")).since(SINCE)
@@ -74,7 +77,7 @@ class TestSlf4jAlertsPublisher {
 
     @Test
     void putsTheSessionInTheMdcOnlyWhileLogging() {
-        Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder().build());
+        Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder().build(), ObjectRegistry.empty());
 
         publisher.publish(event(AlertEvent.Type.RAISED, Alert.warning("100 queued")));
 
@@ -85,10 +88,11 @@ class TestSlf4jAlertsPublisher {
 
     @Test
     void logsUnderTheLoggerChosenForTheSessionWithoutMdcWhenDisabled() {
+        ScopeLoggerNaming naming = scope -> "alerts." + scope.getLabels().get(FixSessionProbeScope.NAME_LABEL);
         Slf4jAlertsPublisher publisher = new Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings.builder()
-                .loggerNameForScope(scope -> "alerts." + scope.getLabels().get(FixSessionProbeScope.NAME_LABEL))
+                .loggerNameForScope(ObjectRef.of("naming", ScopeLoggerNaming.class))
                 .useMDC(false)
-                .build());
+                .build(), ObjectRegistry.of(Map.of("naming", naming)));
 
         publisher.publish(event(AlertEvent.Type.RAISED, Alert.warning("100 queued")));
 

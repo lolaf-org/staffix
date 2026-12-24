@@ -22,6 +22,8 @@ import io.micrometer.registry.otlp.CompressionMode;
 import io.micrometer.registry.otlp.OtlpHttpMetricsSender;
 import io.micrometer.registry.otlp.OtlpMetricsSender;
 import okhttp3.OkHttpClient;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.http.HttpVersion;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
@@ -30,6 +32,7 @@ import org.lolaf.staffix.http.okhttp.NoDelaySocketFactory;
 import org.lolaf.staffix.monitoring.micrometer.otlp.MicrometerHttpSenderAdapter;
 import org.openjdk.jmh.annotations.*;
 
+import java.util.Map;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import java.util.Collections;
@@ -65,6 +68,8 @@ import java.util.concurrent.TimeUnit;
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 public class OtlpHttpSenderBenchmark {
+
+    private static final ObjectRef<SSLContext> SSL_CONTEXT = ObjectRef.of("stub-certificate", SSLContext.class);
 
     /**
      * Whether an arm needs the receiver to speak HTTP/2.
@@ -202,6 +207,7 @@ public class OtlpHttpSenderBenchmark {
         }
 
         private HttpSender httpSender(SSLContext sslContext) throws Exception {
+            ObjectRegistry objects = ObjectRegistry.of(Map.of(SSL_CONTEXT.getName(), sslContext));
             switch (senderType) {
                 case HTTP_URL_CONNECTION:
                     // HttpUrlConnectionSender takes no SSL configuration, so the stub's certificate has
@@ -214,19 +220,19 @@ public class OtlpHttpSenderBenchmark {
                             .socketFactory(new NoDelaySocketFactory())
                             .build());
                 case JDK_HTTP_CLIENT:
-                    return adapted(new JdkHttpSender(settings(sslContext)));
+                    return adapted(new JdkHttpSender(settings(), objects));
                 case JDK_HTTP_CLIENT_H2:
-                    return adapted(new JdkHttpSender(settings(sslContext), HttpVersion.HTTP_2, null));
+                    return adapted(new JdkHttpSender(settings(), objects, HttpVersion.HTTP_2, null));
                 case OK_HTTP:
                     return adapted(new org.lolaf.staffix.http.okhttp.OkHttpSender(
-                            settings(sslContext), StubOtlpServer.trustManager()));
+                            settings(), objects, StubOtlpServer.trustManager()));
                 case OK_HTTP_H2:
                     return adapted(new org.lolaf.staffix.http.okhttp.OkHttpSender(
-                            settings(sslContext), StubOtlpServer.trustManager(), HttpVersion.HTTP_2));
+                            settings(), objects, StubOtlpServer.trustManager(), HttpVersion.HTTP_2));
                 case JETTY:
-                    return adapted(new JettyHttpSender(settings(sslContext)));
+                    return adapted(new JettyHttpSender(settings(), objects));
                 case JETTY_H2:
-                    return adapted(new JettyHttpSender(settings(sslContext), null, HttpVersion.HTTP_2));
+                    return adapted(new JettyHttpSender(settings(), objects, null, HttpVersion.HTTP_2));
                 default:
                     throw new IllegalStateException("Unhandled sender " + senderType);
             }
@@ -236,10 +242,10 @@ public class OtlpHttpSenderBenchmark {
          * The settings every one of this library's senders binds: this trial's endpoint, and the stub's
          * certificate.
          */
-        private HttpSenderSettings settings(SSLContext sslContext) {
+        private HttpSenderSettings settings() {
             return HttpSenderSettings.builder()
                     .endpointUrl(address)
-                    .sslContext(sslContext)
+                    .sslContext(SSL_CONTEXT)
                     .build();
         }
 

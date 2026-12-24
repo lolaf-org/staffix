@@ -25,19 +25,22 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Dialect;
 import com.networknt.schema.dialect.Dialects;
 import com.networknt.schema.keyword.NonValidationKeyword;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
+import org.lolaf.staffix.stores.loggers.demux.DemuxMessagesLoggerSettings;
+import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
+import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 
@@ -45,32 +48,24 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 class TestComponentDocuments {
 
     private static final String PROPERTY = "staffix.test.component.document";
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
-    private Map<String, Object> registered;
     private ComponentDocuments documents;
 
     @BeforeEach
     void setUp() {
-        registered = new HashMap<>();
-        registered.put("ordersDb", mock(DataSource.class));
-        registered.put("meters", new SimpleMeterRegistry());
-        documents = new ComponentDocuments(ObjectRegistry.of(registered), List.of());
+        documents = new ComponentDocuments(List.of());
     }
 
     @AfterEach
@@ -82,14 +77,15 @@ class TestComponentDocuments {
         return List.of(
                 "type: MemoryMessageStoreSettings",
                 "type: FileMessageStoreSettings\nstorageDirectoryPath: /tmp/store",
-                "type: JdbcMessageStoreSettings\ndataSource: { ref: ordersDb }",
+                "type: JdbcMessageStoreSettings\ndataSource: ordersDb",
                 "type: Slf4jMessagesLoggerSettings",
                 "type: FileMessagesLoggerSettings\nlogDirectory: /tmp/logs",
                 "type: OtlpMessagesLoggerSettings\notlpEndpointUrl: http://collector:4318",
+                "type: DemuxMessagesLoggerSettings\ndemuxedLoggers: [ { type: Slf4jMessagesLoggerSettings }, { type: FileMessagesLoggerSettings, logDirectory: /tmp/logs } ]",
                 "type: AsyncMessagesPipelineSettings\nqueue: { directory: /tmp/queue }",
                 "type: Slf4jAlertsPublisherSettings",
                 "type: AlertmanagerAlertsPublisherSettings",
-                "type: MicrometerMonitoringManagerSettings\nmeterRegistrySupplier: { ref: meters }",
+                "type: MicrometerMonitoringManagerSettings\nmeterRegistry: meters",
                 "type: OtlpMicrometerMonitoringManagerSettings\notlpEndpointUrl: http://collector:4318",
                 "type: OtelTracingSettings\notlpEndpointUrl: http://collector:4318",
                 "type: ThrottlingFixSessionsPluginSettings\ndelegateSettings: { type: MicrometerMonitoringManagerSettings }",
@@ -113,33 +109,29 @@ class TestComponentDocuments {
     @ParameterizedTest
     @MethodSource("oneOfEach")
     void theSchemaAndTheReaderAgreeOnEverySetting(String yaml) {
-        ComponentTypes types = new ComponentTypes();
-        Class<?> settingsClass = types.find(document(yaml).get("type").textValue(), null);
-        Set<String> data = new TreeSet<>();
-        Set<String> code = new TreeSet<>();
-        ComponentSchemas.ofSettings(settingsClass).orElseThrow().get("properties").properties().forEach(setting ->
-                (setting.getValue().has("x-staffix-javaType") && !setting.getValue().has("x-staffix-kind") ? code : data).add(setting.getKey()));
+        Class<?> settingsClass = new ComponentTypes().find(document(yaml).get("type").textValue(), null);
+        Set<String> described = new TreeSet<>();
+        ComponentSchemas.ofSettings(settingsClass).orElseThrow().get("properties").fieldNames().forEachRemaining(described::add);
 
-        Map<Boolean, Set<String>> read = Setting.of(settingsClass).entrySet().stream().collect(Collectors.partitioningBy(
-                setting -> isData(setting.getValue().getType()), Collectors.mapping(Map.Entry::getKey, Collectors.toCollection(TreeSet::new))));
+        Map<String, Setting> read = Setting.of(settingsClass);
 
-        assertThat(read.get(true)).isEqualTo(data);
-        assertThat(read.get(false)).isEqualTo(code);
+        assertThat(read.keySet()).containsExactlyInAnyOrderElementsOf(described);
+        assertThat(read.values()).allMatch(setting -> isData(setting.getType()));
     }
 
     private static boolean isData(Type type) {
         Class<?> raw = SettingType.raw(type);
-        return SettingType.isScalar(raw) || SettingType.isCollection(type) || SettingType.isMap(type)
+        return SettingType.isScalar(raw) || SettingType.isReference(raw) || SettingType.isCollection(type) || SettingType.isMap(type)
                 || SettingType.isNestedSettings(raw) || ComponentTypes.kindOf(raw).isPresent();
     }
 
     @Test
     void valuesAreConvertedAndTheRestKeepsItsDefault() {
-        JdbcMessageStoreSettings settings = read("type: JdbcMessageStoreSettings\ninstanceId: orders\ndataSource: { ref: ordersDb }"
+        JdbcMessageStoreSettings settings = read("type: JdbcMessageStoreSettings\ninstanceId: orders\ndataSource: ordersDb"
                 + "\nmaxMessagesPerSession: 100\npruningCheckInterval: PT1M");
 
         assertThat(settings.getInstanceId()).isEqualTo("orders");
-        assertThat(settings.getDataSource()).isSameAs(registered.get("ordersDb"));
+        assertThat(settings.getDataSource()).isEqualTo(ObjectRef.of("ordersDb", DataSource.class));
         assertThat(settings.getMaxMessagesPerSession()).isEqualTo(100);
         assertThat(settings.getPruningCheckInterval()).isEqualTo(Duration.ofMinutes(1));
         assertThat(settings.getResourceCheckInterval())
@@ -192,31 +184,30 @@ class TestComponentDocuments {
     }
 
     @Test
-    void aSharedInstanceIsNamedDirectlyOrThroughItsSupplier() {
-        Supplier<MeterRegistry> supplier = SimpleMeterRegistry::new;
-        registered.put("supplier", supplier);
-        documents = new ComponentDocuments(ObjectRegistry.of(registered), List.of());
+    void referencesAreReadFromTheirNames() {
+        System.setProperty(PROPERTY, "secrets");
 
-        MicrometerMonitoringManagerSettings direct = read("type: MicrometerMonitoringManagerSettings\nmeterRegistrySupplier: { ref: meters }");
-        MicrometerMonitoringManagerSettings supplied = read("type: MicrometerMonitoringManagerSettings\nmeterRegistrySupplier: { ref: supplier }");
+        Slf4jMessagesLoggerSettings settings = read("type: Slf4jMessagesLoggerSettings\nmessageFilter: heartbeats"
+                + "\nlogObfuscators: [ passwords, '${sysprop:" + PROPERTY + "}' ]");
 
-        assertThat(direct.getMeterRegistrySupplier().get()).isSameAs(registered.get("meters"));
-        assertThat(supplied.getMeterRegistrySupplier()).isSameAs(supplier);
+        assertThat(settings.getMessageFilter()).isEqualTo(ObjectRef.of("heartbeats", LoggedMessageFilter.class));
+        assertThat(settings.getLogObfuscators()).containsExactly(ObjectRef.of("passwords", LogObfuscator.class),
+                ObjectRef.of("secrets", LogObfuscator.class));
     }
 
     @Test
-    void aPerThreadObjectIsOnlyNamedThroughItsSupplier() {
-        refused("type: AsyncFixSessionsPluginSettings\ndelegateSettings: { type: MicrometerMonitoringManagerSettings }"
-                + "\nconsumerIdleStrategySupplier: { ref: meters }", "doc at consumerIdleStrategySupplier: 'meters' is a "
-                + SimpleMeterRegistry.class.getName() + ", not a java.util.function.Supplier");
+    void aListHoldsComponents() {
+        DemuxMessagesLoggerSettings settings = read("type: DemuxMessagesLoggerSettings\ndemuxedLoggers:"
+                + "\n  - type: Slf4jMessagesLoggerSettings\n  - { type: FileMessagesLoggerSettings, logDirectory: /tmp/logs }");
+
+        assertThat(settings.getDemuxedLoggers()).hasExactlyElementsOfTypes(Slf4jMessagesLoggerSettings.class, FileMessagesLoggerSettings.class);
     }
 
     @Test
-    void aWrongReferenceIsRefused() {
-        refused("type: JdbcMessageStoreSettings\ndataSource: { ref: other }",
-                "doc at dataSource: no object is registered as 'other', the DataSource ones are [ordersDb]");
-        refused("type: JdbcMessageStoreSettings\ndataSource: { ref: meters }", "doc at dataSource: 'meters' is a ");
-        refused("type: JdbcMessageStoreSettings\ndataSource: jdbc:h2:mem", "doc at dataSource: a document cannot hold a DataSource");
+    void aReferenceIsOnlyAName() {
+        refused("type: JdbcMessageStoreSettings\ndataSource: { ref: ordersDb }",
+                "doc at dataSource: expected the name of a DataSource registered on the engine");
+        refused("type: JdbcMessageStoreSettings\ndataSource: ''", "doc at dataSource: expected the name of a DataSource");
     }
 
     @Test
@@ -226,7 +217,7 @@ class TestComponentDocuments {
         refused("type: JdbcMessageStoreSettings", "doc: required settings are missing: [dataSource]");
         refused("type: AsyncMessagesPipelineSettings\nqueue: {}", "doc at queue: required settings are missing: [directory]");
         refused("type: MemoryMessageStoreSettings\nmaxEntries: 1", "doc at maxEntries: no such setting");
-        refused("type: JdbcMessageStoreSettings\ndataSource: { ref: ordersDb }\nresourceCheckInterval: 5", "doc at resourceCheckInterval: expected an ISO-8601 duration");
+        refused("type: JdbcMessageStoreSettings\ndataSource: ordersDb\nresourceCheckInterval: 5", "doc at resourceCheckInterval: expected an ISO-8601 duration");
     }
 
     @Test
@@ -243,7 +234,7 @@ class TestComponentDocuments {
     void theSchemaRefusesWhatReadingDoes() {
         assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\nmaxEntries: 1"))).hasSize(1);
         assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\nmaxEntriesInMemory: -1"))).isNotEmpty();
-        assertThat(errors("JdbcMessageStoreSettings", true, document("type: JdbcMessageStoreSettings\ndataSource: ordersDb"))).isNotEmpty();
+        assertThat(errors("JdbcMessageStoreSettings", true, document("type: JdbcMessageStoreSettings\ndataSource: { ref: ordersDb }"))).isNotEmpty();
         assertThat(errors("JdbcMessageStoreSettings", true, document("type: JdbcMessageStoreSettings"))).isNotEmpty();
     }
 

@@ -17,11 +17,13 @@ package org.lolaf.staffix.stores.loggers.core;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
-import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.version.FixRegularVersion;
@@ -29,7 +31,6 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiPredicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,15 +49,15 @@ class MessagesCoreLoggerSessionLoggersTest {
         }
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
             return List.of();
         }
 
         @Override
-        public BiPredicate<MessageType, FixMessagesLogger.LogEventType> getMessageFilter() {
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
             return null;
         }
-    }) {
+    }, ObjectRegistry.empty()) {
         @Override
         public Logger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
             Logger sessionLogger = mock(Logger.class);

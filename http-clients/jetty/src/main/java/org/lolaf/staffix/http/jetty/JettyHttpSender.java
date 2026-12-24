@@ -24,6 +24,7 @@ import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.ClientConnectionFactoryOverHTTP2;
 import org.eclipse.jetty.io.ClientConnector;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.*;
 import org.lolaf.staffix.api.http.HttpResponseException;
 
@@ -94,10 +95,11 @@ public class JettyHttpSender implements HttpSender {
      * A sender on the given settings, letting Jetty build its own thread pool.
      *
      * @param settings where to publish, and how
+     * @param objects  gives what the settings name
      * @throws IllegalStateException if the Jetty client cannot be started
      */
-    public JettyHttpSender(HttpSenderSettings settings) {
-        this(settings, null);
+    public JettyHttpSender(HttpSenderSettings settings, ObjectRegistry objects) {
+        this(settings, objects, null);
     }
 
     /**
@@ -105,18 +107,20 @@ public class JettyHttpSender implements HttpSender {
      * express.
      *
      * @param settings where to publish, and how
+     * @param objects  gives what the settings name
      * @param executor executor for Jetty's own tasks. Defaults to the queued thread pool Jetty builds
      *                 for itself
      * @throws IllegalStateException if the Jetty client cannot be started
      */
-    public JettyHttpSender(HttpSenderSettings settings, Executor executor) {
-        this(settings, executor, null);
+    public JettyHttpSender(HttpSenderSettings settings, ObjectRegistry objects, Executor executor) {
+        this(settings, objects, executor, null);
     }
 
     /**
      * A sender on the given settings, pinned to an HTTP version.
      *
      * @param settings    where to publish, and how
+     * @param objects     gives what the settings name
      * @param executor    executor for Jetty's own tasks. Defaults to the queued thread pool Jetty
      *                    builds for itself
      * @param httpVersion the version to speak, or {@code null} for {@link HttpVersion#HTTP_1_1}.
@@ -125,7 +129,7 @@ public class JettyHttpSender implements HttpSender {
      *                    {@link JettyGrpcSender}
      * @throws IllegalStateException if the Jetty client cannot be started
      */
-    public JettyHttpSender(HttpSenderSettings settings, Executor executor, HttpVersion httpVersion) {
+    public JettyHttpSender(HttpSenderSettings settings, ObjectRegistry objects, Executor executor, HttpVersion httpVersion) {
         this.endpoint = URI.create(settings.getEndpointUrl());
         this.contentType = settings.getContentType();
         this.requestTimeoutMillis = settings.getRequestTimeout().toMillis();
@@ -134,23 +138,21 @@ public class JettyHttpSender implements HttpSender {
                 .toArray(Header[]::new);
 
         ClientConnector connector = new ClientConnector();
-        if (settings.getSslContext() != null) {
+        objects.getOptional(settings.getSslContext()).ifPresent(sslContext -> {
             SslContextFactory.Client sslContextFactory = new SslContextFactory.Client();
-            sslContextFactory.setSslContext(settings.getSslContext());
+            sslContextFactory.setSslContext(sslContext);
             connector.setSslContextFactory(sslContextFactory);
-        }
+        });
         if (executor != null) {
             connector.setExecutor(executor);
         }
         this.client = new HttpClient(transportFor(connector, httpVersion));
         this.client.setConnectTimeout(settings.getConnectTimeout().toMillis());
-        HttpProxy proxy = proxyOf(settings.getProxySelector(), endpoint);
+        HttpProxy proxy = proxyOf(objects.getOptional(settings.getProxySelector()).orElse(null), endpoint);
         if (proxy != null) {
             client.getProxyConfiguration().getProxies().add(proxy);
         }
-        if (settings.getAuthenticator() != null) {
-            addBasicAuthentication(settings.getAuthenticator());
-        }
+        objects.getOptional(settings.getAuthenticator()).ifPresent(this::addBasicAuthentication);
         try {
             this.client.start();
         } catch (Exception e) {

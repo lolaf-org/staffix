@@ -15,17 +15,15 @@
  */
 package org.lolaf.staffix.pipeline.async;
 
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.stores.messages.testkit.AbstractFixSessionMessagesStoreTest;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 
-import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.BiPredicate;
 
 /**
  * A store written through the queue keeps the promises of a store. Opened without its session, which starts and stops the
@@ -60,7 +58,7 @@ class TestAsyncMessagesPipelineStoreWithTestKit extends AbstractFixSessionMessag
     }
 
     @Override
-    protected FixSessionMessagesStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+    protected FixSessionMessagesStore createSessionStore(FixSessionId sessionId, StoredMessageFilter messagesFilter) {
         FixSessionMessagesStore store = stores.computeIfAbsent(sessionId, id -> new TestingFixSessionMessagesStore(messagesFilter));
         return fixture.pipelines.newStore(sessionId, store, fixture.context.getStoreSettings(), fixture.context.getProbes());
     }

@@ -17,6 +17,8 @@ package org.lolaf.staffix.benchmarks.impl;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
@@ -34,7 +36,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 
 /**
  * Where a benchmark node stores its sessions, the follower what it replicates, and what that storage needs around it:
@@ -51,7 +55,10 @@ public final class FollowerStorage implements AutoCloseable {
         JDBC
     }
 
+    private static final ObjectRef<DataSource> DATA_SOURCE = ObjectRef.of("postgres", DataSource.class);
+
     private final FixMessagesStoreSettings settings;
+    private final ObjectRegistry objects;
     private Path directory;
     private PostgreSQLContainer postgres;
     private HikariDataSource dataSource;
@@ -63,15 +70,24 @@ public final class FollowerStorage implements AutoCloseable {
                 settings = FileMessageStoreSettings.builder().storageDirectoryPath(directory.toString()).syncWrites(fileSyncWrites).build();
                 break;
             case JDBC:
-                settings = JdbcMessageStoreSettings.builder().dataSource(startPostgres()).build();
+                settings = JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).build();
+                startPostgres();
                 break;
             default:
                 settings = MemoryMessageStoreSettings.builder().build();
         }
+        objects = dataSource == null ? ObjectRegistry.empty() : ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource));
     }
 
     public FixMessagesStoreSettings settings() {
         return settings;
+    }
+
+    /**
+     * What the settings name, to give to the engine.
+     */
+    public ObjectRegistry objects() {
+        return objects;
     }
 
     private static Path createDirectory() {
@@ -82,7 +98,7 @@ public final class FollowerStorage implements AutoCloseable {
         }
     }
 
-    private HikariDataSource startPostgres() {
+    private void startPostgres() {
         postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
                 .withDatabaseName("staffix-benchmark")
                 .withUsername("benchmark")
@@ -96,7 +112,6 @@ public final class FollowerStorage implements AutoCloseable {
         config.setPassword(postgres.getPassword());
         dataSource = new HikariDataSource(config);
         createSchema();
-        return dataSource;
     }
 
     private void createSchema() {

@@ -104,6 +104,7 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
         Class<?> type = component.getSettingsClass();
         ObjectNode description = generator.generate(component, project.getGroupId(), project.getArtifactId());
         requireValidDefaults(type, description);
+        requireOnlyData(component, description);
         ComponentGuide.readBeside(type, classesDirectory.toPath())
                 .ifPresent(guide -> ((ObjectNode) description.get("x-staffix")).set("guide", guide));
         write(COMPONENTS + type.getName() + ComponentsCatalogue.SCHEMA_SUFFIX, description);
@@ -131,6 +132,13 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
         List<String> problems = DefaultsCheck.problems(schema);
         if (!problems.isEmpty()) {
             throw new MojoFailureException(type.getName() + " has invalid defaults:\n- " + String.join("\n- ", problems));
+        }
+    }
+
+    private static void requireOnlyData(Component component, ObjectNode schema) throws MojoFailureException {
+        List<String> problems = MetadataChecks.codeSettings(component, schema);
+        if (!problems.isEmpty()) {
+            throw new MojoFailureException("A document cannot hold these settings:\n- " + String.join("\n- ", problems));
         }
     }
 

@@ -16,7 +16,6 @@
 package org.lolaf.staffix.monitoring.micrometer.spring;
 
 import lombok.EqualsAndHashCode;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 import java.util.LinkedHashMap;
@@ -33,7 +32,7 @@ public abstract class MicrometerInstanceBaseProps {
      * Per-message-type overrides, for measuring one message type more finely than the rest. Keyed by MsgType(35)
      * in brackets, such as [D]: without them the key is lower-cased, and d is another message type.
      */
-    private Map<MessageType, TimerSettingsProps> builtInTimerSettings = new LinkedHashMap<>();
+    private Map<String, TimerSettingsProps> builtInTimerSettings = new LinkedHashMap<>();
     /**
      * Overrides by timer name, for the timers that are not per message type.
      */
@@ -70,11 +69,11 @@ public abstract class MicrometerInstanceBaseProps {
     @NestedConfigurationProperty
     private TimerSettingsProps rttTimer;
     /**
-     * Spring bean name of Consumer of MeterRegistry invoked when the registry stops.
+     * Spring bean name of the MeterRegistryConsumer invoked when the registry stops.
      */
     private String stoppingMeterRegistryConsumerBean;
     /**
-     * Spring bean name of Consumer of MeterRegistry invoked when the registry has started.
+     * Spring bean name of the MeterRegistryConsumer invoked when the registry has started.
      */
     private String startedMeterRegistryConsumerBean;
 
@@ -86,11 +85,11 @@ public abstract class MicrometerInstanceBaseProps {
         this.defaultTimer = defaultTimer;
     }
 
-    public Map<MessageType, TimerSettingsProps> getBuiltInTimerSettings() {
+    public Map<String, TimerSettingsProps> getBuiltInTimerSettings() {
         return builtInTimerSettings;
     }
 
-    public void setBuiltInTimerSettings(Map<MessageType, TimerSettingsProps> builtInTimerSettings) {
+    public void setBuiltInTimerSettings(Map<String, TimerSettingsProps> builtInTimerSettings) {
         this.builtInTimerSettings = builtInTimerSettings;
     }
 

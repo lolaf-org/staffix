@@ -35,6 +35,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
+import org.lolaf.staffix.examples.plugins.StampSource;
 import org.lolaf.staffix.examples.plugins.StampingFixSessionsPlugin;
 import org.lolaf.staffix.examples.plugins.StampingFixSessionsPluginSettings;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
@@ -75,6 +76,7 @@ import java.util.function.Function;
 public class PluginApiExample extends FixExamplesBase implements Callable<Integer> {
 
     private static final String STAMPING_PLUGIN_INSTANCE_ID = "email-stamping";
+    private static final ObjectRef<StampSource> SENDING_DESK_STAMP = ObjectRef.of("sending-desk", StampSource.class);
 
     /**
      * Which desk the current thread is sending for. Stands in for whatever per-thread context a real application
@@ -118,12 +120,13 @@ public class PluginApiExample extends FixExamplesBase implements Callable<Intege
         // per-session plugin, and declines the sessions that do not send Email — which here is the acceptor's.
         engineBuilder.fixSessionsPlugin(StampingFixSessionsPluginSettings.builder()
                 .instanceId(STAMPING_PLUGIN_INSTANCE_ID)
-                .stampedMessageType(MessageTypes.Email)
+                .stampedMessageType(MessageTypes.Email.code())
                 .stampFieldCode(stampFieldCode)
-                // called on the producing thread, from every session that has the plugin, so it must be
-                // thread-safe: reading a thread local is, by construction
-                .stampSupplier(SENDING_DESK::get)
+                .stampSource(SENDING_DESK_STAMP)
                 .build());
+        // called on the producing thread, from every session that has the plugin, so it must be
+        // thread-safe: reading a thread local is, by construction
+        engineBuilder.registerObject(SENDING_DESK_STAMP, SENDING_DESK::get);
 
         FixEngine fixEngine = engineBuilder.build().instance().start();
 

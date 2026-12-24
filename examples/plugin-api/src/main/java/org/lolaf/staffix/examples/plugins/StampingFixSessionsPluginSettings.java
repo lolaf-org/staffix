@@ -18,12 +18,11 @@ package org.lolaf.staffix.examples.plugins;
 import lombok.Builder;
 import lombok.Getter;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
-import java.util.function.Supplier;
 
 /**
  * How the {@link StampingFixSessionsPlugin} is configured, and — through the factory at the bottom — how the engine
@@ -46,10 +45,10 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
     private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
 
     /**
-     * The message type to stamp. Sessions that do not encode it are declined outright, so they never pay for a
+     * The code of the message type to stamp, such as {@code C} for an Email. Sessions that do not encode it are declined outright, so they never pay for a
      * plugin they have no use for.
      */
-    private final MessageType stampedMessageType;
+    private final String stampedMessageType;
 
     /**
      * The tag the stamp is written under. Must be in the user defined range 5000..39999, see
@@ -59,15 +58,9 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
     private final int stampFieldCode;
 
     /**
-     * Produces the value to stamp, and is called on the thread that produced the message, from
-     * {@link org.lolaf.staffix.api.session.plugins.FixSessionPlugin#getMessageEncodingToken} — which is the point of
-     * it. Anything the stamp depends on that only the producing thread knows (a thread local, the current span, the
-     * caller's identity) has to be read there rather than when the message is encoded on the I/O thread.
-     *
-     * <p>Being shared by every session, and called from whatever application thread is sending,
-     * <b>it must be thread-safe</b>. Returning {@code null} means "nothing to stamp on this message".
+     * Names the {@link StampSource} giving the value to stamp, which the application registers on the engine.
      */
-    private final Supplier<String> stampSupplier;
+    private final ObjectRef<StampSource> stampSource;
 
     /**
      * The SPI factory the {@code ServiceLoader} finds. {@code getSettingsClass} is how the engine matches a settings
@@ -83,7 +76,7 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
 
         @Override
         public FixSessionsPlugin<?> newInstance(StampingFixSessionsPluginSettings settings, ObjectRegistry objects) {
-            return new StampingFixSessionsPlugin(settings);
+            return new StampingFixSessionsPlugin(settings, objects);
         }
     }
 }

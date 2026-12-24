@@ -19,8 +19,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -35,6 +37,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.LockSupport;
@@ -51,6 +54,8 @@ class AsyncFixSessionsPluginTest {
     private static final FixSessionId SESSION = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
     private static final FixSessionId UNMEASURED_SESSION = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "OTHER");
     private static final int BUFFERED_LOGONS = 50;
+    private static final IdleStrategyFactory SPIN = BusySpinIdleStrategy::getInstance;
+    private static final ObjectRegistry OBJECTS = ObjectRegistry.of(Map.of("spin", SPIN));
 
     private final RecordingSessionsPlugin delegate;
     private final AsyncFixSessionsPluginSettings settings;
@@ -60,10 +65,10 @@ class AsyncFixSessionsPluginTest {
         this.delegate = new RecordingSessionsPlugin();
         this.settings = AsyncFixSessionsPluginSettings.builder()
                 .delegateSettings(new RecordingSessionsPluginSettings(delegate))
-                .consumerIdleStrategySupplier(BusySpinIdleStrategy::getInstance)
-                .producerIdleStrategySupplier(BusySpinIdleStrategy::getInstance)
+                .consumerIdleStrategy(ObjectRef.of("spin", IdleStrategyFactory.class))
+                .producerIdleStrategy(ObjectRef.of("spin", IdleStrategyFactory.class))
                 .build();
-        this.async = new AsyncFixSessionsPlugin<>(settings, ObjectRegistry.empty());
+        this.async = new AsyncFixSessionsPlugin<>(settings, OBJECTS);
     }
 
     @SuppressWarnings("unchecked")
@@ -102,7 +107,7 @@ class AsyncFixSessionsPluginTest {
 
     @Test
     void theEngineFindsTheWrapperFromItsSettings() {
-        assertThat(settings.instance()).isInstanceOf(AsyncFixSessionsPlugin.class);
+        assertThat(settings.instance(OBJECTS)).isInstanceOf(AsyncFixSessionsPlugin.class);
     }
 
     @Test

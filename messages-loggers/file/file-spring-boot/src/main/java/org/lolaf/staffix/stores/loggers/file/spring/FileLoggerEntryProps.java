@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.loggers.file.spring;
 
 import lombok.Data;
+import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.springframework.boot.context.properties.ConfigurationPropertiesSource;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
@@ -46,7 +47,7 @@ public class FileLoggerEntryProps {
      * The layout of each line: plain, the default, the time, a direction prefix and the message; or logfmt, the time,
      * the session, the direction and the message type as logfmt pairs a log shipper reads, then the message.
      */
-    private LineFormat lineFormat;
+    private FileMessagesLoggerSettings.LineFormat lineFormat;
     /**
      * Settings of the plain line format.
      */
@@ -87,8 +88,7 @@ public class FileLoggerEntryProps {
     private Integer maxCompressedFiles;
 
     /**
-     * Spring bean name of a BiFunction from FixSessionId and the log directory to the session's log File. The
-     * default names the file after the session's qualified name, {@code group.name}.
+     * Spring bean name of a LogFileNaming, which gives each session its log file. The default names the file after the session's qualified name, {@code group.name}.
      */
     private String logFileNameBean;
     /**
@@ -100,14 +100,6 @@ public class FileLoggerEntryProps {
      * How long logger calls must keep succeeding before the session's messages-logger alert clears.
      */
     private Duration alertClearDelay;
-
-    /**
-     * The line formats the properties select.
-     */
-    public enum LineFormat {
-        PLAIN,
-        LOGFMT
-    }
 
     /**
      * Settings of the plain line format.

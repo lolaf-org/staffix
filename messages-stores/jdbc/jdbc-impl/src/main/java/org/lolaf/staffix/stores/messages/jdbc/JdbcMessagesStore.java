@@ -17,11 +17,13 @@ package org.lolaf.staffix.stores.messages.jdbc;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
 
 /**
  * Persists messages and sequence numbers to a relational database, for state that must outlive the engine's
@@ -40,34 +43,40 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
     private static final Pattern TABLE_PREFIX = Pattern.compile("\\w*");
 
     private final JdbcMessageStoreSettings settings;
+    private final DataSource dataSource;
+    private final StoredMessageFilter messageFilter;
     private final Map<FixSessionId, FixSessionMessagesStore> sessionStores;
     private final JdbcStorageIdentity storageIdentity;
     private ScheduledExecutorService scheduledExecutorService;
     private boolean embeddedScheduledExecutorService;
 
     /**
-     * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only
+     * @param objects gives the data source, and the filter and the executor when the settings name one
+     * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only, or if a
+     *                                  named object is not registered
      */
-    public JdbcMessagesStore(JdbcMessageStoreSettings settings) {
+    public JdbcMessagesStore(JdbcMessageStoreSettings settings, ObjectRegistry objects) {
         if (!TABLE_PREFIX.matcher(settings.getTablePrefix()).matches()) {
             throw new IllegalArgumentException("The table prefix is written into the SQL statements as it is, so it may only "
                     + "hold letters, digits and underscores: '" + settings.getTablePrefix() + "'");
         }
         this.settings = settings;
+        this.dataSource = objects.get(settings.getDataSource());
+        this.messageFilter = objects.getOptional(settings.getMessageFilter()).orElse(StoredMessageFilter.NONE);
+        this.scheduledExecutorService = objects.getOptional(settings.getScheduledExecutorService()).orElse(null);
         this.sessionStores = new ConcurrentHashMap<>();
-        this.storageIdentity = new JdbcStorageIdentity(settings.getDataSource(), settings.getTablePrefix(), settings.getStorageIdentity());
+        this.storageIdentity = new JdbcStorageIdentity(dataSource, settings.getTablePrefix(), settings.getStorageIdentity());
     }
 
     @Override
     public FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes) {
         return sessionStores.computeIfAbsent(fixSessionId,
-                sid -> new JdbcFixSessionMessagesStore(settings, fixSessionId, scheduledExecutorService, storageIdentity));
+                sid -> new JdbcFixSessionMessagesStore(settings, dataSource, messageFilter, fixSessionId, scheduledExecutorService, storageIdentity));
     }
 
     @Override
     protected void startMe() throws StartStopException {
         log.info("Starting JDBC messages store with instance id: {}", settings.getInstanceId());
-        scheduledExecutorService = settings.getScheduledExecutorService();
         if (scheduledExecutorService == null && settings.getMaxMessagesPerSession() > 0) {
             scheduledExecutorService = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "staffix-jdbc-store-messages-pruning");
@@ -85,6 +94,7 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
         sessionStores.clear();
         // Shutdown embedded executor if created
         if (embeddedScheduledExecutorService && scheduledExecutorService != null) {
+            embeddedScheduledExecutorService = false;
             scheduledExecutorService.shutdown();
             try {
                 if (!scheduledExecutorService.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -94,8 +104,8 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
                 scheduledExecutorService.shutdownNow();
                 Thread.currentThread().interrupt();
             }
+            scheduledExecutorService = null;
         }
-
     }
 
     @Override

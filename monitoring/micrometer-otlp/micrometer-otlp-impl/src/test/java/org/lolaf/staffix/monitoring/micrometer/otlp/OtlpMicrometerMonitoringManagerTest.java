@@ -18,10 +18,15 @@ package org.lolaf.staffix.monitoring.micrometer.otlp;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.Header;
 import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
+import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,23 +38,25 @@ class OtlpMicrometerMonitoringManagerTest {
     void closesTheRegistryItBuiltWithALastPushBeforeItsSenderCloses() {
         List<String> senderCalls = new CopyOnWriteArrayList<>();
         AtomicReference<MeterRegistry> registry = new AtomicReference<>();
+        HttpSenderFactory senders = (senderSettings, objects) -> new HttpSender() {
+            @Override
+            public int send(byte[] data, int offset, int length, Header[] extraHeaders) {
+                senderCalls.add("send");
+                return 200;
+            }
+
+            @Override
+            public void close() {
+                senderCalls.add("close");
+            }
+        };
+        MeterRegistryConsumer started = registry::set;
         OtlpMicrometerMonitoringManager manager = new OtlpMicrometerMonitoringManager(
                 OtlpMicrometerMonitoringManagerSettings.builder()
                         .otlpEndpointUrl("http://localhost:4318")
-                        .httpSenderFactory(senderSettings -> new HttpSender() {
-                            @Override
-                            public int send(byte[] data, int offset, int length, Header[] extraHeaders) {
-                                senderCalls.add("send");
-                                return 200;
-                            }
-
-                            @Override
-                            public void close() {
-                                senderCalls.add("close");
-                            }
-                        })
-                        .startedMeterRegistryConsumer(registry::set)
-                        .build());
+                        .httpSenderFactory(ObjectRef.of("senders", HttpSenderFactory.class))
+                        .startedMeterRegistryConsumer(ObjectRef.of("started", MeterRegistryConsumer.class))
+                        .build(), ObjectRegistry.of(Map.of("senders", senders, "started", started)));
         manager.start();
         registry.get().counter("orders").increment();
 

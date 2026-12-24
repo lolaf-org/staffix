@@ -18,6 +18,7 @@ package org.lolaf.staffix.spring.boot;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.ApplicationContext;
@@ -35,15 +36,13 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 class SpringObjectRegistry implements ObjectRegistry {
 
-    static final String SSL_BUNDLE_PREFIX = "ssl-bundle:";
-
     private final ApplicationContext context;
     private final @Nullable SslBundles sslBundles;
 
     @Override
     public Optional<Object> find(String name) {
-        if (name.startsWith(SSL_BUNDLE_PREFIX)) {
-            return sslContext(name.substring(SSL_BUNDLE_PREFIX.length()));
+        if (name.startsWith(BeanRef.SSL_BUNDLE_PREFIX)) {
+            return sslContext(name.substring(BeanRef.SSL_BUNDLE_PREFIX.length()));
         }
         return context.containsBean(name) ? Optional.of(context.getBean(name)) : Optional.empty();
     }
@@ -66,7 +65,7 @@ class SpringObjectRegistry implements ObjectRegistry {
     public Set<String> getNames(Class<?> type) {
         Set<String> names = new TreeSet<>(List.of(context.getBeanNamesForType(type, true, false)));
         if (type == SSLContext.class && sslBundles != null) {
-            sslBundles.getBundleNames().forEach(bundle -> names.add(SSL_BUNDLE_PREFIX + bundle));
+            sslBundles.getBundleNames().forEach(bundle -> names.add(BeanRef.SSL_BUNDLE_PREFIX + bundle));
         }
         return names;
     }

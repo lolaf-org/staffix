@@ -18,10 +18,17 @@ package org.lolaf.staffix.tracing.otlp.sender;
 import io.opentelemetry.sdk.common.export.HttpSender;
 import io.opentelemetry.sdk.common.export.HttpSenderConfig;
 import io.opentelemetry.sdk.common.export.HttpSenderProvider;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
-import java.util.function.Function;
+import java.net.ProxySelector;
+import java.util.HashMap;
+import java.util.Map;
+import javax.net.ssl.SSLContext;
 
 /**
  * Makes OpenTelemetry's OTLP/HTTP exporters publish through this library's
@@ -32,7 +39,7 @@ import java.util.function.Function;
  * provider it finds first, so with both present the client depends on classpath order.
  *
  * <p>The client defaults to {@link JdkHttpSender} and is otherwise named by {@link #FACTORY_PROPERTY}, or
- * passed to {@link #StaffixHttpSenderProvider(Function)} when a container built it. See the module README.
+ * passed to {@link #StaffixHttpSenderProvider(HttpSenderFactory)} when a container built it. See the module README.
  *
  * <p>Per-request headers are not bound at construction, unlike the rest of the exporter's configuration:
  * OpenTelemetry rebuilds them for every export, so they travel with each publish.
@@ -42,7 +49,7 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
     /**
      * Name of the system property selecting which HTTP client the exporters publish through: the fully
      * qualified name of a class with a no-argument constructor implementing
-     * {@code Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender>}.
+     * {@link HttpSenderFactory}.
      *
      * <p>Unset, the JDK's own HTTP client is used.
      */
@@ -51,7 +58,7 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
     /**
      * {@code null} resolves {@link #FACTORY_PROPERTY} per call, as the ServiceLoader path does.
      */
-    private final Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> factory;
+    private final HttpSenderFactory factory;
 
     /**
      * Called by {@link java.util.ServiceLoader}. The client is read from {@link #FACTORY_PROPERTY}.
@@ -67,13 +74,11 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
      *
      * @param factory the sender factory, or {@code null} to fall back on {@link #FACTORY_PROPERTY}
      */
-    public StaffixHttpSenderProvider(
-            Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> factory) {
+    public StaffixHttpSenderProvider(HttpSenderFactory factory) {
         this.factory = factory;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> resolveFactory() {
+    private static HttpSenderFactory resolveFactory() {
         String className = System.getProperty(FACTORY_PROPERTY);
         if (className == null || className.trim().isEmpty()) {
             return JdkHttpSender::new;
@@ -89,12 +94,11 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
                     + ", which could not be instantiated. It must be on the classpath and have a public"
                     + " no-argument constructor.", e);
         }
-        if (!(factory instanceof Function)) {
+        if (!(factory instanceof HttpSenderFactory)) {
             throw new IllegalStateException(FACTORY_PROPERTY + " names " + className + ", which is a "
-                    + factory.getClass().getName() + " rather than a Function<HttpSenderSettings,"
-                    + " org.lolaf.staffix.api.http.HttpSender>.");
+                    + factory.getClass().getName() + " rather than a " + HttpSenderFactory.class.getName());
         }
-        return (Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender>) factory;
+        return (HttpSenderFactory) factory;
     }
 
     /**
@@ -107,6 +111,7 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
      */
     @Override
     public HttpSender createSender(HttpSenderConfig config) {
+        Map<String, Object> objects = new HashMap<>();
         HttpSenderSettings settings = HttpSenderSettings.builder()
                 .endpointUrl(config.getEndpoint().toString())
                 .contentType(config.getContentType())
@@ -114,12 +119,19 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
                 // OTel's timeout is per attempt, which is what ours means too; the retry loop is what
                 // turns several of them into one publish.
                 .requestTimeout(config.getTimeout())
-                .sslContext(config.getSslContext())
-                .proxySelector(config.getProxyOptions() == null
-                        ? null : config.getProxyOptions().getProxySelector())
+                .sslContext(named(objects, "sslContext", SSLContext.class, config.getSslContext()))
+                .proxySelector(named(objects, "proxySelector", ProxySelector.class,
+                        config.getProxyOptions() == null ? null : config.getProxyOptions().getProxySelector()))
                 .build();
-        Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> chosen =
-                factory != null ? factory : resolveFactory();
-        return new StaffixHttpSender(chosen.apply(settings), config);
+        HttpSenderFactory chosen = factory != null ? factory : resolveFactory();
+        return new StaffixHttpSender(chosen.newSender(settings, ObjectRegistry.of(objects)), config);
+    }
+
+    private static <T> @Nullable ObjectRef<T> named(Map<String, Object> objects, String name, Class<T> type, @Nullable T object) {
+        if (object == null) {
+            return null;
+        }
+        objects.put(name, object);
+        return ObjectRef.of(name, type);
     }
 }

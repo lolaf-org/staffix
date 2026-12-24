@@ -16,14 +16,12 @@
 package org.lolaf.staffix.stores.loggers.slf4j.spring;
 
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
-import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesLoggerSettingsContributor;
+import org.lolaf.staffix.stores.loggers.slf4j.SessionLoggerNaming;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
-import org.springframework.context.ApplicationContext;
 
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Contributes the SLF4J message logger's settings to the engine being built, so a session can name it in
@@ -32,11 +30,9 @@ import java.util.function.Function;
 public class Slf4jMessagesLoggerContributor implements FixMessagesLoggerSettingsContributor {
 
     private final Slf4jMessagesLoggerProps props;
-    private final ApplicationContext ctx;
 
-    public Slf4jMessagesLoggerContributor(Slf4jMessagesLoggerProps props, ApplicationContext ctx) {
+    public Slf4jMessagesLoggerContributor(Slf4jMessagesLoggerProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -62,9 +58,7 @@ public class Slf4jMessagesLoggerContributor implements FixMessagesLoggerSettings
         if (p.getMessageFieldsDelimiter() != null) b.messageFieldsDelimiter(p.getMessageFieldsDelimiter());
         if (p.getResourceCheckInterval() != null) b.resourceCheckInterval(p.getResourceCheckInterval());
         if (p.getAlertClearDelay() != null) b.alertClearDelay(p.getAlertClearDelay());
-        BeanRef.<Function<FixSessionId, String>>resolveOptional(ctx, p.getLoggerNameForFixSessionBean(), Function.class,
-                        "staffix.messages-loggers-slf4j.instances." + mapKey + ".logger-name-for-fix-session-bean")
-                .ifPresent(b::loggerNameForFixSession);
+        BeanRef.optional(p.getLoggerNameForFixSessionBean(), SessionLoggerNaming.class).ifPresent(b::loggerNameForFixSession);
         return b.build();
     }
 }

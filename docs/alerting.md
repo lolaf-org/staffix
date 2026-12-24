@@ -305,8 +305,8 @@ and `INFO` once cleared:
 Alert RAISED on session acceptor.acceptor-session-1, probe order-flow (Time since the last NewOrderSingle): WARNING no order for more than 4s (since 2026-10-10T11:23:14.648Z)
 ```
 
-`loggerNameForScope` picks the logger name per probe scope, so one session's alerts can be routed or silenced
-independently, and `useMDC` (on by default) puts the scope's labels in the MDC: a session's group and name under
+`loggerNameForScope` [names](getting-started.md#objects-of-your-application) a `ScopeLoggerNaming`, which picks the logger name per probe
+scope, so one session's alerts can be routed or silenced independently, and `useMDC` (on by default) puts the scope's labels in the MDC: a session's group and name under
 `fixSessionGroup` and `fixSessionName`, the keys the SLF4J message logger uses.
 
 From Spring Boot, add `staffix-alerts-publisher-slf4j-spring-boot` and declare an instance:
@@ -349,7 +349,7 @@ runs on its own thread, so an Alertmanager that is slow or down never delays the
 until that Alertmanager answers again.
 
 TLS, a proxy, timeouts and headers such as an `Authorization` go in `httpSenderSettings`, shared by every
-Alertmanager. The JDK HTTP client is used by default; `httpSenderFactory` swaps in another, see
+Alertmanager. The JDK HTTP client is used by default; `httpSenderFactory` names another, see
 [Choosing an HTTP client](http-clients.md).
 
 From Spring Boot, add `staffix-alerts-publisher-alertmanager-spring-boot` and declare an instance:

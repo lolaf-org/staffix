@@ -18,16 +18,16 @@ package org.lolaf.staffix.stores.messages.file;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
-import java.nio.ByteBuffer;
 import java.time.Duration;
-import java.util.function.BiPredicate;
 
 /**
  * Where the file message store keeps its files, and how it flushes them.
@@ -73,10 +73,10 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
     @Builder.Default
     private boolean syncWrites = true;
     /**
-     * Decides what is worth storing. A store only has to hold what could be asked for again.
+     * Chooses the messages that are not stored: a store only has to hold what could be asked for again. Null, the
+     * default, stores everything.
      */
-    @Builder.Default
-    private BiPredicate<MessageType, ByteBuffer> messageFilter = (messageType, message) -> false;
+    private @Nullable ObjectRef<StoredMessageFilter> messageFilter;
     /**
      * See {@link FixMessagesStoreSettings#getResourceCheckInterval()}.
      */

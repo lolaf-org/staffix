@@ -18,9 +18,11 @@ package org.lolaf.staffix.plugins.async;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.ringos.idling.IdleStrategy;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
@@ -30,7 +32,6 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Settings for {@link AsyncFixSessionsPlugin}, the wrapper that runs another plugin's fire-and-forget
@@ -82,19 +83,16 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     private final BackpressurePolicy backpressurePolicy = BackpressurePolicy.DROP;
 
     /**
-     * Idle strategy for the consumer threads.
+     * Idle strategy for the consumer threads. Null, the default, is a {@link TimerSlackAwareBackoffIdleStrategy}.
      */
-    @Builder.Default
-    private final Supplier<IdleStrategy> consumerIdleStrategySupplier = TimerSlackAwareBackoffIdleStrategy::new;
+    private final @Nullable ObjectRef<IdleStrategyFactory> consumerIdleStrategy;
 
     /**
      * Idle strategy used by a producing thread to wait for a free slot. Used for every publish under the
      * {@link BackpressurePolicy#BLOCK} policy, and always for the terminal {@code onSessionDestroyed}
-     * event (which must never be dropped). Defaults to a backoff strategy.
+     * event (which must never be dropped). Null, the default, is a {@link TimerSlackAwareBackoffIdleStrategy}.
      */
-    @Builder.Default
-    private final Supplier<IdleStrategy> producerIdleStrategySupplier = TimerSlackAwareBackoffIdleStrategy::new;
-
+    private final @Nullable ObjectRef<IdleStrategyFactory> producerIdleStrategy;
 
     /**
      * A session naming the delegate's type resolves to this wrapper, as {@link AsyncFixSessionsPlugin} matches it.

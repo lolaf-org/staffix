@@ -114,7 +114,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.settingsChangesLock = new Object();
         ComponentsSettingsValidator.validate(componentsSettings(fixEngineBuilder.getFixMessagesStores(),
                 fixEngineBuilder.getFixMessagesLoggers(), fixEngineBuilder.getMessagesPipelines(),
-                fixEngineBuilder.getFixAlertsPublishers(), fixEngineBuilder.getFixSessionsPlugins()));
+                fixEngineBuilder.getFixAlertsPublishers(), fixEngineBuilder.getFixSessionsPlugins()), objects);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
         if (fixApplicationFactories.isEmpty()) {

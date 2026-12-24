@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
@@ -38,6 +39,7 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +50,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestComponentsSettingsValidator {
+
+    private static final ObjectRegistry OBJECTS = ObjectRegistry.of(Map.of("clock", Clock.systemUTC()));
 
     private static BoundedSettings.BoundedSettingsBuilder valid() {
         return BoundedSettings.builder().threads(1).queueSize(2).ratio(0.5).directory("data").url("http://localhost");
@@ -80,7 +84,7 @@ class TestComponentsSettingsValidator {
     @ParameterizedTest
     @MethodSource
     void refusedSettings(BoundedSettings settings, String message) {
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings)))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings), OBJECTS))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': " + message);
     }
@@ -88,23 +92,51 @@ class TestComponentsSettingsValidator {
     @Test
     void acceptsBoundsAndUnsetSettings() {
         assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().port(65535).delay(Duration.ZERO).tablePrefix("").build(), valid().port(0).build())))
+                valid().port(65535).delay(Duration.ZERO).tablePrefix("").build(), valid().port(0).build()), OBJECTS))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void aRefusedSecretIsNotShown() {
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(valid().token("not a token").build())))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(valid().token("not a token").build()), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': token must match \\w+");
     }
 
     @Test
     void namesEveryInvalidSettingOfEveryComponent() {
         assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().threads(0).port(-1).build(), MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build())))
+                valid().threads(0).port(-1).build(), MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build()), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': threads must be positive, got 0; "
                         + "BoundedSettings 'bounded': port must not be negative, got -1; "
                         + "MemoryMessageStoreSettings 'default': maxEntriesInMemory must not be negative, got -1");
+    }
+
+    @Test
+    void acceptsRegisteredObjects() {
+        ObjectRef<Clock> clock = ObjectRef.of("clock", Clock.class);
+
+        assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
+                valid().clock(clock).clocks(List.of(clock)).wrapped(valid().clock(clock).build()).build()), OBJECTS))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void namesEveryMissingObjectNestedOnesIncluded() {
+        ObjectRef<Clock> unknown = ObjectRef.of("unknown", Clock.class);
+        ObjectRef<Clock> clock = ObjectRef.of("clock", Clock.class);
+        BoundedSettings settings = valid().clocks(List.of(clock, unknown)).wrapped(valid().clock(unknown).build()).build();
+        String missing = "No object is registered as 'unknown', the Clock ones are [clock]";
+
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings), OBJECTS))
+                .hasMessage("Invalid component settings: BoundedSettings 'bounded': wrapped.clock: " + missing
+                        + "; BoundedSettings 'bounded': clocks[1]: " + missing);
+    }
+
+    @Test
+    void anObjectOfAnotherTypeIsRefused() {
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
+                valid().clock(ObjectRef.of("clock", Clock.class)).build()), ObjectRegistry.of(Map.of("clock", "noon"))))
+                .hasMessageContaining("clock: 'clock' is a java.lang.String, not a java.time.Clock");
     }
 
     @Test
@@ -150,6 +182,8 @@ class TestComponentsSettingsValidator {
         QueueSettings queue;
         Map<String, QueueSettings> namedQueues;
         BoundedSettings wrapped;
+        ObjectRef<Clock> clock;
+        List<ObjectRef<Clock>> clocks;
 
         @Override
         public String getInstanceId() {

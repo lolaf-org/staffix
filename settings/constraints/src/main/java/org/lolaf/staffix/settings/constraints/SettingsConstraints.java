@@ -17,6 +17,7 @@ package org.lolaf.staffix.settings.constraints;
 
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
@@ -41,8 +42,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Checks settings, and the settings nested in them, against the constraints of {@code org.lolaf.staffix.api.metadata} their
- * fields declare.
+ * Reads settings, and the settings nested in them, field by field: which break the constraints of
+ * {@code org.lolaf.staffix.api.metadata} they declare, and which objects they name.
  */
 @UtilityClass
 public class SettingsConstraints {
@@ -53,11 +54,37 @@ public class SettingsConstraints {
      */
     public static List<String> violations(Object settings) {
         List<String> violations = new ArrayList<>();
-        checkFields(settings, "", Collections.newSetFromMap(new IdentityHashMap<>()), violations);
+        visitFields(settings, "", newVisited(), (field, name, value) -> {
+            String broken = brokenConstraint(field, value);
+            if (broken != null) {
+                violations.add(name + " must " + broken
+                        + (value == null || field.isAnnotationPresent(Secret.class) ? "" : ", got " + describe(value)));
+            }
+        });
         return violations;
     }
 
-    private static void checkFields(Object settings, String path, Set<Object> visited, List<String> violations) {
+    /**
+     * Finds the objects settings name, so that a missing one is reported before anything is created.
+     *
+     * @param settings an object with a builder, of a component or of a session
+     * @return each reference by the path of its setting, in their order
+     */
+    public static Map<String, ObjectRef<?>> references(Object settings) {
+        Map<String, ObjectRef<?>> references = new LinkedHashMap<>();
+        visitFields(settings, "", newVisited(), (field, name, value) -> elements(value, name).forEach((elementName, element) -> {
+            if (element instanceof ObjectRef) {
+                references.put(elementName, (ObjectRef<?>) element);
+            }
+        }));
+        return references;
+    }
+
+    private static Set<Object> newVisited() {
+        return Collections.newSetFromMap(new IdentityHashMap<>());
+    }
+
+    private static void visitFields(Object settings, String path, Set<Object> visited, FieldVisitor visitor) {
         if (!visited.add(settings)) {
             return;
         }
@@ -68,12 +95,12 @@ public class SettingsConstraints {
                 }
                 Object value = read(field, settings);
                 String name = path + field.getName();
-                String broken = brokenConstraint(field, value);
-                if (broken != null) {
-                    violations.add(name + " must " + broken
-                            + (value == null || field.isAnnotationPresent(Secret.class) ? "" : ", got " + describe(value)));
-                }
-                nestedSettings(value, name).forEach((nestedName, nested) -> checkFields(nested, nestedName + ".", visited, violations));
+                visitor.visit(field, name, value);
+                elements(value, name).forEach((elementName, element) -> {
+                    if (isSettings(element)) {
+                        visitFields(element, elementName + ".", visited, visitor);
+                    }
+                });
             }
         }
     }
@@ -86,20 +113,22 @@ public class SettingsConstraints {
         }
     }
 
-    private static Map<String, Object> nestedSettings(Object value, String name) {
-        Map<String, Object> nested = new LinkedHashMap<>();
+    /**
+     * @return the value itself, or each element of a collection or map, by its path
+     */
+    private static Map<String, Object> elements(Object value, String name) {
+        Map<String, Object> elements = new LinkedHashMap<>();
         if (value instanceof Collection) {
             int index = 0;
             for (Object element : (Collection<?>) value) {
-                nested.put(name + "[" + index++ + "]", element);
+                elements.put(name + "[" + index++ + "]", element);
             }
         } else if (value instanceof Map) {
-            ((Map<?, ?>) value).forEach((key, element) -> nested.put(name + "." + key, element));
+            ((Map<?, ?>) value).forEach((key, element) -> elements.put(name + "." + key, element));
         } else {
-            nested.put(name, value);
+            elements.put(name, value);
         }
-        nested.values().removeIf(element -> !isSettings(element));
-        return nested;
+        return elements;
     }
 
     /**
@@ -181,5 +210,11 @@ public class SettingsConstraints {
 
     private static String describe(Object value) {
         return value instanceof String ? "'" + value + "'" : String.valueOf(value);
+    }
+
+    @FunctionalInterface
+    private interface FieldVisitor {
+
+        void visit(Field field, String name, Object value);
     }
 }

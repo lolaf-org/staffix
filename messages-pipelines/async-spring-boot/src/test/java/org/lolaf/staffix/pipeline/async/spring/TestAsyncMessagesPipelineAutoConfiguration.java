@@ -19,8 +19,6 @@ import net.openhft.chronicle.queue.RollCycles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
-import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
@@ -31,17 +29,12 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ThreadFactory;
-import java.util.function.BiConsumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestAsyncMessagesPipelineAutoConfiguration {
 
-    private static final FixSessionId FIX_SESSION_ID = FixSessionId.of("test", FixRegularVersion.VERSION_44, "sender", "target");
     private static final String MAIN = "staffix.messages-pipelines-async.instances.main.";
 
     private ApplicationContextRunner runner;
@@ -75,7 +68,7 @@ class TestAsyncMessagesPipelineAutoConfiguration {
                     assertThat(settings.getInstanceId()).isEqualTo("main");
                     AsyncQueueSettings queue = settings.getQueue();
                     assertThat(queue.getDirectory()).isEqualTo("target/queues");
-                    assertThat(queue.getRollCycleProvider().apply(FIX_SESSION_ID)).isEqualTo(RollCycles.FIVE_MINUTELY);
+                    assertThat(queue.getRollCycle()).isEqualTo(RollCycles.FIVE_MINUTELY);
                     assertThat(queue.getPretouchInterval()).isZero();
                     assertThat(queue.getPretouchAheadTime()).isEqualTo(Duration.ofMillis(80));
                     assertThat(queue.getPretouchMinAheadBytes()).isEqualTo(4L << 20);
@@ -101,11 +94,10 @@ class TestAsyncMessagesPipelineAutoConfiguration {
                     AsyncMessagesPipelineSettings settings = contribute(context.getBean(AsyncMessagesPipelineContributor.class));
 
                     assertThat(settings).usingRecursiveComparison()
-                            .ignoringFieldsOfTypes(Function.class, BiConsumer.class, Supplier.class, ThreadFactory.class)
                             .isEqualTo(AsyncMessagesPipelineSettings.builder().instanceId("main")
                                     .queue(AsyncQueueSettings.builder().directory("target/queues").build())
                                     .build());
-                    assertThat(settings.getQueue().getRollCycleProvider().apply(FIX_SESSION_ID)).isEqualTo(RollCycles.FAST_HOURLY);
+                    assertThat(settings.getQueue().getRollCycle()).isEqualTo(RollCycles.FAST_HOURLY);
                 });
     }
 

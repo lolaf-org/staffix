@@ -19,13 +19,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Value;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
@@ -42,7 +42,6 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,7 +112,9 @@ class ComponentsJsonTest {
         assertThat(logger.get("wrappedLoggerSettings").get("otlpEndpointUrl").asText()).isEqualTo("http://collector:4318");
         assertThat(logger.get("wrappedLoggerSettings").get("flushDelay").asText()).isEqualTo("PT1S");
         assertThat(logger.get("wrappedLoggerSettings").get("flushingExecutor").has("javaType")).isTrue();
-        assertThat(logger.has("logObfuscators")).isFalse();
+        assertThat(logger.get("messageFilter").asText()).isEqualTo("heartbeats");
+        assertThat(logger.get("logObfuscators").toString()).isEqualTo("[\"passwords\"]");
+        assertThat(logger.get("wrappedLoggerSettings").get("messageFilter").isNull()).isTrue();
     }
 
     @Test
@@ -195,13 +196,13 @@ class ComponentsJsonTest {
         ScheduledExecutorService flushingExecutor = Executors.newSingleThreadScheduledExecutor();
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
             return List.of();
         }
 
         @Override
-        public BiPredicate<MessageType, FixMessagesLogger.LogEventType> getMessageFilter() {
-            return (type, event) -> false;
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
+            return null;
         }
     }
 
@@ -211,13 +212,13 @@ class ComponentsJsonTest {
         FixMessagesLoggerSettings wrappedLoggerSettings;
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
-            return List.of();
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
+            return List.of(ObjectRef.of("passwords", LogObfuscator.class));
         }
 
         @Override
-        public BiPredicate<MessageType, FixMessagesLogger.LogEventType> getMessageFilter() {
-            return (type, event) -> false;
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
+            return ObjectRef.of("heartbeats", LoggedMessageFilter.class);
         }
     }
 

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.components.document;
 
 import lombok.experimental.UtilityClass;
+import org.lolaf.staffix.api.ObjectRef;
 
 import java.io.File;
 import java.lang.reflect.Modifier;
@@ -36,7 +37,7 @@ import java.util.TimeZone;
 
 /**
  * What a document writes for a setting of a Java type, by the rules the component metadata is generated with. A type that
- * is neither a scalar, nested settings nor a collection of those is code, which a document refers to by name.
+ * is neither a scalar, a reference, settings nor a collection of those is code, which a document cannot hold.
  */
 @UtilityClass
 class SettingType {
@@ -49,6 +50,10 @@ class SettingType {
     static boolean isScalar(Class<?> type) {
         return SCALARS.contains(type) || type.isEnum() || InetAddress.class.isAssignableFrom(type)
                 || TimeZone.class.isAssignableFrom(type) || ZoneId.class.isAssignableFrom(type);
+    }
+
+    static boolean isReference(Class<?> type) {
+        return type == ObjectRef.class;
     }
 
     static boolean isCollection(Type type) {
@@ -84,8 +89,8 @@ class SettingType {
 
     private static boolean isData(Type type) {
         Class<?> raw = raw(type);
-        return isScalar(raw) || isCollection(type) || isMap(type)
-                || isNestedSettings(raw) && ComponentTypes.kindOf(raw).isEmpty();
+        return isScalar(raw) || isReference(raw) || isCollection(type) || isMap(type)
+                || isNestedSettings(raw) || ComponentTypes.kindOf(raw).isPresent();
     }
 
     private static boolean isParameterized(Type type, Class<?>... raws) {

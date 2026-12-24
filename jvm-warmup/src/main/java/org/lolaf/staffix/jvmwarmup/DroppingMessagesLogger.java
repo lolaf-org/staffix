@@ -15,12 +15,14 @@
  */
 package org.lolaf.staffix.jvmwarmup;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -28,7 +30,6 @@ import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
 import java.util.List;
-import java.util.function.BiPredicate;
 
 /**
  * Asks for every message and event, and drops them. It takes batches, so that any messages pipeline accepts it.
@@ -56,13 +57,13 @@ final class DroppingMessagesLogger extends Startable.VoidStartable<FixMessagesLo
         }
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
             return List.of();
         }
 
         @Override
-        public BiPredicate<MessageType, LogEventType> getMessageFilter() {
-            return (messageType, eventType) -> false;
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
+            return null;
         }
 
         @Override

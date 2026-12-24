@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.pipeline.async.spring;
 
-import net.openhft.chronicle.queue.RollCycle;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
@@ -62,8 +61,7 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
     private static AsyncQueueSettings queue(AsyncQueueProps p) {
         AsyncQueueSettings.AsyncQueueSettingsBuilder<?, ?> b = AsyncQueueSettings.builder()
                 .directory(p.getDirectory());
-        RollCycle rollCycle = p.getRollCycle();
-        if (rollCycle != null) b.rollCycleProvider(sid -> rollCycle);
+        if (p.getRollCycle() != null) b.rollCycle(p.getRollCycle());
         if (p.getPretouchInterval() != null) b.pretouchInterval(p.getPretouchInterval());
         if (p.getPretouchAheadTime() != null) b.pretouchAheadTime(p.getPretouchAheadTime());
         if (p.getPretouchMinAheadBytes() != null) b.pretouchMinAheadBytes(p.getPretouchMinAheadBytes());

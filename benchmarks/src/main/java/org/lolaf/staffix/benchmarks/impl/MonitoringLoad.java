@@ -114,6 +114,7 @@ public class MonitoringLoad {
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
                         .application(APPLICATION, new DeclaringAcceptorApplication()).build())
                 .fixSessionsSettingsStore(acceptors.build());
+        builder.objectRegistry(runningMonitoring.getObjects());
         runningMonitoring.getPluginSettings().ifPresent(builder::fixSessionsPlugin);
         start(builder).newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", port))
                 .ioWorkersGroup(stockIo()).build()).start();

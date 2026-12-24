@@ -16,6 +16,7 @@
 package org.lolaf.staffix.http.jdk;
 
 import lombok.extern.slf4j.Slf4j;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.*;
 
 import java.io.IOException;
@@ -60,7 +61,7 @@ import java.util.concurrent.Executor;
  *
  * <p>Every setting in {@link HttpSenderSettings} is honoured. HTTP/1.1 is negotiated by default rather
  * than the JDK's own HTTP/2 default; see
- * {@link #JdkHttpSender(HttpSenderSettings, HttpVersion, Executor)} for why.
+ * {@link #JdkHttpSender(HttpSenderSettings, ObjectRegistry, HttpVersion, Executor)} for why.
  *
  * <p>Instances are safe for concurrent use.
  */
@@ -95,9 +96,10 @@ public class JdkHttpSender implements HttpSender {
      * A sender on the given settings, negotiating HTTP/1.1 and letting the JDK build its own executor.
      *
      * @param settings where to publish, and how
+     * @param objects  gives what the settings name
      */
-    public JdkHttpSender(HttpSenderSettings settings) {
-        this(settings, null, null);
+    public JdkHttpSender(HttpSenderSettings settings, ObjectRegistry objects) {
+        this(settings, objects, null, null);
     }
 
     /**
@@ -105,6 +107,7 @@ public class JdkHttpSender implements HttpSender {
      * not express.
      *
      * @param settings    where to publish, and how
+     * @param objects     gives what the settings name
      * @param httpVersion HTTP version to negotiate, or {@code null} for {@link HttpVersion#HTTP_1_1}
      *                    rather than the JDK's own {@code HTTP_2}: a declined {@code h2c} offer costs
      *                    allocation on every publish, and against a receiver that does speak HTTP/2 the
@@ -112,20 +115,14 @@ public class JdkHttpSender implements HttpSender {
      * @param executor    executor for the client's asynchronous tasks. Defaults to the one the JDK
      *                    builds for itself, a cached pool of daemon threads
      */
-    public JdkHttpSender(HttpSenderSettings settings, HttpVersion httpVersion, Executor executor) {
+    public JdkHttpSender(HttpSenderSettings settings, ObjectRegistry objects, HttpVersion httpVersion, Executor executor) {
         HttpClient.Builder builder = HttpClient.newBuilder()
                 .connectTimeout(settings.getConnectTimeout())
                 .version(httpVersion == HttpVersion.HTTP_2
                         ? HttpClient.Version.HTTP_2 : HttpClient.Version.HTTP_1_1);
-        if (settings.getProxySelector() != null) {
-            builder.proxy(settings.getProxySelector());
-        }
-        if (settings.getAuthenticator() != null) {
-            builder.authenticator(settings.getAuthenticator());
-        }
-        if (settings.getSslContext() != null) {
-            builder.sslContext(settings.getSslContext());
-        }
+        objects.getOptional(settings.getProxySelector()).ifPresent(builder::proxy);
+        objects.getOptional(settings.getAuthenticator()).ifPresent(builder::authenticator);
+        objects.getOptional(settings.getSslContext()).ifPresent(builder::sslContext);
         if (executor != null) {
             builder.executor(executor);
         }

@@ -18,12 +18,14 @@ package org.lolaf.staffix.stores.loggers.demux;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.Logger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LoggingException;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -67,9 +69,15 @@ class TestDemuxMessagesLogger {
         for (Logger w : wrapped) {
             FixMessagesLogger outer = mock(FixMessagesLogger.class);
             when(outer.getLogger(any(), any(), any(), any(), any())).thenReturn(w);
-            builder.demuxedLogger(outer);
+            builder.demuxedLogger(settingsOf(outer));
         }
-        return new DemuxMessagesLogger(builder.build());
+        return new DemuxMessagesLogger(builder.build(), ObjectRegistry.empty());
+    }
+
+    private static FixMessagesLoggerSettings settingsOf(FixMessagesLogger logger) {
+        FixMessagesLoggerSettings settings = mock(FixMessagesLoggerSettings.class);
+        when(settings.instance(any())).thenReturn(logger);
+        return settings;
     }
 
     private Logger getCompositeLogger(DemuxMessagesLogger demux) {
@@ -88,9 +96,9 @@ class TestDemuxMessagesLogger {
         FixMessagesLogger logger2 = mock(FixMessagesLogger.class);
         DemuxMessagesLogger demux = new DemuxMessagesLogger(DemuxMessagesLoggerSettings.builder()
                 .instanceId("demux")
-                .demuxedLogger(logger1)
-                .demuxedLogger(logger2)
-                .build());
+                .demuxedLogger(settingsOf(logger1))
+                .demuxedLogger(settingsOf(logger2))
+                .build(), ObjectRegistry.empty());
 
         demux.start();
         verify(logger1).start();
@@ -274,8 +282,8 @@ class TestDemuxMessagesLogger {
         when(outer.getLogger(any(), any(), any(), any(), any())).thenReturn(wrapped);
         DemuxMessagesLogger demux = new DemuxMessagesLogger(DemuxMessagesLoggerSettings.builder()
                 .instanceId("demux")
-                .demuxedLogger(outer)
-                .build());
+                .demuxedLogger(settingsOf(outer))
+                .build(), ObjectRegistry.empty());
 
         demux.getLogger("engine", "fixInstanceId", fixSessionId, messageTypeRegistry, probes);
 

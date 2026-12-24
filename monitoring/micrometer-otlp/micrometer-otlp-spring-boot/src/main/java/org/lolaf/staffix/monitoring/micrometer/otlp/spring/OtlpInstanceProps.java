@@ -79,7 +79,7 @@ public class OtlpInstanceProps extends MicrometerInstanceBaseProps {
     private Duration requestTimeout;
 
     /**
-     * Spring bean name of a Function from HttpSenderSettings to HttpSender building the HTTP sender.
+     * Spring bean name of the HttpSenderFactory building the HTTP sender.
      * Defaults to the JDK client, which needs no dependency but is the most expensive of them over TLS;
      * point this at OkHttpSender::new for an HTTPS collector.
      */

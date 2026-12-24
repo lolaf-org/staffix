@@ -19,15 +19,14 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
-import org.lolaf.staffix.api.session.FixSessionId;
 
-import java.io.File;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiFunction;
 
 /**
  * Where the file message logger writes, how it rolls, and the prefixes marking a message's direction.
@@ -38,11 +37,24 @@ import java.util.function.BiFunction;
 public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings {
 
     /**
-     * The layout of each line. {@link PlainFileLogLineFormat} by default: the time, a prefix marking the direction,
-     * then the message.
+     * The layout of each line, unless {@link #customLineFormat} names another.
      */
     @Builder.Default
-    private final FileLogLineFormat lineFormat = PlainFileLogLineFormat.builder().build();
+    private final LineFormat lineFormat = LineFormat.PLAIN;
+    /**
+     * Settings of the plain line format.
+     */
+    @Builder.Default
+    private final PlainFileLogLineFormat plain = PlainFileLogLineFormat.builder().build();
+    /**
+     * Settings of the logfmt line format.
+     */
+    @Builder.Default
+    private final LogfmtFileLogLineFormat logfmt = LogfmtFileLogLineFormat.builder().build();
+    /**
+     * A line format of your own, used in place of {@link #lineFormat}.
+     */
+    private final @Nullable ObjectRef<FileLogLineFormat> customLineFormat;
     /**
      * The mode the log file is opened with, as {@link java.io.RandomAccessFile} spells it.
      */
@@ -54,11 +66,9 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      */
     private String logDirectory;
     /**
-     * Names a session's log file. The default is the session's qualified name, {@code group.name}, which keeps one
-     * file per session.
+     * Names each session's log file. Null, the default, names it after the session's qualified name, {@code group.name}.
      */
-    @Builder.Default
-    private BiFunction<FixSessionId, File, File> logFileName = getLogFileNameFunction();
+    private @Nullable ObjectRef<LogFileNaming> logFileName;
     /**
      * Log time precision
      */
@@ -84,7 +94,18 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     private int maxCompressedFiles = 0;
 
 
-    private static BiFunction<FixSessionId, File, File> getLogFileNameFunction() {
-        return (fixSessionId, logsDirectory) -> new File(logsDirectory, fixSessionId.forFileName(".log"));
+    /**
+     * The line formats the logger comes with.
+     */
+    public enum LineFormat {
+        /**
+         * The time, a prefix marking the direction, then the message; see {@link PlainFileLogLineFormat}.
+         */
+        PLAIN,
+        /**
+         * The time, the session, the direction and the message type as logfmt pairs, then the message; see
+         * {@link LogfmtFileLogLineFormat}.
+         */
+        LOGFMT
     }
 }

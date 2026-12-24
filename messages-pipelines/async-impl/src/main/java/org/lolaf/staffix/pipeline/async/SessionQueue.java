@@ -43,6 +43,7 @@ final class SessionQueue {
 
     private final FixSessionId fixSessionId;
     private final AsyncQueueSettings settings;
+    private final QueueConfigurer configurer;
     private final PretouchThread pretouchThread;
     private final PersistentQueue queue;
     private final QueueEntry queueEntry;
@@ -59,9 +60,11 @@ final class SessionQueue {
     @Getter
     private volatile long lostMessages;
 
-    SessionQueue(FixSessionId fixSessionId, AsyncQueueSettings settings, Duration alertClearDelay, PretouchThread pretouchThread) {
+    SessionQueue(FixSessionId fixSessionId, AsyncQueueSettings settings, QueueConfigurer configurer, Duration alertClearDelay,
+                 PretouchThread pretouchThread) {
         this.fixSessionId = fixSessionId;
         this.settings = settings;
+        this.configurer = configurer;
         this.pretouchThread = pretouchThread;
         this.queue = new PersistentQueue(fixSessionId, List.of(STORE_READER, LOGGER_READER));
         this.queueEntry = new QueueEntry();
@@ -81,7 +84,7 @@ final class SessionQueue {
     }
 
     void start() {
-        queue.start(settings);
+        queue.start(settings, configurer);
         pretouchThread.add(queue);
     }
 

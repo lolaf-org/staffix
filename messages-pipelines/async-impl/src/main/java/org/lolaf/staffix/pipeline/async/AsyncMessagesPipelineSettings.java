@@ -19,8 +19,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.JvmFlagSet;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
@@ -44,11 +46,10 @@ public class AsyncMessagesPipelineSettings implements MessagesPipelineSettings {
     @Builder.Default
     private String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
     /**
-     * Makes the threads reading the queues and the one readying their pages. Return a {@link FastThreadLocalThread}, as
-     * the default does, for the fastest thread locals.
+     * Makes the threads reading the queues and the one readying their pages. Null, the default, makes each a
+     * {@link FastThreadLocalThread}, which a factory of your own should too, for the fastest thread locals.
      */
-    @Builder.Default
-    private ThreadFactory threadFactory = FastThreadLocalThread::new;
+    private @Nullable ObjectRef<ThreadFactory> threadFactory;
     /**
      * Each session's queue. Its directory is required, and must not be shared with another pipeline or engine.
      */

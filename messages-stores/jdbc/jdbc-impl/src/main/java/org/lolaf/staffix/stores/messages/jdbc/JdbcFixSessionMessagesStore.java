@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import javax.sql.DataSource;
 import java.io.InputStream;
@@ -42,7 +43,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiPredicate;
 
 @Slf4j
 @SuppressWarnings("java:S2077")
@@ -52,7 +52,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     private final FastThreadLocal<List<CachedInputStream>> cachedInputStreamTL;
     private final DataSource dataSource;
     private final FixSessionId fixSessionId;
-    private final BiPredicate<MessageType, ByteBuffer> messageFilter;
+    private final StoredMessageFilter messageFilter;
     private final AtomicLong incomingSequenceNumber;
     private final AtomicLong outgoingSequenceNumber;
     @Getter(AccessLevel.PACKAGE)
@@ -83,17 +83,18 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
      */
     private volatile boolean resetPending;
 
-    JdbcFixSessionMessagesStore(JdbcMessageStoreSettings settings, FixSessionId fixSessionId, ScheduledExecutorService scheduledExecutorService) {
-        this(settings, fixSessionId, scheduledExecutorService, new JdbcStorageIdentity(settings.getDataSource(), settings.getTablePrefix(), settings.getStorageIdentity()));
+    JdbcFixSessionMessagesStore(JdbcMessageStoreSettings settings, DataSource dataSource, StoredMessageFilter messageFilter,
+                                FixSessionId fixSessionId, ScheduledExecutorService scheduledExecutorService) {
+        this(settings, dataSource, messageFilter, fixSessionId, scheduledExecutorService, new JdbcStorageIdentity(dataSource, settings.getTablePrefix(), settings.getStorageIdentity()));
     }
 
-    JdbcFixSessionMessagesStore(JdbcMessageStoreSettings settings, FixSessionId fixSessionId, ScheduledExecutorService scheduledExecutorService,
-                                JdbcStorageIdentity storageIdentity) {
+    JdbcFixSessionMessagesStore(JdbcMessageStoreSettings settings, DataSource dataSource, StoredMessageFilter messageFilter,
+                                FixSessionId fixSessionId, ScheduledExecutorService scheduledExecutorService, JdbcStorageIdentity storageIdentity) {
         this.storageIdentity = storageIdentity;
         this.cachedInputStreamTL = FastThreadLocal.withInitial(ArrayList::new);
-        this.dataSource = settings.getDataSource();
+        this.dataSource = dataSource;
         this.fixSessionId = fixSessionId;
-        this.messageFilter = settings.getMessageFilter();
+        this.messageFilter = messageFilter;
         this.incomingSequenceNumber = new AtomicLong(1);
         this.outgoingSequenceNumber = new AtomicLong(1);
         this.tableName = settings.getTablePrefix().isEmpty() ? "fix_messages" : settings.getTablePrefix() + "_fix_messages";
@@ -234,7 +235,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
 
     @Override
     public boolean filter(MessageType messageType, ByteBuffer message) {
-        return messageFilter.test(messageType, message);
+        return messageFilter.excludes(messageType, message);
     }
 
     /**

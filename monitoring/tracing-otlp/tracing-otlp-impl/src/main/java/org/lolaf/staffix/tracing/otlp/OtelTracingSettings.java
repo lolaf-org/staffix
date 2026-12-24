@@ -15,29 +15,22 @@
  */
 package org.lolaf.staffix.tracing.otlp;
 
-import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
-import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporterBuilder;
-import io.opentelemetry.sdk.trace.SdkTracerProviderBuilder;
-import io.opentelemetry.sdk.trace.export.BatchSpanProcessorBuilder;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
-import org.lolaf.staffix.api.metadata.SharedInstance;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * The collector endpoint, the sampling, and the field trace context is carried in.
@@ -68,39 +61,32 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
     /**
      * Optional customizer for the GRPC span exporter builder, called after default configuration is applied.
      */
-    @Builder.Default
-    private final Consumer<OtlpGrpcSpanExporterBuilder> grpcSpanExporterCustomizer = InstanceProvider.emptyConsumer();
+    private final @Nullable ObjectRef<GrpcSpanExporterCustomizer> grpcSpanExporterCustomizer;
 
     /**
      * Optional customizer for the HTTP span exporter builder, called after default configuration is applied.
      */
-    @Builder.Default
-    private final Consumer<OtlpHttpSpanExporterBuilder> httpSpanExporterCustomizer = InstanceProvider.emptyConsumer();
+    private final @Nullable ObjectRef<HttpSpanExporterCustomizer> httpSpanExporterCustomizer;
 
     /**
      * Optional batch span exporter customizer
      */
-    @Builder.Default
-    private final Consumer<BatchSpanProcessorBuilder> batchSpanProcessorCustomizer = InstanceProvider.emptyConsumer();
+    private final @Nullable ObjectRef<BatchSpanProcessorCustomizer> batchSpanProcessorCustomizer;
 
     /**
      * Optional customizer for Otel tracer SDK
      */
-    @Builder.Default
-    private final Consumer<SdkTracerProviderBuilder> sdkTracerProviderCustomizer = InstanceProvider.emptyConsumer();
+    private final @Nullable ObjectRef<TracerProviderCustomizer> sdkTracerProviderCustomizer;
 
     /**
-     * Otel SDK Sampler supplier
+     * Chooses which traces are kept. Null, the default, keeps them all.
      */
-    @SharedInstance
-    @Builder.Default
-    private final Supplier<Sampler> otleSamplerSupplier = Sampler::alwaysOn;
+    private final @Nullable ObjectRef<Sampler> sampler;
 
     /**
      * Executor service used by the OTLP span exporter client. If not provided, OtelTracing will create and manage its own instance.
      */
-    @Nullable
-    private final ExecutorService executorService;
+    private final @Nullable ObjectRef<ExecutorService> executorService;
 
     /**
      * Headers sent with every export request to the collector, such as an authorization token.
@@ -147,7 +133,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
 
         @Override
         public FixSessionsPlugin<?> newInstance(OtelTracingSettings settings, ObjectRegistry objects) {
-            return new OtelTracing(settings);
+            return new OtelTracing(settings, objects);
         }
     }
 }

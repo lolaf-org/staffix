@@ -18,6 +18,8 @@ package org.lolaf.staffix.api.grpc;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 
@@ -97,20 +99,17 @@ public class GrpcSenderSettings {
      * TLS for the collector connection; null uses the JVM's default, which is what a collector with a
      * publicly-trusted certificate needs.
      */
-    @Builder.Default
-    private final SSLContext sslContext = null;
+    private final @Nullable ObjectRef<SSLContext> sslContext;
 
     /**
      * Proxy to reach the collector through; null connects directly.
      */
-    @Builder.Default
-    private final ProxySelector proxySelector = null;
+    private final @Nullable ObjectRef<ProxySelector> proxySelector;
 
     /**
      * Credentials for the collector, if it requires them.
      */
-    @Builder.Default
-    private final Authenticator authenticator = null;
+    private final @Nullable ObjectRef<Authenticator> authenticator;
 
     /**
      * @return the method path with its leading slash, whether or not the caller supplied one

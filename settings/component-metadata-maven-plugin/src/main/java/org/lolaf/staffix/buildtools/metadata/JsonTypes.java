@@ -56,6 +56,7 @@ class JsonTypes {
 
     static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
+    private static final String OBJECT_REF = "org.lolaf.staffix.api.ObjectRef";
     private static final String SECRET = "org.lolaf.staffix.api.metadata.Secret";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -108,6 +109,10 @@ class JsonTypes {
                                                   Function<Class<?>, ObjectNode> objects) {
         Class<?> raw = (Class<?>) type.getRawType();
         Type[] arguments = type.getActualTypeArguments();
+        if (raw.getName().equals(OBJECT_REF)) {
+            return NODES.objectNode().put("type", "string").put("minLength", 1)
+                    .put("x-staffix-ref", javaTypeName(arguments[0]));
+        }
         if (raw == List.class || raw == Set.class || raw == Collection.class) {
             ObjectNode items = schema(arguments[0], syntax, objects);
             if (isData(items)) {
@@ -230,7 +235,11 @@ class JsonTypes {
     }
 
     static ObjectNode javaType(Type type) {
-        return NODES.objectNode().put("x-staffix-javaType", type.getTypeName().replace('$', '.'));
+        return NODES.objectNode().put("x-staffix-javaType", javaTypeName(type));
+    }
+
+    private static String javaTypeName(Type type) {
+        return type.getTypeName().replace('$', '.');
     }
 
     static void putIfPresent(ObjectNode node, String name, String value) {
@@ -249,6 +258,6 @@ class JsonTypes {
     }
 
     private static boolean isData(ObjectNode schema) {
-        return schema.has("type") || schema.has("$ref");
+        return schema.has("type") || schema.has("$ref") || schema.has("x-staffix-kind");
     }
 }

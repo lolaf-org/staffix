@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.DelegatingPluginSettings;
+import org.lolaf.staffix.buildtools.metadata.fixture.generate.ReferencingSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.StrictSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.TracingSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.WrapperSettings;
@@ -64,6 +65,18 @@ class TestComponentSchemaGenerator {
 
         assertThat(schema.at("/properties/delegate/x-staffix-kind").asText()).isEqualTo("session-plugin");
         assertThat(schema.at("/x-staffix/instanceIdFrom").asText()).isEqualTo("delegate");
+    }
+
+    @Test
+    void aReferenceIsTheNameOfAnObject() {
+        ObjectNode schema = generator.generate(new Component(ReferencingSettings.class, "messages-store"),
+                "org.lolaf.staffix", "fixture-impl");
+
+        assertThat(schema.at("/properties/executor/type").asText()).isEqualTo("string");
+        assertThat(schema.at("/properties/executor/x-staffix-ref").asText()).isEqualTo("java.util.concurrent.ExecutorService");
+        assertThat(schema.at("/properties/onStop/items/x-staffix-ref").asText()).isEqualTo("java.lang.Runnable");
+        assertThat(schema.at("/properties/stores/items").has("x-staffix-kind")).isTrue();
+        assertThat(schema.get("required")).extracting(JsonNode::asText).contains("executor").doesNotContain("onStart");
     }
 
     @Test

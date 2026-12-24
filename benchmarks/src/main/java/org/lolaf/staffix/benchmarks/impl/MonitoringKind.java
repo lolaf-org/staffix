@@ -28,7 +28,6 @@ import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringMana
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 
 import java.io.IOException;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 /**
@@ -48,7 +47,7 @@ public enum MonitoringKind {
     MICROMETER_NOOP {
         @Override
         public RunningMonitoring start(TimerKind timerKind) {
-            return RunningMonitoring.uncounted(noop(timerKind));
+            return RunningMonitoring.uncounted(plugin(timerKind), denyingRegistry());
         }
     },
     /**
@@ -57,7 +56,7 @@ public enum MonitoringKind {
     MICROMETER_NOOP_ASYNC {
         @Override
         public RunningMonitoring start(TimerKind timerKind) {
-            return RunningMonitoring.uncounted(async(noop(timerKind)));
+            return RunningMonitoring.uncounted(async(plugin(timerKind)), denyingRegistry());
         }
     },
     /**
@@ -98,16 +97,16 @@ public enum MonitoringKind {
         }
     };
 
-    private static FixSessionsPluginSettings<?> noop(TimerKind timerKind) {
+    private static MeterRegistry denyingRegistry() {
         MeterRegistry registry = new SimpleMeterRegistry();
         registry.config().meterFilter(MeterFilter.deny());
-        return plugin(registry, timerKind);
+        return registry;
     }
 
-    private static FixSessionsPluginSettings<?> plugin(MeterRegistry registry, TimerKind timerKind) {
+    private static FixSessionsPluginSettings<?> plugin(TimerKind timerKind) {
         return MicrometerMonitoringManagerSettings.builder()
                 .instanceId(RunningMonitoring.INSTANCE_ID)
-                .meterRegistrySupplier(() -> registry)
+                .meterRegistry(RunningMonitoring.METERS)
                 .defaultTimersSettings(timerKind.getSettings())
                 .build();
     }
@@ -119,14 +118,13 @@ public enum MonitoringKind {
     private static RunningMonitoring startOtlp(TimerKind timerKind, UnaryOperator<FixSessionsPluginSettings<?>> wrapper)
             throws IOException {
         StubServerProcess collector = StubServerProcess.start(StubOtlpServer.class, "http");
-        AtomicReference<MeterRegistry> registry = new AtomicReference<>();
         FixSessionsPluginSettings<?> otlp = OtlpMicrometerMonitoringManagerSettings.builder()
                 .instanceId(RunningMonitoring.INSTANCE_ID)
                 .otlpEndpointUrl("http://127.0.0.1:" + collector.getPort())
-                .startedMeterRegistryConsumer(registry::set)
+                .startedMeterRegistryConsumer(RunningMonitoring.STARTED_METERS)
                 .defaultTimersSettings(timerKind.getSettings())
                 .build();
-        return RunningMonitoring.counted(wrapper.apply(otlp), registry::get, collector);
+        return RunningMonitoring.counted(wrapper.apply(otlp), collector);
     }
 
     private static RunningMonitoring startMicrometros(TimerKind timerKind, boolean cachedClock) throws IOException {
@@ -139,7 +137,7 @@ public enum MonitoringKind {
                 .cachedClock(cachedClock)
                 .build());
         consumer.awaitApplication();
-        return RunningMonitoring.consumed(plugin(registry, timerKind), registry, consumer, collector);
+        return RunningMonitoring.consumed(plugin(timerKind), registry, consumer, collector);
     }
 
     /**

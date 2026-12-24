@@ -18,6 +18,8 @@ package org.lolaf.staffix.api.http;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 
@@ -93,14 +95,12 @@ public class HttpSenderSettings {
      * SSL context for an {@code https} endpoint. Null by default, which takes the JVM's own default
      * context; ignored entirely for a plaintext endpoint.
      */
-    @Builder.Default
-    private final SSLContext sslContext = null;
+    private final @Nullable ObjectRef<SSLContext> sslContext;
 
     /**
      * Proxy to reach the endpoint through. Null by default, meaning a direct connection.
      */
-    @Builder.Default
-    private final ProxySelector proxySelector = null;
+    private final @Nullable ObjectRef<ProxySelector> proxySelector;
 
     /**
      * Authenticator for proxy and server challenges. Null by default.
@@ -109,6 +109,5 @@ public class HttpSenderSettings {
      * authenticator only answers a challenge, so it costs a rejected round trip per exchange that a
      * header sent up front does not.
      */
-    @Builder.Default
-    private final Authenticator authenticator = null;
+    private final @Nullable ObjectRef<Authenticator> authenticator;
 }

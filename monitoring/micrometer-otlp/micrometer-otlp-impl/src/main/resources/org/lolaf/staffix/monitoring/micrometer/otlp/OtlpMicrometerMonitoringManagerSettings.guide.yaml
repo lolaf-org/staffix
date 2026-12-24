@@ -9,7 +9,7 @@ production:
   - >-
     Set service.name and service.instance.id in the resource attributes.
   - >-
-    Bind JVM metrics to the same registry in startedMeterRegistryConsumer.
+    Bind JVM metrics to the same registry in the MeterRegistryConsumer startedMeterRegistryConsumer names.
   - >-
     Put it behind the async plugin to keep the timers off the message path.
 proving:

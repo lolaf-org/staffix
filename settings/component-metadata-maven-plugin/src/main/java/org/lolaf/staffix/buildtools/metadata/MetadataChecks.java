@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.buildtools.metadata;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
 
 import java.io.File;
@@ -33,6 +35,9 @@ import java.util.stream.Stream;
  */
 @UtilityClass
 public class MetadataChecks {
+
+    private static final Set<String> DOCUMENTED_KINDS = Set.of("messages-store", "messages-logger", "messages-pipeline",
+            "alerts-publisher", "session-plugin");
 
     /**
      * @param classes the module's public concrete classes
@@ -64,6 +69,32 @@ public class MetadataChecks {
             }
         }
         return problems;
+    }
+
+    /**
+     * Settings of a component the engine can change while it runs are kept in documents, so they hold data only.
+     *
+     * @param schema what {@link ComponentSchemaGenerator} makes of the component
+     * @return each setting that is neither data nor an {@code ObjectRef}, empty when a document can hold them all
+     */
+    public static List<String> codeSettings(Component component, ObjectNode schema) {
+        if (!DOCUMENTED_KINDS.contains(component.getKind())) {
+            return List.of();
+        }
+        List<String> problems = new ArrayList<>();
+        addCodeSettings(component.getSettingsClass().getSimpleName(), schema, problems);
+        schema.path("$defs").properties().forEach(nested -> addCodeSettings(nested.getKey(), nested.getValue(), problems));
+        return problems;
+    }
+
+    private static void addCodeSettings(String owner, JsonNode schema, List<String> problems) {
+        schema.path("properties").properties().forEach(setting -> {
+            JsonNode javaType = setting.getValue().path("x-staffix-javaType");
+            if (javaType.isTextual() && !setting.getValue().has("x-staffix-kind")) {
+                problems.add(owner + "." + setting.getKey() + " is a " + javaType.textValue()
+                        + ": make it data, or name the object with an ObjectRef");
+            }
+        });
     }
 
     private static List<String> guideOwners(Path classesDirectory) throws IOException {

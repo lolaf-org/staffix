@@ -20,8 +20,10 @@ import lombok.Getter;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.AbstractFixAlertsPublisherSettings;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.Positive;
@@ -31,7 +33,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Where and how often the ongoing alerts are posted. Each alert is posted with an {@code endsAt} of four resend
@@ -61,8 +62,11 @@ public class AlertmanagerAlertsPublisherSettings extends AbstractFixAlertsPublis
      */
     @Singular
     private final Map<String, String> staticLabels;
-    @Builder.Default
-    private final Function<HttpSenderSettings, HttpSender> httpSenderFactory = JdkHttpSender::new;
+    /**
+     * Builds the HTTP sender of each Alertmanager. Null, the default, uses {@link JdkHttpSender}, which needs no other
+     * module.
+     */
+    private final @Nullable ObjectRef<HttpSenderFactory> httpSenderFactory;
     /**
      * Timeouts, TLS, proxy and headers such as an {@code Authorization}, shared by every Alertmanager. Its endpoint
      * and content type are ignored: each sender gets its Alertmanager's URL and JSON.

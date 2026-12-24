@@ -18,7 +18,6 @@ package org.lolaf.staffix.components.document;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
@@ -48,33 +47,25 @@ public final class ComponentDocuments {
      */
     public static final String TYPE = "type";
     /**
-     * Names, in place of a setting a document cannot hold, an object of the {@link ObjectRegistry}.
-     */
-    public static final String REF = "ref";
-
-    /**
      * Stands for a secret in a masked document.
      */
     public static final String MASK = "******";
 
     private final ComponentTypes types;
-    private final ObjectRegistry objects;
     private final ConfigValueResolverChain resolvers;
 
     /**
-     * @param objects   what documents may refer to
      * @param resolvers asked in order for each {@code ${...}} placeholder; empty falls back to system properties then
      *                  environment variables
      */
-    public ComponentDocuments(ObjectRegistry objects, List<ConfigValueResolver> resolvers) {
+    public ComponentDocuments(List<ConfigValueResolver> resolvers) {
         this.types = new ComponentTypes();
-        this.objects = objects;
         this.resolvers = ConfigValueResolverChain.of(resolvers);
     }
 
     /**
-     * Builds the settings a document describes. The limits they declare are left to the engine, which checks them before it
-     * creates the component.
+     * Builds the settings a document describes. The limits they declare and the objects they name are left to the engine,
+     * which checks them before it creates the component.
      *
      * @param document the document as parsed, which is not modified
      * @param source   where it comes from, named in the errors
@@ -83,7 +74,7 @@ public final class ComponentDocuments {
      */
     public InstanceProvider<?> toSettings(JsonNode document, String source) {
         requireCurrentVersion(document, source);
-        return (InstanceProvider<?>) new SettingsBinder(types, objects, resolvers, source)
+        return (InstanceProvider<?>) new SettingsBinder(types, resolvers, source)
                 .bindComponent(document, null, Set.of(SCHEMA_VERSION, TYPE), "");
     }
 

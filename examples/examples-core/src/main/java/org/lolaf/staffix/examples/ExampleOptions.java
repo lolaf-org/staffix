@@ -17,6 +17,7 @@ package org.lolaf.staffix.examples;
 
 import lombok.Data;
 import org.lolaf.staffix.api.http.HttpVersion;
+import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import picocli.CommandLine;
 
 @Data
@@ -62,7 +63,7 @@ public class ExampleOptions {
     @CommandLine.Option(names = "-lt", description = "Fix messages logger type: VOID,SLF4j,FILE,OTLP", defaultValue = "FILE")
     private FixMessageLoggerType fixMessageLoggerType;
     @CommandLine.Option(names = "-lf", description = "Line format of the FILE logger: PLAIN, or LOGFMT for a log shipper", defaultValue = "PLAIN")
-    private FileLogLineFormat fileLogLineFormat;
+    private FileMessagesLoggerSettings.LineFormat fileLogLineFormat;
 
     public enum OtlpTransport {
         /**
@@ -80,11 +81,6 @@ public class ExampleOptions {
         MEMORY,
         FILE,
         JDBC
-    }
-
-    public enum FileLogLineFormat {
-        PLAIN,
-        LOGFMT
     }
 
     public enum FixMessageLoggerType {

@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,19 +35,22 @@ import java.util.concurrent.ConcurrentHashMap;
 public class MemoryMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
 
     private final MemoryMessageStoreSettings settings;
+    private final StoredMessageFilter messageFilter;
     private final Map<FixSessionId, FixSessionMessagesStore> memoryFixSessionStoreContext;
     @Getter
     private final String instanceId;
 
-    protected MemoryMessagesStore(MemoryMessageStoreSettings settings) {
+    protected MemoryMessagesStore(MemoryMessageStoreSettings settings, ObjectRegistry objects) {
         this.settings = settings;
+        this.messageFilter = objects.getOptional(settings.getMessageFilter()).orElse(StoredMessageFilter.NONE);
         this.memoryFixSessionStoreContext = new ConcurrentHashMap<>();
         this.instanceId = settings.getInstanceId();
     }
 
     @Override
     public FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes) {
-        return memoryFixSessionStoreContext.computeIfAbsent(fixSessionId, sid -> new MemoryFixSessionMessagesStore(settings));
+        return memoryFixSessionStoreContext.computeIfAbsent(fixSessionId, sid -> new MemoryFixSessionMessagesStore(
+                settings.getMaxEntriesInMemory(), settings.isUseDirectMemory(), messageFilter));
     }
 
     @Override
@@ -63,7 +67,7 @@ public class MemoryMessagesStore extends Startable.SimpleStartable<FixMessagesSt
 
         @Override
         public FixMessagesStore newInstance(MemoryMessageStoreSettings settings, ObjectRegistry objects) {
-            return new MemoryMessagesStore(settings);
+            return new MemoryMessagesStore(settings, objects);
         }
 
         @Override

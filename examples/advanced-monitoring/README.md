@@ -92,7 +92,7 @@ source .env
 `instanceID:apiToken`, not the raw API token. No endpoint-specific handling is needed: the OTLP exporters
 publish through `staffix-http-client-jetty`, which sends the content type through unchanged. Grafana Cloud
 is an HTTPS collector, though, and `staffix-http-client-okhttp` allocates 2.1x less over TLS: swap the
-dependency in `examples-core/pom.xml` and the two `httpSenderFactory` calls in `FixExamplesBase` if you
+dependency in `examples-core/pom.xml` and the sender `otlpHttpSenderFactory` builds in `FixExamplesBase` if you
 run this against a remote collector for long.
 
 The token never appears in the configuration banner the example prints: options whose name looks like a credential are
@@ -201,10 +201,13 @@ none, so the [`jdk`](../../http-clients/jdk) client cannot serve gRPC at all: no
 nothing safe to default to:
 
 ```java
+ObjectRef<GrpcSenderFactory> jetty = ObjectRef.of("jetty-grpc", GrpcSenderFactory.class);
+
+engineBuilder.registerObject(jetty, JettyGrpcSender::new);
 OtlpMessagesLoggerSettings.builder()
         .otlpEndpointUrl("http://collector:4317")     // the authority, with no /v1/logs on it
         .transport(OtlpTransport.GRPC)
-        .grpcSenderFactory(JettyGrpcSender::new)
+        .grpcSenderFactory(jetty)
         .build();
 ```
 
@@ -247,7 +250,8 @@ In an application the version is a constructor argument on the sender rather tha
 because each client asks for it differently, so it is chosen where the sender factory is built:
 
 ```java
-.httpSenderFactory(settings -> new JettyHttpSender(settings, null, HttpVersion.HTTP_2))
+engineBuilder.registerObject(ObjectRef.of("otlp-http-client", HttpSenderFactory.class),
+        (settings, objects) -> new JettyHttpSender(settings, objects, null, HttpVersion.HTTP_2));
 ```
 
 Under Spring Boot the same applies: there is no `http-version` property, and the version is chosen inside the bean

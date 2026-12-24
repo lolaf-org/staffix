@@ -16,13 +16,10 @@
 package org.lolaf.staffix.alerting.alertmanager.spring;
 
 import org.lolaf.staffix.alerting.alertmanager.AlertmanagerAlertsPublisher;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.ssl.SslBundles;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -35,9 +32,7 @@ import org.springframework.context.annotation.Bean;
 public class AlertmanagerAlertsPublisherAutoConfiguration {
 
     @Bean
-    public AlertmanagerAlertsPublisherContributor staffixAlertmanagerAlertsPublisherContributor(AlertmanagerAlertsPublisherProps props,
-                                                                                               ApplicationContext ctx,
-                                                                                               ObjectProvider<SslBundles> sslBundles) {
-        return new AlertmanagerAlertsPublisherContributor(props, ctx, sslBundles.getIfAvailable());
+    public AlertmanagerAlertsPublisherContributor staffixAlertmanagerAlertsPublisherContributor(AlertmanagerAlertsPublisherProps props) {
+        return new AlertmanagerAlertsPublisherContributor(props);
     }
 }

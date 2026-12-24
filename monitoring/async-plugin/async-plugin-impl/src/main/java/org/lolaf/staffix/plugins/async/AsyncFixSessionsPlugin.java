@@ -17,9 +17,11 @@ package org.lolaf.staffix.plugins.async;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -51,6 +53,8 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
         implements FixSessionsPlugin<C> {
 
     private final AsyncFixSessionsPluginSettings settings;
+    private final IdleStrategyFactory consumerIdleStrategies;
+    private final IdleStrategyFactory producerIdleStrategies;
     private final FixSessionsPlugin<C> delegate;
     private AsyncPluginConsumerPool consumerPool;
 
@@ -60,6 +64,8 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
             throw new IllegalArgumentException("AsyncFixSessionsPluginSettings.delegateSettings must not be null");
         }
         this.settings = settings;
+        this.consumerIdleStrategies = objects.getOptional(settings.getConsumerIdleStrategy()).orElse(TimerSlackAwareBackoffIdleStrategy::new);
+        this.producerIdleStrategies = objects.getOptional(settings.getProducerIdleStrategy()).orElse(TimerSlackAwareBackoffIdleStrategy::new);
         this.delegate = (FixSessionsPlugin<C>) settings.getDelegateSettings().instance(objects);
     }
 
@@ -94,7 +100,7 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
                     FixSessionPlugin<C, Object> opaqueDelegate = (FixSessionPlugin<C, Object>) sessionPlugin;
                     RingBuffer<AsyncPluginEvent> queue = consumerPool.register(opaqueDelegate);
                     return new AsyncFixSessionPlugin<>(opaqueDelegate, queue, settings.getBackpressurePolicy(),
-                            settings.getProducerIdleStrategySupplier().get());
+                            producerIdleStrategies.newIdleStrategy());
                 });
     }
 
@@ -104,7 +110,7 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
             ((Startable<?>) delegate).start();
         }
         consumerPool = new AsyncPluginConsumerPool(settings.getConsumerThreadPoolSize(), settings.getQueueSize(),
-                getInstanceId(), settings.getConsumerIdleStrategySupplier());
+                getInstanceId(), consumerIdleStrategies);
         consumerPool.start();
     }
 

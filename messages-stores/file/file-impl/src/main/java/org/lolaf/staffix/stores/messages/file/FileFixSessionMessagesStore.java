@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.io.File;
 import java.io.IOException;
@@ -35,7 +36,6 @@ import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiPredicate;
 
 @Slf4j
 class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesStore.FixSessionMessagesStore> implements FixMessagesStore.BatchingFixSessionMessagesStore {
@@ -64,7 +64,7 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     private final AtomicLong outgoingSequenceNumber;
     private final AtomicLong incomingSequenceNumber;
     private final FileMessageStoreSettings settings;
-    private final BiPredicate<MessageType, ByteBuffer> messageFilter;
+    private final StoredMessageFilter messageFilter;
     private final File sessionFile;
     private final int blockSize;
     private final FixSessionId fixSessionId;
@@ -76,17 +76,18 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     private int previousLapFrom;
     private WritesSync writesSync = WritesSync.DISABLED;
 
-    public FileFixSessionMessagesStore(FileMessageStoreSettings settings, FixSessionId fixSessionId) {
-        this(settings, fixSessionId, null);
+    public FileFixSessionMessagesStore(FileMessageStoreSettings settings, StoredMessageFilter messageFilter, FixSessionId fixSessionId) {
+        this(settings, messageFilter, fixSessionId, null);
     }
 
     /**
      * @param storageIdentity the directory's, read by the {@link FileMessagesStore} as it starts; null for none
      */
-    FileFixSessionMessagesStore(FileMessageStoreSettings settings, FixSessionId fixSessionId, String storageIdentity) {
+    FileFixSessionMessagesStore(FileMessageStoreSettings settings, StoredMessageFilter messageFilter, FixSessionId fixSessionId,
+                                String storageIdentity) {
         this.storageIdentity = storageIdentity;
         this.settings = settings;
-        this.messageFilter = settings.getMessageFilter();
+        this.messageFilter = messageFilter;
         this.outgoingSequenceNumber = new AtomicLong(1);
         this.incomingSequenceNumber = new AtomicLong(1);
         this.sessionFile = new File(settings.getStorageDirectoryPath(), fixSessionId.forFileName(".bin"));
@@ -194,7 +195,7 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
 
     @Override
     public boolean filter(MessageType messageType, ByteBuffer message) {
-        return messageFilter.test(messageType, message);
+        return messageFilter.excludes(messageType, message);
     }
 
     @Override

@@ -17,6 +17,8 @@ package org.lolaf.staffix.spring.boot.actuator;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -27,6 +29,7 @@ import org.lolaf.staffix.tests.TestingClock;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,8 +49,8 @@ class ActuatorMonitoringManagerTest {
         ActuatorSessionsRegistry registry = new ActuatorSessionsRegistry();
         ActuatorMonitoringManager manager = new ActuatorMonitoringManager(
                 ActuatorMonitoringManagerSettings.builder()
-                        .registry(registry)
-                        .build());
+                        .registry(ObjectRef.of("registry", ActuatorSessionsRegistry.class))
+                        .build(), ObjectRegistry.of(Map.of("registry", registry)));
         manager.start();
 
         FixSession session = mock(FixSession.class);
@@ -81,7 +84,7 @@ class ActuatorMonitoringManagerTest {
     void stopClearsRegistry() {
         ActuatorSessionsRegistry registry = new ActuatorSessionsRegistry();
         ActuatorMonitoringManager manager = new ActuatorMonitoringManager(
-                ActuatorMonitoringManagerSettings.builder().registry(registry).build());
+                ActuatorMonitoringManagerSettings.builder().registry(ObjectRef.of("registry", ActuatorSessionsRegistry.class)).build(), ObjectRegistry.of(Map.of("registry", registry)));
         manager.start();
 
         FixSession session = mock(FixSession.class);

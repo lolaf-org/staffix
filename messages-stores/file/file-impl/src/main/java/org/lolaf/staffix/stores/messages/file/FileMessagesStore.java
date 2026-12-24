@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,20 +37,22 @@ import java.util.concurrent.ConcurrentHashMap;
 public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
 
     private final FileMessageStoreSettings settings;
+    private final StoredMessageFilter messageFilter;
     private final Map<FixSessionId, FixSessionMessagesStore> fileFixSessionStoreContext;
     @Getter
     private final String instanceId;
     private volatile String storageIdentity;
 
-    protected FileMessagesStore(FileMessageStoreSettings settings) {
+    protected FileMessagesStore(FileMessageStoreSettings settings, ObjectRegistry objects) {
         this.settings = settings;
+        this.messageFilter = objects.getOptional(settings.getMessageFilter()).orElse(StoredMessageFilter.NONE);
         this.fileFixSessionStoreContext = new ConcurrentHashMap<>();
         this.instanceId = settings.getInstanceId();
     }
 
     @Override
     public FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes) {
-        return fileFixSessionStoreContext.computeIfAbsent(fixSessionId, sid -> new FileFixSessionMessagesStore(settings, fixSessionId, storageIdentity));
+        return fileFixSessionStoreContext.computeIfAbsent(fixSessionId, sid -> new FileFixSessionMessagesStore(settings, messageFilter, fixSessionId, storageIdentity));
     }
 
     @Override
@@ -80,7 +83,7 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
 
         @Override
         public FixMessagesStore newInstance(FileMessageStoreSettings settings, ObjectRegistry objects) {
-            return new FileMessagesStore(settings);
+            return new FileMessagesStore(settings, objects);
         }
 
         @Override

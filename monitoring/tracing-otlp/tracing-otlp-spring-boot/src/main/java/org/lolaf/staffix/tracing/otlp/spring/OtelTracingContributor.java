@@ -15,21 +15,18 @@
  */
 package org.lolaf.staffix.tracing.otlp.spring;
 
-import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
-import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporterBuilder;
-import io.opentelemetry.sdk.trace.SdkTracerProviderBuilder;
-import io.opentelemetry.sdk.trace.export.BatchSpanProcessorBuilder;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
+import org.lolaf.staffix.tracing.otlp.BatchSpanProcessorCustomizer;
+import org.lolaf.staffix.tracing.otlp.GrpcSpanExporterCustomizer;
+import org.lolaf.staffix.tracing.otlp.HttpSpanExporterCustomizer;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
-import org.springframework.context.ApplicationContext;
+import org.lolaf.staffix.tracing.otlp.TracerProviderCustomizer;
 
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Contributes OpenTelemetry tracing's settings to the engine being built, so a session can name it in
@@ -38,11 +35,9 @@ import java.util.function.Supplier;
 public class OtelTracingContributor implements FixSessionsPluginSettingsContributor {
 
     private final OtelTracingProps props;
-    private final ApplicationContext ctx;
 
-    public OtelTracingContributor(OtelTracingProps props, ApplicationContext ctx) {
+    public OtelTracingContributor(OtelTracingProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -61,19 +56,12 @@ public class OtelTracingContributor implements FixSessionsPluginSettingsContribu
                 b.w3cTracePropagationEnabled(ip.getW3cTracePropagationEnabled());
             if (ip.getW3cTraceFieldCode() != null) b.w3cTraceFieldCode(ip.getW3cTraceFieldCode());
 
-            String path = "staffix.tracing.otel.instances." + instanceId;
-            BeanRef.<Consumer<OtlpGrpcSpanExporterBuilder>>resolveOptional(ctx, ip.getGrpcSpanExporterCustomizerBean(), Consumer.class, path + ".grpc-span-exporter-customizer-bean")
-                    .ifPresent(b::grpcSpanExporterCustomizer);
-            BeanRef.<Consumer<OtlpHttpSpanExporterBuilder>>resolveOptional(ctx, ip.getHttpSpanExporterCustomizerBean(), Consumer.class, path + ".http-span-exporter-customizer-bean")
-                    .ifPresent(b::httpSpanExporterCustomizer);
-            BeanRef.<Consumer<BatchSpanProcessorBuilder>>resolveOptional(ctx, ip.getBatchSpanProcessorCustomizerBean(), Consumer.class, path + ".batch-span-processor-customizer-bean")
-                    .ifPresent(b::batchSpanProcessorCustomizer);
-            BeanRef.<Consumer<SdkTracerProviderBuilder>>resolveOptional(ctx, ip.getSdkTracerProviderCustomizerBean(), Consumer.class, path + ".sdk-tracer-provider-customizer-bean")
-                    .ifPresent(b::sdkTracerProviderCustomizer);
-            BeanRef.<Supplier<Sampler>>resolveOptional(ctx, ip.getOtleSamplerSupplierBean(), Supplier.class, path + ".otle-sampler-supplier-bean")
-                    .ifPresent(b::otleSamplerSupplier);
-            BeanRef.<ExecutorService>resolveOptional(ctx, ip.getExecutorServiceBean(), ExecutorService.class, path + ".executor-service-bean")
-                    .ifPresent(b::executorService);
+            BeanRef.optional(ip.getGrpcSpanExporterCustomizerBean(), GrpcSpanExporterCustomizer.class).ifPresent(b::grpcSpanExporterCustomizer);
+            BeanRef.optional(ip.getHttpSpanExporterCustomizerBean(), HttpSpanExporterCustomizer.class).ifPresent(b::httpSpanExporterCustomizer);
+            BeanRef.optional(ip.getBatchSpanProcessorCustomizerBean(), BatchSpanProcessorCustomizer.class).ifPresent(b::batchSpanProcessorCustomizer);
+            BeanRef.optional(ip.getSdkTracerProviderCustomizerBean(), TracerProviderCustomizer.class).ifPresent(b::sdkTracerProviderCustomizer);
+            BeanRef.optional(ip.getSamplerBean(), Sampler.class).ifPresent(b::sampler);
+            BeanRef.optional(ip.getExecutorServiceBean(), ExecutorService.class).ifPresent(b::executorService);
 
             if (registry.putIfAbsent(instanceId, b.build()) != null) {
                 throw new IllegalStateException("staffix.tracing.otel.instances." + instanceId

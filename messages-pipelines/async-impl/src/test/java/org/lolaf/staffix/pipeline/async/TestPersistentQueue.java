@@ -84,11 +84,10 @@ class TestPersistentQueue {
         SetTimeProvider time = new SetTimeProvider(System.currentTimeMillis() * 1_000_000);
         queueSettings = AsyncQueueSettings.builder()
                 .directory(chronicleDir.getPath())
-                .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
-                .builderConfigurer((sid, builder) -> builder.timeProvider(time))
                 .build();
+        QueueConfigurer secondly = (sid, builder) -> builder.rollCycle(TestRollCycles.TEST_SECONDLY).timeProvider(time);
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, secondly);
 
         // one event per roll cycle, so each one ends up in its own queue file
         for (int i = 0; i < 5; i++) {
@@ -100,7 +99,7 @@ class TestPersistentQueue {
 
         assertThat(queueFiles(fixSessionDir)).hasSize(5);
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, secondly);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(5);
 
@@ -119,7 +118,7 @@ class TestPersistentQueue {
         assertThat(queueFiles(fixSessionDir)).hasSize(1);
         persistentQueue.stop();
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, secondly);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
         assertThat(persistentQueue.getReader(READER).poll(serde, testingRead)).isFalse();
@@ -140,14 +139,14 @@ class TestPersistentQueue {
                 .directory(chronicleDir.getPath())
                 .build();
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         for (int i = 0; i < 500; i++) {
             persistentQueue.offer(entry("test-" + i));
         }
         persistentQueue.stop();
 
         persistentQueue = new PersistentQueue(fixSessionId, List.of(READER));
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(500);
 
         // deliver the release of the live cycle the start-up size probe queued, as Chronicle does asynchronously
@@ -167,7 +166,7 @@ class TestPersistentQueue {
     @Test
     void testSerializationDeserializationWorks() {
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         QueueEntry testingWrite = entry("test1");
         QueueEntry testingRead = entryToReadInto();
@@ -182,7 +181,7 @@ class TestPersistentQueue {
     @Test
     void testSizeCorrectlyComputed() {
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
 
@@ -213,12 +212,12 @@ class TestPersistentQueue {
     @Test
     void testSizeCorrectlyComputedOnRestartWithEmptyQueue() {
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         persistentQueue.stop();
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
     }
@@ -226,27 +225,27 @@ class TestPersistentQueue {
     @Test
     void testSizeCorrectlyComputedOnRestartWithNotEmptyQueue() {
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         persistentQueue.offer(written);
         persistentQueue.offer(written);
 
         persistentQueue.stop();
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(2);
     }
 
     @Test
     void aSingleEventLeftIsCountedOnRestart() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a", "b");
         assertThat(persistentQueue.getReader(READER).poll(serde, read)).isTrue();
         persistentQueue.getReader(READER).confirmPolled();
 
         persistentQueue.stop();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
         assertThat(pollAll()).containsExactly("b");
@@ -256,7 +255,7 @@ class TestPersistentQueue {
     @Test
     void testSizeCorrectlyComputedOnRestartWithFullyProcessedQueueQueue() {
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         persistentQueue.offer(written);
         persistentQueue.offer(written);
@@ -268,7 +267,7 @@ class TestPersistentQueue {
 
         persistentQueue.stop();
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isZero();
     }
@@ -290,7 +289,7 @@ class TestPersistentQueue {
 
     @Test
     void eventsReturnedAreReadAgainInOrder() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a", "b", "c");
 
         assertThat(pollAll()).containsExactly("a", "b", "c");
@@ -302,7 +301,7 @@ class TestPersistentQueue {
 
     @Test
     void eventsConfirmedAreNotReturned() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a");
         assertThat(pollAll()).containsExactly("a");
         persistentQueue.getReader(READER).confirmPolled();
@@ -317,7 +316,7 @@ class TestPersistentQueue {
 
     @Test
     void eventsReturnedAreReadAgainAfterARestart() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a");
         assertThat(pollAll()).containsExactly("a");
         persistentQueue.getReader(READER).confirmPolled();
@@ -326,7 +325,7 @@ class TestPersistentQueue {
         persistentQueue.getReader(READER).returnPolled();
 
         persistentQueue.stop();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(2);
         assertThat(pollAll()).containsExactly("b", "c");
@@ -334,7 +333,7 @@ class TestPersistentQueue {
 
     @Test
     void eventsPolledButNotConfirmedAreReadAgainAfterARestart() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a");
         assertThat(pollAll()).containsExactly("a");
         persistentQueue.getReader(READER).confirmPolled();
@@ -342,7 +341,7 @@ class TestPersistentQueue {
         assertThat(pollAll()).containsExactly("b", "c");
 
         persistentQueue.stop();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(2);
         assertThat(pollAll()).containsExactly("b", "c");
@@ -350,13 +349,13 @@ class TestPersistentQueue {
 
     @Test
     void aRestartOnAQueueFullyConfirmedReadsWhatComesNext() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a", "b");
         assertThat(pollAll()).containsExactly("a", "b");
         persistentQueue.getReader(READER).confirmPolled();
 
         persistentQueue.stop();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("c");
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
@@ -373,9 +372,9 @@ class TestPersistentQueue {
         File fixSessionDir = new File(chronicleDir, "messages-" + fixSessionId.forFileName(""));
         queueSettings = AsyncQueueSettings.builder()
                 .directory(chronicleDir.getPath())
-                .rollCycleProvider(sid -> TestRollCycles.TEST_SECONDLY)
                 .build();
-        persistentQueue.start(queueSettings);
+        QueueConfigurer secondly = (sid, builder) -> builder.rollCycle(TestRollCycles.TEST_SECONDLY);
+        persistentQueue.start(queueSettings, secondly);
         AtomicBoolean pretouching = new AtomicBoolean(true);
         Thread pretoucher = new Thread(() -> {
             while (pretouching.get()) {
@@ -389,7 +388,7 @@ class TestPersistentQueue {
             for (int i = 0; i < 3; i++) {
                 offer("test-" + i);
                 persistentQueue.stop();
-                persistentQueue.start(queueSettings);
+                persistentQueue.start(queueSettings, secondly);
                 polled.addAll(pollAll());
                 persistentQueue.getReader(READER).confirmPolled();
                 LockSupport.parkNanos(Duration.ofMillis(1100).toNanos());
@@ -411,13 +410,12 @@ class TestPersistentQueue {
 
     @Test
     void aStartThatFailedHalfwayCanBeDoneAgain() {
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a");
         persistentQueue.stop();
-        AsyncQueueSettings readOnly = queueSettings.toBuilder().builderConfigurer((sid, builder) -> builder.readOnly(true)).build();
-        assertThatThrownBy(() -> persistentQueue.start(readOnly)).hasMessageContaining("Read Only");
+        assertThatThrownBy(() -> persistentQueue.start(queueSettings, (sid, builder) -> builder.readOnly(true))).hasMessageContaining("Read Only");
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
 
         assertThat(persistentQueue.getReader(READER).getSize()).isEqualTo(1);
         offer("b");
@@ -433,17 +431,13 @@ class TestPersistentQueue {
         queueSettings = AsyncQueueSettings.builder()
                 .directory(chronicleDir.getPath())
                 .build();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         offer("a");
         persistentQueue.stop();
         File polledFile = new File(chronicleDir, "polled.cq4");
         assertThat(polledFile.createNewFile()).isTrue();
 
-        queueSettings = AsyncQueueSettings.builder()
-                .directory(chronicleDir.getPath())
-                .builderConfigurer((sid, builder) -> builder.storeFileListener().onReleased(1, polledFile))
-                .build();
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, (sid, builder) -> builder.storeFileListener().onReleased(1, polledFile));
 
         assertThat(polledFile).doesNotExist();
         assertThat(pollAll()).containsExactly("a");
@@ -456,12 +450,12 @@ class TestPersistentQueue {
     @Test
     void pretouchMissedPagesAddUpAcrossRestarts() {
         TestLogger log = TestLoggerFactory.getTestLogger(PersistentQueue.class);
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         long firstRun = writePastThePretoucher();
         persistentQueue.stop();
         assertThat(persistentQueue.pretouchMissedPages()).isEqualTo(firstRun);
 
-        persistentQueue.start(queueSettings);
+        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
         long secondRun = writePastThePretoucher();
         log.clear();
         persistentQueue.stop();

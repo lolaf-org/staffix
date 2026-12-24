@@ -15,12 +15,13 @@
  */
 package org.lolaf.staffix.stores.loggers.core;
 
-
 import lombok.RequiredArgsConstructor;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -30,7 +31,6 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiConsumer;
-import java.util.function.BiPredicate;
 
 /**
  * A message logger that accumulates and writes in batches.
@@ -40,8 +40,8 @@ import java.util.function.BiPredicate;
  */
 public abstract class MessagesCoreBatchingLogger extends MessagesCoreLogger {
 
-    protected MessagesCoreBatchingLogger(FixMessagesLoggerSettings settings) {
-        super(settings);
+    protected MessagesCoreBatchingLogger(FixMessagesLoggerSettings settings, ObjectRegistry objects) {
+        super(settings, objects);
     }
 
     @Override
@@ -58,7 +58,7 @@ public abstract class MessagesCoreBatchingLogger extends MessagesCoreLogger {
 
         private final BatchingLogger wrappedBatchingLogger;
 
-        public BatchingLoggerWrapperImpl(FixSessionId fixSessionId, BatchingLogger wrappedLogger, BiPredicate<MessageType, LogEventType> messageTypeFilter,
+        public BatchingLoggerWrapperImpl(FixSessionId fixSessionId, BatchingLogger wrappedLogger, LoggedMessageFilter messageTypeFilter,
                                          List<LogObfuscator> obfuscators, BiConsumer<FixSessionId, Logger> onStopped) {
             super(fixSessionId, wrappedLogger, messageTypeFilter, obfuscators, onStopped);
             this.wrappedBatchingLogger = wrappedLogger;

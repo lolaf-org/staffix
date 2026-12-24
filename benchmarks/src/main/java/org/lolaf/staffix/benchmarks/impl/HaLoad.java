@@ -30,7 +30,6 @@ import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
@@ -144,10 +143,10 @@ public class HaLoad {
         InetSocketAddress replicationA = new InetSocketAddress("localhost", freePort());
         InetSocketAddress replicationB = new InetSocketAddress("localhost", freePort());
         followerStorage = new FollowerStorage(followerStore.getKind(), fileWrites.isSync());
-        haEngine("a", Role.LEADER, MemoryMessageStoreSettings.builder().build(), replicationA, replicationB, encryptionSettings)
+        haEngine("a", Role.LEADER, new FollowerStorage(FollowerStorage.Kind.MEMORY, false), replicationA, replicationB, encryptionSettings)
                 .newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", fixPort))
                         .ioWorkersGroup(busySpinning(leaderIoThreads.getCount())).build()).start();
-        FixEngine followerEngine = haEngine("b", Role.FOLLOWER, followerStorage.settings(), replicationA, replicationB, encryptionSettings);
+        FixEngine followerEngine = haEngine("b", Role.FOLLOWER, followerStorage, replicationA, replicationB, encryptionSettings);
         // a follower knows the sessions its connectors register, and binds nothing until it leads
         followerEngine.newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", freePort())).build()).start();
         HaAdmin follower = ((AdminApi) followerEngine).getHa().orElseThrow();
@@ -241,14 +240,15 @@ public class HaLoad {
         log.info("{}", line);
     }
 
-    private FixEngine haEngine(String nodeId, Role role, FixMessagesStoreSettings store, InetSocketAddress replicationA,
+    private FixEngine haEngine(String nodeId, Role role, FollowerStorage storage, InetSocketAddress replicationA,
                                InetSocketAddress replicationB, ReplicationEncryptionSettings encryptionSettings) {
         MemorySessionsSettingsStoreSettings.MemorySessionsSettingsStoreSettingsBuilder acceptors = MemorySessionsSettingsStoreSettings.builder();
         for (int i = 0; i < sessions.getCount(); i++) {
             acceptors.fixSessionSetting(session(acceptorId(name(i)), FixSession.FixSessionType.ACCEPTOR, APPLICATION, mode,
                     messageEncryption.getUnencryptedMessageTypes()));
         }
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = engine(nodeId, store)
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = engine(nodeId, storage.settings())
+                .objectRegistry(storage.objects())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
                         .application(APPLICATION, new StaffixEngine.AcceptorApplication()).build())
                 .fixSessionsSettingsStore(acceptors.build())
@@ -262,7 +262,7 @@ public class HaLoad {
                         .leaderElection(StaticLeaderElection.Settings.builder().role(role).leaderId("a").build())
                         .build());
         if (monitoring.isEnabled()) {
-            engine.fixSessionsPlugin(HaPair.monitoringSettings(meters));
+            engine.registerObject(HaPair.METERS, meters).fixSessionsPlugin(HaPair.monitoringSettings());
         }
         return start(engine.build().instance());
     }

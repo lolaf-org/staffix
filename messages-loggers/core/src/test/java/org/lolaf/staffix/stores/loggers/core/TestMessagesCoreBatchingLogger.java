@@ -17,6 +17,8 @@ package org.lolaf.staffix.stores.loggers.core;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
@@ -24,6 +26,7 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -35,8 +38,10 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.function.BiPredicate;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -134,7 +139,12 @@ class TestMessagesCoreBatchingLogger {
     }
 
     private MessagesCoreBatchingLogger batchingLogger(List<LogObfuscator> obfuscators) {
-        return new MessagesCoreBatchingLogger(new TestingSettings(obfuscators)) {
+        Map<String, LogObfuscator> byName = new LinkedHashMap<>();
+        obfuscators.forEach(obfuscator -> byName.put("obfuscator-" + byName.size(), obfuscator));
+        List<ObjectRef<LogObfuscator>> refs = byName.keySet().stream()
+                .map(name -> ObjectRef.of(name, LogObfuscator.class))
+                .collect(Collectors.toList());
+        return new MessagesCoreBatchingLogger(new TestingSettings(refs), ObjectRegistry.of(byName)) {
             @Override
             public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId,
                                                     MessageTypeRegistry messageTypeRegistry) {
@@ -157,9 +167,9 @@ class TestMessagesCoreBatchingLogger {
 
     private static class TestingSettings implements FixMessagesLoggerSettings {
 
-        private final List<LogObfuscator> obfuscators;
+        private final List<ObjectRef<LogObfuscator>> obfuscators;
 
-        TestingSettings(List<LogObfuscator> obfuscators) {
+        TestingSettings(List<ObjectRef<LogObfuscator>> obfuscators) {
             this.obfuscators = obfuscators;
         }
 
@@ -169,12 +179,12 @@ class TestMessagesCoreBatchingLogger {
         }
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
             return obfuscators;
         }
 
         @Override
-        public BiPredicate<MessageType, LogEventType> getMessageFilter() {
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
             return null;
         }
     }

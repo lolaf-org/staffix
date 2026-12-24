@@ -15,22 +15,19 @@
  */
 package org.lolaf.staffix.monitoring.micrometer.otlp.spring;
 
-import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.registry.otlp.OtlpConfig;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
-import org.springframework.context.ApplicationContext;
 
 import java.net.Authenticator;
 import java.net.ProxySelector;
 import java.util.Map;
-import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Contributes the OTLP meter registry's settings to the engine being built, so a session can name it in
@@ -39,11 +36,9 @@ import java.util.function.Function;
 public class OtlpMicrometerMonitoringContributor implements FixSessionsPluginSettingsContributor {
 
     private final OtlpMicrometerMonitoringProps props;
-    private final ApplicationContext ctx;
 
-    public OtlpMicrometerMonitoringContributor(OtlpMicrometerMonitoringProps props, ApplicationContext ctx) {
+    public OtlpMicrometerMonitoringContributor(OtlpMicrometerMonitoringProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -73,16 +68,11 @@ public class OtlpMicrometerMonitoringContributor implements FixSessionsPluginSet
             ip.getHeaders().forEach(b::header);
             ip.getResourceAttributes().forEach(b::resourceAttribute);
 
-            String path = "staffix.monitoring.otlp.instances." + instanceId;
-            BeanRef.<Consumer<MeterRegistry>>resolveOptional(ctx, ip.getStoppingMeterRegistryConsumerBean(), Consumer.class, path + ".stopping-meter-registry-consumer-bean")
-                    .ifPresent(b::stoppingMeterRegistryConsumer);
-            BeanRef.<Consumer<MeterRegistry>>resolveOptional(ctx, ip.getStartedMeterRegistryConsumerBean(), Consumer.class, path + ".started-meter-registry-consumer-bean")
-                    .ifPresent(b::startedMeterRegistryConsumer);
-            BeanRef.<OtlpConfig>resolveOptional(ctx, ip.getOtlpConfigBean(), OtlpConfig.class, path + ".otlp-config-bean")
-                    .ifPresent(b::otlpConfig);
-            BeanRef.<Function<HttpSenderSettings, HttpSender>>resolveOptional(ctx, ip.getHttpSenderFactoryBean(), Function.class, path + ".http-sender-factory-bean")
-                    .ifPresent(b::httpSenderFactory);
-            b.httpSenderSettings(httpSenderSettings(ip, path));
+            BeanRef.optional(ip.getStoppingMeterRegistryConsumerBean(), MeterRegistryConsumer.class).ifPresent(b::stoppingMeterRegistryConsumer);
+            BeanRef.optional(ip.getStartedMeterRegistryConsumerBean(), MeterRegistryConsumer.class).ifPresent(b::startedMeterRegistryConsumer);
+            BeanRef.optional(ip.getOtlpConfigBean(), OtlpConfig.class).ifPresent(b::otlpConfig);
+            BeanRef.optional(ip.getHttpSenderFactoryBean(), HttpSenderFactory.class).ifPresent(b::httpSenderFactory);
+            b.httpSenderSettings(httpSenderSettings(ip));
 
             if (registry.putIfAbsent(instanceId, b.build()) != null) {
                 throw new IllegalStateException("staffix.monitoring.otlp.instances." + instanceId
@@ -96,14 +86,12 @@ public class OtlpMicrometerMonitoringContributor implements FixSessionsPluginSet
      * itself. Request headers are not here: they belong to the OTLP config, which micrometer sends per
      * request.
      */
-    private HttpSenderSettings httpSenderSettings(OtlpInstanceProps ip, String path) {
+    private static HttpSenderSettings httpSenderSettings(OtlpInstanceProps ip) {
         HttpSenderSettings.HttpSenderSettingsBuilder http = HttpSenderSettings.builder();
         if (ip.getConnectTimeout() != null) http.connectTimeout(ip.getConnectTimeout());
         if (ip.getRequestTimeout() != null) http.requestTimeout(ip.getRequestTimeout());
-        BeanRef.<ProxySelector>resolveOptional(ctx, ip.getProxySelectorBean(), ProxySelector.class, path + ".proxy-selector-bean")
-                .ifPresent(http::proxySelector);
-        BeanRef.<Authenticator>resolveOptional(ctx, ip.getAuthenticatorBean(), Authenticator.class, path + ".authenticator-bean")
-                .ifPresent(http::authenticator);
+        BeanRef.optional(ip.getProxySelectorBean(), ProxySelector.class).ifPresent(http::proxySelector);
+        BeanRef.optional(ip.getAuthenticatorBean(), Authenticator.class).ifPresent(http::authenticator);
         return http.build();
     }
 }

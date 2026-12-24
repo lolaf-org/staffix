@@ -36,9 +36,11 @@ public class Slf4jAlertsPublisher extends Startable.SimpleStartable<FixAlertsPub
     static final String TEMPLATE = "Alert {} on {} {}, probe {} ({}): {} {} (since {})";
 
     private final Slf4jAlertsPublisherSettings settings;
+    private final ScopeLoggerNaming loggerNaming;
 
-    protected Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings settings) {
+    protected Slf4jAlertsPublisher(Slf4jAlertsPublisherSettings settings, ObjectRegistry objects) {
         this.settings = settings;
+        this.loggerNaming = objects.getOptional(settings.getLoggerNameForScope()).orElse(ScopeLoggerNaming.DEFAULT);
     }
 
     @Override
@@ -49,7 +51,7 @@ public class Slf4jAlertsPublisher extends Startable.SimpleStartable<FixAlertsPub
     @Override
     public void publish(AlertEvent event) {
         ProbeScope scope = event.getProbeId().getScope();
-        Logger logger = LoggerFactory.getLogger(settings.getLoggerNameForScope().apply(scope));
+        Logger logger = LoggerFactory.getLogger(loggerNaming.loggerNameOf(scope));
         if (settings.isUseMDC()) {
             scope.getLabels().forEach(MDC::put);
         }
@@ -85,7 +87,7 @@ public class Slf4jAlertsPublisher extends Startable.SimpleStartable<FixAlertsPub
 
         @Override
         public FixAlertsPublisher newInstance(Slf4jAlertsPublisherSettings settings, ObjectRegistry objects) {
-            return new Slf4jAlertsPublisher(settings);
+            return new Slf4jAlertsPublisher(settings, objects);
         }
 
         @Override

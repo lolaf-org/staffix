@@ -23,7 +23,6 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
@@ -106,7 +105,7 @@ public class MonitoringCallbackBenchmark {
     @Setup(Level.Trial)
     public void startMonitoring() throws IOException {
         runningMonitoring = monitoring.start(timers);
-        sessionsPlugin = runningMonitoring.getPluginSettings().map(settings -> settings.instance());
+        sessionsPlugin = runningMonitoring.getPluginSettings().map(settings -> settings.instance(runningMonitoring.getObjects()));
         sessionsPlugin.ifPresent(plugin -> ((Startable<?>) plugin).start());
         plugins = sessionsPlugin.stream()
                 .flatMap(plugin -> plugin.onSessionCreated(INSTANCE, INSTANCE, loggedInSession(), Set.of(RECEIVED), Set.of(SENT)).stream())

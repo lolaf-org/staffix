@@ -93,7 +93,7 @@ public class OtlpLoggerEntryProps {
     private Character fixMessageFieldsDelimiter;
 
     /**
-     * Spring bean name of Supplier of IdleStrategy used when the logs records buffer is full.
+     * Spring bean name of the IdleStrategyFactory used when the logs records buffer is full.
      */
     private String logsRecordsFullIdleStrategyBean;
     /**
@@ -109,7 +109,7 @@ public class OtlpLoggerEntryProps {
      */
     private String authenticatorBean;
     /**
-     * Spring bean name of a Function from HttpSenderSettings to HttpSender building the HTTP sender.
+     * Spring bean name of the HttpSenderFactory building the HTTP sender.
      * Defaults to the JDK client, which needs no dependency but is the most expensive of them over TLS;
      * point this at OkHttpSender::new for an HTTPS collector.
      *
@@ -124,8 +124,7 @@ public class OtlpLoggerEntryProps {
     private OtlpMessagesLoggerSettings.OtlpTransport transport;
 
     /**
-     * Name of the bean holding the Function from GrpcSenderSettings to GrpcSender building the gRPC sender. Required
-     * when transport is GRPC and meaningless otherwise: gRPC needs a client that can
+     * Name of the GrpcSenderFactory bean building the gRPC sender. Required when transport is GRPC and meaningless otherwise: gRPC needs a client that can
      * read HTTP/2 trailers, so one backed by staffix-http-client-okhttp or
      * staffix-http-client-jetty. There is no default, because the JDK client cannot serve gRPC.
      */

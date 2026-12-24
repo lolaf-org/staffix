@@ -16,19 +16,15 @@
 package org.lolaf.staffix.stores.loggers.file.spring;
 
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
-import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesLoggerSettingsContributor;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.file.FileLogLineFormat;
+import org.lolaf.staffix.stores.loggers.file.LogFileNaming;
 import org.lolaf.staffix.stores.loggers.file.LogfmtFileLogLineFormat;
 import org.lolaf.staffix.stores.loggers.file.PlainFileLogLineFormat;
-import org.springframework.context.ApplicationContext;
 
-import java.io.File;
 import java.util.Map;
-import java.util.Optional;
-import java.util.function.BiFunction;
 
 /**
  * Contributes the file message logger's settings to the engine being built, so a session can name it in
@@ -37,11 +33,9 @@ import java.util.function.BiFunction;
 public class FileMessagesLoggerContributor implements FixMessagesLoggerSettingsContributor {
 
     private final FileMessagesLoggerProps props;
-    private final ApplicationContext ctx;
 
-    public FileMessagesLoggerContributor(FileMessagesLoggerProps props, ApplicationContext ctx) {
+    public FileMessagesLoggerContributor(FileMessagesLoggerProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -54,39 +48,35 @@ public class FileMessagesLoggerContributor implements FixMessagesLoggerSettingsC
         });
     }
 
-    private FileLogLineFormat lineFormat(String mapKey, FileLoggerEntryProps p) {
-        String prefix = "staffix.messages-loggers-file.instances." + mapKey + ".";
-        Optional<FileLogLineFormat> custom = BeanRef.resolveOptional(ctx, p.getLineFormatBean(),
-                FileLogLineFormat.class, prefix + "line-format-bean");
-        if (custom.isPresent()) {
-            if (p.getLineFormat() != null) {
-                throw new IllegalArgumentException(prefix + "line-format and " + prefix
-                        + "line-format-bean both choose the line format: set one");
-            }
-            return custom.get();
-        }
-        if (p.getLineFormat() == FileLoggerEntryProps.LineFormat.LOGFMT) {
-            LogfmtFileLogLineFormat.LogfmtFileLogLineFormatBuilder logfmt = LogfmtFileLogLineFormat.builder();
-            String delimiter = p.getLogfmt().getFixMessageFieldsDelimiter();
-            if (delimiter != null) {
-                if (delimiter.length() > 1) {
-                    throw new IllegalArgumentException(prefix + "logfmt.fix-message-fields-delimiter must be one"
-                            + " character, or empty to keep the SOH, not " + delimiter);
-                }
-                logfmt.fixMessageFieldsDelimiter(delimiter.isEmpty() ? null : delimiter.charAt(0));
-            }
-            return logfmt.build();
-        }
+    private static PlainFileLogLineFormat plain(FileLoggerEntryProps.PlainProps p) {
         PlainFileLogLineFormat.PlainFileLogLineFormatBuilder plain = PlainFileLogLineFormat.builder();
-        if (p.getPlain().getLogEventPrefix() != null) plain.logEventPrefix(p.getPlain().getLogEventPrefix());
-        if (p.getPlain().getLogOutPrefix() != null) plain.logOutPrefix(p.getPlain().getLogOutPrefix());
-        if (p.getPlain().getLogInPrefix() != null) plain.logInPrefix(p.getPlain().getLogInPrefix());
+        if (p.getLogEventPrefix() != null) plain.logEventPrefix(p.getLogEventPrefix());
+        if (p.getLogOutPrefix() != null) plain.logOutPrefix(p.getLogOutPrefix());
+        if (p.getLogInPrefix() != null) plain.logInPrefix(p.getLogInPrefix());
         return plain.build();
     }
 
-    private FixMessagesLoggerSettings build(String mapKey, FileLoggerEntryProps p) {
+    private static LogfmtFileLogLineFormat logfmt(FileLoggerEntryProps.LogfmtProps p, String prefix) {
+        LogfmtFileLogLineFormat.LogfmtFileLogLineFormatBuilder logfmt = LogfmtFileLogLineFormat.builder();
+        String delimiter = p.getFixMessageFieldsDelimiter();
+        if (delimiter != null) {
+            if (delimiter.length() > 1) {
+                throw new IllegalArgumentException(prefix + "logfmt.fix-message-fields-delimiter must be one"
+                        + " character, or empty to keep the SOH, not " + delimiter);
+            }
+            logfmt.fixMessageFieldsDelimiter(delimiter.isEmpty() ? null : delimiter.charAt(0));
+        }
+        return logfmt.build();
+    }
+
+    private static FixMessagesLoggerSettings build(String mapKey, FileLoggerEntryProps p) {
+        String prefix = "staffix.messages-loggers-file.instances." + mapKey + ".";
         if (p.getLogDirectory() == null) {
-            throw new IllegalArgumentException("staffix.messages-loggers-file.instances." + mapKey + ".log-directory is required");
+            throw new IllegalArgumentException(prefix + "log-directory is required");
+        }
+        if (p.getLineFormat() != null && p.getLineFormatBean() != null) {
+            throw new IllegalArgumentException(prefix + "line-format and " + prefix
+                    + "line-format-bean both choose the line format: set one");
         }
         FileMessagesLoggerSettings.FileMessagesLoggerSettingsBuilder<?, ?> b = FileMessagesLoggerSettings.builder()
                 .instanceId(mapKey)
@@ -94,7 +84,10 @@ public class FileMessagesLoggerContributor implements FixMessagesLoggerSettingsC
         if (p.getLogIncoming() != null) b.logIncoming(p.getLogIncoming());
         if (p.getLogOutgoing() != null) b.logOutgoing(p.getLogOutgoing());
         if (p.getLogEvents() != null) b.logEvents(p.getLogEvents());
-        b.lineFormat(lineFormat(mapKey, p));
+        if (p.getLineFormat() != null) b.lineFormat(p.getLineFormat());
+        b.plain(plain(p.getPlain()));
+        b.logfmt(logfmt(p.getLogfmt(), prefix));
+        BeanRef.optional(p.getLineFormatBean(), FileLogLineFormat.class).ifPresent(b::customLineFormat);
         if (p.getWriteMode() != null) b.writeMode(p.getWriteMode());
         if (p.getLogTimePrecision() != null) b.logTimePrecision(p.getLogTimePrecision());
         if (p.getCompressFileTimeUnit() != null) b.compressFileTimeUnit(p.getCompressFileTimeUnit());
@@ -102,9 +95,7 @@ public class FileMessagesLoggerContributor implements FixMessagesLoggerSettingsC
         if (p.getMaxCompressedFiles() != null) b.maxCompressedFiles(p.getMaxCompressedFiles());
         if (p.getResourceCheckInterval() != null) b.resourceCheckInterval(p.getResourceCheckInterval());
         if (p.getAlertClearDelay() != null) b.alertClearDelay(p.getAlertClearDelay());
-        BeanRef.<BiFunction<FixSessionId, File, File>>resolveOptional(ctx, p.getLogFileNameBean(), BiFunction.class,
-                        "staffix.messages-loggers-file.instances." + mapKey + ".log-file-name-bean")
-                .ifPresent(b::logFileName);
+        BeanRef.optional(p.getLogFileNameBean(), LogFileNaming.class).ifPresent(b::logFileName);
         return b.build();
     }
 }

@@ -22,10 +22,11 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.idling.BackoffIdleStrategy;
-import org.lolaf.ringos.idling.IdleStrategy;
-import org.lolaf.staffix.api.grpc.GrpcSender;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
 import org.lolaf.staffix.api.metadata.Min;
@@ -37,8 +38,6 @@ import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * The collector endpoint, the transport, and the batching in front of it.
@@ -57,21 +56,12 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     private final String otlpEndpointUrl;
 
     /**
-     * Builds the HTTP sender the logs are published through, from the settings assembled by the logger.
-     *
-     * <p>Defaults to {@link JdkHttpSender}, on the JDK's own HTTP client, for one reason: it is the only
-     * implementation that needs nothing on the classpath. <strong>It is not the best one.</strong> Over
-     * TLS it allocates the most of the three, far more than
-     * {@code org.lolaf.staffix.http.okhttp.OkHttpSender}, because the JDK client allocates fresh wrap
-     * and unwrap buffers per TLS operation and no caller can tune that, and it is the slowest of them
-     * on both transports. <strong>For an HTTPS collector, which is what a production one is, set this to
-     * {@code OkHttpSender::new}</strong> and add the {@code staffix-http-client-okhttp} module.
-     * {@code JettyHttpSender::new} is cheaper still over plaintext and needs Java 17. See
-     * {@code http-clients/README.md} for the full comparison.
+     * Builds the HTTP sender the logs are published through. Null, the default, uses {@link JdkHttpSender}, the only one
+     * that needs no other module, but the one that allocates the most over TLS. <strong>For an HTTPS collector, which is
+     * what a production one is, name an {@code OkHttpSender::new}</strong>, of the {@code staffix-http-client-okhttp}
+     * module. See {@code http-clients/README.md} for the comparison.
      */
-    @Builder.Default
-    private final Function<HttpSenderSettings, HttpSender> httpSenderFactory = JdkHttpSender::new;
-
+    private final @Nullable ObjectRef<HttpSenderFactory> httpSenderFactory;
     /**
      * Everything else the HTTP sender binds: timeouts, static request headers, TLS context, proxy and
      * authenticator.
@@ -91,17 +81,11 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     private final OtlpTransport transport = OtlpTransport.HTTP;
 
     /**
-     * Builds the gRPC sender, when {@link #transport} is {@link OtlpTransport#GRPC}.
-     *
-     * <p>No default, unlike {@link #httpSenderFactory}, because there is nothing safe to default to:
-     * gRPC carries its status in HTTP/2 trailers and {@code java.net.http.HttpResponse} exposes none, so
-     * only {@code staffix-http-client-okhttp} and {@code staffix-http-client-jetty} can serve it. Leave
-     * it unset with {@code GRPC} selected and the logger refuses to start, naming both.
+     * Builds the gRPC sender, required when {@link #transport} is {@link OtlpTransport#GRPC}. There is no default: the JDK
+     * client cannot read the HTTP/2 trailers gRPC needs, so only {@code staffix-http-client-okhttp} and
+     * {@code staffix-http-client-jetty} have one.
      */
-    @Builder.Default
-    @Nullable
-    private final Function<GrpcSenderSettings, GrpcSender> grpcSenderFactory = null;
-
+    private final @Nullable ObjectRef<GrpcSenderFactory> grpcSenderFactory;
     /**
      * What the gRPC sender binds beyond its endpoint and method, which the logger sets itself.
      */
@@ -144,16 +128,15 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     @Builder.Default
     private final int pooledLogsByteBufferSize = 2 * 1024;
     /**
-     * Idle strategy when retrying to write a log into a full logs records buffer
+     * Idle strategy when retrying to write a log into a full logs records buffer. Null, the default, is a
+     * {@link BackoffIdleStrategy}.
      */
-    @Builder.Default
-    private final Supplier<IdleStrategy> logsRecordsFullIdleStrategy = BackoffIdleStrategy::new;
+    private final @Nullable ObjectRef<IdleStrategyFactory> logsRecordsFullIdleStrategy;
     /**
-     * Runs the flush to the collector, so it does not happen on the message path.
+     * Runs the flush to the collector, so it does not happen on the message path. The logger never shuts it down. Null,
+     * the default, gives the logger a thread of its own.
      */
-    @Builder.Default
-    @Nullable
-    private final ScheduledExecutorService logsFlushingExecutorService = null;
+    private final @Nullable ObjectRef<ScheduledExecutorService> logsFlushingExecutorService;
 
     /**
      * Replaces the SOH between the fields of the messages sent to the OTLP endpoint. It copies each message byte by byte,

@@ -23,16 +23,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
+import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManager;
-import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Publishes Micrometer metrics to an OpenTelemetry collector over OTLP, through this library's own HTTP clients
@@ -46,27 +46,27 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
      */
     private static final String PROTOBUF_CONTENT_TYPE = "application/x-protobuf";
 
+    private final OtlpMicrometerMonitoringManagerSettings settings;
+    private final ObjectRegistry objects;
+    private final HttpSenderFactory httpSenderFactory;
+    private final OtlpConfig config;
+
     /**
      * The sender behind the registry, held so that it can be released when the registry stops.
      * Micrometer's own sender interface has no lifecycle, so nothing else would close it.
      */
-    private final AtomicReference<MicrometerHttpSenderAdapter> httpSender;
+    private MicrometerHttpSenderAdapter httpSender;
 
-    public OtlpMicrometerMonitoringManager(OtlpMicrometerMonitoringManagerSettings settings) {
-        this(settings, new AtomicReference<>());
+    public OtlpMicrometerMonitoringManager(OtlpMicrometerMonitoringManagerSettings settings, ObjectRegistry objects) {
+        super(settings, objects);
+        this.settings = settings;
+        this.objects = objects;
+        this.httpSenderFactory = objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new);
+        this.config = objects.getOptional(settings.getOtlpConfig()).orElseGet(() -> configOf(settings));
     }
 
-    private OtlpMicrometerMonitoringManager(OtlpMicrometerMonitoringManagerSettings settings,
-                                            AtomicReference<MicrometerHttpSenderAdapter> httpSender) {
-        super(transformSettings(settings, httpSender));
-        this.httpSender = httpSender;
-    }
-
-    private static MicrometerMonitoringManagerSettings transformSettings(
-            OtlpMicrometerMonitoringManagerSettings settings,
-            AtomicReference<MicrometerHttpSenderAdapter> httpSender) {
-        OtlpConfig config = settings.getOtlpConfig() != null
-                ? settings.getOtlpConfig() : new OtlpConfig() {
+    private static OtlpConfig configOf(OtlpMicrometerMonitoringManagerSettings settings) {
+        return new OtlpConfig() {
             @Override
             public String get(String key) {
                 return null;
@@ -118,36 +118,34 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
             }
 
         };
-        return settings.toBuilder().meterRegistrySupplier(() -> OtlpMeterRegistry.builder(config)
-                        .clock(Clock.SYSTEM)
-                        .threadFactory(new NamedThreadFactory("otlp-metrics-publisher"))
-                        .metricsSender(new OtlpHttpMetricsSender(newHttpSender(settings, config, httpSender)))
-                        .build())
-                // the registry is this manager's own: closing it pushes the last metrics, before the sender closes
-                .stoppingMeterRegistryConsumer(settings.getStoppingMeterRegistryConsumer().andThen(MeterRegistry::close))
+    }
+
+    @Override
+    protected MeterRegistry openMeterRegistry() {
+        httpSender = newHttpSender();
+        return OtlpMeterRegistry.builder(config)
+                .clock(Clock.SYSTEM)
+                .threadFactory(new NamedThreadFactory("otlp-metrics-publisher"))
+                .metricsSender(new OtlpHttpMetricsSender(httpSender))
                 .build();
     }
 
     /**
-     * Builds the configured sender, binds it to the address the registry publishes to, and records it
-     * so that stopping the manager can close it.
+     * Closes the registry, which is this manager's own: that pushes the last metrics, before the sender closes.
      */
-    private static MicrometerHttpSenderAdapter newHttpSender(OtlpMicrometerMonitoringManagerSettings settings,
-                                                             OtlpConfig config,
-                                                             AtomicReference<MicrometerHttpSenderAdapter> holder) {
+    @Override
+    protected void closeMeterRegistry(MeterRegistry registry) {
+        registry.close();
+    }
+
+    private MicrometerHttpSenderAdapter newHttpSender() {
         // The endpoint and the content type belong to the registry, not to whoever configured the
         // sender: it publishes protobuf, to the address the OTLP config names, and nowhere else.
         HttpSenderSettings httpSenderSettings = settings.getHttpSenderSettings().toBuilder()
                 .endpointUrl(config.url())
                 .contentType(PROTOBUF_CONTENT_TYPE)
                 .build();
-        MicrometerHttpSenderAdapter adapter = new MicrometerHttpSenderAdapter(
-                settings.getHttpSenderFactory().apply(httpSenderSettings), httpSenderSettings);
-        MicrometerHttpSenderAdapter previous = holder.getAndSet(adapter);
-        if (previous != null) {
-            previous.close();
-        }
-        return adapter;
+        return new MicrometerHttpSenderAdapter(httpSenderFactory.newSender(httpSenderSettings, objects), httpSenderSettings);
     }
 
     /**
@@ -159,9 +157,9 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
         try {
             super.stopMe(stopDeadline);
         } finally {
-            MicrometerHttpSenderAdapter sender = httpSender.getAndSet(null);
-            if (sender != null) {
-                sender.close();
+            if (httpSender != null) {
+                httpSender.close();
+                httpSender = null;
             }
         }
     }
@@ -175,7 +173,7 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
 
         @Override
         public FixSessionsMonitoringManager newInstance(OtlpMicrometerMonitoringManagerSettings settings, ObjectRegistry objects) {
-            return new OtlpMicrometerMonitoringManager(settings);
+            return new OtlpMicrometerMonitoringManager(settings, objects);
         }
     }
 }

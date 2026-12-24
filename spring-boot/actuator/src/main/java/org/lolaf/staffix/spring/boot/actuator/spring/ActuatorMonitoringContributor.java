@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.spring.boot.actuator.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.spring.boot.actuator.ActuatorMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.actuator.ActuatorSessionsRegistry;
@@ -28,9 +29,9 @@ import java.util.Map;
 public class ActuatorMonitoringContributor implements FixSessionsPluginSettingsContributor {
 
     private final ActuatorMonitoringProps props;
-    private final ActuatorSessionsRegistry registry;
+    private final ObjectRef<ActuatorSessionsRegistry> registry;
 
-    public ActuatorMonitoringContributor(ActuatorMonitoringProps props, ActuatorSessionsRegistry registry) {
+    public ActuatorMonitoringContributor(ActuatorMonitoringProps props, ObjectRef<ActuatorSessionsRegistry> registry) {
         this.props = props;
         this.registry = registry;
     }

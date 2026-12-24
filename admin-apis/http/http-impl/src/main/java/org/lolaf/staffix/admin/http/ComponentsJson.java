@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
@@ -62,9 +63,9 @@ import java.util.stream.Stream;
 
 /**
  * The engine's components as JSON, by kind, for a tool to see how the engine is built, such as where sessions'
- * telemetry goes. Introspection, not a stable contract: the fields are those of each settings class. A value that is
- * code, such as a function, an executor or a data source, is only named, as a {@code javaType}: calling its getters could
- * have side effects. Each component's settings, those of a component it wraps included, carry their
+ * telemetry goes. Introspection, not a stable contract: the fields are those of each settings class. An
+ * {@link ObjectRef} is the name it gives. A value that is code, such as a function or an executor, only shows its class, as
+ * a {@code javaType}: calling its getters could have side effects. Each component's settings, those of a component it wraps included, carry their
  * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}. A {@link Secret}
  * is masked, and so is a setting named like one, for a component that does not declare its secrets.
  */
@@ -75,6 +76,7 @@ public final class ComponentsJson {
             .registerModule(new SimpleModule()
                     .addSerializer(File.class, ToStringSerializer.instance)
                     .addSerializer(Path.class, ToStringSerializer.instance)
+                    .addSerializer(ObjectRef.class, new NameSerializer())
                     .setSerializerModifier(new SettingsOnly()))
             .addMixIn(InstanceProvider.class, Typed.class)
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -141,6 +143,14 @@ public final class ComponentsJson {
 
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
     private interface Typed {
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static final class NameSerializer extends JsonSerializer<ObjectRef> {
+        @Override
+        public void serialize(ObjectRef ref, JsonGenerator json, SerializerProvider serializers) throws IOException {
+            json.writeString(ref.getName());
+        }
     }
 
     private static final class SecretSerializer extends JsonSerializer<Object> {
@@ -234,7 +244,7 @@ public final class ComponentsJson {
             return raw.isPrimitive() || raw.isEnum() || Number.class.isAssignableFrom(raw) || raw == Boolean.class
                     || raw == Character.class || CharSequence.class.isAssignableFrom(raw) || raw == Duration.class
                     || Temporal.class.isAssignableFrom(raw) || raw == URI.class || raw == File.class || raw == Path.class
-                    || raw == InetSocketAddress.class || InstanceProvider.class.isAssignableFrom(raw)
+                    || raw == InetSocketAddress.class || raw == ObjectRef.class || InstanceProvider.class.isAssignableFrom(raw)
                     || raw.getSimpleName().endsWith("Settings");
         }
     }

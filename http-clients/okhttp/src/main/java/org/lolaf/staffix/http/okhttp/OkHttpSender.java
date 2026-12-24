@@ -16,6 +16,7 @@
 package org.lolaf.staffix.http.okhttp;
 
 import okhttp3.*;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.*;
 
 import javax.net.ssl.SSLContext;
@@ -79,13 +80,14 @@ public class OkHttpSender implements HttpSender {
     /**
      * A sender on the given settings. If the settings carry an {@link SSLContext}, certificate chains
      * are cleaned against the platform's default trust manager; use
-     * {@link #OkHttpSender(HttpSenderSettings, X509TrustManager)} to supply the one that matches a
+     * {@link #OkHttpSender(HttpSenderSettings, ObjectRegistry, X509TrustManager)} to supply the one that matches a
      * custom context.
      *
      * @param settings where to publish, and how
+     * @param objects  gives what the settings name
      */
-    public OkHttpSender(HttpSenderSettings settings) {
-        this(settings, null);
+    public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects) {
+        this(settings, objects, null);
     }
 
     /**
@@ -98,24 +100,26 @@ public class OkHttpSender implements HttpSender {
      * platform default is used otherwise.
      *
      * @param settings     where to publish, and how
+     * @param objects      gives what the settings name
      * @param trustManager the trust manager backing {@link HttpSenderSettings#getSslContext()}, or
      *                     {@code null} for the platform's default
      */
-    public OkHttpSender(HttpSenderSettings settings, X509TrustManager trustManager) {
-        this(settings, trustManager, null);
+    public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects, X509TrustManager trustManager) {
+        this(settings, objects, trustManager, null);
     }
 
     /**
      * A sender on the given settings, pinned to an HTTP version.
      *
      * @param settings     where to publish, and how
+     * @param objects      gives what the settings name
      * @param trustManager the trust manager backing {@link HttpSenderSettings#getSslContext()}, or
      *                     {@code null} for the platform's default
      * @param httpVersion  the version to speak, or {@code null} for {@link HttpVersion#HTTP_1_1}.
      *                     OkHttp offers {@code [h2, http/1.1]} left to itself, so a TLS collector that
      *                     speaks HTTP/2 would silently get it; pinning makes that a choice
      */
-    public OkHttpSender(HttpSenderSettings settings, X509TrustManager trustManager,
+    public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects, X509TrustManager trustManager,
                         HttpVersion httpVersion) {
         HttpUrl url = HttpUrl.get(settings.getEndpointUrl());
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
@@ -126,17 +130,13 @@ public class OkHttpSender implements HttpSender {
                 // cleartext endpoint is simply unused, and reading TLS from it picks ALPN semantics for
                 // a connection where ALPN never runs.
                 .protocols(protocolsFor(httpVersion, url.isHttps()));
-        if (settings.getSslContext() != null) {
-            builder.sslSocketFactory(settings.getSslContext().getSocketFactory(),
-                    trustManager != null ? trustManager : platformTrustManager());
-        }
-        if (settings.getProxySelector() != null) {
-            builder.proxySelector(settings.getProxySelector());
-        }
-        if (settings.getAuthenticator() != null) {
-            builder.proxyAuthenticator(JdkAuthenticatorBridge.forProxy(settings.getAuthenticator()));
-            builder.authenticator(JdkAuthenticatorBridge.forServer(settings.getAuthenticator()));
-        }
+        objects.getOptional(settings.getSslContext()).ifPresent(sslContext -> builder.sslSocketFactory(sslContext.getSocketFactory(),
+                trustManager != null ? trustManager : platformTrustManager()));
+        objects.getOptional(settings.getProxySelector()).ifPresent(builder::proxySelector);
+        objects.getOptional(settings.getAuthenticator()).ifPresent(authenticator -> {
+            builder.proxyAuthenticator(JdkAuthenticatorBridge.forProxy(authenticator));
+            builder.authenticator(JdkAuthenticatorBridge.forServer(authenticator));
+        });
         this.client = builder.build();
         this.endpoint = url;
         this.contentType = MediaType.get(settings.getContentType());

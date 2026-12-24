@@ -136,11 +136,8 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
                                 Collection<MessageType> messageTypes, boolean readLatencyEnabled, boolean writeLatencyEnabled, boolean decodingLatencyEnabled, boolean encodingLatencyEnabled) {
         messageTypes.forEach(mt -> {
             log.debug("Registering timers for message type {} and fix session {}", mt, fixSessionId);
-            MicrometerMonitoringManagerSettings.TimerSettings timerSettings =
-                    builtInTimerSettings(micrometerMonitoringManagerSettings.getBuiltInTimerSettings(), mt);
-            if (timerSettings == null) {
-                timerSettings = micrometerMonitoringManagerSettings.getDefaultTimersSettings();
-            }
+            MicrometerMonitoringManagerSettings.TimerSettings timerSettings = micrometerMonitoringManagerSettings.getBuiltInTimerSettings()
+                    .getOrDefault(mt.code(), micrometerMonitoringManagerSettings.getDefaultTimersSettings());
             Tags tagsForTimer = Tags.of(Tag.of(FixMonitoringAttributes.FIX_ENGINE_ID.getKey(), fixEngineId),
                     Tag.of(FixMonitoringAttributes.FIX_INSTANCE_ID.getKey(), fixInstanceId),
                     Tag.of(FixMonitoringAttributes.FIX_SESSION_NAME.getKey(), fixSessionId.getName()),
@@ -164,20 +161,6 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
                         ENCODING_LATENCY_DESCRIPTION, meterRegistry, tagsForTimer, timerSettings));
             }
         });
-    }
-
-    private static MicrometerMonitoringManagerSettings.TimerSettings builtInTimerSettings(
-            Map<MessageType, MicrometerMonitoringManagerSettings.TimerSettings> settingsByType, MessageType messageType) {
-        MicrometerMonitoringManagerSettings.TimerSettings settings = settingsByType.get(messageType);
-        if (settings != null) {
-            return settings;
-        }
-        // a key built from its code, by Spring Boot or MessageType.of, is not the dictionary's singleton
-        return settingsByType.entrySet().stream()
-                .filter(entry -> entry.getKey().code().equals(messageType.code()))
-                .map(Map.Entry::getValue)
-                .findFirst()
-                .orElse(null);
     }
 
     @Override

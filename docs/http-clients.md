@@ -28,8 +28,21 @@ gRPC, and how they were taken.
 
 ## Plugging one in
 
-Every sender is built from `HttpSenderSettings` (endpoint, headers, timeouts, TLS, proxy), so a factory is a
-constructor reference such as `OkHttpSender::new`, with the client's module on the classpath:
+Every sender is built from `HttpSenderSettings` (endpoint, headers, timeouts, TLS, proxy), so an `HttpSenderFactory` is a
+constructor reference such as `OkHttpSender::new`, with the client's module on the classpath.
+[Register it on the engine](getting-started.md#objects-of-your-application), and name it in the component's settings:
+
+```java
+ObjectRef<HttpSenderFactory> okHttp = ObjectRef.of("okhttp", HttpSenderFactory.class);
+
+FixEngineBuilder.builder()
+        .registerObject(okHttp, OkHttpSender::new)
+        .fixMessagesLogger(OtlpMessagesLoggerSettings.builder()
+                .otlpEndpointUrl("https://collector:4318")
+                .httpSenderFactory(okHttp)
+                .build())
+        // …
+```
 
 | component | Java setting | Spring Boot property |
 |---|---|---|
@@ -38,7 +51,8 @@ constructor reference such as `OkHttpSender::new`, with the client's module on t
 | Alertmanager publisher | `httpSenderFactory` on `AlertmanagerAlertsPublisherSettings` | `http-sender-factory-bean` |
 | traces | see [below](#traces) | `http-span-exporter-customizer-bean` |
 
-A Spring Boot property names a bean of type `Function<HttpSenderSettings, HttpSender>`.
+A Spring Boot property names an `HttpSenderFactory` bean. The `sslContext`, `proxySelector` and `authenticator` of
+`HttpSenderSettings` name registered objects too.
 
 Senders speak HTTP/1.1 unless built with `HttpVersion.HTTP_2`, a constructor argument (so a factory lambda rather than a
 constructor reference). HTTP/2 costs more on an OTLP export, one small request answered by an empty body: ask for it
@@ -50,7 +64,7 @@ falling back.
 Traces go through OpenTelemetry's exporters, which find their transport through a `ServiceLoader`.
 `staffix-monitoring-tracing-otlp-sender` registers staffix's, so putting it on the classpath is the whole
 configuration: exports then use `jdk`. To use another client, name a class with a public no-argument constructor
-implementing `Function<HttpSenderSettings, HttpSender>`:
+implementing `HttpSenderFactory`:
 
 ```bash
 -Dorg.lolaf.staffix.otlp.httpSenderFactory=com.example.OkHttpSenderFactory
@@ -71,7 +85,7 @@ Over gRPC there is no default client, and a missing one stops the engine at star
 
 | component | how |
 |---|---|
-| OTLP message logger | `transport(OtlpTransport.GRPC)` and `grpcSenderFactory`, such as `OkHttpGrpcSender::new` (Spring Boot: `transport`, `grpc-sender-factory-bean`) |
+| OTLP message logger | `transport(OtlpTransport.GRPC)` and `grpcSenderFactory`, naming a `GrpcSenderFactory` such as `OkHttpGrpcSender::new` (Spring Boot: `transport`, `grpc-sender-factory-bean`) |
 | traces | add `staffix-monitoring-tracing-otlp-sender-grpc` and name the factory with `-Dorg.lolaf.staffix.otlp.grpcSenderFactory=…`, or pass it in the bean `grpc-span-exporter-customizer-bean` names |
 | metrics | not available: Micrometer's OTLP registry has no gRPC path |
 

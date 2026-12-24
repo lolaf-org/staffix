@@ -16,7 +16,9 @@
 package org.lolaf.staffix.alerting.alertmanager;
 
 import lombok.extern.slf4j.Slf4j;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 
 import java.io.IOException;
@@ -24,7 +26,6 @@ import java.io.InterruptedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.function.Function;
 
 /**
  * Posts to every Alertmanager in turn. A failure is logged once per outage of each Alertmanager rather than at every
@@ -40,14 +41,14 @@ final class AlertmanagerClient implements AutoCloseable {
     private final boolean[] failing;
 
     AlertmanagerClient(List<URI> alertmanagerUrls, HttpSenderSettings httpSenderSettings,
-                       Function<HttpSenderSettings, HttpSender> httpSenderFactory) {
+                       HttpSenderFactory httpSenderFactory, ObjectRegistry objects) {
         this.endpoints = alertmanagerUrls.stream().map(AlertmanagerClient::alertsEndpoint).toArray(String[]::new);
         this.senders = new HttpSender[endpoints.length];
         for (int i = 0; i < endpoints.length; i++) {
-            senders[i] = httpSenderFactory.apply(httpSenderSettings.toBuilder()
+            senders[i] = httpSenderFactory.newSender(httpSenderSettings.toBuilder()
                     .endpointUrl(endpoints[i])
                     .contentType("application/json")
-                    .build());
+                    .build(), objects);
         }
         this.failing = new boolean[endpoints.length];
     }

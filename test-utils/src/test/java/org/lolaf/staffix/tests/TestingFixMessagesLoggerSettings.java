@@ -17,13 +17,13 @@ package org.lolaf.staffix.tests;
 
 import lombok.Builder;
 import lombok.Getter;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
-import org.lolaf.staffix.api.msg.MessageType;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 
 import java.util.List;
-import java.util.function.BiPredicate;
 
 @Getter
 @Builder(toBuilder = true)
@@ -32,8 +32,7 @@ public class TestingFixMessagesLoggerSettings implements FixMessagesLoggerSettin
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
     private FixMessagesLogger.Logger testingLogger;
-    @Builder.Default
-    private BiPredicate<MessageType, FixMessagesLogger.LogEventType> messageFilter = (messageType, direction) -> false;
+    private ObjectRef<LoggedMessageFilter> messageFilter;
 
     /**
      * Run when the logger as a whole starts and stops, when set: what a logger wrapping it must pass on.
@@ -43,7 +42,7 @@ public class TestingFixMessagesLoggerSettings implements FixMessagesLoggerSettin
     private Runnable onStop;
 
     @Override
-    public List<LogObfuscator> getLogObfuscators() {
+    public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
         return List.of();
     }
 }

@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.benchmarks.otlp;
 
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcReply;
 import org.lolaf.staffix.api.grpc.GrpcSender;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
@@ -27,6 +29,7 @@ import org.lolaf.staffix.http.okhttp.OkHttpGrpcSender;
 import org.lolaf.staffix.http.okhttp.OkHttpSender;
 import org.openjdk.jmh.annotations.*;
 
+import java.util.Map;
 import javax.net.ssl.SSLContext;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -76,6 +79,8 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 2)
 @Fork(2)
 public class OtlpGrpcSenderBenchmark {
+
+    private static final ObjectRef<SSLContext> SSL_CONTEXT = ObjectRef.of("stub-certificate", SSLContext.class);
 
     /**
      * One export, from building the request to reading the outcome.
@@ -236,16 +241,17 @@ public class OtlpGrpcSenderBenchmark {
         }
 
         private GrpcSender grpcSender(String address, SSLContext sslContext) throws Exception {
+            ObjectRegistry objects = ObjectRegistry.of(Map.of(SSL_CONTEXT.getName(), sslContext));
             GrpcSenderSettings settings = GrpcSenderSettings.builder()
                     .endpointUrl(address)
                     .fullMethodName(StubGrpcOtlpServer.LOGS_METHOD)
-                    .sslContext(sslContext)
+                    .sslContext(SSL_CONTEXT)
                     .build();
             switch (clientType) {
                 case OK_HTTP:
-                    return new OkHttpGrpcSender(settings, StubOtlpServer.trustManager());
+                    return new OkHttpGrpcSender(settings, objects, StubOtlpServer.trustManager());
                 case JETTY:
-                    return new JettyGrpcSender(settings);
+                    return new JettyGrpcSender(settings, objects);
                 default:
                     throw new IllegalStateException("Unhandled client " + clientType);
             }
@@ -253,15 +259,16 @@ public class OtlpGrpcSenderBenchmark {
 
         private HttpSender httpSender(String address, SSLContext sslContext, HttpVersion httpVersion)
                 throws Exception {
+            ObjectRegistry objects = ObjectRegistry.of(Map.of(SSL_CONTEXT.getName(), sslContext));
             HttpSenderSettings settings = HttpSenderSettings.builder()
                     .endpointUrl(address + StubOtlpServer.PATH)
-                    .sslContext(sslContext)
+                    .sslContext(SSL_CONTEXT)
                     .build();
             switch (clientType) {
                 case OK_HTTP:
-                    return new OkHttpSender(settings, StubOtlpServer.trustManager(), httpVersion);
+                    return new OkHttpSender(settings, objects, StubOtlpServer.trustManager(), httpVersion);
                 case JETTY:
-                    return new JettyHttpSender(settings, null, httpVersion);
+                    return new JettyHttpSender(settings, objects, null, httpVersion);
                 default:
                     throw new IllegalStateException("Unhandled client " + clientType);
             }

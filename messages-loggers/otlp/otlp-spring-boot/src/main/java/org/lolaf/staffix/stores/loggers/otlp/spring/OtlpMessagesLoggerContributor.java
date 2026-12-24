@@ -15,23 +15,20 @@
  */
 package org.lolaf.staffix.stores.loggers.otlp.spring;
 
-import org.lolaf.ringos.idling.IdleStrategy;
-import org.lolaf.staffix.api.grpc.GrpcSender;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesLoggerSettingsContributor;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
-import org.springframework.context.ApplicationContext;
 
 import java.net.Authenticator;
 import java.net.ProxySelector;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * Contributes the OTLP message logger's settings to the engine being built, so a session can name it in
@@ -40,11 +37,9 @@ import java.util.function.Supplier;
 public class OtlpMessagesLoggerContributor implements FixMessagesLoggerSettingsContributor {
 
     private final OtlpMessagesLoggerProps props;
-    private final ApplicationContext ctx;
 
-    public OtlpMessagesLoggerContributor(OtlpMessagesLoggerProps props, ApplicationContext ctx) {
+    public OtlpMessagesLoggerContributor(OtlpMessagesLoggerProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -75,19 +70,13 @@ public class OtlpMessagesLoggerContributor implements FixMessagesLoggerSettingsC
         if (p.getResourceCheckInterval() != null) b.resourceCheckInterval(p.getResourceCheckInterval());
         if (p.getAlertClearDelay() != null) b.alertClearDelay(p.getAlertClearDelay());
 
-        String path = "staffix.messages-loggers-otlp.instances." + mapKey;
         if (p.getTransport() != null) b.transport(p.getTransport());
-        b.httpSenderSettings(httpSenderSettings(p, path));
-        b.grpcSenderSettings(grpcSenderSettings(p, path));
-        BeanRef.<Function<HttpSenderSettings, HttpSender>>resolveOptional(ctx, p.getHttpSenderFactoryBean(), Function.class, path + ".http-sender-factory-bean")
-                .ifPresent(b::httpSenderFactory);
-        BeanRef.<Function<GrpcSenderSettings, GrpcSender>>resolveOptional(ctx, p.getGrpcSenderFactoryBean(), Function.class, path + ".grpc-sender-factory-bean")
-                .ifPresent(b::grpcSenderFactory);
-        BeanRef.<Supplier<IdleStrategy>>resolveOptional(ctx, p.getLogsRecordsFullIdleStrategyBean(), Supplier.class, path + ".logs-records-full-idle-strategy-bean")
-                .ifPresent(b::logsRecordsFullIdleStrategy);
-        BeanRef.<ScheduledExecutorService>resolveOptional(ctx, p.getLogsFlushingExecutorServiceBean(), ScheduledExecutorService.class, path + ".logs-flushing-executor-service-bean")
-                .ifPresent(b::logsFlushingExecutorService);
-
+        b.httpSenderSettings(httpSenderSettings(p));
+        b.grpcSenderSettings(grpcSenderSettings(p));
+        BeanRef.optional(p.getHttpSenderFactoryBean(), HttpSenderFactory.class).ifPresent(b::httpSenderFactory);
+        BeanRef.optional(p.getGrpcSenderFactoryBean(), GrpcSenderFactory.class).ifPresent(b::grpcSenderFactory);
+        BeanRef.optional(p.getLogsRecordsFullIdleStrategyBean(), IdleStrategyFactory.class).ifPresent(b::logsRecordsFullIdleStrategy);
+        BeanRef.optional(p.getLogsFlushingExecutorServiceBean(), ScheduledExecutorService.class).ifPresent(b::logsFlushingExecutorService);
         return b.build();
     }
 
@@ -97,15 +86,13 @@ public class OtlpMessagesLoggerContributor implements FixMessagesLoggerSettingsC
      * <p>Populated whatever the transport is - it costs nothing when unused, and building it only for
      * {@code GRPC} would mean a property silently doing nothing when the transport is set afterwards.
      */
-    private GrpcSenderSettings grpcSenderSettings(OtlpLoggerEntryProps p, String path) {
+    private static GrpcSenderSettings grpcSenderSettings(OtlpLoggerEntryProps p) {
         GrpcSenderSettings.GrpcSenderSettingsBuilder grpc = GrpcSenderSettings.builder();
         if (p.getConnectTimeout() != null) grpc.connectTimeout(p.getConnectTimeout());
         if (p.getRequestTimeout() != null) grpc.requestTimeout(p.getRequestTimeout());
         if (p.getRequestHeaders() != null) p.getRequestHeaders().forEach(grpc::header);
-        BeanRef.<ProxySelector>resolveOptional(ctx, p.getProxySelectorBean(), ProxySelector.class, path + ".proxy-selector-bean")
-                .ifPresent(grpc::proxySelector);
-        BeanRef.<Authenticator>resolveOptional(ctx, p.getAuthenticatorBean(), Authenticator.class, path + ".authenticator-bean")
-                .ifPresent(grpc::authenticator);
+        BeanRef.optional(p.getProxySelectorBean(), ProxySelector.class).ifPresent(grpc::proxySelector);
+        BeanRef.optional(p.getAuthenticatorBean(), Authenticator.class).ifPresent(grpc::authenticator);
         return grpc.build();
     }
 
@@ -113,15 +100,13 @@ public class OtlpMessagesLoggerContributor implements FixMessagesLoggerSettingsC
      * Everything the HTTP sender binds bar the endpoint and the content type, which the logger sets
      * itself.
      */
-    private HttpSenderSettings httpSenderSettings(OtlpLoggerEntryProps p, String path) {
+    private static HttpSenderSettings httpSenderSettings(OtlpLoggerEntryProps p) {
         HttpSenderSettings.HttpSenderSettingsBuilder http = HttpSenderSettings.builder();
         if (p.getConnectTimeout() != null) http.connectTimeout(p.getConnectTimeout());
         if (p.getRequestTimeout() != null) http.requestTimeout(p.getRequestTimeout());
         if (p.getRequestHeaders() != null) p.getRequestHeaders().forEach(http::header);
-        BeanRef.<ProxySelector>resolveOptional(ctx, p.getProxySelectorBean(), ProxySelector.class, path + ".proxy-selector-bean")
-                .ifPresent(http::proxySelector);
-        BeanRef.<Authenticator>resolveOptional(ctx, p.getAuthenticatorBean(), Authenticator.class, path + ".authenticator-bean")
-                .ifPresent(http::authenticator);
+        BeanRef.optional(p.getProxySelectorBean(), ProxySelector.class).ifPresent(http::proxySelector);
+        BeanRef.optional(p.getAuthenticatorBean(), Authenticator.class).ifPresent(http::authenticator);
         return http.build();
     }
 }

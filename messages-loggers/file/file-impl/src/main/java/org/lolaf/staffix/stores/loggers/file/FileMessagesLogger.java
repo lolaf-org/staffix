@@ -55,10 +55,15 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
 
     private static final String BASE_DATE_FORMAT = "yyyyMMdd";
     private final FileMessagesLoggerSettings settings;
+    private final FileLogLineFormat lineFormat;
+    private final LogFileNaming logFileNaming;
 
-    protected FileMessagesLogger(FileMessagesLoggerSettings settings) {
-        super(settings);
+    protected FileMessagesLogger(FileMessagesLoggerSettings settings, ObjectRegistry objects) {
+        super(settings, objects);
         this.settings = settings;
+        this.lineFormat = objects.getOptional(settings.getCustomLineFormat())
+                .orElse(settings.getLineFormat() == FileMessagesLoggerSettings.LineFormat.LOGFMT ? settings.getLogfmt() : settings.getPlain());
+        this.logFileNaming = objects.getOptional(settings.getLogFileName()).orElse(LogFileNaming.DEFAULT);
     }
 
     @Override
@@ -73,13 +78,14 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
 
     @Override
     public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
-        return new LoggerImpl(settings, settings.getLineFormat().newFormatter(fixEngineId, fixInstanceId, fixSessionId,
+        return new LoggerImpl(settings, logFileNaming, lineFormat.newFormatter(fixEngineId, fixInstanceId, fixSessionId,
                 messageTypeRegistry, settings.getLogTimePrecision()), fixSessionId);
     }
 
     static final class LoggerImpl extends AbstractLogger implements BatchingLogger {
 
         private final FileLogLineFormatter formatter;
+        private final LogFileNaming logFileNaming;
         private final FileMessagesLoggerSettings settings;
         private final File logsDir;
         private final LogFileName logFileNameFormatter;
@@ -93,9 +99,10 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
          */
         private final ByteBuffer[] lineBuffers = new ByteBuffer[Line.values().length];
 
-        private LoggerImpl(FileMessagesLoggerSettings settings, FileLogLineFormatter formatter, FixSessionId fixSessionId) {
+        private LoggerImpl(FileMessagesLoggerSettings settings, LogFileNaming logFileNaming, FileLogLineFormatter formatter, FixSessionId fixSessionId) {
             super(settings, fixSessionId);
             this.settings = settings;
+            this.logFileNaming = logFileNaming;
             this.formatter = formatter;
             this.logsDir = new File(settings.getLogDirectory());
             this.logFileNameFormatter = LogFileName.from(settings.getCompressFileTimeUnit());
@@ -158,7 +165,7 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
         }
 
         private void openFileChannel() {
-            logFile = settings.getLogFileName().apply(getFixSessionId(), logsDir);
+            logFile = logFileNaming.fileOf(getFixSessionId(), logsDir);
             try {
                 logFileAccess = new RandomAccessFile(logFile, settings.getWriteMode());
                 logFileAccess.seek(logFileAccess.length());
@@ -363,7 +370,7 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
 
         @Override
         public FixMessagesLogger newInstance(FileMessagesLoggerSettings settings, ObjectRegistry objects) {
-            return new FileMessagesLogger(settings);
+            return new FileMessagesLogger(settings, objects);
         }
 
         @Override

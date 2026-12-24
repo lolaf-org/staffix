@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.jvmwarmup;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -22,9 +23,9 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
 
 /**
  * Keeps the sequence numbers and drops the messages. It takes batches, so that any messages pipeline accepts it.
@@ -51,8 +52,8 @@ final class DroppingMessagesStore extends Startable.VoidStartable<FixMessagesSto
         }
 
         @Override
-        public BiPredicate<MessageType, ByteBuffer> getMessageFilter() {
-            return (messageType, message) -> false;
+        public ObjectRef<StoredMessageFilter> getMessageFilter() {
+            return null;
         }
 
         @Override

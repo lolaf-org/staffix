@@ -15,16 +15,15 @@
  */
 package org.lolaf.staffix.api.stores;
 
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
-import org.lolaf.staffix.api.msg.MessageType;
 
-import java.nio.ByteBuffer;
 import java.time.Duration;
-import java.util.function.BiPredicate;
 
 /**
  * Settings for a message store, implemented by each store module and resolved through the
@@ -42,10 +41,11 @@ public interface FixMessagesStoreSettings extends InstanceProvider<FixMessagesSt
     Duration DEFAULT_ALERT_CLEAR_DELAY = Duration.ofSeconds(30);
 
     /**
-     * Returns true for an outgoing message that is not stored, such as market data that will never be resent. Such a
-     * message cannot be replayed on a ResendRequest.
+     * Names what chooses the sent messages that are not stored, such as market data that will never be resent.
+     *
+     * @return null to store every message
      */
-    BiPredicate<MessageType, ByteBuffer> getMessageFilter();
+    @Nullable ObjectRef<StoredMessageFilter> getMessageFilter();
 
     /**
      * How often a store whose calls fail is checked for its resource coming back. While it is down the engine skips

@@ -31,21 +31,21 @@ public class RedisMessageStoreSettings implements FixMessagesStoreSettings {
 
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
-    @Builder.Default
-    private final BiPredicate<MessageType, ByteBuffer> messageFilter = (type, message) -> false;
+    private final @Nullable ObjectRef<StoredMessageFilter> messageFilter;
     private final String redisUrl;
 }
 ```
 
-`messageFilter` returns `true` for a message not worth storing, one that will never be resent. `resourceCheckInterval`
-and `alertClearDelay` have defaults on the interface; see
+Settings hold only data: what comes from the application's code is named with an `ObjectRef`, never held. Here,
+`messageFilter` names a filter excluding the messages not worth storing, those that will never be resent.
+`resourceCheckInterval` and `alertClearDelay` have defaults on the interface; see
 [When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails).
 
 Declare what a setting accepts with the annotations of `org.lolaf.staffix.api.metadata`: `@Positive` and
 `@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@PowerOfTwo`, `@NotNull`, `@NotBlank`, `@NotEmpty` and
 `@Pattern`. Here
 `redisUrl` would be `@NotBlank`. The engine checks them before it creates any component, on nested settings too, and
-refuses to be built with a message naming every invalid setting.
+refuses to be built with a message naming every invalid setting, and every object that is not registered.
 
 ### The store and its factory
 
@@ -55,16 +55,18 @@ A `FixMessagesStore` serves every session that names it, and hands each its own 
 public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
 
     private final RedisMessageStoreSettings settings;
+    private final StoredMessageFilter messageFilter;
     private final Map<FixSessionId, FixSessionMessagesStore> sessions;
 
-    RedisMessagesStore(RedisMessageStoreSettings settings) {
+    RedisMessagesStore(RedisMessageStoreSettings settings, ObjectRegistry objects) {
         this.settings = settings;
+        this.messageFilter = objects.getOptional(settings.getMessageFilter()).orElse(StoredMessageFilter.NONE);
         this.sessions = new ConcurrentHashMap<>();
     }
 
     @Override
     public FixSessionMessagesStore getStore(FixSessionId sessionId, Probes probes) {
-        return sessions.computeIfAbsent(sessionId, id -> new RedisFixSessionMessagesStore(settings, id));
+        return sessions.computeIfAbsent(sessionId, id -> new RedisFixSessionMessagesStore(settings, messageFilter, id));
     }
 
     @Override
@@ -83,7 +85,7 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
 
         @Override
         public FixMessagesStore newInstance(RedisMessageStoreSettings settings, ObjectRegistry objects) {
-            return new RedisMessagesStore(settings);
+            return new RedisMessagesStore(settings, objects);
         }
     }
 }
@@ -93,8 +95,8 @@ and `src/main/resources/META-INF/services/org.lolaf.staffix.api.stores.FixMessag
 holds the line `com.example.RedisMessagesStore$Factory`.
 
 `objects` gives the objects of the application that settings name with an `ObjectRef`, such as a `DataSource`:
-`objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. They are
-registered on the engine with `FixEngineBuilder.registerObject`; in Spring Boot, a bean is named by its bean name and an SSL
+`objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. Look them
+up here, once, rather than for each message. They are registered on the engine with `FixEngineBuilder.registerObject`; in Spring Boot, a bean is named by its bean name and an SSL
 bundle by `ssl-bundle:<name>`.
 
 `probes` is where a store adds what is worth watching, such as a queue depth (see [Alerting](alerting.md)).
@@ -115,7 +117,7 @@ it. Resend requests read it on a thread of their own:
 - **`find(from, to, consumer)` streams** the stored messages in ascending order, stopping when the consumer returns
   `false`. The range comes from the peer's ResendRequest and can be wide, so never read it all into memory. A failure
   throws `StoreException`, and the session logs out rather than answer with a gap.
-- **`filter`** applies the settings' `messageFilter`. Session-level messages other than Reject never reach the
+- **`filter`** applies the filter the settings name. Session-level messages other than Reject never reach the
   store, whatever it answers.
 - **`isUnderlyingStorageResourceAvailable`** never throws: the engine calls it to learn when a failed storage is back.
 
@@ -158,11 +160,10 @@ class TestRedisFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTe
 
     @Override
     protected RedisFixSessionMessagesStore createSessionStore(FixSessionId sessionId,
-                                                              BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+                                                              StoredMessageFilter messagesFilter) {
         return new RedisFixSessionMessagesStore(RedisMessageStoreSettings.builder()
                 .redisUrl(REDIS_URL)
-                .messageFilter(messagesFilter)
-                .build(), sessionId);
+                .build(), messagesFilter, sessionId);
     }
 }
 ```

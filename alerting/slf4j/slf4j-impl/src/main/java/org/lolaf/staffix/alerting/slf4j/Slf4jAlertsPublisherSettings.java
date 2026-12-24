@@ -19,10 +19,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.AbstractFixAlertsPublisherSettings;
-import org.lolaf.staffix.api.alerting.ProbeScope;
 
-import java.util.function.Function;
 
 /**
  * The logger name an alert is logged under. The level follows the alert: warn for a warning, error for major and
@@ -34,10 +34,10 @@ import java.util.function.Function;
 public class Slf4jAlertsPublisherSettings extends AbstractFixAlertsPublisherSettings {
 
     /**
-     * Chooses the logger name per probe scope, so one session's alerts can be routed or silenced independently.
+     * Chooses the logger name per probe scope, so one session's alerts can be routed or silenced independently. Null, the
+     * default, logs them all under {@link Slf4jAlertsPublisher}.
      */
-    @Builder.Default
-    private Function<ProbeScope, String> loggerNameForScope = s -> Slf4jAlertsPublisher.class.getName();
+    private @Nullable ObjectRef<ScopeLoggerNaming> loggerNameForScope;
     /**
      * Whether the scope's labels are put in the MDC: a session's group and name ({@code fixSessionGroup},
      * {@code fixSessionName}), the same keys the SLF4J message logger uses.

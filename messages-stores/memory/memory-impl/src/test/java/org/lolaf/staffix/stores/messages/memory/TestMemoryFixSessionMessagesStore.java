@@ -16,15 +16,14 @@
 package org.lolaf.staffix.stores.messages.memory;
 
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.stores.messages.testkit.AbstractAllocationFreeFixSessionMessagesStoreTest;
 
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.stream.Collectors;
-import java.util.function.BiPredicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,23 +32,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TestMemoryFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMessagesStoreTest<MemoryFixSessionMessagesStore> {
 
-    private MemoryMessageStoreSettings settings;
+    private static final int MAX_ENTRIES = 1024;
 
     @Override
-    protected MemoryFixSessionMessagesStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+    protected MemoryFixSessionMessagesStore createSessionStore(FixSessionId sessionId, StoredMessageFilter messagesFilter) {
         if (super.messageStore != null) {
             return messageStore;
         }
-        settings = MemoryMessageStoreSettings.builder()
-                .useDirectMemory(false)
-                .messageFilter(messagesFilter)
-                .build();
-        return new MemoryFixSessionMessagesStore(settings);
+        return new MemoryFixSessionMessagesStore(MAX_ENTRIES, false, messagesFilter);
     }
 
     @Override
     protected MemoryFixSessionMessagesStore createGroupedSessionStore(FixSessionId sessionId) {
-        return new MemoryFixSessionMessagesStore(settings);
+        return new MemoryFixSessionMessagesStore(MAX_ENTRIES, false, messagesFilter);
     }
 
     @Test
@@ -74,12 +69,7 @@ class TestMemoryFixSessionMessagesStore extends AbstractAllocationFreeFixSession
     }
 
     private void setupDisabledStore(int maxEntriesInMemory) {
-        settings = MemoryMessageStoreSettings.builder()
-                .maxEntriesInMemory(maxEntriesInMemory)
-                .useDirectMemory(false)
-                .messageFilter(messagesFilter)
-                .build();
-        messageStore = new MemoryFixSessionMessagesStore(settings);
+        messageStore = new MemoryFixSessionMessagesStore(maxEntriesInMemory, false, messagesFilter);
     }
 
     @Test

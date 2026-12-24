@@ -59,31 +59,31 @@ public class OtelTracingInstanceProps {
     private Integer w3cTraceFieldCode;
 
     /**
-     * Spring bean name of a Consumer of OtlpGrpcSpanExporterBuilder.
+     * Spring bean name of the GrpcSpanExporterCustomizer.
      * Also the way in for a container-built gRPC client: setComponentLoader on the builder, with a loader
      * returning a StaffixGrpcSenderProvider over your factory. Otherwise the client is
      * whatever org.lolaf.staffix.otlp.grpcSenderFactory names, which is mandatory.
      */
     private String grpcSpanExporterCustomizerBean;
     /**
-     * Spring bean name of a Consumer of OtlpHttpSpanExporterBuilder.
+     * Spring bean name of the HttpSpanExporterCustomizer.
      * Also the way in for a container-built HTTP client and its HttpVersion: setComponentLoader with a loader
      * returning a StaffixHttpSenderProvider over your factory.
      * Otherwise the client is whatever org.lolaf.staffix.otlp.httpSenderFactory names.
      */
     private String httpSpanExporterCustomizerBean;
     /**
-     * Spring bean name of Consumer of BatchSpanProcessorBuilder.
+     * Spring bean name of the BatchSpanProcessorCustomizer.
      */
     private String batchSpanProcessorCustomizerBean;
     /**
-     * Spring bean name of Consumer of SdkTracerProviderBuilder.
+     * Spring bean name of the TracerProviderCustomizer.
      */
     private String sdkTracerProviderCustomizerBean;
     /**
-     * Spring bean name of Supplier of Sampler.
+     * Spring bean name of the Sampler choosing which traces are kept. Defaults to keeping them all.
      */
-    private String otleSamplerSupplierBean;
+    private String samplerBean;
     /**
      * Spring bean name of ExecutorService.
      */

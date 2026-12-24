@@ -17,10 +17,10 @@ package org.lolaf.staffix.stores.messages.file;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.stores.messages.testkit.AbstractAllocationFreeFixSessionMessagesStoreTest;
 
 import java.io.File;
@@ -30,7 +30,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -41,17 +40,16 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
 
     File storeFile;
 
-    protected FileFixSessionMessagesStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+    protected FileFixSessionMessagesStore createSessionStore(FixSessionId sessionId, StoredMessageFilter messagesFilter) {
 
         storeFile = new File("./target/store");
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(false)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(10 * 1024)
                 .build();
-        return new FileFixSessionMessagesStore(settings, sessionId);
+        return new FileFixSessionMessagesStore(settings, messagesFilter, sessionId);
     }
 
     @Override
@@ -77,11 +75,10 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(false)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(16)
                 .build();
-        messageStore = new FileFixSessionMessagesStore(settings, sessionId);
+        messageStore = new FileFixSessionMessagesStore(settings, messagesFilter, sessionId);
 
         messageStore.start();
         // block size = 32, blocks count = 16
@@ -130,11 +127,10 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(false)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(16)
                 .build();
-        messageStore = new FileFixSessionMessagesStore(settings, sessionId);
+        messageStore = new FileFixSessionMessagesStore(settings, messagesFilter, sessionId);
 
         messageStore.start();
 
@@ -158,10 +154,9 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
         messageStore = new FileFixSessionMessagesStore(FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(syncWrites)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(blocksCount)
-                .build(), sessionId);
+                .build(), messagesFilter, sessionId);
         messageStore.start();
         return messageStore;
     }
@@ -358,7 +353,7 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
                 .blockSize(36)
                 .build();
 
-        assertThatThrownBy(() -> new FileFixSessionMessagesStore(settings, sessionId))
+        assertThatThrownBy(() -> new FileFixSessionMessagesStore(settings, messagesFilter, sessionId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("multiple of 8");
     }

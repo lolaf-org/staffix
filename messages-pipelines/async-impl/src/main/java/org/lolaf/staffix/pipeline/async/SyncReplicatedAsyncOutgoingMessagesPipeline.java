@@ -17,12 +17,11 @@ package org.lolaf.staffix.pipeline.async;
 
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.time.Clock;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
 
 /**
  * Queues, logs included, and replicates each message before the socket write, which waits for the follower to have
@@ -32,7 +31,7 @@ import java.util.function.BiPredicate;
 final class SyncReplicatedAsyncOutgoingMessagesPipeline extends ReplicatedAsyncOutgoingMessagesPipeline {
 
     SyncReplicatedAsyncOutgoingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                                BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
+                                                LoggedMessageFilter loggerFilter, Clock clock,
                                                 SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock, replication);
     }

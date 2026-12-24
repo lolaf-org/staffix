@@ -180,14 +180,16 @@ A decoder that maps the same tag itself keeps its mapping, and the plugin's is i
 | `otlpEndpointType` | `HTTP` | `HTTP` or `GRPC`; needs the matching sender |
 | `headers` | none | sent with every export, an authorization token for instance |
 | `resourceAttributes` | none | attached to every span, such as `service.name` |
-| `otleSamplerSupplier` | `Sampler::alwaysOn` | which spans are recorded |
+| `sampler` | records every span | which spans are recorded |
 | `executorService` | its own single thread | runs the exporter's client; a supplied one is not shut down at stop |
 | `batchSpanProcessorCustomizer` | queue 2048, batch 512, every 5 s, 10 s timeout | how spans are batched before export |
 | `httpSpanExporterCustomizer`, `grpcSpanExporterCustomizer` | 1 s timeout, retries | the exporter, after staffix has configured it |
 | `sdkTracerProviderCustomizer` | none | the OpenTelemetry tracer provider, after staffix has configured it |
 
-**Sampling is OpenTelemetry's.** To trace a share of the messages rather than all of them, supply a sampler, for
-instance `() -> Sampler.traceIdRatioBased(0.01)`. A span the sampler drops is still created, but is not recorded or
+The sampler, the executor and the customizers are the names of [objects registered on the engine](getting-started.md#objects-of-your-application).
+
+**Sampling is OpenTelemetry's.** To trace a share of the messages rather than all of them, register a `Sampler`, for
+instance `Sampler.traceIdRatioBased(0.01)`. A span the sampler drops is still created, but is not recorded or
 exported.
 
 **The batch queue drops when full.** Spans are exported in batches on the exporter's thread. A queue that fills up
@@ -198,7 +200,7 @@ span processor or exporter, a logging one for instance, goes there.
 
 At stop, the plugin flushes the spans it still holds before closing the exporter.
 
-Each customizer and supplier has a Spring Boot property naming a bean: `otle-sampler-supplier-bean`,
+Each has a Spring Boot property naming a bean: `sampler-bean`,
 `batch-span-processor-customizer-bean`, `http-span-exporter-customizer-bean`, `grpc-span-exporter-customizer-bean`,
 `sdk-tracer-provider-customizer-bean` and `executor-service-bean`.
 

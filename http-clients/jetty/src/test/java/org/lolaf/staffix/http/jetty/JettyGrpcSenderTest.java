@@ -16,6 +16,7 @@
 package org.lolaf.staffix.http.jetty;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcSender;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.grpc.testkit.AbstractGrpcSenderTest;
@@ -28,7 +29,7 @@ class JettyGrpcSenderTest extends AbstractGrpcSenderTest {
 
     @Override
     protected GrpcSender createSender(GrpcSenderSettings settings) {
-        return new JettyGrpcSender(settings);
+        return new JettyGrpcSender(settings, ObjectRegistry.empty());
     }
 
     /**

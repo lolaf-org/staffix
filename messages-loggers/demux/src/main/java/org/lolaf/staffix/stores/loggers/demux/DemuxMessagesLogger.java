@@ -41,9 +41,9 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
     private final List<FixMessagesLogger> loggers;
     private final String instanceId;
 
-    protected DemuxMessagesLogger(DemuxMessagesLoggerSettings settings) {
+    protected DemuxMessagesLogger(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {
         this.instanceId = settings.getInstanceId();
-        this.loggers = settings.getDemuxedLoggers();
+        this.loggers = settings.getDemuxedLoggers().stream().map(logger -> logger.instance(objects)).collect(Collectors.toList());
     }
 
     @Override
@@ -227,7 +227,7 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
 
         @Override
         public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {
-            return new DemuxMessagesLogger(settings);
+            return new DemuxMessagesLogger(settings, objects);
         }
 
         @Override

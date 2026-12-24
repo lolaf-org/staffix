@@ -20,10 +20,9 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
-import org.lolaf.staffix.api.session.FixSessionId;
 
-import java.util.function.Function;
 
 /**
  * The logger name and level the SLF4J message logger writes under.
@@ -49,10 +48,10 @@ public class Slf4jMessagesLoggerSettings extends AbstractFixMessageLoggerSetting
     @Builder.Default
     private final String logInTemplate = "<-: {}";
     /**
-     * Chooses the logger name per session, so one session's traffic can be routed or silenced independently.
+     * Chooses the logger name per session, so one session's traffic can be routed or silenced independently. Null, the
+     * default, logs every session under {@link Slf4jMessagesLogger}.
      */
-    @Builder.Default
-    private Function<FixSessionId, String> loggerNameForFixSession = s -> Slf4jMessagesLogger.class.getName();
+    private @Nullable ObjectRef<SessionLoggerNaming> loggerNameForFixSession;
     /**
      * Whether the session's group and id are put in the MDC ({@code fixSessionGroup}, {@code fixSessionName}), which
      * is what lets a log pattern carry them without them being in every message. An id alone is unique only within

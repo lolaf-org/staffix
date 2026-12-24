@@ -17,6 +17,7 @@ package org.lolaf.staffix.buildtools.metadata;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.buildtools.metadata.fixture.generate.ReferencingSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.StoreSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.WrapperSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.spring.FixtureStoreProps;
@@ -60,6 +61,19 @@ class TestMetadataChecks {
     @Test
     void aMissingDirectoryHasNoOrphanedGuide() throws IOException {
         assertThat(MetadataChecks.problems(classesDirectory.resolve("missing"), List.of(), List.of())).isEmpty();
+    }
+
+    @Test
+    void reportsTheCodeInTheSettingsADocumentHolds() {
+        ComponentSchemaGenerator generator = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java"))));
+        Component references = new Component(ReferencingSettings.class, "messages-store");
+        Component factory = new Component(WrapperSettings.class, "application-factory");
+
+        assertThat(MetadataChecks.codeSettings(WRAPPER, generator.generate(WRAPPER, "group", "artifact"))).containsExactly(
+                "WrapperSettings.idleStrategy is a java.util.function.Supplier<java.lang.Object>: make it data, or name the object with an ObjectRef",
+                "WrapperSettings.executor is a java.util.concurrent.ScheduledExecutorService: make it data, or name the object with an ObjectRef");
+        assertThat(MetadataChecks.codeSettings(references, generator.generate(references, "group", "artifact"))).isEmpty();
+        assertThat(MetadataChecks.codeSettings(factory, generator.generate(factory, "group", "artifact"))).isEmpty();
     }
 
     private void writeGuideBeside(Class<?> type) throws IOException {

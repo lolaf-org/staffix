@@ -184,6 +184,26 @@ engine.stop(Deadline.of(Duration.ofSeconds(5)));
 
 [Acceptors and initiators](acceptors-and-initiators.md) covers reconnection, TLS, I/O threads and what stopping does.
 
+### Objects of your application
+
+A component's settings hold only data. What they need from your application, such as a `DataSource`, an `SSLContext` or a
+function, is registered on the engine under a name, and the settings give that name with an `ObjectRef`:
+
+```java
+ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class);
+
+FixEngineBuilder.builder()
+        .registerObject(ordersDb, dataSource)
+        .fixMessagesStore(JdbcMessageStoreSettings.builder()
+                .dataSource(ordersDb)
+                .build())
+        // …
+```
+
+The engine is not built when a name is missing or gives an object of another type: the error lists every one. It never
+closes the objects it is given. In [Spring Boot](spring-boot.md), the names are those of your beans, which the properties
+ending in `-bean` take.
+
 ### The application
 
 A `FixApplication` handles a session: it says which messages it sends, returns a decoder for each message it

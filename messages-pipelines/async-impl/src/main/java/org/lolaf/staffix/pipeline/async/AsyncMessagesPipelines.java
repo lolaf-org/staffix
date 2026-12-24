@@ -18,15 +18,16 @@ package org.lolaf.staffix.pipeline.async;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
@@ -38,7 +39,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
+import java.util.concurrent.ThreadFactory;
 import java.util.function.Supplier;
 
 /**
@@ -48,19 +49,25 @@ import java.util.function.Supplier;
 final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPipelines> implements MessagesPipelines {
 
     private final AsyncMessagesPipelineSettings settings;
+    private final ObjectRegistry objects;
+    private final ThreadFactory threadFactory;
+    private final QueueConfigurer queueConfigurer;
     private final QueueReaderThreads storeThreads;
     private final QueueReaderThreads loggerThreads;
     private final PretouchThread pretouchThread;
 
-    AsyncMessagesPipelines(AsyncMessagesPipelineSettings settings) {
+    AsyncMessagesPipelines(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {
         if (settings.getQueue() == null || settings.getQueue().getDirectory() == null) {
             throw new IllegalArgumentException("Async messages pipeline " + settings.getInstanceId() + ": queue with a "
                     + "directory is required, the directory of the sessions' queues");
         }
         this.settings = settings;
+        this.objects = objects;
+        this.threadFactory = objects.getOptional(settings.getThreadFactory()).orElse(FastThreadLocalThread::new);
+        this.queueConfigurer = objects.getOptional(settings.getQueue().getBuilderConfigurer()).orElse(QueueConfigurer.NONE);
         this.storeThreads = threads(SessionQueue.STORE_READER, settings.getStoreReader());
         this.loggerThreads = threads(SessionQueue.LOGGER_READER, settings.getLoggerReader());
-        this.pretouchThread = new PretouchThread(settings.getInstanceId(), settings.getThreadFactory(), settings.getQueue().getPretouchInterval());
+        this.pretouchThread = new PretouchThread(settings.getInstanceId(), threadFactory, settings.getQueue().getPretouchInterval());
     }
 
     private static void addProbes(Probes probes, SessionQueue queue, QueueToStoreWriter storeWriter, QueueToLoggerWriter loggerWriter,
@@ -79,7 +86,9 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         Supplier<ByteBuffer> entryBuffers = settings.isUseDirectByteBuffer()
                 ? () -> ByteBuffer.allocateDirect(bufferSize)
                 : () -> ByteBuffer.allocate(bufferSize);
-        return new QueueReaderThreads(readerSettings, settings.getThreadFactory(), settings.getInstanceId() + "-" + target, entryBuffers);
+        IdleStrategyFactory idleStrategies = objects.getOptional(readerSettings.getReaderThreadsIdleStrategy())
+                .orElse(QueueReaderThreads.DEFAULT_IDLE_STRATEGIES);
+        return new QueueReaderThreads(readerSettings, threadFactory, idleStrategies, settings.getInstanceId() + "-" + target, entryBuffers);
     }
 
     @Override
@@ -96,8 +105,8 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         SessionQueue queue = queueAndTargets.getQueue();
         AsyncSessionStore sessionStore = queueAndTargets.getStore();
         FixSessionMessagesStore guarded = context.guard(sessionStore);
-        BiPredicate<MessageType, LogEventType> loggerFilter = loggerSettings == null ? (messageType, eventType) -> true
-                : loggerSettings.getMessageFilter();
+        LoggedMessageFilter loggerFilter = loggerSettings == null ? (messageType, eventType) -> true
+                : objects.getOptional(loggerSettings.getMessageFilter()).orElse(LoggedMessageFilter.NONE);
         ReplicationMode replicationMode = context.getReplicationMode();
         if (replicationMode == ReplicationMode.NONE) {
             return new AsyncMessagesPipeline(new AsyncOutgoingMessagesPipeline(sessionStore, queue, logger, loggerFilter, context.getClock()),
@@ -129,7 +138,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     private QueueAndTargets newQueueAndTargets(FixSessionId fixSessionId, FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings,
                                                FixMessagesLogger.Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings,
                                                QueueEntrySerde loggerSerde, Probes probes) {
-        SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), storeSettings.getAlertClearDelay(), pretouchThread);
+        SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), queueConfigurer, storeSettings.getAlertClearDelay(), pretouchThread);
         QueueToStoreWriter storeWriter = new QueueToStoreWriter(fixSessionId, queue, storeThreads, settings.getStoreReader(), store, storeSettings);
         QueueToLoggerWriter loggerWriter = new QueueToLoggerWriter(fixSessionId, queue, loggerThreads, settings.getLoggerReader(),
                 logger, loggerSettings, loggerSerde);
@@ -167,7 +176,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
 
         @Override
         public MessagesPipelines newInstance(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {
-            return new AsyncMessagesPipelines(settings);
+            return new AsyncMessagesPipelines(settings, objects);
         }
 
         @Override

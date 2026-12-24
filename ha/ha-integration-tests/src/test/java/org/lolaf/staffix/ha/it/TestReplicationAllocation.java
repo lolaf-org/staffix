@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.ha.it;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -201,8 +203,10 @@ class TestReplicationAllocation {
         if (mode != ReplicationMode.NONE) {
             ReplicationHaSettings.ReplicationHaSettingsBuilder<?, ?> leader = ha("a", Role.LEADER, leaderReplication, followerReplication);
             if (meters) {
+                ObjectRef<MeterRegistry> meterRegistry = ObjectRef.of("meters", MeterRegistry.class);
+                acceptorEngine.registerObject(meterRegistry, registry);
                 acceptorEngine.fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                        .instanceId("monitoring").meterRegistrySupplier(() -> registry).build());
+                        .instanceId("monitoring").meterRegistry(meterRegistry).build());
                 leader.monitoringInstanceId("monitoring");
             }
             acceptorEngine.highAvailability(leader.build());

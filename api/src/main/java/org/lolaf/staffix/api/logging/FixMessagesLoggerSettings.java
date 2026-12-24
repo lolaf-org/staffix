@@ -15,16 +15,16 @@
  */
 package org.lolaf.staffix.api.logging;
 
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
-import org.lolaf.staffix.api.msg.MessageType;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.function.BiPredicate;
 
 /**
  * Settings for a message logger, resolved through the {@link org.lolaf.staffix.api.Factory} SPI.
@@ -41,15 +41,17 @@ public interface FixMessagesLoggerSettings extends InstanceProvider<FixMessagesL
     Duration DEFAULT_ALERT_CLEAR_DELAY = Duration.ofSeconds(30);
 
     /**
-     * The obfuscators applied to each logged message. They run on the session's thread, so add to the message
+     * Names the obfuscators applied to each logged message. They run on the session's thread, so add to the message
      * path, unless the session goes through the async messages pipeline.
      */
-    List<LogObfuscator> getLogObfuscators();
+    List<ObjectRef<LogObfuscator>> getLogObfuscators();
 
     /**
-     * Returns true for a message that is not logged.
+     * Names what chooses the messages that are not logged.
+     *
+     * @return null to log every message
      */
-    BiPredicate<MessageType, FixMessagesLogger.LogEventType> getMessageFilter();
+    @Nullable ObjectRef<LoggedMessageFilter> getMessageFilter();
 
     /**
      * Whether received messages are logged.

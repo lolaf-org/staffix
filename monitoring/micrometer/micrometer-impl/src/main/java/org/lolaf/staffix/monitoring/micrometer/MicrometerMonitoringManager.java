@@ -71,10 +71,16 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
     private final Map<FixSessionId, Gauge> destroyedSessionsStatus;
     private final List<FixMeterDescriptor> builtInMeters;
     private final Map<String, MicrometerMeters> engineMeters = new ConcurrentHashMap<>();
+    private final Optional<MeterRegistry> namedRegistry;
+    private final MeterRegistryConsumer startedConsumer;
+    private final MeterRegistryConsumer stoppingConsumer;
     private MeterRegistry meterRegistry;
 
-    public MicrometerMonitoringManager(MicrometerMonitoringManagerSettings settings) {
+    public MicrometerMonitoringManager(MicrometerMonitoringManagerSettings settings, ObjectRegistry objects) {
         this.settings = settings;
+        this.namedRegistry = objects.getOptional(settings.getMeterRegistry());
+        this.startedConsumer = objects.getOptional(settings.getStartedMeterRegistryConsumer()).orElse(MeterRegistryConsumer.NONE);
+        this.stoppingConsumer = objects.getOptional(settings.getStoppingMeterRegistryConsumer()).orElse(MeterRegistryConsumer.NONE);
         this.sessionMeters = new ConcurrentHashMap<>();
         this.destroyedSessionsStatus = new ConcurrentHashMap<>();
         this.builtInMeters = builtInMeters(settings);
@@ -122,7 +128,8 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        settings.getStoppingMeterRegistryConsumer().accept(meterRegistry);
+        stoppingConsumer.accept(meterRegistry);
+        closeMeterRegistry(meterRegistry);
         destroyedSessionsStatus.clear();
         engineMeters.values().forEach(MicrometerMeters::remove);
         engineMeters.clear();
@@ -130,8 +137,27 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
 
     @Override
     protected void startMe() throws StartStopException {
-        meterRegistry = settings.getMeterRegistrySupplier().get();
-        settings.getStartedMeterRegistryConsumer().accept(meterRegistry);
+        meterRegistry = openMeterRegistry();
+        startedConsumer.accept(meterRegistry);
+    }
+
+    /**
+     * Gives the registry to publish to, at each start.
+     *
+     * @return the registry the settings name
+     */
+    protected MeterRegistry openMeterRegistry() {
+        return namedRegistry.orElseThrow(() -> new IllegalStateException("Monitoring " + getInstanceId() + " names no meterRegistry"));
+    }
+
+    /**
+     * Releases the registry at each stop, after the stopping consumer. It does nothing here, as the registry belongs to
+     * the application.
+     *
+     * @param registry what {@link #openMeterRegistry()} gave
+     */
+    protected void closeMeterRegistry(MeterRegistry registry) {
+        // the application closes its own registry
     }
 
     /**
@@ -196,7 +222,7 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
 
         @Override
         public FixSessionsMonitoringManager newInstance(MicrometerMonitoringManagerSettings settings, ObjectRegistry objects) {
-            return new MicrometerMonitoringManager(settings);
+            return new MicrometerMonitoringManager(settings, objects);
         }
     }
 

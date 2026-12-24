@@ -338,7 +338,7 @@ public final class CfgToStaffix {
                     + " onAdminMessageEncoding (concepts.md)");
         }
         if (!bool(session, "PersistMessages", true)) {
-            report.code(session, "PersistMessages", "N", "in Java, the store's messageFilter `(type, message) -> true`;"
+            report.code(session, "PersistMessages", "N", "in Java, the store's messageFilter names a registered `(type, message) -> true`;"
                     + " with Spring, no equivalent");
         }
         for (String key : List.of("DataDictionary", "AppDataDictionary", "TransportDataDictionary")) {

@@ -26,6 +26,8 @@ import io.micrometer.core.instrument.step.StepRegistryConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
 import org.lolaf.staffix.api.monitoring.FixMonitoringAttributes;
@@ -91,9 +93,9 @@ class MicrometerMonitoringManagerTest {
         when(fixSession.getStatus()).thenReturn(FixSessionStatus.LOGGED_OUT_INSIDE_SESSION_TIME);
         settings = MicrometerMonitoringManagerSettings.builder()
                 .instanceId("test-instance")
-                .meterRegistrySupplier(() -> meterRegistry)
-                .startedMeterRegistryConsumer(mr -> registryStarted.set(true))
-                .stoppingMeterRegistryConsumer(mr -> registryStopped.set(true))
+                .meterRegistry(ObjectRef.of("registry", MeterRegistry.class))
+                .startedMeterRegistryConsumer(ObjectRef.of("started", MeterRegistryConsumer.class))
+                .stoppingMeterRegistryConsumer(ObjectRef.of("stopping", MeterRegistryConsumer.class))
                 .timerSetting("timer.with.no.histogram",
                         MicrometerMonitoringManagerSettings.TimerSettings.builder()
                                 .publishPercentileHistogram(false)
@@ -105,7 +107,11 @@ class MicrometerMonitoringManagerTest {
     }
 
     private MicrometerMonitoringManager createManager(MicrometerMonitoringManagerSettings settings) {
-        return new MicrometerMonitoringManager(settings);
+        MeterRegistryConsumer started = registry -> registryStarted.set(true);
+        MeterRegistryConsumer stopping = registry -> registryStopped.set(true);
+        MeterRegistryConsumer closing = MeterRegistry::close;
+        return new MicrometerMonitoringManager(settings, ObjectRegistry.of(Map.of("registry", meterRegistry,
+                "started", started, "stopping", stopping, "closing", closing)));
     }
 
     @Test
@@ -193,9 +199,9 @@ class MicrometerMonitoringManagerTest {
     }
 
     @Test
-    void appliesATimerSettingKeyedByAnotherInstanceOfTheSameMsgType() {
+    void appliesATimerSettingKeyedByMsgType() {
         MicrometerMonitoringManager manager = createManager(settings.toBuilder()
-                .builtInTimerSetting(MessageType.of("D", false), MicrometerMonitoringManagerSettings.TimerSettings.builder()
+                .builtInTimerSetting("D", MicrometerMonitoringManagerSettings.TimerSettings.builder()
                         .publishPercentileHistogram(false)
                         .histogramsPercentiles(List.of(0.75))
                         .build())
@@ -263,6 +269,13 @@ class MicrometerMonitoringManagerTest {
     }
 
     @Test
+    void refusesToStartWithoutARegistry() {
+        MicrometerMonitoringManager manager = createManager(MicrometerMonitoringManagerSettings.builder().instanceId("metrics").build());
+
+        assertThatThrownBy(manager::start).hasStackTraceContaining("Monitoring metrics names no meterRegistry");
+    }
+
+    @Test
     void theRegistryItIsGivenStaysOpenWhenItStops() {
         monitoringManager.start();
         monitoringManager.stop(Deadline.unlimited());
@@ -274,7 +287,7 @@ class MicrometerMonitoringManagerTest {
     void theFinalPublishOnCloseReportsADestroyedSessionLoggedOut() {
         RecordingStepMeterRegistry pushRegistry = new RecordingStepMeterRegistry();
         meterRegistry = pushRegistry;
-        monitoringManager = createManager(settings.toBuilder().stoppingMeterRegistryConsumer(MeterRegistry::close).build());
+        monitoringManager = createManager(settings.toBuilder().stoppingMeterRegistryConsumer(ObjectRef.of("closing", MeterRegistryConsumer.class)).build());
         when(fixSession.getStatus()).thenReturn(FixSessionStatus.LOGGED_IN);
         monitoringManager.start();
         FixSessionPlugin<?, ?> listener =
@@ -843,11 +856,11 @@ class MicrometerMonitoringManagerTest {
 
         MicrometerMonitoringManagerSettings settings = MicrometerMonitoringManagerSettings.builder()
                 .instanceId("test-instance")
-                .meterRegistrySupplier(() -> meterRegistry)
+                .meterRegistry(ObjectRef.of("registry", MeterRegistry.class))
                 .timerSetting("special.timer", customSettings)
                 .build();
 
-        MicrometerMonitoringManager customManager = new MicrometerMonitoringManager(settings);
+        MicrometerMonitoringManager customManager = createManager(settings);
         customManager.start();
 
         // When

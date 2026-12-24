@@ -15,8 +15,20 @@
  */
 package org.lolaf.staffix.stores.messages.memory;
 
+import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.stores.messages.testkit.AbstractMessagesStoreTest;
+
+import java.nio.ByteBuffer;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * Test class for {@link MemoryMessagesStore} using the generic test kit.
@@ -27,6 +39,17 @@ class TestMemoryMessagesStore extends AbstractMessagesStoreTest {
     protected FixMessagesStore createStore() {
         return new MemoryMessagesStore(MemoryMessageStoreSettings.builder()
                 .useDirectMemory(false)
-                .build());
+                .build(), ObjectRegistry.empty());
+    }
+
+    @Test
+    void theNamedFilterChoosesWhatIsNotStored() {
+        StoredMessageFilter adminMessages = (messageType, message) -> messageType.isAdmin();
+        FixMessagesStore store = MemoryMessageStoreSettings.builder()
+                .messageFilter(ObjectRef.of("admin", StoredMessageFilter.class))
+                .build().instance(ObjectRegistry.of(Map.of("admin", adminMessages)));
+
+        assertThat(store.getStore(sessionId, mock(Probes.class)).filter(MessageType.of("0", true), ByteBuffer.allocate(0))).isTrue();
+        assertThat(store.getStore(sessionId, mock(Probes.class)).filter(MessageType.of("D", false), ByteBuffer.allocate(0))).isFalse();
     }
 }

@@ -21,9 +21,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.lolaf.ringos.idling.BackoffIdleStrategy;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.logging.VoidMessageLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
@@ -32,6 +37,10 @@ import org.lolaf.staffix.stores.messages.testkit.AllocatedBytes;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -179,9 +188,35 @@ class TestAsyncMessagesPipeline {
     }
 
     @Test
+    void theNamedObjectsMakeTheThreadsAndTuneTheQueue() {
+        List<String> configured = new CopyOnWriteArrayList<>();
+        ThreadFactory threads = task -> new Thread(task, "named");
+        ThreadFactory counting = task -> {
+            configured.add("thread");
+            return threads.newThread(task);
+        };
+        QueueConfigurer configurer = (sessionId, queue) -> configured.add("queue " + sessionId.getName());
+        IdleStrategyFactory idling = () -> {
+            configured.add("idling");
+            return new BackoffIdleStrategy();
+        };
+        fixture.objects = ObjectRegistry.of(Map.of("threads", counting, "configurer", configurer, "idling", idling));
+
+        fixture.start(fixture.settings()
+                .threadFactory(ObjectRef.of("threads", ThreadFactory.class))
+                .queue(AsyncQueueSettings.builder().directory(fixture.queueDirectory)
+                        .builderConfigurer(ObjectRef.of("configurer", QueueConfigurer.class)).build())
+                .storeReader(StoreReaderSettings.builder().readerThreadsIdleStrategy(ObjectRef.of("idling", IdleStrategyFactory.class)).build())
+                .build());
+
+        assertThat(configured).contains("thread", "queue test").containsOnlyOnce("idling");
+    }
+
+    @Test
     void whatTheLoggerFiltersIsStoredAllTheSame() {
-        when(fixture.context.getLoggerSettings().getMessageFilter())
-                .thenReturn((messageType, eventType) -> messageType == ORDER && eventType == LogEventType.OUTGOING_MSG);
+        LoggedMessageFilter sentOrders = (messageType, eventType) -> messageType == ORDER && eventType == LogEventType.OUTGOING_MSG;
+        fixture.objects = ObjectRegistry.of(Map.of("sent-orders", sentOrders));
+        when(fixture.context.getLoggerSettings().getMessageFilter()).thenReturn(ObjectRef.of("sent-orders", LoggedMessageFilter.class));
         fixture.start();
 
         fixture.pipeline.getOutgoing().afterWrite(ORDER, 1, message("sent"));

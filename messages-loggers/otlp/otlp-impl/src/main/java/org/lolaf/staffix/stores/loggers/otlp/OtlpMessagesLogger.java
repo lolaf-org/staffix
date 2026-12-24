@@ -24,6 +24,7 @@ import io.opentelemetry.proto.resource.v1.Resource;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
@@ -42,6 +43,7 @@ import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.collections.IndexableMap;
+import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.stores.loggers.core.AbstractLogger;
 import org.lolaf.staffix.stores.loggers.core.MessagesCoreBatchingLogger;
 
@@ -64,19 +66,17 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
 
     static final String OTLP_CONNECTOR_STATE_TEST_LOG = "OTLP messages logger connection state evaluation test log";
     private final OtlpMessagesLoggerSettings settings;
+    private final ObjectRegistry objects;
     private final ScheduledExecutorService logsFlushingExecutorService;
     private final boolean embeddedExecutor;
 
-    protected OtlpMessagesLogger(OtlpMessagesLoggerSettings settings) {
-        super(settings);
+    protected OtlpMessagesLogger(OtlpMessagesLoggerSettings settings, ObjectRegistry objects) {
+        super(settings, objects);
         this.settings = settings;
-        if (settings.getLogsFlushingExecutorService() == null) {
-            logsFlushingExecutorService = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("otlp-logs-publisher"));
-            embeddedExecutor = true;
-        } else {
-            embeddedExecutor = false;
-            logsFlushingExecutorService = settings.getLogsFlushingExecutorService();
-        }
+        this.objects = objects;
+        this.embeddedExecutor = settings.getLogsFlushingExecutorService() == null;
+        this.logsFlushingExecutorService = objects.getOptional(settings.getLogsFlushingExecutorService())
+                .orElseGet(() -> Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("otlp-logs-publisher")));
     }
 
     @Override
@@ -93,7 +93,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
 
     @Override
     public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
-        return new LoggerImpl(settings, fixSessionId, messageTypeRegistry, logsFlushingExecutorService, fixEngineId, fixInstanceId);
+        return new LoggerImpl(settings, objects, fixSessionId, messageTypeRegistry, logsFlushingExecutorService, fixEngineId, fixInstanceId);
     }
 
     private static class LoggerImpl extends AbstractLogger implements BatchingLogger {
@@ -134,7 +134,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         private long logsDroppedSinceFailing;
         private boolean failing;
 
-        public LoggerImpl(OtlpMessagesLoggerSettings settings, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry,
+        public LoggerImpl(OtlpMessagesLoggerSettings settings, ObjectRegistry objects, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry,
                           ScheduledExecutorService logsFlushingExecutorService, String fixEngineId, String fixInstanceId) {
             super(settings, fixSessionId);
             this.fixEngineId = fixEngineId;
@@ -153,10 +153,10 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
                             + " the JDK client cannot serve gRPC at all.");
                 }
                 this.transport = new GrpcLogsTransport(
-                        settings.getGrpcSenderFactory().apply(settings.getGrpcSenderSettings().toBuilder()
+                        objects.get(settings.getGrpcSenderFactory()).newSender(settings.getGrpcSenderSettings().toBuilder()
                                 .endpointUrl(otlpEndpoint)
                                 .fullMethodName(LOGS_SERVICE_EXPORT_METHOD)
-                                .build()),
+                                .build(), objects),
                         otlpEndpoint, LOGS_SERVICE_EXPORT_METHOD);
             } else {
                 String otlpEndpointString = settings.getOtlpEndpointUrl();
@@ -165,10 +165,10 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
                 }
                 this.otlpEndpoint = otlpEndpointString;
                 this.transport = new HttpLogsTransport(
-                        settings.getHttpSenderFactory().apply(settings.getHttpSenderSettings().toBuilder()
+                        objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new).newSender(settings.getHttpSenderSettings().toBuilder()
                                 .endpointUrl(otlpEndpoint)
                                 .contentType(PROTOBUF_CONTENT_TYPE)
-                                .build()),
+                                .build(), objects),
                         otlpEndpoint);
             }
             this.outputBuffer = new FastByteArrayOutputStream(2048);
@@ -193,7 +193,8 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
                             .setValue(AnyValue.newBuilder().setStringValue(mt.code()).build())
                             .build()));
             this.logsFlushingExecutorService = logsFlushingExecutorService;
-            this.batchedLogsFullIdleStrategy = settings.getLogsRecordsFullIdleStrategy().get();
+            this.batchedLogsFullIdleStrategy = objects.getOptional(settings.getLogsRecordsFullIdleStrategy())
+                    .orElse(BackoffIdleStrategy::new).newIdleStrategy();
             this.fieldDelimiterReplacementChar = settings.getFixMessageFieldsDelimiter() == null ? CoreFields.FIELD_SEPARATOR_BYTE : (byte) settings.getFixMessageFieldsDelimiter().charValue();
         }
 
@@ -487,7 +488,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
 
         @Override
         public FixMessagesLogger newInstance(OtlpMessagesLoggerSettings settings, ObjectRegistry objects) {
-            return new OtlpMessagesLogger(settings);
+            return new OtlpMessagesLogger(settings, objects);
         }
 
         @Override

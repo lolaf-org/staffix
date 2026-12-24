@@ -17,12 +17,11 @@ package org.lolaf.staffix.pipeline.async;
 
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
 
 /**
  * Queues the sequence number expected next, then replicates it.
@@ -32,7 +31,7 @@ final class ReplicatedAsyncIncomingMessagesPipeline extends AsyncIncomingMessage
     private final SessionReplication replication;
 
     ReplicatedAsyncIncomingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                            BiPredicate<MessageType, LogEventType> loggerFilter, SessionReplication replication) {
+                                            LoggedMessageFilter loggerFilter, SessionReplication replication) {
         super(store, queue, logger, loggerFilter);
         this.replication = replication;
     }

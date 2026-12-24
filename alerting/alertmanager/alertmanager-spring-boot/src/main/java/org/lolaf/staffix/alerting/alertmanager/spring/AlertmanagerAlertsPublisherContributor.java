@@ -17,17 +17,14 @@ package org.lolaf.staffix.alerting.alertmanager.spring;
 
 import org.lolaf.staffix.alerting.alertmanager.AlertmanagerAlertsPublisherSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
-import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixAlertsPublisherSettingsContributor;
-import org.springframework.boot.ssl.SslBundles;
-import org.springframework.context.ApplicationContext;
 
 import java.net.Authenticator;
 import java.net.ProxySelector;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Contributes the Alertmanager alerts publisher's settings to the engine being built, so a session can name it in
@@ -38,16 +35,9 @@ public class AlertmanagerAlertsPublisherContributor implements FixAlertsPublishe
     private static final String PREFIX = "staffix.alerts-publishers-alertmanager.instances.";
 
     private final AlertmanagerAlertsPublisherProps props;
-    private final ApplicationContext ctx;
-    private final SslBundles sslBundles;
 
-    /**
-     * @param sslBundles resolves the instances' SSL bundles; may be null when none is set
-     */
-    public AlertmanagerAlertsPublisherContributor(AlertmanagerAlertsPublisherProps props, ApplicationContext ctx, SslBundles sslBundles) {
+    public AlertmanagerAlertsPublisherContributor(AlertmanagerAlertsPublisherProps props) {
         this.props = props;
-        this.ctx = ctx;
-        this.sslBundles = sslBundles;
     }
 
     @Override
@@ -68,27 +58,19 @@ public class AlertmanagerAlertsPublisherContributor implements FixAlertsPublishe
                 .instanceId(mapKey)
                 .alertmanagerUrls(p.getUrls())
                 .staticLabels(p.getStaticLabels())
-                .httpSenderSettings(httpSenderSettings(p, path));
+                .httpSenderSettings(httpSenderSettings(p));
         if (p.getResendInterval() != null) b.resendInterval(p.getResendInterval());
-        BeanRef.<Function<HttpSenderSettings, HttpSender>>resolveOptional(ctx, p.getHttpSenderFactoryBean(), Function.class, path + ".http-sender-factory-bean")
-                .ifPresent(b::httpSenderFactory);
+        BeanRef.optional(p.getHttpSenderFactoryBean(), HttpSenderFactory.class).ifPresent(b::httpSenderFactory);
         return b.build();
     }
 
-    private HttpSenderSettings httpSenderSettings(AlertmanagerAlertsPublisherEntryProps p, String path) {
+    private static HttpSenderSettings httpSenderSettings(AlertmanagerAlertsPublisherEntryProps p) {
         HttpSenderSettings.HttpSenderSettingsBuilder http = HttpSenderSettings.builder().headers(p.getHeaders());
         if (p.getConnectTimeout() != null) http.connectTimeout(p.getConnectTimeout());
         if (p.getRequestTimeout() != null) http.requestTimeout(p.getRequestTimeout());
-        if (p.getSslBundle() != null) {
-            if (sslBundles == null) {
-                throw new IllegalStateException(path + ".ssl-bundle is set but no SSL bundles are configured");
-            }
-            http.sslContext(sslBundles.getBundle(p.getSslBundle()).createSslContext());
-        }
-        BeanRef.<ProxySelector>resolveOptional(ctx, p.getProxySelectorBean(), ProxySelector.class, path + ".proxy-selector-bean")
-                .ifPresent(http::proxySelector);
-        BeanRef.<Authenticator>resolveOptional(ctx, p.getAuthenticatorBean(), Authenticator.class, path + ".authenticator-bean")
-                .ifPresent(http::authenticator);
+        BeanRef.sslBundle(p.getSslBundle()).ifPresent(http::sslContext);
+        BeanRef.optional(p.getProxySelectorBean(), ProxySelector.class).ifPresent(http::proxySelector);
+        BeanRef.optional(p.getAuthenticatorBean(), Authenticator.class).ifPresent(http::authenticator);
         return http.build();
     }
 }

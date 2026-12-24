@@ -17,28 +17,42 @@ package org.lolaf.staffix.impl;
 
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Refuses components whose settings break the constraints they declare, before any is created.
+ * Refuses components whose settings break the constraints they declare or name an object that is not registered, before any
+ * is created.
  */
 @UtilityClass
 class ComponentsSettingsValidator {
 
     /**
-     * @throws IllegalArgumentException naming every setting that breaks a constraint, not only the first
+     * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validate(Collection<? extends InstanceProvider<?>> componentsSettings) {
-        List<String> violations = componentsSettings.stream()
-                .flatMap(settings -> SettingsConstraints.violations(settings).stream()
-                        .map(violation -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + violation))
+    static void validate(Collection<? extends InstanceProvider<?>> componentsSettings, ObjectRegistry objects) {
+        List<String> refused = componentsSettings.stream()
+                .flatMap(settings -> Stream.concat(SettingsConstraints.violations(settings).stream(), missingObjects(settings, objects))
+                        .map(reason -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + reason))
                 .collect(Collectors.toList());
-        if (!violations.isEmpty()) {
-            throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", violations));
+        if (!refused.isEmpty()) {
+            throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", refused));
         }
+    }
+
+    private static Stream<String> missingObjects(InstanceProvider<?> settings, ObjectRegistry objects) {
+        return SettingsConstraints.references(settings).entrySet().stream().flatMap(reference -> {
+            try {
+                objects.get(reference.getValue());
+                return Stream.empty();
+            } catch (IllegalArgumentException e) {
+                return Stream.of(reference.getKey() + ": " + e.getMessage());
+            }
+        });
     }
 }

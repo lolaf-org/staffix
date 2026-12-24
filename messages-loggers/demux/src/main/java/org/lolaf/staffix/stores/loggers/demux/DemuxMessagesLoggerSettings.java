@@ -20,7 +20,8 @@ import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.NotEmpty;
 
 import java.util.List;
 
@@ -32,7 +33,11 @@ import java.util.List;
 @SuperBuilder(toBuilder = true)
 public class DemuxMessagesLoggerSettings extends AbstractFixMessageLoggerSettings {
 
+    /**
+     * The loggers every message goes to, which this logger creates, starts and stops. Their instance ids are not used.
+     */
+    @NotEmpty
     @Singular
-    List<FixMessagesLogger> demuxedLoggers;
+    private final List<FixMessagesLoggerSettings> demuxedLoggers;
 
 }

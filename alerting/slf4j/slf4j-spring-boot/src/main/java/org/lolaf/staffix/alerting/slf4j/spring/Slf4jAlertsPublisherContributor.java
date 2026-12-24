@@ -15,15 +15,13 @@
  */
 package org.lolaf.staffix.alerting.slf4j.spring;
 
+import org.lolaf.staffix.alerting.slf4j.ScopeLoggerNaming;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
-import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixAlertsPublisherSettingsContributor;
-import org.springframework.context.ApplicationContext;
 
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Contributes the SLF4J alerts publisher's settings to the engine being built, so a session can name it in
@@ -32,11 +30,9 @@ import java.util.function.Function;
 public class Slf4jAlertsPublisherContributor implements FixAlertsPublisherSettingsContributor {
 
     private final Slf4jAlertsPublisherProps props;
-    private final ApplicationContext ctx;
 
-    public Slf4jAlertsPublisherContributor(Slf4jAlertsPublisherProps props, ApplicationContext ctx) {
+    public Slf4jAlertsPublisherContributor(Slf4jAlertsPublisherProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
@@ -53,9 +49,7 @@ public class Slf4jAlertsPublisherContributor implements FixAlertsPublisherSettin
         Slf4jAlertsPublisherSettings.Slf4jAlertsPublisherSettingsBuilder<?, ?> b = Slf4jAlertsPublisherSettings.builder()
                 .instanceId(mapKey);
         if (p.getUseMDC() != null) b.useMDC(p.getUseMDC());
-        BeanRef.<Function<ProbeScope, String>>resolveOptional(ctx, p.getLoggerNameForScopeBean(), Function.class,
-                        "staffix.alerts-publishers-slf4j.instances." + mapKey + ".logger-name-for-scope-bean")
-                .ifPresent(b::loggerNameForScope);
+        BeanRef.optional(p.getLoggerNameForScopeBean(), ScopeLoggerNaming.class).ifPresent(b::loggerNameForScope);
         return b.build();
     }
 }

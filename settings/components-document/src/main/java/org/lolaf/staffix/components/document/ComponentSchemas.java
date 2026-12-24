@@ -91,13 +91,20 @@ class ComponentSchemas {
         }
         List<String> names = new ArrayList<>();
         properties.fieldNames().forEachRemaining(names::add);
-        names.forEach(name -> properties.set(name, setting((ObjectNode) properties.get(name), types, placeholders)));
+        for (String name : names) {
+            ObjectNode setting = (ObjectNode) properties.get(name);
+            if (setting.has(JAVA_TYPE) && !setting.has(KIND)) {
+                properties.remove(name);
+            } else {
+                properties.set(name, setting(setting, types, placeholders));
+            }
+        }
         object.put("additionalProperties", false);
     }
 
     private static ObjectNode setting(ObjectNode setting, ComponentTypes types, boolean placeholders) {
         if (setting.has(JAVA_TYPE)) {
-            return setting.has(KIND) ? nestedComponent(setting, types) : reference(setting);
+            return nestedComponent(setting, types);
         }
         for (String nested : List.of("items", "additionalProperties")) {
             if (setting.get(nested) instanceof ObjectNode) {
@@ -105,14 +112,6 @@ class ComponentSchemas {
             }
         }
         return placeholders && isWidenableScalar(setting) ? withPlaceholder(setting) : setting;
-    }
-
-    private static ObjectNode reference(ObjectNode setting) {
-        setting.put(TYPE, "object").put("additionalProperties", false);
-        setting.putArray(REQUIRED).add(ComponentDocuments.REF);
-        setting.putObject(PROPERTIES).putObject(ComponentDocuments.REF).put(TYPE, STRING).put("minLength", 1)
-                .put("description", "The name of an object registered on the engine");
-        return setting;
     }
 
     private static ObjectNode nestedComponent(ObjectNode setting, ComponentTypes types) {
