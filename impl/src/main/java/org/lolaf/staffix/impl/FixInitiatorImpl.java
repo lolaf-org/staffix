@@ -249,6 +249,13 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             log.info("Starting initiator for FIX session {}", fixSessionSettings.getFixSessionId());
             checkNoBackupHasStoredSettings(fixInitiatorBuilder, fixSessionsSettingsStores);
             startInitiatorResources();
+            readMainSettings();
+            if (mainSettings == null) {
+                log.warn("Started initiator for FIX session {}, whose settings were removed from its store: it connects once they are added back",
+                        fixSessionSettings.getFixSessionId());
+                startedUnderLock = true;
+                return;
+            }
             if (!engineActive.getAsBoolean()) {
                 log.info("Started initiator for FIX session {} on an engine that does not lead: it connects once the engine leads",
                         fixSessionSettings.getFixSessionId());
@@ -305,6 +312,13 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
         }
         messageExecutorsRuntime.start();
         fixSessionsSettingsStores.forEach(store -> store.register(this));
+    }
+
+    private void readMainSettings() {
+        mainSettings = findSettings(fixInitiatorBuilder.getMainTarget().getFixSessionId(), fixSessionsSettingsStores).orElse(null);
+        if (mainSettings != null) {
+            fixSessionSettings = settingsOf(activeFixInitiatorTarget);
+        }
     }
 
     private void startTarget() {
@@ -459,7 +473,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
     @Override
     public void onAddedSession(FixSessionSettings settings) {
         synchronized (lifecycleLock) {
-            // the main target's settings are resolved at build time, so an add is a re-add of a removed one
+            // the main target's settings are required at build time, so an add is a re-add of a removed one
             if (isMain(settings)) {
                 mainSettings = settings;
                 fixSessionSettings = settingsOf(activeFixInitiatorTarget);

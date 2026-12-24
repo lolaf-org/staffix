@@ -119,6 +119,9 @@ could mean.
 
 ### Fixed
 
+- **An initiator starts on its session's current settings.** Settings changed after the initiator was created but before
+  its start, or while it was stopped, were ignored, and it connected on the old ones. A session removed meanwhile still
+  connected; the initiator now starts without it, logs a warning, and connects once the session is added back.
 - **High availability: a follower catching up no longer misses a message sent meanwhile.** A follower connecting or
   reconnecting while a session was sending could be reported in sync without one of the messages sent, in any
   replication mode, most likely in the `SYNC` ones. After a failover that message was gap filled instead of sent again.

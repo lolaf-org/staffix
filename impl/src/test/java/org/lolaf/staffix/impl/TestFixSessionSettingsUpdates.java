@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
@@ -207,6 +208,36 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
                         .endTime(end)
                         .build())
                 .build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anInitiatorStartsOnTheSettingsItsStoreHoldsNow(boolean startedBefore) {
+        FixSessionSettings settings = getInitiatorFixSessionSettings().build();
+        if (startedBefore) {
+            fixInitiator.start().stop();
+        }
+
+        updateThroughTheAdminApi(ConnectorType.INITIATOR, settings.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build());
+        fixInitiator.start();
+
+        assertThat(((FixSessionImpl) fixInitiator.getSession()).getFixSessionSettings().getSendingTimeAccuracy()).isEqualTo(TimeUnit.SECONDS);
+        assertThat(adminApi(ConnectorType.INITIATOR).getManagedFixSessions()).containsExactly(fixInitiator.getSession());
+    }
+
+    @Test
+    void anInitiatorWhoseSessionWasRemovedBeforeItsStartRunsOnceItIsAddedBack() {
+        FixSessionSettings settings = getInitiatorFixSessionSettings().build();
+        AdminApi admin = adminApi(ConnectorType.INITIATOR);
+        String store = admin.findFixSessionsSettingsStore(settings.getFixSessionId(), settings.getFixSessionType()).orElseThrow();
+        admin.removeFixSessionSettings(settings.getFixSessionId(), settings.getFixSessionType());
+
+        fixInitiator.start();
+        assertThat(fixInitiator.isStarted()).isTrue();
+        assertThat(fixInitiator.getSession()).isNull();
+
+        admin.addFixSessionSettings(store, settings);
+        assertThat(fixInitiator.getSession().getFixSessionId()).isEqualTo(settings.getFixSessionId());
     }
 
     @ParameterizedTest
