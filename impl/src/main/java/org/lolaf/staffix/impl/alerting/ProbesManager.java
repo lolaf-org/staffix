@@ -31,10 +31,12 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -106,6 +108,24 @@ public final class ProbesManager extends Startable.SimpleStartable<ProbesManager
             current.execute(() -> evaluation.clearAll(clock.millis()));
         } catch (RejectedExecutionException stopping) {
             log.debug("Probes of {} not cleared, the probes manager of {} is stopping", probes.getScope(), source);
+        }
+    }
+
+    /**
+     * Waits for the probes thread to be done with the scopes unregistered so far, their alerts cleared.
+     */
+    public void awaitQueuedTasks(Deadline deadline) {
+        ScheduledExecutorService current = scheduler;
+        if (current == null) {
+            return;
+        }
+        try {
+            current.submit(() -> {
+            }).get(Math.max(1L, deadline.getRemainingTime().toMillis()), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (RejectedExecutionException | ExecutionException | TimeoutException e) {
+            log.warn("Probes thread of {} still busy or stopped while waiting for the alerts it clears", source, e);
         }
     }
 

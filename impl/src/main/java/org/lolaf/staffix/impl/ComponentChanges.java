@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.impl;
 
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.InstanceIdSupplier;
@@ -23,16 +24,22 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.impl.alerting.ProbesImpl;
+import org.lolaf.staffix.impl.alerting.ProbesManager;
 
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Adds components to a running engine and removes them, in the engine and in the store that holds each. The caller keeps
- * the settings of the sessions from changing meanwhile.
+ * Adds components to a running engine, replaces and removes them, in the engine and in the store that holds each. The
+ * caller keeps the settings of the sessions from changing meanwhile, and moves the sessions to a new component.
  */
 @Slf4j
 final class ComponentChanges {
@@ -43,12 +50,15 @@ final class ComponentChanges {
     private final List<ComponentRegistry<?, ?>> registries;
     private final ComponentUsageTracker usageTracker;
     private final ObjectRegistry objects;
+    private final ProbesManager probesManager;
 
-    ComponentChanges(List<ComponentsStore> stores, List<ComponentRegistry<?, ?>> registries, ComponentUsageTracker usageTracker, ObjectRegistry objects) {
+    ComponentChanges(List<ComponentsStore> stores, List<ComponentRegistry<?, ?>> registries, ComponentUsageTracker usageTracker,
+                     ObjectRegistry objects, ProbesManager probesManager) {
         this.stores = stores;
         this.registries = registries;
         this.usageTracker = usageTracker;
         this.objects = objects;
+        this.probesManager = probesManager;
     }
 
     private static String describe(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
@@ -67,42 +77,114 @@ final class ComponentChanges {
                         + stores.stream().map(ComponentsStore::getInstanceId).collect(Collectors.toList())));
     }
 
-    void add(String storeInstanceId, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+    /**
+     * @return the sessions to move to the new component: those naming it, which ran without one or on the engine's own
+     */
+    List<FixSessionSettings> add(String storeInstanceId, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         ComponentsStore store = store(storeInstanceId);
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(definition.getSettings()), objects);
-        requireUnused(registry, definition);
-        add(registry, store, definition, sessions);
+        if (registry.find(definition).isPresent()) {
+            throw new IllegalStateException("The engine already has " + describe(registry, definition));
+        }
+        List<FixSessionSettings> toMove = add(registry, store, definition, sessions);
         log.info("Added {} to components store '{}'", describe(registry, definition), storeInstanceId);
+        return toMove;
     }
 
-    /**
-     * Started before it is saved, so one that does not work is neither in the engine nor in its store.
-     */
-    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> void add(
+    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> List<FixSessionSettings> add(
             ComponentRegistry<T, S> registry, ComponentsStore store, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         T component = registry.create(definition, objects);
         if (registry.isEmpty()) {
             requireEveryChoiceIs(component, registry, definition, sessions);
         }
+        startAndSave(component, store, definition, () -> {
+        });
+        registry.add(component, new StoredComponent(definition, store.getInstanceId()));
+        return registry.sessionsNaming(component, sessions);
+    }
+
+    /**
+     * Started before it is saved, so one that does not work is neither in the engine nor in its store.
+     */
+    private static void startAndSave(InstanceIdSupplier component, ComponentsStore store, ComponentDefinition definition, Runnable checkOnceStarted) {
         ComponentRegistry.start(component);
         try {
+            checkOnceStarted.run();
             store.save(definition);
         } catch (RuntimeException notSaved) {
             ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
             throw notSaved;
         }
-        registry.add(component, new StoredComponent(definition, store.getInstanceId()));
     }
 
-    private static void requireUnused(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
-        if (registry.find(definition).isPresent()) {
-            throw new IllegalStateException("The engine already has " + describe(registry, definition));
+    /**
+     * Swaps a component for a new one of the same kind and id. The sessions keep the old one until they are moved.
+     *
+     * @param acceptMessagesLoss whether a message store may be replaced by one storing elsewhere
+     */
+    Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, Collection<FixSessionSettings> sessions) {
+        ComponentRegistry<?, ?> registry = registryOf(definition);
+        ComponentsSettingsValidator.validate(List.of(definition.getSettings()), objects);
+        return replace(registry, definition, acceptMessagesLoss, sessions);
+    }
+
+    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> Replacement replace(
+            ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, Collection<FixSessionSettings> sessions) {
+        String name = describe(registry, definition);
+        T old = find(registry, definition);
+        List<String> engineParts = registry.engineChoicesOf(old);
+        if (!engineParts.isEmpty()) {
+            throw new IllegalStateException("Cannot replace " + name + " while the engine runs, which these use until it stops: " + engineParts);
         }
-        if (registry.isBuiltIn(definition.getSettings().getInstanceId())) {
-            throw new IllegalStateException("The engine provides " + describe(registry, definition)
-                    + " itself: give the new one another id");
+        List<FixSessionSettings> toMove = registry.sessionsNaming(old, sessions);
+        ComponentsStore store = storeOf(registry, definition);
+        T component = registry.create(definition, objects);
+        startAndSave(component, store, definition, () -> {
+            if (!acceptMessagesLoss && old instanceof FixMessagesStore && !toMove.isEmpty()) {
+                requireSameStorage((FixMessagesStore) old, (FixMessagesStore) component, name, toMove);
+            }
+        });
+        registry.replace(old, component, new StoredComponent(definition, store.getInstanceId()));
+        log.info("Replaced {}", name);
+        return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
+    }
+
+    private static void requireSameStorage(FixMessagesStore old, FixMessagesStore replacement, String name, List<FixSessionSettings> sessions) {
+        FixSessionId anySession = sessions.get(0).getFixSessionId();
+        Optional<String> storage = storageOf(old, anySession);
+        if (storage.isEmpty() || !storage.equals(storageOf(replacement, anySession))) {
+            throw new IllegalStateException("Replacing " + name + " may lose the stored messages and sequence numbers of its sessions, as the"
+                    + " new one does not store in a place known to be the same. Accept the loss to replace it all the same. Its sessions: "
+                    + sessions.stream().map(session -> session.getFixSessionId().getQualifiedName()).sorted().collect(Collectors.toList()));
         }
+    }
+
+    private static Optional<String> storageOf(FixMessagesStore store, FixSessionId fixSessionId) {
+        return store.getStore(fixSessionId, new ProbesImpl(FixSessionProbeScope.of(fixSessionId))).getStorageIdentity();
+    }
+
+    /**
+     * Not on the thread ending the last use, which may be an IO thread. The probes thread first, as it may still have an
+     * alert to clear with the component.
+     */
+    private <T extends InstanceIdSupplier> void stopInBackground(ComponentRegistry<T, ?> registry, T old, String name) {
+        Thread stopping = new Thread(() -> {
+            Deadline deadline = Deadline.of(STOP_TIMEOUT);
+            probesManager.awaitQueuedTasks(deadline);
+            try {
+                registry.stopReplaced(old, deadline);
+                log.info("Stopped the {} that was replaced, as no session uses it any more", name);
+            } catch (RuntimeException e) {
+                log.error("The {} that was replaced failed to stop", name, e);
+            }
+        }, "staffix-stop-replaced-" + old.getInstanceId());
+        stopping.setDaemon(true);
+        stopping.start();
+    }
+
+    private static <T extends InstanceIdSupplier> T find(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
+        return registry.find(definition).orElseThrow(() -> new IllegalArgumentException("The engine has no " + describe(registry, definition)));
     }
 
     /**
@@ -125,7 +207,7 @@ final class ComponentChanges {
     private <T extends InstanceIdSupplier> void remove(ComponentRegistry<T, ?> registry, ComponentDefinition definition,
                                                        Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
-        T component = registry.find(definition).orElseThrow(() -> new IllegalArgumentException("The engine has no " + name));
+        T component = find(registry, definition);
         List<String> namedBy = registry.namedBy(component, sessions);
         if (!namedBy.isEmpty()) {
             throw new IllegalStateException("Cannot remove " + name + ", which these name: " + namedBy);
@@ -157,9 +239,11 @@ final class ComponentChanges {
                 .orElseThrow();
     }
 
-    private static void stopRemoved(InstanceIdSupplier component, String name) {
+    private void stopRemoved(InstanceIdSupplier component, String name) {
+        Deadline deadline = Deadline.of(STOP_TIMEOUT);
+        probesManager.awaitQueuedTasks(deadline);
         try {
-            ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
+            ComponentRegistry.stop(component, deadline);
             log.info("Removed {}", name);
         } catch (RuntimeException e) {
             log.error("Removed {}, which failed to stop", name, e);
@@ -172,5 +256,21 @@ final class ComponentChanges {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("A components store cannot hold "
                         + definition.getSettings().getClass().getName()));
+    }
+
+    /**
+     * What is left to do once a component is swapped.
+     */
+    @Value
+    static class Replacement {
+
+        /**
+         * The sessions to move to the new component.
+         */
+        List<FixSessionSettings> sessions;
+        /**
+         * Run once each session was told to move, when none can start on the old one any more.
+         */
+        Runnable stopOldOnceUnused;
     }
 }

@@ -592,6 +592,11 @@ class JmxAdminApiTest {
         }
 
         @Override
+        public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void removeComponent(ComponentDefinition component) {
             throw new UnsupportedOperationException();
         }

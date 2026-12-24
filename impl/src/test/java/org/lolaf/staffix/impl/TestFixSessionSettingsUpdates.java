@@ -32,14 +32,18 @@ import org.lolaf.staffix.api.session.FixSessionStatus;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 import org.lolaf.staffix.tests.FixMessageFields;
 import org.lolaf.staffix.tests.TestingClock;
+import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
+import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
+import org.lolaf.staffix.tests.TestingLogger;
 
 import java.time.Duration;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -244,10 +248,8 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     @MethodSource("initiatorOrAcceptorParams")
     void theComponentsALiveSessionLeavesAreRemovableOnlyOnceItHasLeftThem(ConnectorType connectorType) {
         AtomicBoolean stopped = new AtomicBoolean();
-        InstanceProvider<?> old = TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
-                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore()).build();
-        ComponentDefinition component = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
-        doReturn(old).when(component).getSettings();
+        ComponentDefinition component = definition(TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
+                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore()).build());
         AdminApi admin = adminApi(connectorType);
         admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), component);
         logonClient();
@@ -265,6 +267,95 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         admin.updateFixSessionSettings(id, settings, true);
         admin.removeComponent(component);
         assertThat(stopped).isTrue();
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void aLiveSessionMovesToAReplacedComponentWhenItNextConnects(ConnectorType connectorType) {
+        LoggerReplacement logger = new LoggerReplacement(connectorType);
+        logonClient();
+        FixSessionImpl liveSession = getFixSessionImpl(connectorType);
+
+        logger.replace(false);
+
+        assertThat(currentSession(connectorType, liveSession.getFixSessionId())).as("held, not restarted").isSameAs(liveSession);
+        assertThat(liveSession.hasPendingSettingsUpdate()).isTrue();
+        assertThat(liveSession.isLoggedIn()).isTrue();
+        assertThat(logger.oldStopped).isFalse();
+
+        liveSession.disconnect();
+
+        await().ignoreException(NoSuchElementException.class).untilAsserted(() -> assertThat(currentSession(connectorType, liveSession.getFixSessionId()).isLoggedIn()).isTrue());
+        assertThat(logger.replacement.getOutgoingMessages()).isNotEmpty();
+        await().untilTrue(logger.oldStopped);
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void aRestartMovesALiveSessionToAReplacedComponentAtOnce(ConnectorType connectorType) {
+        LoggerReplacement logger = new LoggerReplacement(connectorType);
+        logonClient();
+        FixSessionImpl liveSession = getFixSessionImpl(connectorType);
+
+        logger.replace(true);
+
+        assertThat(currentSession(connectorType, liveSession.getFixSessionId())).isNotSameAs(liveSession);
+        await().untilTrue(logger.oldStopped);
+        await().untilAsserted(() -> assertThat(logger.replacement.getOutgoingMessages()).isNotEmpty());
+    }
+
+    @Test
+    void aSessionThatIsNotConnectedMovesToAReplacedComponentAtOnce() {
+        LoggerReplacement logger = new LoggerReplacement(ConnectorType.ACCEPTOR);
+        fixAcceptor.start();
+        FixSession session = fixAcceptor.getSessions().iterator().next();
+
+        logger.replace(false);
+
+        assertThat(currentSession(ConnectorType.ACCEPTOR, session.getFixSessionId())).isNotSameAs(session);
+        await().untilTrue(logger.oldStopped);
+    }
+
+    @Test
+    void aSessionNamingAPublisherTheEngineDidNotHaveMovesToItOnceAdded() {
+        AdminApi admin = adminApi(ConnectorType.ACCEPTOR);
+        logonClient();
+        FixSessionImpl liveSession = getFixSessionImpl(ConnectorType.ACCEPTOR);
+        assertThat(liveSession.hasPendingSettingsUpdate()).isFalse();
+
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), definition(TestingFixAlertsPublisherSettings.builder().build()));
+
+        assertThat(liveSession.hasPendingSettingsUpdate()).isTrue();
+        assertThat(liveSession.isLoggedIn()).isTrue();
+    }
+
+    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+        ComponentDefinition definition = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
+        doReturn(settings).when(definition).getSettings();
+        return definition;
+    }
+
+    /**
+     * Replaces the logger of a side twice: the first time so that the one its sessions start on tells when it stops.
+     */
+    private class LoggerReplacement {
+
+        private final AdminApi admin;
+        private final AtomicBoolean oldStopped;
+        private final TestingLogger replacement;
+
+        private LoggerReplacement(ConnectorType connectorType) {
+            this.admin = adminApi(connectorType);
+            this.oldStopped = new AtomicBoolean();
+            this.replacement = new TestingLogger("REPLACEMENT");
+            admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder()
+                    .testingLogger(getLogger(connectorType)).onStop(() -> oldStopped.set(true)).build()), false, false);
+        }
+
+        private void replace(boolean restartLiveSessions) {
+            admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder().testingLogger(replacement).build()),
+                    restartLiveSessions, false);
+        }
     }
 
     /**

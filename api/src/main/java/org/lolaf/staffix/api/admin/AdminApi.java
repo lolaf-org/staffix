@@ -286,7 +286,9 @@ public interface AdminApi extends InstanceIdSupplier {
     boolean isComponentsStorePersistent(String instanceId);
 
     /**
-     * Creates and starts a component, then saves it to a components store. Sessions can name it from then on.
+     * Creates and starts a component, then saves it to a components store. Sessions can name it from then on. Those
+     * that already do ran without one, or on the engine's own {@code default} messages pipeline: they move to it as
+     * {@link #replaceComponent} describes, without a restart.
      *
      * @param componentsStoreInstanceId the store to save it to
      * @param component                 the component; its document, when it has one, is saved as it is, and without one the
@@ -297,6 +299,24 @@ public interface AdminApi extends InstanceIdSupplier {
      *                                  while sessions name another one, which adding this one would stop from being built
      */
     void addComponent(String componentsStoreInstanceId, ComponentDefinition component);
+
+    /**
+     * Replaces a component by another of the same kind and instance id, in the engine and in its components store. The new
+     * one is started and saved first, so the old one stays if that fails. As with changed session settings, a connected
+     * session moves to the new one when it next connects, the others at once. The old one stops once no session uses it.
+     *
+     * @param component           what replaces the component that {@linkplain ComponentDefinition#isSameComponent is the same};
+     *                            saved as {@link #addComponent} does
+     * @param restartLiveSessions true to restart the connected sessions on the new component now
+     * @param acceptMessagesLoss  true to replace a message store by one that does not store in the same place, whose sessions
+     *                            then start without their stored messages and sequence numbers
+     * @throws IllegalArgumentException if the engine has no such component, or the settings are invalid or name an object
+     *                                  that is not registered
+     * @throws IllegalStateException    if the engine is not started, if its high availability uses the component, or if
+     *                                  messages would be lost without {@code acceptMessagesLoss}. Also if a session failed to
+     *                                  restart on the new component, which is then in place all the same
+     */
+    void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss);
 
     /**
      * Removes a component from the engine and from its components store, and stops it.

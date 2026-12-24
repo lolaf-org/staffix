@@ -20,7 +20,9 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.stream.Collectors;
@@ -33,10 +35,12 @@ public final class ComponentUsageTracker {
 
     private final Set<Hold> holds;
     private final Set<Object> retired;
+    private final Map<Object, Runnable> onceUnused;
 
     ComponentUsageTracker() {
         this.holds = new HashSet<>();
         this.retired = Collections.newSetFromMap(new WeakHashMap<>());
+        this.onceUnused = new IdentityHashMap<>();
     }
 
     /**
@@ -69,6 +73,30 @@ public final class ComponentUsageTracker {
         retired.remove(component);
     }
 
+    /**
+     * Retires a component once nothing uses it.
+     *
+     * @param action run then, at once when nothing uses it now, else by the thread ending its last use
+     */
+    void retireOnceUnused(Object component, Runnable action) {
+        synchronized (this) {
+            if (!retire(component).isEmpty()) {
+                onceUnused.put(component, action);
+                return;
+            }
+        }
+        action.run();
+    }
+
+    private synchronized List<Runnable> remove(Hold hold) {
+        holds.remove(hold);
+        return hold.components.stream()
+                .filter(onceUnused::containsKey)
+                .filter(component -> retire(component).isEmpty())
+                .map(onceUnused::remove)
+                .collect(Collectors.toList());
+    }
+
     private synchronized void acquire(Hold hold) {
         if (hold.components.stream().anyMatch(retired::contains)) {
             throw new IllegalStateException(hold.user + " uses a component that was just removed from the engine");
@@ -76,8 +104,8 @@ public final class ComponentUsageTracker {
         holds.add(hold);
     }
 
-    private synchronized void release(Hold hold) {
-        holds.remove(hold);
+    private void release(Hold hold) {
+        remove(hold).forEach(Runnable::run);
     }
 
     /**

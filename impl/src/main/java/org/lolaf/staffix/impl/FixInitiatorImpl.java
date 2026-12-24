@@ -28,11 +28,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi.ResetFixSessionMode;
 import org.lolaf.staffix.api.admin.FixInitiatorTargets;
-import org.lolaf.staffix.api.session.FixSession;
-import org.lolaf.staffix.api.session.FixSessionDesiredState;
-import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 
@@ -162,8 +158,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
 
     private FixSessionSettings settingsOf(FixInitiatorTarget target) {
         return target.getFixSessionId().equals(fixInitiatorBuilder.getMainTarget().getFixSessionId())
-                ? mainSettings
-                : mainSettings.toBuilder().fixSessionId(target.getFixSessionId()).build();
+                ? mainSettings : mainSettings.toBuilder().fixSessionId(target.getFixSessionId()).build();
     }
 
     @Override
@@ -519,6 +514,15 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
                 fixSession.markPendingSettingsUpdate();
             } else {
                 rebuildTarget("Rebuilt on updated settings");
+            }
+        }
+    }
+
+    @Override
+    public void refreshSessionComponents(FixSessionId fixSessionId) {
+        synchronized (lifecycleLock) {
+            if (targetRunning && mainSettings != null && mainSettings.getFixSessionId().equals(fixSessionId)) {
+                onUpdatedSession(mainSettings, mainSettings);
             }
         }
     }

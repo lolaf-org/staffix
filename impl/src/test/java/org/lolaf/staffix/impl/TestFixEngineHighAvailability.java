@@ -478,6 +478,8 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         EngineComponent publisher = component(admin, "alerts");
         assertThatThrownBy(() -> admin.removeComponent(publisher)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("component ha");
+        assertThatThrownBy(() -> admin.replaceComponent(publisher, true, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("component ha");
         assertThatThrownBy(() -> engine.probes("other", "elsewhere", () -> true)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> admin.getProbeStates(ComponentProbeScope.of("other"))).isInstanceOf(IllegalArgumentException.class);
     }

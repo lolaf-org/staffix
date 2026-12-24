@@ -78,11 +78,9 @@ class TestComponentRegistry {
 
         components.add(third, stored(settingsOf(third)));
         assertThat(components.find("third")).containsSame(third);
-        assertThat(components.isBuiltIn("third")).isFalse();
 
         components.remove(third);
         assertThat(components.find("third")).containsSame(builtIn);
-        assertThat(components.isBuiltIn("third")).isTrue();
     }
 
     @Test

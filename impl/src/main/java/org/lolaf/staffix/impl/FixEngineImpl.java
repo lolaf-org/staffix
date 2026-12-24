@@ -164,10 +164,10 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixAlertsPublishers = new ComponentRegistry<>(FixAlertsPublisherSettings.class, declared, objects,
                 session -> List.of(ComponentRegistry.named(session.getFixAlertsPublisherInstanceId())));
         this.componentUsageTracker = new ComponentUsageTracker();
-        this.componentChanges = new ComponentChanges(componentsStores, List.of(fixMessagesStores, fixMessagesLoggers,
-                messagesPipelines, fixAlertsPublishers, fixSessionsPlugins), componentUsageTracker, objects);
         this.probesListeners = new ProbesListeners();
         this.probesManager = new ProbesManager(fixEngineBuilder.getInstanceId(), Clock.systemUTC(), probesListeners);
+        this.componentChanges = new ComponentChanges(componentsStores, List.of(fixMessagesStores, fixMessagesLoggers,
+                messagesPipelines, fixAlertsPublishers, fixSessionsPlugins), componentUsageTracker, objects, probesManager);
         this.adminApiExporter = fixEngineBuilder.getAdminApiExporter() != null ? fixEngineBuilder.getAdminApiExporter().instance(objects) : null;
         this.fixEngineHa = fixEngineBuilder.getHighAvailability() != null ? fixEngineBuilder.getHighAvailability().instance(objects) : NoHighAvailability.INSTANCE;
         this.active = fixEngineBuilder.getHighAvailability() == null;
@@ -728,9 +728,56 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+        List<FixSessionSettings> toMove;
         synchronized (settingsChangesLock) {
             requireStartedToChangeComponents();
-            componentChanges.add(componentsStoreInstanceId, component, allFixSessionsSettings());
+            toMove = componentChanges.add(componentsStoreInstanceId, component, allFixSessionsSettings());
+        }
+        requireNoneFailed(sessionsFailing(toMove, this::refreshSessionComponents));
+    }
+
+    @Override
+    public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+        ComponentChanges.Replacement replacement;
+        synchronized (settingsChangesLock) {
+            requireStartedToChangeComponents();
+            replacement = componentChanges.replace(component, acceptMessagesLoss, allFixSessionsSettings());
+        }
+        Set<String> failed = sessionsFailing(replacement.getSessions(), this::refreshSessionComponents);
+        replacement.getStopOldOnceUnused().run();
+        if (restartLiveSessions) {
+            failed.addAll(sessionsFailing(replacement.getSessions(), this::restartOnPendingSettings));
+        }
+        requireNoneFailed(failed);
+    }
+
+    private void refreshSessionComponents(FixSessionSettings settings) {
+        for (FixSessionAdminControl control : sessionAdminControls) {
+            if (control.isInitiator() == (settings.getFixSessionType() == FixSession.FixSessionType.INITIATOR)) {
+                control.refreshSessionComponents(settings.getFixSessionId());
+            }
+        }
+    }
+
+    /**
+     * Goes on after a failure: the component has changed, so each session must be told.
+     */
+    private static Set<String> sessionsFailing(List<FixSessionSettings> sessions, Consumer<FixSessionSettings> action) {
+        Set<String> failed = new TreeSet<>();
+        for (FixSessionSettings session : sessions) {
+            try {
+                action.accept(session);
+            } catch (RuntimeException e) {
+                log.error("FIX session {} failed to restart on a changed component", session.getFixSessionId(), e);
+                failed.add(session.getFixSessionId().getQualifiedName());
+            }
+        }
+        return failed;
+    }
+
+    private static void requireNoneFailed(Set<String> failedSessions) {
+        if (!failedSessions.isEmpty()) {
+            throw new IllegalStateException("The component has changed, but these sessions failed to restart on it: " + failedSessions);
         }
     }
 

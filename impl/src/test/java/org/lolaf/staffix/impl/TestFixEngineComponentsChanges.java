@@ -34,6 +34,8 @@ import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -50,13 +52,14 @@ import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingLogger;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -83,7 +86,7 @@ class TestFixEngineComponentsChanges {
     TestFixEngineComponentsChanges() {
         this.sessions = new ControllableSettingsStore("sessions");
         this.changes = mock(ComponentsStore.class);
-        this.lifecycle = new ArrayList<>();
+        this.lifecycle = new CopyOnWriteArrayList<>();
         this.firstStore = definition(store("default"));
     }
 
@@ -331,6 +334,90 @@ class TestFixEngineComponentsChanges {
     }
 
     @Test
+    void aReplacedComponentKeepsItsPlaceAndTheOldOneStops() {
+        ComponentDefinition replacement = new Definition(store("default").toBuilder()
+                .onStart(() -> lifecycle.add("start new")).build(), Optional.of("as written"));
+        adminApi.addComponent(CHANGES, definition(store("second")));
+
+        adminApi.replaceComponent(replacement, false, false);
+
+        assertThat(adminApi.getComponents())
+                .extracting(component -> component.getSettings().getInstanceId(), EngineComponent::getDocument, EngineComponent::getComponentsStoreInstanceId)
+                .containsExactly(tuple("default", Optional.of("as written"), DECLARED), tuple("second", Optional.empty(), CHANGES));
+        await().untilAsserted(() -> assertThat(lifecycle).containsExactly("start default", "start second", "start new", "stop default"));
+    }
+
+    @Test
+    void aReplacementThatDoesNotWorkLeavesTheOldOneRunning() {
+        ComponentDefinition second = definition(store("second"));
+        adminApi.addComponent(CHANGES, second);
+
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second").toBuilder().onStart(() -> {
+            throw new IllegalStateException("no disk");
+        }).build()), true, true)).hasMessage("no disk");
+        doThrow(new IllegalStateException("read only")).when(changes).save(any());
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second").toBuilder()
+                .onStart(() -> lifecycle.add("start new")).onStop(() -> lifecycle.add("stop new")).build()), true, true)).hasMessage("read only");
+
+        assertThat(adminApi.getComponents()).last().extracting(EngineComponent::getSettings).isSameAs(second.getSettings());
+        assertThat(lifecycle).containsExactly("start default", "start second", "start new", "stop new");
+    }
+
+    @Test
+    void onlyAComponentTheEngineHasIsReplaced() {
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second")), false, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("The engine has no messages-store 'second'");
+    }
+
+    @Test
+    void aStoreKeepingMessagesElsewhereReplacesTheOneOfSessionsOnlyWhenTheLossIsAccepted() {
+        sessions.add(session("alpha"));
+
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("default")), false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("may lose the stored messages").hasMessageContaining("[default.alpha]");
+        assertThat(lifecycle).as("the new one is stopped").containsExactly("start default", "start default", "stop default");
+        assertThat(adminApi.getComponents()).first().extracting(EngineComponent::getSettings).isSameAs(firstStore.getSettings());
+
+        adminApi.replaceComponent(definition(store("default")), false, true);
+        assertThat(adminApi.getComponents()).first().extracting(EngineComponent::getSettings).isNotSameAs(firstStore.getSettings());
+    }
+
+    @Test
+    void aStoreKeepingMessagesInTheSamePlaceReplacesTheOneOfSessions() {
+        adminApi.addComponent(CHANGES, definition(storeOn("disk 1")));
+        sessions.add(session("alpha").toBuilder().fixMessageStoreInstanceId("second").build());
+
+        adminApi.replaceComponent(definition(storeOn("disk 1")), false, false);
+
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(storeOn("disk 2")), false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("may lose the stored messages");
+    }
+
+    private TestingFixMessagesStoreSettings storeOn(String storageIdentity) {
+        return store("second").toBuilder().testingFixSessionMessagesStore(new TestingFixSessionMessagesStore() {
+            @Override
+            public Optional<String> getStorageIdentity() {
+                return Optional.of(storageIdentity);
+            }
+        }).build();
+    }
+
+    @Test
+    void aDefaultPipelineTakesThePlaceOfTheEnginesOwn() {
+        MessagesPipelines pipelines = mock(MessagesPipelines.class);
+        when(pipelines.getInstanceId()).thenReturn("default");
+        ComponentDefinition pipeline = definition(new PipelineSettings(pipelines));
+
+        adminApi.addComponent(CHANGES, pipeline);
+
+        verify(pipelines).start();
+        assertThat(adminApi.getFixSessionComponents().getMessagesPipelines()).containsExactly("default");
+        adminApi.removeComponent(pipeline);
+        verify(pipelines).stop(any());
+        assertThat(adminApi.getFixSessionComponents().getMessagesPipelines()).containsExactly("default");
+    }
+
+    @Test
     void aStoppedEngineRefusesChangesAndStopsTheComponentsAddedToIt() {
         ComponentDefinition second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
@@ -349,6 +436,22 @@ class TestFixEngineComponentsChanges {
 
         InstanceProvider<?> settings;
         Optional<String> document;
+    }
+
+    @Value
+    private static class PipelineSettings implements MessagesPipelineSettings {
+
+        MessagesPipelines pipelines;
+
+        @Override
+        public String getInstanceId() {
+            return pipelines.getInstanceId();
+        }
+
+        @Override
+        public MessagesPipelines instance(ObjectRegistry objects) {
+            return pipelines;
+        }
     }
 
     @Value

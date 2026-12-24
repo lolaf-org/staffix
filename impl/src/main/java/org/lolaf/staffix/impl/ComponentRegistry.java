@@ -15,7 +15,8 @@
  */
 package org.lolaf.staffix.impl;
 
-import lombok.Value;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.InstanceIdSupplier;
@@ -52,6 +53,7 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     private final Function<FixSessionSettings, List<Predicate<T>>> sessionChoices;
     private final Map<String, Predicate<T>> engineChoices;
     private final List<RegisteredComponent<T, S>> components;
+    private final List<RegisteredComponent<T, S>> replaced;
     private volatile @Nullable T builtIn;
 
     /**
@@ -68,6 +70,7 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
         this.sessionChoices = sessionChoices;
         this.engineChoices = new ConcurrentHashMap<>();
         this.components = new CopyOnWriteArrayList<>();
+        this.replaced = new CopyOnWriteArrayList<>();
         definitions.stream().filter(this::holds).forEach(definition -> add(create(definition, objects), definition));
     }
 
@@ -89,6 +92,40 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
 
     void remove(T component) {
         components.removeIf(registered -> registered.getComponent() == component);
+    }
+
+    /**
+     * Gives a new component the place of the one it replaces, which its last sessions may still use.
+     */
+    void replace(T old, T component, EngineComponent definition) {
+        for (int i = 0; i < components.size(); i++) {
+            RegisteredComponent<T, S> registered = components.get(i);
+            if (registered.getComponent() == old) {
+                replaced.add(registered);
+                components.set(i, new RegisteredComponent<>(component, settingsIn(definition), definition));
+                return;
+            }
+        }
+        throw new IllegalArgumentException("The engine does not have the " + getKind() + " to replace, " + old.getInstanceId());
+    }
+
+    /**
+     * Stops a replaced component, unless the engine did as it stopped.
+     */
+    void stopReplaced(T old, Deadline deadline) {
+        replaced.stream().filter(registered -> registered.getComponent() == old).forEach(registered -> stopReplaced(registered, deadline));
+    }
+
+    private void stopReplaced(RegisteredComponent<T, S> old, Deadline deadline) {
+        synchronized (old) {
+            if (replaced.contains(old)) {
+                try {
+                    stop(old.getComponent(), deadline);
+                } finally {
+                    replaced.remove(old);
+                }
+            }
+        }
     }
 
     /**
@@ -116,8 +153,17 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
                 .findFirst();
     }
 
-    boolean isBuiltIn(String instanceId) {
-        return find(instanceId).filter(component -> component == builtIn).isPresent();
+    /**
+     * @return the parts of the engine naming the component, for as long as the engine runs
+     */
+    List<String> engineChoicesOf(T component) {
+        return namedBy(component, List.of());
+    }
+
+    List<FixSessionSettings> sessionsNaming(T component, Collection<FixSessionSettings> sessions) {
+        return sessions.stream()
+                .filter(session -> sessionChoices.apply(session).stream().anyMatch(choice -> choice.test(component)))
+                .collect(Collectors.toList());
     }
 
     /**
@@ -146,7 +192,7 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     }
 
     S settingsOf(T component) {
-        return components.stream()
+        return Stream.concat(components.stream(), replaced.stream())
                 .filter(registered -> registered.getComponent() == component)
                 .map(RegisteredComponent::getSettings)
                 .findFirst()
@@ -198,6 +244,7 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     }
 
     void stop(Deadline deadline) {
+        replaced.forEach(old -> stopReplaced(old, deadline));
         forEach(component -> stop(component, deadline));
     }
 
@@ -230,11 +277,12 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
         return (S) kind.cast(definition.getSettings());
     }
 
-    @Value
+    @Getter
+    @RequiredArgsConstructor
     private static class RegisteredComponent<T, S> {
 
-        T component;
-        S settings;
-        EngineComponent definition;
+        private final T component;
+        private final S settings;
+        private final EngineComponent definition;
     }
 }

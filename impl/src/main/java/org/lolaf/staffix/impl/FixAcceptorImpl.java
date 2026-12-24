@@ -553,6 +553,22 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         }
     }
 
+    /**
+     * Under the lifecycle lock too, as a start builds its sessions without the sessions one.
+     */
+    @Override
+    public void refreshSessionComponents(FixSessionId fixSessionId) {
+        synchronized (lifecycleLock) {
+            synchronized (sessionsLock) {
+                FixSessionImpl session = configuredSessions.get(fixSessionId);
+                if (session != null) {
+                    FixSessionSettings settings = pendingSettings.getOrDefault(fixSessionId, session.getFixSessionSettings());
+                    onUpdatedSession(settings, settings);
+                }
+            }
+        }
+    }
+
     private FixSessionImpl withPendingSettingsApplied(FixSessionImpl session) {
         if (!session.hasPendingSettingsUpdate()) {
             return session;
@@ -584,8 +600,8 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         pendingSettings.remove(settings.getFixSessionId());
         FixSessionImpl fixSession = configuredSessions.remove(settings.getFixSessionId());
         if (fixSession != null) {
-            fixSession.onSessionRemoved();
             fixSessionsObserver.onSessionUnregistered(fixSession);
+            fixSession.onSessionRemoved();
         }
     }
 
