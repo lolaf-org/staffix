@@ -5,8 +5,8 @@ production:
   - >-
     Put storageDirectoryPath under the application's data directory, from an environment variable, never a constant.
   - >-
-    Keep syncWrites on: it is what makes the store durable. If its cost shows in latency, put the store behind the async
-    store rather than turning it off.
+    Keep syncWrites on: it is what makes the store durable. If its cost shows in latency, send its sessions through
+    the async messages pipeline rather than turning it off.
 proving:
   - >-
     After the round trip, await files in storageDirectoryPath holding a message the test sent.
