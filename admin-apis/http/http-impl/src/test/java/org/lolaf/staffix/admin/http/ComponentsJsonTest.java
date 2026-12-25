@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -97,6 +98,61 @@ class ComponentsJsonTest {
         assertThat(json.get("adminApiExporters").get(0).has("componentsStore")).isFalse();
         assertThat(json.get("componentsStores").toString())
                 .isEqualTo("[{\"instanceId\":\"memory\",\"persistent\":false},{\"instanceId\":\"files\",\"persistent\":true}]");
+    }
+
+    private JsonNode loggerWithDocument(FixMessagesLoggerSettings settings, String document) {
+        EngineComponent component = mock(EngineComponent.class);
+        doReturn(settings).when(component).getSettings();
+        when(component.getComponentsStoreInstanceId()).thenReturn("files");
+        when(component.getDocument()).thenReturn(Optional.of(document));
+        when(adminApi.getComponents()).thenReturn(List.of(component));
+        return componentsJson(List.of(settings)).get("messagesLoggers").get(0);
+    }
+
+    @Test
+    void showsPlaceholdersInsteadOfWhatTheyResolveToWrappedComponentsIncluded() {
+        JsonNode logger = loggerWithDocument(
+                new AlphaAsyncLoggerSettings("clients", new AlphaOtlpLoggerSettings("default", "http://collector:4318")),
+                "schemaVersion: 1\n"
+                        + "type: AlphaAsyncLoggerSettings # a comment\n"
+                        + "instanceId: clients\n"
+                        + "wrappedLoggerSettings:\n"
+                        + "  type: AlphaOtlpLoggerSettings\n"
+                        + "  flushDelay: ${env:FLUSH_DELAY:PT1S}\n"
+                        + "  otlpEndpointUrl: ${env:COLLECTOR}\n");
+
+        JsonNode wrapped = logger.get("wrappedLoggerSettings");
+        assertThat(logger.get("instanceId").asText()).isEqualTo("clients");
+        assertThat(wrapped.get("flushDelay").asText()).isEqualTo("${env:FLUSH_DELAY:PT1S}");
+        assertThat(wrapped.get("otlpEndpointUrl").asText()).isEqualTo("${env:COLLECTOR}");
+        assertThat(wrapped.get("resolvedTelemetry").toString()).isEqualTo("{\"otlpEndpointUrl\":\"http://collector:4318\"}");
+    }
+
+    @Test
+    void doesNotRepeatATelemetrySettingThatIsNoPlaceholder() {
+        JsonNode logger = loggerWithDocument(new AlphaOtlpLoggerSettings("default", "http://collector:4318"),
+                "schemaVersion: 1\ntype: AlphaOtlpLoggerSettings\notlpEndpointUrl: http://collector:4318\n");
+
+        assertThat(logger.get("otlpEndpointUrl").asText()).isEqualTo("http://collector:4318");
+        assertThat(logger.has("resolvedTelemetry")).isFalse();
+    }
+
+    @Test
+    void showsTheSecretsPlaceholderUnlessItsDefaultMayBeTheSecret() {
+        EngineComponent component = mock(EngineComponent.class);
+        AlphaSecretsSettings settings = new AlphaSecretsSettings();
+        doReturn(settings).when(component).getSettings();
+        when(component.getComponentsStoreInstanceId()).thenReturn("files");
+        when(component.getDocument()).thenReturn(Optional.of("schemaVersion: 1\n"
+                + "type: AlphaSecretsSettings\n"
+                + "passphrase: ${env:PASSPHRASE}\n"
+                + "requestHeaders: { X-Scope: '${env:SCOPE:hunter2}' }\n"));
+        when(adminApi.getComponents()).thenReturn(List.of(component));
+
+        JsonNode plugin = componentsJson(List.of(settings)).get("sessionsPlugins").get(0);
+
+        assertThat(plugin.get("passphrase").asText()).isEqualTo("${env:PASSPHRASE}");
+        assertThat(plugin.at("/requestHeaders/X-Scope").asText()).isEqualTo(SessionSettingsDocuments.MASK);
     }
 
     @Test

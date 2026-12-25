@@ -23,13 +23,13 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 /**
  * Finds the values of {@link Secret} settings in a document, nested ones included, to hide them or to put them back.
@@ -37,17 +37,12 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 final class DocumentSecrets {
 
-    /**
-     * Only a placeholder without a default: a default may be the secret itself.
-     */
-    private static final Pattern BARE_PLACEHOLDER = Pattern.compile("\\$\\{(?:(?:env|sysprop):)?[^:}]+}");
-
     private final ComponentTypes types;
 
     ObjectNode mask(JsonNode document) {
         ObjectNode masked = document.deepCopy();
         visitComponent(masked, MissingNode.getInstance(), null, "", (value, stored, path) ->
-                value.isTextual() && BARE_PLACEHOLDER.matcher(value.textValue()).matches() ? value : TextNode.valueOf(ComponentDocuments.MASK));
+                value.isTextual() && DocumentPlaceholders.isLoneAndWithoutDefault(value.textValue()) ? value : TextNode.valueOf(ComponentDocuments.MASK));
         return masked;
     }
 

@@ -137,8 +137,8 @@ has every request and response body.
 | request | does |
 |---|---|
 | `GET schemas/session-settings` | the JSON Schema of a session's settings document, every field described with its default |
-| `GET sessions/{session}/settings` | the settings as such a document; secret application settings, and names that look secret, are masked |
-| `PUT sessions/{session}/settings?restart=` | replaces them in their store; a masked value keeps the session's. `restart` is required: `true` restarts a live session now, `false` at its next connection; a disconnected one is rebuilt at once. An acceptor session's CompIDs may change, with `restart=true`; an initiator's are set by its targets |
+| `GET sessions/{session}/settings` | the settings as such a document, a `${...}` placeholder shown as it is and not as what it resolves to; secret application settings, and names that look secret, are masked, unless they are a placeholder without a default |
+| `PUT sessions/{session}/settings?restart=` | replaces them in their store; a masked value, or a placeholder sent back as it was, keeps the session's. `restart` is required: `true` restarts a live session now, `false` at its next connection; a disconnected one is rebuilt at once. An acceptor session's CompIDs may change, with `restart=true`; an initiator's are set by its targets |
 | `DELETE sessions/{session}/settings` | removes the session from its store, which logs it out and stops it |
 | `GET sessions/{session}/application-settings` | the [settings the application declares](fix-application.md#settings-the-application-needs) |
 | `GET session-settings-stores` | the stores, each saying whether a change survives a restart (`persistent`) |
@@ -170,7 +170,7 @@ has every request and response body.
 
 | request | does |
 |---|---|
-| `GET components` | every component the engine has now, by kind, with its type and settings, read-only; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
+| `GET components` | every component the engine has now, by kind, with its type and settings, read-only; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
 | `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 

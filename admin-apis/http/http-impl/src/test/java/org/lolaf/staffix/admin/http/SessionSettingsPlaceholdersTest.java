@@ -190,7 +190,47 @@ class SessionSettingsPlaceholdersTest {
     }
 
     @Test
-    void anUpdateElsewhereKeepsThePlaceholderOfAMaskedSecret() throws Exception {
+    void placeholdersAreShownInsteadOfWhatTheyResolveTo() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "PT45S");
+        assertAccepted(updateAlpha(readAlpha().put(TIMEOUT, TYPED)));
+
+        ObjectNode alpha = readAlpha();
+
+        assertThat(alpha.path(TIMEOUT).asText()).isEqualTo(TYPED);
+        assertThat(alpha.at("/fixApplicationSessionSettings/" + PASSWORD).asText()).isEqualTo(HELD);
+        assertThat(alpha.at("/fixApplicationSessionSettings/" + ACCOUNT).asText()).isEqualTo("ACC-1");
+        assertThat(alpha.toString()).doesNotContain("held-value", "PT45S");
+    }
+
+    @Test
+    void aSecretsPlaceholderStaysMaskedWhenItsTextMayTellTheSecret() throws Exception {
+        for (String telling : List.of("${sysprop:" + TYPED_PROPERTY + ":hunter2}", "hunter2" + TYPED)) {
+            assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), PASSWORD, telling)));
+
+            ObjectNode alpha = readAlpha();
+
+            assertThat(alpha.toString()).doesNotContain("hunter2");
+            assertThat(alpha.at("/fixApplicationSessionSettings/" + PASSWORD).asText()).isEqualTo(SessionSettingsDocuments.MASK);
+            assertAccepted(updateAlpha(withApplicationSetting(alpha, ACCOUNT, "ACC-2")));
+            assertThat(savedSessions()).contains(telling);
+        }
+    }
+
+    @Test
+    void anUpdateElsewhereIsNotRefusedOnceTheSourceOfAPlaceholderChanged() throws Exception {
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), ACCOUNT, TYPED)));
+        System.setProperty(TYPED_PROPERTY, "changed-since");
+        System.setProperty(HELD_PROPERTY, "changed-since");
+
+        assertAccepted(updateAlpha(readAlpha().put(TIMEOUT, "PT45S")));
+
+        assertThat(applicationSettingOf("alpha", ACCOUNT)).isEqualTo("typed-value");
+        assertThat(applicationSettingOf("alpha", PASSWORD)).isEqualTo("held-value");
+        assertThat(savedSessions()).contains(HELD, TYPED, "PT45S").doesNotContain("changed-since");
+    }
+
+    @Test
+    void anUpdateElsewhereKeepsThePlaceholderOfASecret() throws Exception {
         assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), ACCOUNT, "ACC-2")));
 
         assertThat(applicationSettingOf("alpha", PASSWORD)).isEqualTo("held-value");

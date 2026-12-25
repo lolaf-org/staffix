@@ -79,7 +79,9 @@ paths:
       summary: The components the engine has now, by kind, and the stores holding those that can change
       description: >
         Introspection, not a stable contract: each settings object has its simple class name as type and the plain
-        values of that class, which change with it. Values that look secret, and every headers value, are masked.
+        values of that class, which change with it. Values that look secret, and every headers value, are masked. A value
+        its components store holds as a ${...} placeholder is that placeholder, not what it resolves to; a secret's is only
+        shown when it has no default, which may be the secret.
       operationId: getComponents
       responses:
         '200':
@@ -93,7 +95,9 @@ paths:
   /v1/schemas/session-settings:
     get:
       summary: The JSON Schema of a session's settings document, each field described, with its default
-      description: Values are resolved; no ${...} placeholder may stand in for one.
+      description: >
+        It types each setting as its value, for a form. A ${...} placeholder may stand in for any of them, which the schema
+        does not say.
       operationId: getSessionSettingsSchema
       responses:
         '200':
@@ -617,7 +621,10 @@ paths:
   /v1/sessions/{group}/{name}/settings:
     get:
       summary: The session's settings as stored, secret application settings masked
-      description: An initiator running a backup answers its main config's settings, which every config runs on.
+      description: >
+        An initiator running a backup answers its main config's settings, which every config runs on. A value the store holds
+        as a ${...} placeholder is that placeholder, not what it resolves to; a secret's is only shown when it has no default,
+        which may be the secret.
       operationId: getSessionSettings
       parameters:
         - $ref: '#/components/parameters/group'
@@ -638,7 +645,8 @@ paths:
       description: >
         A disconnected session is rebuilt on the new settings at once. A live one keeps running on its old settings
         until it next connects (a reconnection, its session time window reopening, an operator's logout and logon),
-        unless restart asks for it now. A masked application setting keeps the value the session has. An acceptor
+        unless restart asks for it now. A masked application setting, or a placeholder sent back as it was, keeps the value
+        the session has. An acceptor
         session's id (CompIDs, FIX version, name) may change, which replaces the session and so needs restart=true; an
         initiator's is set by its targets.
       operationId: updateSessionSettings
@@ -1641,6 +1649,12 @@ components:
         componentsStore:
           type: string
           description: The components store holding it; absent from a component that cannot change while the engine runs.
+        resolvedTelemetry:
+          type: object
+          description: >
+            What the placeholders of otlpEndpointUrl, baseTimeUnit and step resolve to, for a tool to find the component's
+            telemetry. Absent when none of them is a placeholder. Also in the settings of a wrapped component.
+          additionalProperties: true
       additionalProperties: true
     ResetRequest:
       type: object

@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.sessions.settings.document.*;
+import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,8 +35,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * A session's settings as the JSON document of the settings schema, application settings that are secret masked,
- * and back: a masked value sent back keeps the one the session has.
+ * A session's settings as the JSON document of the settings schema, with its {@code ${...}} placeholders rather than what
+ * they resolve to and application settings that are secret masked, and back: a masked value sent back keeps the one the
+ * session has.
  */
 public final class SessionSettingsDocuments {
 
@@ -55,7 +57,7 @@ public final class SessionSettingsDocuments {
             document.setFixApplicationSessionSettings(masked);
         }
         try {
-            return MAPPER.writeValueAsBytes(document);
+            return MAPPER.writeValueAsBytes(DocumentPlaceholders.overlayMasked(MAPPER.valueToTree(document), settings.getPlaceholders(), MASK));
         } catch (JsonProcessingException e) {
             // the engine's own settings failed to write: its fault, not the request's
             throw new UncheckedIOException(e);
@@ -80,7 +82,7 @@ public final class SessionSettingsDocuments {
 
     private static FixSessionSettings toSettings(JsonNode sent, FixSessionSettings current, FixSessionSettingsDocumentCodec codec) {
         try {
-            FixSessionSettingsDocumentCodec.ReadDocument read = codec.read(sent, REQUEST);
+            FixSessionSettingsDocumentCodec.ReadDocument read = codec.read(current == null ? sent : withHeldValues(sent, current), REQUEST);
             restoreMaskedSecrets(read.getDocument(), current);
             FixSessionSettings settings = codec.toSettings(read, Optional.empty(), REQUEST);
             // a certificate cannot be written as a document, so the ones the session has stay
@@ -93,6 +95,11 @@ public final class SessionSettingsDocuments {
             throw new HttpProblemException(400, "Invalid session settings: "
                     + (e.getCause() instanceof JsonMappingException ? reasonOf((JsonMappingException) e.getCause(), sent) : e.getMessage()));
         }
+    }
+
+    private static JsonNode withHeldValues(JsonNode sent, FixSessionSettings current) {
+        return DocumentPlaceholders.withHeldValues(sent, current.getPlaceholders(),
+                MAPPER.valueToTree(ToFixSessionSettingsDocumentTransformer.toDocument(current)));
     }
 
     /**

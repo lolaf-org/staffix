@@ -17,6 +17,8 @@ package org.lolaf.staffix.admin.http;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonPointer;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.BeanDescription;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -31,6 +33,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
 import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,6 +42,7 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
@@ -47,6 +51,8 @@ import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.components.document.ComponentDocuments;
+import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.io.File;
 import java.io.IOException;
@@ -61,6 +67,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -71,7 +78,9 @@ import java.util.stream.Stream;
  * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}. A {@link Secret}
  * is masked, and so is a setting named like one, for a component that does not declare its secrets.
  *
- * <p>A component that can change while the engine runs names the {@code componentsStore} holding it.
+ * <p>A component that can change while the engine runs names the {@code componentsStore} holding it, and shows its
+ * {@code ${...}} placeholders rather than what they resolve to. Those saying where and how telemetry is sent are also given
+ * resolved, as {@code resolvedTelemetry}, for a tool to find that telemetry.
  */
 public final class ComponentsJson {
 
@@ -87,6 +96,8 @@ public final class ComponentsJson {
             .disable(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 
+    private static final ObjectMapper DOCUMENTS_MAPPER = new YAMLMapper();
+    private static final Set<String> TELEMETRY_SETTINGS = Set.of("otlpEndpointUrl", "baseTimeUnit", "step");
     private static final Map<String, Class<?>> KINDS = kinds();
 
     private ComponentsJson() {
@@ -95,11 +106,11 @@ public final class ComponentsJson {
     public static ObjectNode of(AdminApi adminApi) {
         ObjectNode json = MAPPER.createObjectNode();
         List<InstanceProvider<?>> components = adminApi.getComponentsSettings();
-        Map<InstanceProvider<?>, String> storesIds = new IdentityHashMap<>();
-        adminApi.getComponents().forEach(component -> storesIds.put(component.getSettings(), component.getComponentsStoreInstanceId()));
+        Map<InstanceProvider<?>, EngineComponent> stored = new IdentityHashMap<>();
+        adminApi.getComponents().forEach(component -> stored.put(component.getSettings(), component));
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
-            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, storesIds.get(settings))));
+            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, stored.get(settings))));
         });
         ArrayNode stores = json.putArray("componentsStores");
         adminApi.getComponentsStoresInstanceIds().forEach(id -> stores.addObject()
@@ -122,17 +133,41 @@ public final class ComponentsJson {
         return kinds;
     }
 
-    private static JsonNode settings(InstanceProvider<?> settings, @Nullable String componentsStoreId) {
-        ObjectNode json = MAPPER.valueToTree(settings);
-        redact(json);
+    private static JsonNode settings(InstanceProvider<?> settings, @Nullable EngineComponent stored) {
+        ObjectNode masked = MAPPER.valueToTree(settings);
+        redact(masked);
+        ObjectNode json = stored == null ? masked : withPlaceholders(masked, stored);
         if (settings instanceof FixSessionsPluginSettings) {
             ArrayNode pluginTypes = json.putArray("pluginTypes");
             ((FixSessionsPluginSettings<?>) settings).getPluginTypes().forEach(type -> pluginTypes.add(type.getSimpleName()));
         }
-        if (componentsStoreId != null) {
-            json.put("componentsStore", componentsStoreId);
+        if (stored != null) {
+            json.put("componentsStore", stored.getComponentsStoreInstanceId());
         }
         return json;
+    }
+
+    private static ObjectNode withPlaceholders(ObjectNode masked, EngineComponent stored) {
+        Map<String, String> placeholders = stored.getDocument()
+                .map(document -> ComponentDocuments.getPlaceholders(parse(document, stored)))
+                .orElse(Map.of());
+        ObjectNode json = (ObjectNode) DocumentPlaceholders.overlayMasked(masked, placeholders, SessionSettingsDocuments.MASK);
+        placeholders.keySet().stream().map(JsonPointer::compile)
+                .filter(pointer -> TELEMETRY_SETTINGS.contains(pointer.last().getMatchingProperty()) && masked.at(pointer).isValueNode())
+                .forEach(pointer -> ((ObjectNode) json.at(pointer.head())).withObject("/resolvedTelemetry")
+                        .set(pointer.last().getMatchingProperty(), masked.at(pointer)));
+        return json;
+    }
+
+    /**
+     * The parser's own message quotes the document, secrets included, so it goes no further.
+     */
+    private static JsonNode parse(String document, EngineComponent stored) {
+        try {
+            return DOCUMENTS_MAPPER.readTree(document);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to read the document of component " + stored.getSettings().getInstanceId());
+        }
     }
 
     private static void redact(JsonNode json) {

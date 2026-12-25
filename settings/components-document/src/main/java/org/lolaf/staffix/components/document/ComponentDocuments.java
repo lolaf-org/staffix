@@ -21,8 +21,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
+import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -109,6 +111,16 @@ public final class ComponentDocuments {
                                      InstanceProvider<?> storedSettings, String source) {
         return new PlaceholdersKeeper(types, source).keep(ComponentDocumentUpgrader.upgrade(document, source), settings,
                 ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), storedSettings);
+    }
+
+    /**
+     * Finds the {@code ${...}} placeholders of a document.
+     *
+     * @param document the document as parsed, which is not modified
+     * @return each placeholder's expression by its JSON pointer
+     */
+    public static Map<String, String> getPlaceholders(JsonNode document) {
+        return DocumentPlaceholders.find(ComponentDocumentUpgrader.upgrade(document, "the document"));
     }
 
     /**

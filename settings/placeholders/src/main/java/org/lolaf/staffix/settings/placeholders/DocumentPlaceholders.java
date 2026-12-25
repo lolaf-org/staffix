@@ -28,6 +28,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -36,6 +37,8 @@ import java.util.stream.IntStream;
  */
 @UtilityClass
 public class DocumentPlaceholders {
+
+    private static final Pattern LONE_WITHOUT_DEFAULT = Pattern.compile("\\$\\{(?:(?:env|sysprop):)?[^:}]+}");
 
     /**
      * @param unresolved a document as written, before its placeholders are resolved
@@ -56,8 +59,47 @@ public class DocumentPlaceholders {
      */
     public static JsonNode overlay(JsonNode resolved, Map<String, String> placeholders) {
         JsonNode overlaid = resolved.deepCopy();
-        placeholders.forEach((pointer, expression) -> replace(overlaid, JsonPointer.compile(pointer), expression));
+        placeholders.forEach((pointer, expression) -> replace(overlaid, JsonPointer.compile(pointer), TextNode.valueOf(expression)));
         return overlaid;
+    }
+
+    /**
+     * As {@link #overlay}, for a document that leaves the engine: a masked secret stays masked when its expression may tell it.
+     *
+     * @param masked a document with {@code mask} in place of each secret, not modified
+     * @return a copy with the expressions in place of the values
+     */
+    public static JsonNode overlayMasked(JsonNode masked, Map<String, String> placeholders, String mask) {
+        Map<String, String> shown = new HashMap<>(placeholders);
+        shown.entrySet().removeIf(entry -> masked.at(entry.getKey()).asText().equals(mask) && !isLoneAndWithoutDefault(entry.getValue()));
+        return overlay(masked, shown);
+    }
+
+    /**
+     * Tells whether an expression can be shown for a secret: a default, or the text around a placeholder, may be the secret.
+     */
+    public static boolean isLoneAndWithoutDefault(String expression) {
+        return LONE_WITHOUT_DEFAULT.matcher(expression).matches();
+    }
+
+    /**
+     * Gives the placeholders sent back unchanged the values they have, as resolving them again would take a source that
+     * changed since for an edit.
+     *
+     * @param sent    a document with placeholders, not modified
+     * @param held    the placeholders of the document it replaces
+     * @param current the document it replaces, with its values
+     * @return a copy, whose other placeholders are still to be resolved
+     */
+    public static JsonNode withHeldValues(JsonNode sent, Map<String, String> held, JsonNode current) {
+        JsonNode withValues = sent.deepCopy();
+        held.forEach((pointer, expression) -> {
+            JsonNode value = current.at(pointer);
+            if (!value.isMissingNode() && expression.equals(sent.at(pointer).textValue())) {
+                replace(withValues, JsonPointer.compile(pointer), value);
+            }
+        });
+        return withValues;
     }
 
     /**
@@ -165,15 +207,15 @@ public class DocumentPlaceholders {
         return key.replace("~", "~0").replace("/", "~1");
     }
 
-    private static void replace(JsonNode root, JsonPointer pointer, String expression) {
+    private static void replace(JsonNode root, JsonPointer pointer, JsonNode value) {
         if (root.at(pointer).isMissingNode()) {
             return;
         }
         JsonNode parent = root.at(pointer.head());
         if (parent instanceof ObjectNode) {
-            ((ObjectNode) parent).set(pointer.last().getMatchingProperty(), TextNode.valueOf(expression));
+            ((ObjectNode) parent).set(pointer.last().getMatchingProperty(), value);
         } else if (parent instanceof ArrayNode) {
-            ((ArrayNode) parent).set(pointer.last().getMatchingIndex(), TextNode.valueOf(expression));
+            ((ArrayNode) parent).set(pointer.last().getMatchingIndex(), value);
         }
     }
 }
