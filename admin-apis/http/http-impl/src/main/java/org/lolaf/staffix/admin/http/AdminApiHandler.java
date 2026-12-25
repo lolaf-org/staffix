@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.dto.Problem;
 import org.lolaf.staffix.admin.http.routes.*;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -87,6 +88,7 @@ public class AdminApiHandler implements HttpHandler {
         SessionLookup sessions = new SessionLookup(adminApi);
         ComponentLookup components = new ComponentLookup(adminApi);
         SessionsDocumentCache documents = new SessionsDocumentCache(adminApi, mapper);
+        ComponentDocuments componentDocuments = new ComponentDocuments(List.of());
         return new Route[]{
                 new EngineInfoRoute(adminApi, json),
                 new SessionsRoute(documents),
@@ -104,6 +106,8 @@ public class AdminApiHandler implements HttpHandler {
                 new ComponentProbesRoute(probes, components),
                 new ComponentProbeStatesRoute(adminApi, components, json),
                 new SessionSettingsSchemaRoute(),
+                new ComponentTypesRoute(componentDocuments, json),
+                new ComponentSchemaRoute(adminApi, componentDocuments),
                 new SessionSettingsStoresRoute(adminApi, json),
                 new AddSessionRoute(adminApi),
                 new ReloadSessionSettingsStoreRoute(adminApi),

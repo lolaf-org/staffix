@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Reads and writes the documents of the components an engine can change while it runs: message stores and loggers,
@@ -157,6 +158,28 @@ public final class ComponentDocuments {
     public static String getKind(InstanceProvider<?> settings) {
         return ComponentTypes.kindOf(settings.getClass()).orElseThrow(() ->
                 new IllegalArgumentException(settings.getClass().getName() + " is not the settings class of a component"));
+    }
+
+    /**
+     * @return the types of the components on the classpath that a document can describe, by kind then name
+     */
+    public List<ComponentType> getTypes() {
+        return types.all();
+    }
+
+    /**
+     * Gives the schema of a component's documents for a form: without placeholders, and with the names to choose from in
+     * each setting naming an object of the application, as {@code x-staffix-names}.
+     *
+     * @param type         the component's settings class, as a document names it
+     * @param objectsNames gives the names of the objects of a type
+     * @return the JSON Schema, empty for a component whose jar holds no staffix metadata
+     * @throws IllegalArgumentException when no component is of that type
+     */
+    public Optional<ObjectNode> getFormSchema(String type, Function<Class<?>, Set<String>> objectsNames) {
+        Class<?> settingsClass = types.find(type, null);
+        return ComponentSchemas.ofDocument(settingsClass, types, false)
+                .map(schema -> ComponentSchemas.withObjectsNames(schema, settingsClass, objectsNames));
     }
 
     /**

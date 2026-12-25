@@ -39,6 +39,7 @@ import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Management control surface for a FIX engine's sessions. Implemented by the engine itself, which
@@ -352,6 +353,15 @@ public interface AdminApi extends InstanceIdSupplier {
      *                                  names it or still uses it, as one whose changed settings are pending does
      */
     void removeComponent(ComponentDefinition component);
+
+    /**
+     * Lists the application's objects that a component's settings can name with an {@code ObjectRef}, for a tool to offer
+     * them.
+     *
+     * @param type the type of object the setting needs
+     * @return the names of the objects of that type, from the engine's {@code ObjectRegistry}
+     */
+    Set<String> getObjectsNames(Class<?> type);
 
     /**
      * The application factories (with the applications each serves), message stores, messages loggers, messages

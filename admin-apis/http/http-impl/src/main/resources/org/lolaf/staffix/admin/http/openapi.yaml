@@ -108,6 +108,48 @@ paths:
                 type: object
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/schemas/components:
+    get:
+      summary: The types of component the engine can add while it runs, by kind then name
+      description: Those of the jars the engine has, the application's own included.
+      operationId: getComponentTypes
+      responses:
+        '200':
+          description: The types.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComponentType'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/schemas/components/{type}:
+    get:
+      summary: The JSON Schema of the documents of one type of component, for a form
+      description: >
+        It types each setting as its value. A ${...} placeholder may stand in for any of them, which the schema does not say.
+        A setting naming an object of the application, such as a data source, has the names to choose from in
+        x-staffix-names. x-staffix holds what a schema cannot say, such as the component's guide.
+      operationId: getComponentSchema
+      parameters:
+        - name: type
+          in: path
+          required: true
+          description: As GET /v1/schemas/components names it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The schema.
+          content:
+            application/schema+json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/session-settings-stores:
     get:
       summary: The engine's session settings stores
@@ -1639,6 +1681,22 @@ components:
                     description: The simple class names of the plugin types it serves, a wrapper's delegates included.
                     items:
                       type: string
+    ComponentType:
+      type: object
+      required: [type, kind, described]
+      properties:
+        type:
+          type: string
+          description: The settings class, as a component's document names it.
+        kind:
+          type: string
+          enum: [messages-store, messages-logger, messages-pipeline, alerts-publisher, session-plugin]
+        summary:
+          type: string
+          description: What it is and when to pick it; absent when its jar does not say.
+        described:
+          type: boolean
+          description: Whether it has a schema. A component built without staffix-component-metadata-maven-plugin has none.
     ComponentSettings:
       type: object
       required: [type]

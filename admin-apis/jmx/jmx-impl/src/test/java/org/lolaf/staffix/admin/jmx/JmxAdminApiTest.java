@@ -63,6 +63,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -610,6 +611,11 @@ class JmxAdminApiTest {
         @Override
         public void removeComponent(ComponentDefinition component) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Set<String> getObjectsNames(Class<?> type) {
+            return Set.of();
         }
 
         @Override

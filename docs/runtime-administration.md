@@ -171,6 +171,8 @@ has every request and response body.
 | request | does |
 |---|---|
 | `GET components` | every component the engine has now, by kind, with its type and settings, read-only; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
+| `GET schemas/components` | the types of component the engine can add while it runs, those of your own jars included, each with its `kind`, a `summary` and whether its settings are `described` |
+| `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the names to choose from, as `x-staffix-names`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
 | `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 

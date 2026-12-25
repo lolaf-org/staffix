@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
@@ -45,6 +46,14 @@ class TestFixEngineObjectRegistry {
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build());
+    }
+
+    @Test
+    void theAdminApiListsTheNamesOfTheObjectsOfAType() {
+        AdminApi adminApi = (AdminApi) engine(new PublisherSettings()).registerObject(PREFIX, "registered")
+                .registerObject(ObjectRef.of("other", Integer.class), 1).build().instance();
+
+        assertThat(adminApi.getObjectsNames(String.class)).containsExactly(PREFIX.getName());
     }
 
     @Test

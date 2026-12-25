@@ -55,6 +55,7 @@ import org.lolaf.staffix.impl.session.*;
 
 import java.time.Clock;
 import java.util.*;
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -104,6 +105,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Getter
     private final FixSessionRegistryImpl fixSessionRegistry;
     private final Object settingsChangesLock;
+    private final ObjectRegistry objects;
     private boolean componentChangesAllowed;
     private volatile boolean active;
     private volatile FixSessionAdminControl[] sessionAdminControls;
@@ -113,6 +115,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private UnderlyingResourceChecker underlyingResourceChecker;
 
     FixEngineImpl(FixEngineBuilder fixEngineBuilder, ObjectRegistry objects) {
+        this.objects = objects;
         this.engineMonitoringContexts = new CopyOnWriteArrayList<>();
         this.componentProbes = new ConcurrentHashMap<>();
         this.sessionAdminControls = new FixSessionAdminControl[0];
@@ -812,6 +815,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
      */
     private List<FixSessionSettings> allFixSessionsSettings() {
         return fixSessionsSettingsStores.stream().flatMap(store -> store.getSettings().stream()).collect(Collectors.toList());
+    }
+
+    @Override
+    public Set<String> getObjectsNames(Class<?> type) {
+        return objects.getNames(type);
     }
 
     @Override

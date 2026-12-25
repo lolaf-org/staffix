@@ -125,6 +125,52 @@ class TestComponentDocuments {
         assertThat(read.values()).allMatch(setting -> isData(setting.getType()));
     }
 
+    @Test
+    void listsEveryTypeByKindWithWhatItIsFor() {
+        assertThat(documents.getTypes()).extracting(ComponentType::getType).contains("JdbcMessageStoreSettings", "OtlpMessagesLoggerSettings",
+                "AsyncMessagesPipelineSettings", "Slf4jAlertsPublisherSettings", "ThrottlingFixSessionsPluginSettings")
+                .doesNotHaveDuplicates();
+        assertThat(documents.getTypes()).filteredOn(type -> type.getType().equals("JdbcMessageStoreSettings")).singleElement()
+                .satisfies(jdbc -> {
+                    assertThat(jdbc.getKind()).isEqualTo("messages-store");
+                    assertThat(jdbc.getSummary()).startsWith("Keeps outgoing messages and sequence numbers in a database table.");
+                    assertThat(jdbc.isDescribed()).isTrue();
+                });
+    }
+
+    @Test
+    void aTypeBuiltWithoutMetadataIsListedAsNotDescribed() {
+        String type = "UndescribedAlertsPublisherSettings";
+
+        assertThat(documents.getTypes()).contains(new ComponentType(type, "alerts-publisher", null, false));
+        assertThat(documents.getFormSchema(type, any -> Set.of())).isEmpty();
+    }
+
+    @Test
+    void everyDescribedTypeHasAForm() {
+        assertThat(documents.getTypes()).filteredOn(ComponentType::isDescribed).hasSizeGreaterThan(10)
+                .allSatisfy(type -> assertThat(documents.getFormSchema(type.getType(), any -> Set.of())).isPresent());
+    }
+
+    @Test
+    void anObjectsTypeIsFoundFromWhatTheMetadataCallsIt() {
+        assertThat(ComponentSchemas.referencedClass("java.util.Map.Entry<java.lang.String,java.util.List<X>>", Setting.class)).isEqualTo(Map.Entry.class);
+        assertThatThrownBy(() -> ComponentSchemas.referencedClass("org.example.Unknown", Setting.class))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("org.example.Unknown");
+    }
+
+    @Test
+    void aFormOffersTheNamesOfTheObjectsASettingCanName() {
+        ObjectNode schema = documents.getFormSchema("JdbcMessageStoreSettings",
+                type -> type == DataSource.class ? Set.of("reports", "orders") : Set.of()).orElseThrow();
+
+        assertThat(schema.at("/properties/dataSource/x-staffix-names").toString()).isEqualTo("[\"orders\",\"reports\"]");
+        assertThat(schema.at("/properties/messageFilter/x-staffix-names").toString()).isEqualTo("[]");
+        assertThat(schema.at("/properties/tablePrefix").has("x-staffix-names")).isFalse();
+        assertThat(schema.at("/x-staffix/guide/production")).isNotEmpty();
+        assertThat(schema.at("/properties/pruningCheckInterval").has("anyOf")).as("no placeholder alternative").isFalse();
+    }
+
     @ParameterizedTest
     @MethodSource("oneOfEach")
     void everySettingIsWrittenAndReadBack(String yaml) {

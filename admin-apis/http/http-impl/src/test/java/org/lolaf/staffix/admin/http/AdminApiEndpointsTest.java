@@ -49,6 +49,7 @@ import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.tests.TestPorts;
 import org.mockito.ArgumentCaptor;
@@ -62,6 +63,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -458,6 +460,39 @@ class AdminApiEndpointsTest {
 
         assertThat(call("GET", "/engines/alpha-engine/v1/session-settings-stores", null).body())
                 .isEqualTo("[{\"instanceId\":\"main-store\",\"persistent\":true}]");
+    }
+
+    @Test
+    void componentTypesAreThoseOfTheJarsTheEngineHas() throws Exception {
+        String body = call("GET", "/engines/alpha-engine/v1/schemas/components", null).body();
+
+        assertThat(body).contains("{\"type\":\"MemoryMessageStoreSettings\",\"kind\":\"messages-store\",\"summary\":\"Keeps outgoing messages",
+                "{\"type\":\"TestingFixMessagesStoreSettings\",\"kind\":\"messages-store\",\"described\":false}");
+    }
+
+    @Test
+    void aComponentTypeHasASchemaNamingTheObjectsItsSettingsCanUse() throws Exception {
+        when(adminApi.getObjectsNames(StoredMessageFilter.class)).thenReturn(Set.of("no-heartbeats"));
+
+        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/MemoryMessageStoreSettings", null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).hasValue("application/schema+json");
+        assertThat(response.body()).contains("\"x-staffix-names\":[\"no-heartbeats\"]", "\"guide\":{\"summary\"");
+    }
+
+    @Test
+    void anUnknownComponentTypeIsNotFound() throws Exception {
+        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/Unknown", null);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).contains("MemoryMessageStoreSettings");
+    }
+
+    @Test
+    void aComponentTypeWithoutMetadataHasNoSchema() throws Exception {
+        assertThat(call("GET", "/engines/alpha-engine/v1/schemas/components/TestingFixMessagesStoreSettings", null).statusCode())
+                .isEqualTo(404);
     }
 
     @Test

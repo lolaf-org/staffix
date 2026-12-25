@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.components.document;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings.FixAlertsPublisherFactory;
@@ -25,6 +26,7 @@ import org.lolaf.staffix.api.pipeline.MessagesPipelines.MessagesPipelinesFactory
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings.FixSessionsPluginFactory;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings.FixMessagesStoreFactory;
 
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -93,8 +95,21 @@ final class ComponentTypes {
         return shared ? settingsClass.getName() : settingsClass.getSimpleName();
     }
 
+    List<ComponentType> all() {
+        return settingsClasses.stream().map(this::describe)
+                .sorted(Comparator.comparing(ComponentType::getKind).thenComparing(ComponentType::getType))
+                .collect(Collectors.toList());
+    }
+
+    private ComponentType describe(Class<?> settingsClass) {
+        Optional<ObjectNode> schema = ComponentSchemas.ofSettings(settingsClass);
+        String summary = schema.map(described -> described.at("/x-staffix/guide/summary")
+                .asText(described.path("description").asText(null))).orElse(null);
+        return new ComponentType(nameOf(settingsClass), kindOf(settingsClass).orElseThrow(), summary, schema.isPresent());
+    }
+
     List<String> names(@Nullable String kind) {
-        return ofKind(kind).map(Class::getSimpleName).distinct().sorted().collect(Collectors.toList());
+        return ofKind(kind).map(this::nameOf).sorted().collect(Collectors.toList());
     }
 
     private Stream<Class<?>> ofKind(@Nullable String kind) {

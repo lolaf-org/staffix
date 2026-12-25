@@ -17,6 +17,7 @@ package org.lolaf.staffix.components.document;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
@@ -28,6 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
 
 /**
  * Turns the schema of a component's settings, which its jar holds, into the schema of their document.
@@ -41,6 +44,8 @@ class ComponentSchemas {
     private static final String JAVA_TYPE = "x-staffix-javaType";
     private static final String NULLABLE = "x-staffix-nullable";
     private static final String KIND = "x-staffix-kind";
+    private static final String REF = "x-staffix-ref";
+    private static final String NAMES = "x-staffix-names";
     private static final String DEFINITIONS = "$defs";
     private static final String PROPERTIES = "properties";
     private static final String REQUIRED = "required";
@@ -71,6 +76,35 @@ class ComponentSchemas {
             putHeader(schema, settingsClass);
             return schema;
         });
+    }
+
+    /**
+     * @param schema a schema of the class, which is modified
+     */
+    static ObjectNode withObjectsNames(ObjectNode schema, Class<?> settingsClass, Function<Class<?>, Set<String>> objectsNames) {
+        for (JsonNode setting : schema.findParents(REF)) {
+            ArrayNode names = ((ObjectNode) setting).putArray(NAMES);
+            new TreeSet<>(objectsNames.apply(referencedClass(setting.get(REF).asText(), settingsClass))).forEach(names::add);
+        }
+        return schema;
+    }
+
+    /**
+     * @param name as the metadata writes it: with its type arguments, and a nested class after a dot
+     */
+    static Class<?> referencedClass(String name, Class<?> settingsClass) {
+        String binaryName = name.replaceFirst("<.*", "");
+        while (true) {
+            try {
+                return Class.forName(binaryName, false, settingsClass.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                int dot = binaryName.lastIndexOf('.');
+                if (dot < 0) {
+                    throw new IllegalStateException("The metadata of " + settingsClass.getName() + " refers to the unknown " + name, e);
+                }
+                binaryName = binaryName.substring(0, dot) + '$' + binaryName.substring(dot + 1);
+            }
+        }
     }
 
     private static void putHeader(ObjectNode schema, Class<?> settingsClass) {
