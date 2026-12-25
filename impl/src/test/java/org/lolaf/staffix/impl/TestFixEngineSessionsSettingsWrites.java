@@ -166,6 +166,8 @@ class TestFixEngineSessionsSettingsWrites {
         assertThat(adminApi.findFixSessionsSettingsStore(alpha.getFixSessionId(), FixSession.FixSessionType.ACCEPTOR))
                 .contains(STORE_ID);
         assertThat(adminApi.isFixSessionsSettingsStorePersistent(STORE_ID)).isFalse();
+        assertThat(adminApi.getFixSessionsSettingsStoreConfigValueResolvers(STORE_ID)).isEmpty();
+        assertThatThrownBy(() -> adminApi.getFixSessionsSettingsStoreConfigValueResolvers("missing")).isInstanceOf(IllegalArgumentException.class);
         assertThat(adminApi.getFixApplicationSessionSettingDescriptors(alpha.getFixSessionId())).containsExactly(ACCOUNT);
     }
 

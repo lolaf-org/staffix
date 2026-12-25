@@ -88,9 +88,27 @@ public final class ComponentDocuments {
      */
     public ObjectNode toDocument(InstanceProvider<?> settings) {
         ObjectNode document = JsonNodeFactory.instance.objectNode().put(SCHEMA_VERSION, CURRENT_SCHEMA_VERSION);
-        new SettingsWriter(types, settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "'")
+        new SettingsWriter(types, settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "'", false)
                 .writeComponent(document, settings, "");
         return document;
+    }
+
+    /**
+     * Puts back the placeholders of the document a component was read from into the one about to replace it, where the
+     * value did not change. A placeholder it has instead is accepted, a plain value is not.
+     *
+     * @param document       the document about to be saved, which is not modified
+     * @param settings       what it was read as, or was written from
+     * @param stored         the document it replaces
+     * @param storedSettings what that one was read as, so a source that changed since is not taken for a change
+     * @param source         named in the errors
+     * @return the document to save
+     * @throws IllegalStateException if a plain value replaces a placeholder
+     */
+    public JsonNode keepPlaceholders(JsonNode document, InstanceProvider<?> settings, JsonNode stored,
+                                     InstanceProvider<?> storedSettings, String source) {
+        return new PlaceholdersKeeper(types, source).keep(ComponentDocumentUpgrader.upgrade(document, source), settings,
+                ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), storedSettings);
     }
 
     /**

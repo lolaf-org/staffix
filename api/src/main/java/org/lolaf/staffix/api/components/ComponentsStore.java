@@ -38,11 +38,15 @@ public interface ComponentsStore extends InstanceIdSupplier {
     List<ComponentDefinition> load();
 
     /**
-     * Adds a component, or replaces the {@linkplain ComponentDefinition#isSameComponent same} one.
+     * Adds a component, or replaces the {@linkplain ComponentDefinition#isSameComponent same} one. A persistent store keeps
+     * the {@code ${...}} placeholders of the one it replaces where the value is unchanged, and never saves what one resolves
+     * to in its place.
      *
      * @param component what to keep
+     * @return the component as saved, its document with the placeholders kept
+     * @throws IllegalStateException if a plain value replaces a placeholder, which only another placeholder may
      */
-    void save(ComponentDefinition component);
+    ComponentDefinition save(ComponentDefinition component);
 
     /**
      * Removes a component, if the store has it.

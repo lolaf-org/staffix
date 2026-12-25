@@ -532,6 +532,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
+    public List<ConfigValueResolver> getFixSessionsSettingsStoreConfigValueResolvers(String instanceId) {
+        return store(instanceId).getConfigValueResolvers();
+    }
+
+    @Override
     public Optional<String> findFixSessionsSettingsStore(FixSessionId fixSessionId, FixSession.FixSessionType fixSessionType) {
         return storeHolding(fixSessionId, fixSessionType).map(FixSessionsSettingsStore::getInstanceId);
     }
@@ -724,6 +729,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public boolean isComponentsStorePersistent(String instanceId) {
         return componentChanges.store(instanceId).isPersistent();
+    }
+
+    @Override
+    public List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId) {
+        return componentChanges.store(instanceId).getConfigValueResolvers();
     }
 
     @Override

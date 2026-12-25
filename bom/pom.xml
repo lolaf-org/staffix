@@ -289,6 +289,16 @@
             </dependency>
             <dependency>
                 <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-sessions-settings-store-test-kit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-components-store-test-kit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-monitoring-async-plugin-impl</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -350,6 +360,11 @@
             <dependency>
                 <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-settings-constraints</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-settings-placeholders</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -435,6 +450,18 @@
             <dependency>
                 <groupId>org.lolaf.staffix</groupId>
                 <artifactId>staffix-messages-store-test-kit</artifactId>
+                <version>${project.version}</version>
+                <classifier>tests</classifier>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-components-store-test-kit</artifactId>
+                <version>${project.version}</version>
+                <classifier>tests</classifier>
+            </dependency>
+            <dependency>
+                <groupId>org.lolaf.staffix</groupId>
+                <artifactId>staffix-sessions-settings-store-test-kit</artifactId>
                 <version>${project.version}</version>
                 <classifier>tests</classifier>
             </dependency>
@@ -704,6 +731,16 @@
         </dependency>
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-sessions-settings-store-test-kit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-components-store-test-kit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-monitoring-async-plugin-impl</artifactId>
             <scope>test</scope>
         </dependency>
@@ -765,6 +802,11 @@
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
             <artifactId>staffix-settings-constraints</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lolaf.staffix</groupId>
+            <artifactId>staffix-settings-placeholders</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -60,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -133,6 +135,7 @@ class TestFixEngineComponentsChanges {
         when(application.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
         when(changes.getInstanceId()).thenReturn(CHANGES);
         when(changes.isPersistent()).thenReturn(true);
+        when(changes.save(any())).thenAnswer(returnsFirstArg());
         fixEngine = FixEngineBuilder.builder()
                 .instanceId("engine")
                 .componentsStore(MemoryComponentsStoreSettings.builder().instanceId(DECLARED)
@@ -161,6 +164,27 @@ class TestFixEngineComponentsChanges {
         assertThat(adminApi.isComponentsStorePersistent(CHANGES)).isTrue();
         assertThatThrownBy(() -> adminApi.isComponentsStorePersistent("elsewhere"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No components store 'elsewhere'");
+    }
+
+    @Test
+    void theResolversOfAComponentsStoreAreGiven() {
+        ConfigValueResolver resolver = placeholder -> Optional.empty();
+        when(changes.getConfigValueResolvers()).thenReturn(List.of(resolver));
+
+        assertThat(adminApi.getComponentsStoreConfigValueResolvers(DECLARED)).isEmpty();
+        assertThat(adminApi.getComponentsStoreConfigValueResolvers(CHANGES)).containsExactly(resolver);
+        assertThatThrownBy(() -> adminApi.getComponentsStoreConfigValueResolvers("elsewhere")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aComponentIsListedAsItsStoreSavedIt() {
+        ComponentDefinition sent = definition(store("second"));
+        ComponentDefinition saved = new Definition(sent.getSettings(), Optional.of("with its placeholders"));
+        when(changes.save(sent)).thenReturn(saved);
+
+        adminApi.addComponent(CHANGES, sent);
+
+        assertThat(adminApi.getComponents()).extracting(EngineComponent::getDocument).contains(saved.getDocument());
     }
 
     @Test

@@ -22,6 +22,7 @@ import lombok.Value;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.util.HashMap;
 import java.util.List;
@@ -53,7 +54,7 @@ public final class FixSessionSettingsDocumentCodec {
      */
     public static String toCanonicalUnresolvedJson(FixSessionSettings settings) {
         JsonNode resolved = JSON.valueToTree(ToFixSessionSettingsDocumentTransformer.toDocument(settings));
-        return FixSessionSettingsDocumentMapper.toCanonicalJson(FixSessionSettingsPlaceholders.overlay(resolved, settings.getPlaceholders()));
+        return FixSessionSettingsDocumentMapper.toCanonicalJson(DocumentPlaceholders.overlay(resolved, settings.getPlaceholders()));
     }
 
     /**
@@ -102,26 +103,22 @@ public final class FixSessionSettingsDocumentCodec {
         FixSessionSettingsDocumentValidator.validate(document, where);
         JsonNode resolved = mapper.valueToTree(document);
         Map<String, String> held = current.map(FixSessionSettings::getPlaceholders).orElse(Map.of());
-        Map<String, String> brought = new HashMap<>(settings.getPlaceholders());
-        brought.entrySet().removeAll(held.entrySet());
-        if (current.isPresent()) {
-            JsonNode currentResolved = mapper.valueToTree(ToFixSessionSettingsDocumentTransformer.toDocument(current.get()));
-            Map<String, String> kept = new HashMap<>(held);
-            kept.keySet().removeAll(brought.keySet());
-            DocumentPlaceholderRestorer.restore(FixSessionSettingsPlaceholders.overlay(currentResolved, kept), currentResolved, resolved, where);
-        }
-        JsonNode tree = FixSessionSettingsPlaceholders.overlay(resolved, brought);
-        return new WrittenDocument(tree, settings.toBuilder().placeholders(FixSessionSettingsPlaceholders.find(tree)).build());
+        Map<String, String> given = new HashMap<>(settings.getPlaceholders());
+        given.entrySet().removeAll(held.entrySet());
+        Map<String, String> placeholders = DocumentPlaceholders.keep(held, given, current.map(ToFixSessionSettingsDocumentTransformer::toDocument)
+                .<JsonNode>map(mapper::valueToTree).orElse(resolved), resolved, where);
+        JsonNode tree = DocumentPlaceholders.overlay(resolved, placeholders);
+        return new WrittenDocument(tree, settings.toBuilder().placeholders(DocumentPlaceholders.find(tree)).build());
     }
 
     private static Map<String, String> placeholders(ReadDocument document, Optional<ReadDocument> defaults) {
         Map<String, String> placeholders = new HashMap<>();
-        defaults.ifPresent(inherited -> FixSessionSettingsPlaceholders.find(inherited.getUnresolved()).forEach((pointer, expression) -> {
+        defaults.ifPresent(inherited -> DocumentPlaceholders.find(inherited.getUnresolved()).forEach((pointer, expression) -> {
             if (document.getUnresolved().at(pointer).isMissingNode()) {
                 placeholders.put(pointer, expression);
             }
         }));
-        placeholders.putAll(FixSessionSettingsPlaceholders.find(document.getUnresolved()));
+        placeholders.putAll(DocumentPlaceholders.find(document.getUnresolved()));
         return Map.copyOf(placeholders);
     }
 

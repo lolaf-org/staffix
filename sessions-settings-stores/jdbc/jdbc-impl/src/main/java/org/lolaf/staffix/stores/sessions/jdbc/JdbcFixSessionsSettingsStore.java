@@ -166,7 +166,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     private boolean adoptLoaded(FixSessionSettings settings) {
         Row row = lastLoaded.remove(settings.getFixSessionId());
-        if (row == null || !row.getSettings().equals(settings)) {
+        if (row == null || !row.getSettings().equals(settings) || !row.getSettings().getPlaceholders().equals(settings.getPlaceholders())) {
             return false;
         }
         versions.put(settings.getFixSessionId(), row.getVersion());

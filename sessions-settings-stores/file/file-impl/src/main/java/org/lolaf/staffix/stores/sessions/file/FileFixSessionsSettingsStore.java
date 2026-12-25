@@ -70,6 +70,10 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      * The file each session was read from, named as the operator chose: writing elsewhere would leave two files for it.
      */
     private final Map<FixSessionId, File> files;
+    /**
+     * What the last load read and no change took since: adopting it writes nothing, its file having it already.
+     */
+    private final Map<FixSessionId, FixSessionSettings> lastLoaded;
 
     private volatile String storageIdentity;
 
@@ -88,6 +92,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         this.savable = directory != null;
         this.mapper = newMapper();
         this.files = new ConcurrentHashMap<>();
+        this.lastLoaded = new ConcurrentHashMap<>();
         this.configValueResolvers = settings.getConfigValueResolvers();
         this.codec = new FixSessionSettingsDocumentCodec(mapper, configValueResolvers);
     }
@@ -125,7 +130,10 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      */
     @Override
     protected Set<FixSessionSettings> onLoad() {
-        return loadFromSources();
+        Set<FixSessionSettings> loaded = loadFromSources();
+        lastLoaded.clear();
+        loaded.forEach(settings -> lastLoaded.put(settings.getFixSessionId(), settings));
+        return loaded;
     }
 
     @Override
@@ -268,7 +276,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     @Override
     protected FixSessionSettings onAdd(FixSessionSettings settings) {
-        return getSettings().contains(settings) ? settings : writeToDisk(settings);
+        return adoptLoaded(settings) || getSettings().contains(settings) ? settings : writeToDisk(settings);
     }
 
     @Override
@@ -282,6 +290,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
             throw new IllegalStateException("Unable to delete FIX session settings file " + file);
         }
         files.remove(settings.getFixSessionId());
+        lastLoaded.remove(settings.getFixSessionId());
     }
 
     /**
@@ -289,7 +298,12 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      */
     @Override
     protected FixSessionSettings onUpdate(FixSessionSettings settings) {
-        return writeToDisk(settings);
+        return adoptLoaded(settings) ? settings : writeToDisk(settings);
+    }
+
+    private boolean adoptLoaded(FixSessionSettings settings) {
+        FixSessionSettings loaded = lastLoaded.remove(settings.getFixSessionId());
+        return settings.equals(loaded) && settings.getPlaceholders().equals(loaded.getPlaceholders());
     }
 
     /**

@@ -30,6 +30,7 @@ import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -203,6 +204,16 @@ public interface AdminApi extends InstanceIdSupplier {
     boolean isFixSessionsSettingsStorePersistent(String instanceId);
 
     /**
+     * Gives what resolves the {@code ${...}} placeholders of the settings meant for a session settings store.
+     *
+     * @param instanceId the store's instance id
+     * @return the resolvers, asked in order, empty to use the default ones
+     * @throws IllegalArgumentException if no store with the given instance id is configured
+     * @see FixSessionsSettingsStore#getConfigValueResolvers()
+     */
+    List<ConfigValueResolver> getFixSessionsSettingsStoreConfigValueResolvers(String instanceId);
+
+    /**
      * @return the instance id of the store holding the session's settings; empty when none does, as for an
      * initiator's backup target, which runs on its main target's settings
      */
@@ -219,7 +230,9 @@ public interface AdminApi extends InstanceIdSupplier {
 
     /**
      * Replaces a session's settings in the store holding them. A disconnected session is rebuilt on them at once; a
-     * live one keeps running on its old settings until it next connects, so a change does not interrupt it.
+     * live one keeps running on its old settings until it next connects, so a change does not interrupt it. With a new id,
+     * the settings must carry the {@linkplain FixSessionSettings#getPlaceholders() placeholders} to keep, as nothing is
+     * stored under that id to take them from.
      *
      * @param fixSessionId       the session's id now, which the new settings may change (CompIDs, FIX version, name)
      *                           for an acceptor's session; an initiator's is set by its targets
@@ -227,7 +240,8 @@ public interface AdminApi extends InstanceIdSupplier {
      * @throws IllegalArgumentException if no store holds the session, the settings are invalid, change its type or an
      *                                  initiator session's id, or change an acceptor session's id without a restart,
      *                                  which a new id implies
-     * @throws IllegalStateException    if the new group and name belong to another session
+     * @throws IllegalStateException    if the new group and name belong to another session, or a value a placeholder
+     *                                  gives was changed
      */
     void updateFixSessionSettings(FixSessionId fixSessionId, FixSessionSettings settings, boolean restartLiveSession);
 
@@ -286,13 +300,23 @@ public interface AdminApi extends InstanceIdSupplier {
     boolean isComponentsStorePersistent(String instanceId);
 
     /**
+     * Gives what resolves the {@code ${...}} placeholders of the documents meant for a components store.
+     *
+     * @param instanceId the store's instance id
+     * @return the resolvers, asked in order, empty to use the default ones
+     * @throws IllegalArgumentException if no store with the given instance id is configured
+     * @see ComponentsStore#getConfigValueResolvers()
+     */
+    List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId);
+
+    /**
      * Creates and starts a component, then saves it to a components store. Sessions can name it from then on. Those
      * that already do ran without one, or on the engine's own {@code default} messages pipeline: they move to it as
      * {@link #replaceComponent} describes, without a restart.
      *
      * @param componentsStoreInstanceId the store to save it to
-     * @param component                 the component; its document, when it has one, is saved as it is, and without one the
-     *                                  settings are, with their secrets in clear
+     * @param component                 the component; its document, when it has one, is saved with its placeholders, and
+     *                                  without one the settings are, with their secrets in clear
      * @throws IllegalArgumentException if no store has that instance id, or the settings are invalid or name an object that
      *                                  is not registered
      * @throws IllegalStateException    if the engine is not started, already has that component, or has none of its kind

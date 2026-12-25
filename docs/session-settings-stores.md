@@ -192,11 +192,18 @@ merely looks like a placeholder is treated as one.
 Placeholders work in a field of **any** type, not only strings: resolution happens on the parsed file before it is
 bound, so `"${env:LOGON_TIMEOUT:PT30S}"` above is a valid `Duration`. They work the same in a directory and at URIs.
 
-**Writing a session back keeps the placeholder.** The store rebuilds the file from the runtime settings, so it
-remembers the file as it was read and puts each placeholder back. A value backed by a placeholder is owned by its
-source, so **changing one through the store is refused** rather than silently written as a literal. A placeholder in
-`default.yaml` is resolved but not remembered: that file is only ever read, and a value it contributes is written into
-a session file as the literal it resolved to.
+**A saved session keeps its placeholders**, and what one resolves to is never saved in its place. When a session's
+settings change, through the [HTTP API](runtime-administration.md) for example:
+
+- a placeholder whose value is unchanged stays, including one that comes from `default.yaml`;
+- a placeholder can be given for any setting, in an added session too. The store's resolvers resolve it, the session runs
+  on the value and the store saves the placeholder. One that nothing resolves and that has no default is refused;
+- another placeholder can replace it, but **a plain value cannot**: the value belongs to the placeholder's source, so
+  change it there.
+
+[Components stores](components-stores.md#changing-components-while-the-engine-runs) follow the same rules. Whoever may
+change settings through the admin API can therefore make the engine read its environment variables and system properties:
+give its write token accordingly.
 
 To resolve from somewhere else, implement `ConfigValueResolver` and hand it to the store:
 
@@ -243,8 +250,8 @@ nodes on one table each have their own rows.
 
 A value in a row may be a `${...}` placeholder, as in a session file: resolved when the row is read, by the store's
 `configValueResolvers` (system properties then environment variables by default; in Spring Boot, as for the file store,
-with `config-value-resolver-beans`). The row keeps the expression and never the value it resolved to, and changing a
-value backed by a placeholder through the store is refused.
+with `config-value-resolver-beans`). The rules for [saving one](#values-from-system-properties-and-environment-variables)
+are the same.
 
 **Create the table with the DDL plugin**, which writes the script for your database:
 
@@ -344,7 +351,8 @@ store is only compared. A store resolving `${...}` placeholders also overrides `
 A store persisting the session document (JSON or YAML) can use `FixSessionSettingsDocumentCodec`, from
 `staffix-sessions-settings-document`, around its storage. It reads a document into settings, resolving `${...}`
 placeholders, and writes settings back with the expressions, so what a placeholder resolved to never reaches the
-storage.
+storage. `AbstractPersistentSettingsStorePlaceholdersTest`, in the `tests` jar of
+`staffix-sessions-settings-store-test-kit`, checks that a store does so.
 
 **3. A factory and a `ServiceLoader` file**, then register the settings with
 `FixEngineBuilder.fixSessionsSettingsStore(...)` and target the store from an acceptor, as for the two stores above.

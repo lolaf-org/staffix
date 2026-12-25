@@ -57,14 +57,15 @@ public class MemoryComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized void save(ComponentDefinition component) {
+    public synchronized ComponentDefinition save(ComponentDefinition component) {
         for (int i = 0; i < components.size(); i++) {
             if (components.get(i).isSameComponent(component)) {
                 components.set(i, component);
-                return;
+                return component;
             }
         }
         components.add(component);
+        return component;
     }
 
     @Override

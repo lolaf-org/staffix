@@ -41,6 +41,7 @@ import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
@@ -584,6 +585,16 @@ class JmxAdminApiTest {
         @Override
         public boolean isComponentsStorePersistent(String instanceId) {
             return false;
+        }
+
+        @Override
+        public List<ConfigValueResolver> getFixSessionsSettingsStoreConfigValueResolvers(String instanceId) {
+            return List.of();
+        }
+
+        @Override
+        public List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId) {
+            return List.of();
         }
 
         @Override

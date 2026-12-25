@@ -98,20 +98,21 @@ final class ComponentChanges {
         if (registry.isEmpty()) {
             requireEveryChoiceIs(component, registry, definition, sessions);
         }
-        startAndSave(component, store, definition, () -> {
+        ComponentDefinition saved = startAndSave(component, store, definition, () -> {
         });
-        registry.add(component, new StoredComponent(definition, store.getInstanceId()));
+        registry.add(component, new StoredComponent(saved, store.getInstanceId()));
         return registry.sessionsNaming(component, sessions);
     }
 
     /**
      * Started before it is saved, so one that does not work is neither in the engine nor in its store.
      */
-    private static void startAndSave(InstanceIdSupplier component, ComponentsStore store, ComponentDefinition definition, Runnable checkOnceStarted) {
+    private static ComponentDefinition startAndSave(InstanceIdSupplier component, ComponentsStore store, ComponentDefinition definition,
+                                                    Runnable checkOnceStarted) {
         ComponentRegistry.start(component);
         try {
             checkOnceStarted.run();
-            store.save(definition);
+            return store.save(definition);
         } catch (RuntimeException notSaved) {
             ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
             throw notSaved;
@@ -142,13 +143,13 @@ final class ComponentChanges {
         List<FixSessionSettings> toMove = registry.sessionsNaming(old, sessions);
         ComponentsStore store = storeOf(registry, definition);
         T component = registry.create(definition, objects);
-        startAndSave(component, store, definition, () -> {
+        ComponentDefinition saved = startAndSave(component, store, definition, () -> {
             if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
                 List<String> replicas = runsSessions ? List.of() : usageTracker.usersOf(old);
                 requireMessagesKept((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
             }
         });
-        registry.replace(old, component, new StoredComponent(definition, store.getInstanceId()));
+        registry.replace(old, component, new StoredComponent(saved, store.getInstanceId()));
         log.info("Replaced {}", name);
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
     }

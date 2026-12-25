@@ -45,6 +45,10 @@ final class SettingsWriter {
      * The component's name, for the errors.
      */
     private final String source;
+    /**
+     * Whether to write the defaults and refuse nothing, to compare settings rather than to save them.
+     */
+    private final boolean complete;
 
     void writeComponent(ObjectNode document, Object settings, String path) {
         try {
@@ -56,6 +60,10 @@ final class SettingsWriter {
     }
 
     private void write(ObjectNode document, Object settings, String path) {
+        if (complete) {
+            writeAll(document, settings, path);
+            return;
+        }
         Object unset = Setting.unsetInstance(settings.getClass());
         Setting.of(settings.getClass()).forEach((name, setting) -> {
             Object value = setting.get(settings);
@@ -74,6 +82,17 @@ final class SettingsWriter {
             JsonNode written = convert(value, setting.getType(), settingPath);
             if (defaultValue == null || !written.equals(convert(defaultValue, setting.getType(), settingPath))) {
                 document.set(name, written);
+            }
+        });
+    }
+
+    private void writeAll(ObjectNode document, Object settings, String path) {
+        Setting.of(settings.getClass()).forEach((name, setting) -> {
+            Object value = setting.get(settings);
+            if (value != null) {
+                document.set(name, convert(value, setting.getType(), path.isEmpty() ? name : path + "." + name));
+            } else if (setting.isNullable()) {
+                document.putNull(name);
             }
         });
     }
@@ -102,6 +121,8 @@ final class SettingsWriter {
             writeComponent(object, value, path);
         } else if (SettingType.isNestedSettings(raw) && value.getClass() == raw) {
             write(object, value, path);
+        } else if (complete) {
+            return TextNode.valueOf(value.toString());
         } else {
             throw refused(path, "a document cannot hold a " + value.getClass().getName());
         }
@@ -122,7 +143,7 @@ final class SettingsWriter {
      * Nothing escapes a placeholder, so reading would resolve what is plain text here. The value may be a secret.
      */
     private JsonNode text(String value, String path) {
-        if (ConfigValueResolverChain.holdsPlaceholder(value)) {
+        if (!complete && ConfigValueResolverChain.holdsPlaceholder(value)) {
             throw refused(path, "its value holds ${, which a document would take for a placeholder");
         }
         return TextNode.valueOf(value);

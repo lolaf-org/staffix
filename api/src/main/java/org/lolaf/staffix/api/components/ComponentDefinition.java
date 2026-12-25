@@ -37,9 +37,9 @@ public interface ComponentDefinition {
     InstanceProvider<?> getSettings();
 
     /**
-     * The document the settings were read from, as it was written, so with its placeholders.
+     * The document the settings were read from or saved as, with its placeholders.
      *
-     * @return the document, empty for settings built in code
+     * @return the document, empty for settings built in code that no store wrote
      */
     Optional<String> getDocument();
 

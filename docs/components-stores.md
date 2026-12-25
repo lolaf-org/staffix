@@ -89,8 +89,13 @@ whether that store keeps changes.
   and its alerts publisher. See also [Components on every node](high-availability.md#components-on-every-node).
 - **A messages pipeline named `default` takes the place of the engine's own.**
 
-A component given with its document is saved as that document, placeholders included. Given only settings built in
-code, the file store writes them with their secrets in clear.
+A component given with its document is saved as that document, comments and placeholders included. Given only settings
+built in code, the file store writes them with their secrets in clear.
+
+The file store follows the [rules of the session settings stores](session-settings-stores.md#values-from-system-properties-and-environment-variables)
+for placeholders: a replacement keeps those whose value is unchanged, may bring new ones, and is refused if it gives a plain
+value where there was one. `AbstractPersistentComponentsStorePlaceholdersTest`, in the `tests` jar of
+`staffix-components-store-test-kit`, checks that a store of your own does the same.
 
 ## In Spring Boot
 

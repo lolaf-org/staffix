@@ -45,7 +45,8 @@ public final class AddSessionRoute extends Route {
         if (!adminApi.getFixSessionsSettingsStoresInstanceIds().contains(storeId)) {
             throw new HttpProblemException(404, "No session settings store " + storeId);
         }
-        FixSessionSettings settings = SessionSettingsDocuments.read(exchange.getRequestBody(), null);
+        FixSessionSettings settings = SessionSettingsDocuments.read(exchange.getRequestBody(), null,
+                adminApi.getFixSessionsSettingsStoreConfigValueResolvers(storeId));
         FixSessionId fixSessionId = settings.getFixSessionId();
         log.info("Admin API: add session {} to session settings store {}", fixSessionId.getQualifiedName(), storeId);
         adminApi.addFixSessionSettings(storeId, settings);

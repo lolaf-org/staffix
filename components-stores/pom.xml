@@ -16,6 +16,7 @@
     <artifactId>staffix-components-store-parent</artifactId>
 
     <modules>
+        <module>test-kit</module>
         <module>file-impl</module>
         <module>file-spring-boot</module>
         <module>memory-impl</module>

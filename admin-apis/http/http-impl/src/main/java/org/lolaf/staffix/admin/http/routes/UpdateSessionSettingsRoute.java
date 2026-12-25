@@ -19,6 +19,7 @@ import com.sun.net.httpserver.HttpExchange;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.SessionSettingsDocuments;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
 import java.io.IOException;
@@ -40,9 +41,15 @@ public final class UpdateSessionSettingsRoute extends Route {
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
         boolean restart = requiredBooleanQueryParameter(exchange, "restart");
         SessionLookup.StoredSession session = sessions.storedSession(param(path, "group"), param(path, "name"));
-        FixSessionSettings settings = SessionSettingsDocuments.read(exchange.getRequestBody(), session.settings);
+        FixSessionSettings settings = SessionSettingsDocuments.read(exchange.getRequestBody(), session.settings, resolversFor(session));
         log.info("Admin API: update the settings of {}, restart={}", session.fixSessionId.getQualifiedName(), restart);
         adminApi.updateFixSessionSettings(session.fixSessionId, settings, restart);
         sendNoContent(exchange);
+    }
+
+    private List<ConfigValueResolver> resolversFor(SessionLookup.StoredSession session) {
+        return adminApi.findFixSessionsSettingsStore(session.fixSessionId, session.type)
+                .map(adminApi::getFixSessionsSettingsStoreConfigValueResolvers)
+                .orElse(List.of());
     }
 }

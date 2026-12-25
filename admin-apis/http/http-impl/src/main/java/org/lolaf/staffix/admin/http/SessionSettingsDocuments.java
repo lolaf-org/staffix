@@ -16,9 +16,12 @@
 package org.lolaf.staffix.admin.http;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
+import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.sessions.settings.document.*;
 
@@ -26,7 +29,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * A session's settings as the JSON document of the settings schema, application settings that are secret masked,
@@ -35,6 +40,7 @@ import java.util.Map;
 public final class SessionSettingsDocuments {
 
     static final String MASK = "******";
+    private static final String REQUEST = "the request";
     private static final ObjectMapper MAPPER = FixSessionSettingsDocumentMapper.configure(new ObjectMapper());
 
     private SessionSettingsDocuments() {
@@ -57,32 +63,49 @@ public final class SessionSettingsDocuments {
     }
 
     /**
-     * @param current the settings the session has, whose secrets and certificates a masked or absent value keeps;
-     *                null for a new session
-     * @throws HttpProblemException 400 when the document is invalid
+     * Reads the settings sent for a session, with what {@code ${...}} placeholders resolve to and the placeholders to save.
+     *
+     * @param current   the settings the session has, whose secrets, certificates and placeholders are kept where a value is
+     *                  masked, absent or unchanged; null for a new session
+     * @param resolvers those of the store the session is in
+     * @throws HttpProblemException  400 when the document is invalid or a placeholder resolves to nothing
+     * @throws IllegalStateException when a plain value replaces a placeholder
      */
-    public static FixSessionSettings read(InputStream body, FixSessionSettings current) throws IOException {
-        FixSessionSettingsDocument document = MAPPER.treeToValue(upgrade(MAPPER.readValue(body, JsonNode.class)),
-                FixSessionSettingsDocument.class);
-        restoreMaskedSecrets(document, current);
+    public static FixSessionSettings read(InputStream body, FixSessionSettings current, List<ConfigValueResolver> resolvers) throws IOException {
+        FixSessionSettingsDocumentCodec codec = new FixSessionSettingsDocumentCodec(MAPPER, resolvers);
+        codec.refreshResolvers();
+        FixSessionSettings settings = toSettings(MAPPER.readValue(body, JsonNode.class), current, codec);
+        return codec.write(settings, Optional.ofNullable(current), "session " + settings.getFixSessionId().getQualifiedName()).getSettings();
+    }
+
+    private static FixSessionSettings toSettings(JsonNode sent, FixSessionSettings current, FixSessionSettingsDocumentCodec codec) {
         try {
-            FixSessionSettingsDocumentValidator.validate(document, "the request");
-            FixSessionSettings settings = FromFixSessionSettingsDocumentTransformer.toFixSessionSettings(document);
+            FixSessionSettingsDocumentCodec.ReadDocument read = codec.read(sent, REQUEST);
+            restoreMaskedSecrets(read.getDocument(), current);
+            FixSessionSettings settings = codec.toSettings(read, Optional.empty(), REQUEST);
             // a certificate cannot be written as a document, so the ones the session has stay
-            return current == null || document.getAllowedCertificates() != null
+            return current == null || read.getDocument().getAllowedCertificates() != null
                     ? settings
                     : settings.toBuilder().allowedCertificates(current.getAllowedCertificates()).build();
+        } catch (HttpProblemException e) {
+            throw e;
         } catch (RuntimeException e) {
-            throw new HttpProblemException(400, "Invalid session settings: " + e.getMessage());
+            throw new HttpProblemException(400, "Invalid session settings: "
+                    + (e.getCause() instanceof JsonMappingException ? reasonOf((JsonMappingException) e.getCause(), sent) : e.getMessage()));
         }
     }
 
-    private static JsonNode upgrade(JsonNode document) {
-        try {
-            return FixSessionSettingsDocumentUpgrader.upgrade(document, "the request");
-        } catch (IllegalArgumentException e) {
-            throw new HttpProblemException(400, "Invalid session settings: " + e.getMessage());
+    /**
+     * Jackson's message shows the value, which for a placeholder is what it resolved to and may be a secret.
+     */
+    private static String reasonOf(JsonMappingException notBound, JsonNode sent) {
+        JsonNode value = sent;
+        for (JsonMappingException.Reference step : notBound.getPath()) {
+            value = step.getFieldName() == null ? value.path(step.getIndex()) : value.path(step.getFieldName());
         }
+        return value.isTextual() && ConfigValueResolverChain.holdsPlaceholder(value.textValue())
+                ? value.textValue() + " resolves to a value its setting cannot have"
+                : notBound.getOriginalMessage();
     }
 
     public static boolean isSecret(String applicationSettingId) {

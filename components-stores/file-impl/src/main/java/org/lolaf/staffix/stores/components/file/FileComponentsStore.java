@@ -124,7 +124,7 @@ public class FileComponentsStore implements ComponentsStore {
         }
         JsonNode parsed = parse(document, file);
         try {
-            return new ComponentFile(documents.toSettings(parsed, file.toString()), Optional.of(document), file);
+            return new ComponentFile(documents.toSettings(parsed, file.toString()), document, file);
         } catch (IllegalStateException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
         }
@@ -149,18 +149,31 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized void save(ComponentDefinition component) {
+    public synchronized ComponentDefinition save(ComponentDefinition component) {
         Optional<ComponentFile> replaced = find(component);
         Path file = replaced.map(ComponentFile::getFile).orElseGet(() -> newFile(component.getSettings()));
+        String document;
         try {
+            document = documentToSave(component, replaced, file);
             Files.createDirectories(directory);
-            write(file, component.getDocument().isPresent() ? component.getDocument().get()
-                    : mapper.writeValueAsString(documents.toDocument(component.getSettings())));
+            write(file, document);
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);
         }
-        ComponentFile saved = new ComponentFile(component.getSettings(), component.getDocument(), file);
+        ComponentFile saved = new ComponentFile(component.getSettings(), document, file);
         replaced.ifPresentOrElse(other -> components.set(components.indexOf(other), saved), () -> components.add(saved));
+        return saved;
+    }
+
+    /**
+     * The document as sent, comments included, unless a placeholder is put back.
+     */
+    private String documentToSave(ComponentDefinition component, Optional<ComponentFile> replaced, Path file) throws JsonProcessingException {
+        InstanceProvider<?> settings = component.getSettings();
+        JsonNode sent = component.getDocument().isPresent() ? parse(component.getDocument().get(), file) : documents.toDocument(settings);
+        JsonNode kept = replaced.isEmpty() ? sent
+                : documents.keepPlaceholders(sent, settings, parse(replaced.get().getContent(), file), replaced.get().getSettings(), file.toString());
+        return component.getDocument().isPresent() && kept.equals(sent) ? component.getDocument().get() : mapper.writeValueAsString(kept);
     }
 
     private Path newFile(InstanceProvider<?> settings) {
@@ -225,8 +238,13 @@ public class FileComponentsStore implements ComponentsStore {
     private static class ComponentFile implements ComponentDefinition {
 
         InstanceProvider<?> settings;
-        Optional<String> document;
+        String content;
         Path file;
+
+        @Override
+        public Optional<String> getDocument() {
+            return Optional.of(content);
+        }
     }
 
     public static class FileComponentsStoreFactory implements ComponentsStoreSettings.ComponentsStoreFactory<FileComponentsStoreSettings> {
