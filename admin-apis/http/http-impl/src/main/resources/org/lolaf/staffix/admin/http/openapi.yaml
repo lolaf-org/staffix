@@ -92,6 +92,130 @@ paths:
                 $ref: '#/components/schemas/Components'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/components/{kind}/{id}:
+    get:
+      summary: The document of a component that can change while the engine runs, secrets masked
+      description: >
+        Settings left at their default are not in it. A value the document holds as a ${...} placeholder is that placeholder, not
+        what it resolves to; a secret's is only shown when it has no default, which may be the secret.
+      operationId: getComponent
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    put:
+      summary: Replaces a component, in the engine and in the components store holding it
+      description: >
+        The new one starts and is saved first, so the old one stays if that fails. Disconnected sessions move to it at once,
+        connected ones when they next connect, unless restart asks for it now. A masked secret, or a placeholder sent back as it
+        was, keeps the value the component has. A placeholder can be replaced by another one, not by a plain value. The kind and
+        the instance id cannot change, nor the type of a session plugin.
+      operationId: replaceComponent
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+        - $ref: '#/components/parameters/restart'
+        - name: acceptMessagesLoss
+          in: query
+          required: false
+          description: >
+            true replaces a message store by one that does not store in the same place: its sessions then start without
+            their stored messages and sequence numbers. Refused with 409 otherwise.
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentDocument'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Removes a component from the engine and from the components store holding it, and stops it
+      description: Refused while a session names it or still runs on it, or when the engine cannot do without it.
+      operationId: removeComponent
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/components-stores/{storeId}/components:
+    post:
+      summary: Starts a component and saves it to a components store
+      description: Sessions can name it from then on. Those that already do move to it.
+      operationId: addComponent
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          description: One of the componentsStores of GET /v1/components.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentDocument'
+      responses:
+        '201':
+          description: Added.
+          headers:
+            Location:
+              description: The new component, under components/{kind}/{id}.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/schemas/session-settings:
     get:
       summary: The JSON Schema of a session's settings document, each field described, with its default
@@ -917,6 +1041,27 @@ components:
       description: The session's name, its main config's for an initiator, as in sessions.
       schema:
         type: string
+    componentKind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [messages-store, messages-logger, messages-pipeline, alerts-publisher, session-plugin]
+    componentId:
+      name: id
+      in: path
+      required: true
+      description: The component's instanceId.
+      schema:
+        type: string
+    componentType:
+      name: type
+      in: query
+      required: false
+      description: The component's type, needed only to tell apart session plugins of different types sharing an instance id.
+      schema:
+        type: string
     restart:
       name: restart
       in: query
@@ -1697,6 +1842,21 @@ components:
         described:
           type: boolean
           description: Whether it has a schema. A component built without staffix-component-metadata-maven-plugin has none.
+    ComponentDocument:
+      type: object
+      description: The document a components store holds for a component. Its settings are those of GET /v1/schemas/components/{type}.
+      required: [schemaVersion, type]
+      properties:
+        schemaVersion:
+          type: integer
+          enum: [1]
+        type:
+          type: string
+          description: The settings class, as GET /v1/schemas/components names it.
+        instanceId:
+          type: string
+          default: default
+      additionalProperties: true
     ComponentSettings:
       type: object
       required: [type]

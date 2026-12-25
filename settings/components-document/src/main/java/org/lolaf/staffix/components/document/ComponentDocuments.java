@@ -17,6 +17,7 @@ package org.lolaf.staffix.components.document;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
@@ -63,8 +64,20 @@ public final class ComponentDocuments {
      *                  environment variables
      */
     public ComponentDocuments(List<ConfigValueResolver> resolvers) {
-        this.types = new ComponentTypes();
-        this.resolvers = ConfigValueResolverChain.of(resolvers);
+        this(new ComponentTypes(), ConfigValueResolverChain.of(resolvers));
+    }
+
+    private ComponentDocuments(ComponentTypes types, ConfigValueResolverChain resolvers) {
+        this.types = types;
+        this.resolvers = resolvers;
+    }
+
+    /**
+     * @param resolvers as given to the constructor
+     * @return the documents of the same components, with other placeholder resolvers
+     */
+    public ComponentDocuments withResolvers(List<ConfigValueResolver> resolvers) {
+        return new ComponentDocuments(types, ConfigValueResolverChain.of(resolvers));
     }
 
     /**
@@ -79,6 +92,22 @@ public final class ComponentDocuments {
     public InstanceProvider<?> toSettings(JsonNode document, String source) {
         return (InstanceProvider<?>) new SettingsBinder(types, resolvers, source)
                 .bindComponent(ComponentDocumentUpgrader.upgrade(document, source), null, Set.of(SCHEMA_VERSION, TYPE), "");
+    }
+
+    /**
+     * As {@link #toSettings(JsonNode, String)}, for a document replacing another: a placeholder it leaves as it was gives the
+     * value the component has, even if its source changed since.
+     *
+     * @param document       the document as parsed, which is not modified
+     * @param stored         the document it replaces
+     * @param storedSettings what that one was read as
+     * @param source         named in the errors
+     * @throws IllegalArgumentException when it names no known component or setting, or gives one a wrong value
+     * @throws IllegalStateException    when a placeholder cannot be resolved
+     */
+    public InstanceProvider<?> toSettings(JsonNode document, JsonNode stored, InstanceProvider<?> storedSettings, String source) {
+        return toSettings(new PlaceholdersKeeper(types, source).withHeldValues(ComponentDocumentUpgrader.upgrade(document, source),
+                ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), storedSettings), source);
     }
 
     /**
@@ -147,6 +176,17 @@ public final class ComponentDocuments {
     public ObjectNode restoreSecrets(JsonNode document, JsonNode stored, String source) {
         return new DocumentSecrets(types).restore(ComponentDocumentUpgrader.upgrade(document, source),
                 ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), source);
+    }
+
+    /**
+     * Checks that a document about to be added holds no {@link #MASK}, for want of a stored secret to put in its place.
+     *
+     * @param document the document sent
+     * @param source   named in the errors
+     * @throws IllegalArgumentException when it holds one
+     */
+    public void requireNoMask(JsonNode document, String source) {
+        new DocumentSecrets(types).restore(ComponentDocumentUpgrader.upgrade(document, source), MissingNode.getInstance(), source);
     }
 
     /**

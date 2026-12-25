@@ -46,6 +46,16 @@ final class PlaceholdersKeeper {
         return DocumentPlaceholders.overlay(completed, kept);
     }
 
+    /**
+     * Gives the placeholders sent back unchanged the values the component has, for the document to be read with.
+     */
+    JsonNode withHeldValues(JsonNode document, JsonNode stored, Object storedSettings) {
+        ObjectNode current = writeWhole(storedSettings);
+        Map<String, String> held = new HashMap<>(DocumentPlaceholders.find(stored));
+        held.keySet().removeIf(pointer -> isInAComponentOfAnotherType(JsonPointer.compile(pointer), current, document));
+        return DocumentPlaceholders.withHeldValues(document, held, current);
+    }
+
     private ObjectNode writeWhole(Object settings) {
         ObjectNode whole = JsonNodeFactory.instance.objectNode();
         new SettingsWriter(types, source, true).writeComponent(whole, settings, "");

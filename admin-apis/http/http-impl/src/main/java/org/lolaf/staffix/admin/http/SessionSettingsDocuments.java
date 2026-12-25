@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.components.document.SecretNames;
 import org.lolaf.staffix.sessions.settings.document.*;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 

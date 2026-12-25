@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.admin.http;
+package org.lolaf.staffix.components.document;
 
 import lombok.experimental.UtilityClass;
 
@@ -23,11 +23,15 @@ import java.util.regex.Pattern;
  * Tells a secret nobody declared as one by its name, which is all there is to go on.
  */
 @UtilityClass
-class SecretNames {
+public class SecretNames {
 
     private static final Pattern SECRET_NAME = Pattern.compile("(?i)password|passwd|secret|token|credential|private.?key|authorization|api.?key");
 
-    static boolean looksSecret(String name) {
+    /**
+     * @param name the name of a setting, or of an entry of one
+     * @return whether its value is to be masked
+     */
+    public static boolean looksSecret(String name) {
         return SECRET_NAME.matcher(name).find();
     }
 }

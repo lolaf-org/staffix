@@ -26,6 +26,11 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.dto.Problem;
 import org.lolaf.staffix.admin.http.routes.*;
+import org.lolaf.staffix.admin.http.routes.AddComponentRoute;
+import org.lolaf.staffix.admin.http.routes.ComponentRoute;
+import org.lolaf.staffix.admin.http.routes.EngineComponentLookup;
+import org.lolaf.staffix.admin.http.routes.RemoveComponentRoute;
+import org.lolaf.staffix.admin.http.routes.ReplaceComponentRoute;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 
@@ -89,6 +94,8 @@ public class AdminApiHandler implements HttpHandler {
         ComponentLookup components = new ComponentLookup(adminApi);
         SessionsDocumentCache documents = new SessionsDocumentCache(adminApi, mapper);
         ComponentDocuments componentDocuments = new ComponentDocuments(List.of());
+        EngineComponentLookup engineComponents = new EngineComponentLookup(adminApi);
+        EngineComponentDocuments engineComponentDocuments = new EngineComponentDocuments(componentDocuments);
         return new Route[]{
                 new EngineInfoRoute(adminApi, json),
                 new SessionsRoute(documents),
@@ -97,6 +104,10 @@ public class AdminApiHandler implements HttpHandler {
                 new HaStatusRoute(adminApi, json),
                 new HaSessionsRoute(adminApi, json),
                 new ComponentsRoute(adminApi, json),
+                new ComponentRoute(engineComponents, engineComponentDocuments),
+                new ReplaceComponentRoute(adminApi, engineComponents, engineComponentDocuments),
+                new RemoveComponentRoute(adminApi, engineComponents),
+                new AddComponentRoute(adminApi, engineComponentDocuments),
                 new SessionComponentsRoute(adminApi, json),
                 new SessionsMetersRoute(adminApi, json),
                 new EngineMetersRoute(adminApi, json),

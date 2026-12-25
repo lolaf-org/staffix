@@ -18,7 +18,6 @@ package org.lolaf.staffix.admin.http;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonPointer;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.BeanDescription;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,7 +32,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ser.BeanPropertyWriter;
 import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +50,7 @@ import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
+import org.lolaf.staffix.components.document.SecretNames;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.io.File;
@@ -96,7 +95,6 @@ public final class ComponentsJson {
             .disable(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 
-    private static final ObjectMapper DOCUMENTS_MAPPER = new YAMLMapper();
     private static final Set<String> TELEMETRY_SETTINGS = Set.of("otlpEndpointUrl", "baseTimeUnit", "step");
     private static final Map<String, Class<?>> KINDS = kinds();
 
@@ -149,7 +147,7 @@ public final class ComponentsJson {
 
     private static ObjectNode withPlaceholders(ObjectNode masked, EngineComponent stored) {
         Map<String, String> placeholders = stored.getDocument()
-                .map(document -> ComponentDocuments.getPlaceholders(parse(document, stored)))
+                .map(document -> ComponentDocuments.getPlaceholders(EngineComponentDocuments.parse(document, stored)))
                 .orElse(Map.of());
         ObjectNode json = (ObjectNode) DocumentPlaceholders.overlayMasked(masked, placeholders, SessionSettingsDocuments.MASK);
         placeholders.keySet().stream().map(JsonPointer::compile)
@@ -157,17 +155,6 @@ public final class ComponentsJson {
                 .forEach(pointer -> ((ObjectNode) json.at(pointer.head())).withObject("/resolvedTelemetry")
                         .set(pointer.last().getMatchingProperty(), masked.at(pointer)));
         return json;
-    }
-
-    /**
-     * The parser's own message quotes the document, secrets included, so it goes no further.
-     */
-    private static JsonNode parse(String document, EngineComponent stored) {
-        try {
-            return DOCUMENTS_MAPPER.readTree(document);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unable to read the document of component " + stored.getSettings().getInstanceId());
-        }
     }
 
     private static void redact(JsonNode json) {

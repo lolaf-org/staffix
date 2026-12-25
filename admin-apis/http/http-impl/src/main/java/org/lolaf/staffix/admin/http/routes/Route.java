@@ -23,6 +23,8 @@ import org.lolaf.staffix.api.ha.HaAdmin;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -84,6 +86,10 @@ public abstract class Route {
             throw new HttpProblemException(400, "Query parameter " + name + " must be true or false, not " + value);
         }
         return Boolean.parseBoolean(value);
+    }
+
+    protected static String encode(String pathSegment) {
+        return URLEncoder.encode(pathSegment, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     protected static Optional<String> queryParameter(HttpExchange exchange, String name) {

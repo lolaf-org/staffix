@@ -62,9 +62,15 @@ final class Setting {
                                 && method.getParameterTypes()[0].isAssignableFrom(field.getType()))
                         .findFirst()
                         .ifPresent(setter -> settings.put(field.getName(), new Setting(field.getGenericType(),
-                                field.isAnnotationPresent(Secret.class),
+                                isSecret(field),
                                 field.getAnnotatedType().isAnnotationPresent(Nullable.class), field, setter))));
         return settings;
+    }
+
+    private static boolean isSecret(Field field) {
+        return field.isAnnotationPresent(Secret.class)
+                || field.getType() == String.class && SecretNames.looksSecret(field.getName())
+                || field.getType() == Map.class && field.getName().equals("headers");
     }
 
     static Method builderFactory(Class<?> settingsClass) {

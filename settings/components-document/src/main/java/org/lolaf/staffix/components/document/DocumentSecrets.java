@@ -32,7 +32,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Finds the values of {@link Secret} settings in a document, nested ones included, to hide them or to put them back.
+ * Finds the secrets of a document, nested ones included, to hide them or to put them back: the values of {@link Secret}
+ * settings, texts whose name {@linkplain SecretNames looks like one}, and every header.
  */
 @RequiredArgsConstructor
 final class DocumentSecrets {
@@ -107,6 +108,14 @@ final class DocumentSecrets {
         return secret.isNull() ? secret : visitor.visit(secret, stored, path);
     }
 
+    private void visitEntry(Map.Entry<String, JsonNode> entry, JsonNode stored, Type type, String path, SecretVisitor visitor) {
+        if (entry.getValue().isTextual() && SecretNames.looksSecret(entry.getKey())) {
+            entry.setValue(visitSecret(entry.getValue(), stored, path, visitor));
+        } else {
+            visitValue(entry.getValue(), stored, type, path, visitor);
+        }
+    }
+
     /**
      * An element of a list has no identity to find its stored value by, so a masked one is never restored.
      */
@@ -121,8 +130,8 @@ final class DocumentSecrets {
                 visitValue(value.path(i), MissingNode.getInstance(), SettingType.argument(type, 0), path + "[" + i + "]", visitor);
             }
         } else if (SettingType.isMap(type)) {
-            value.properties().forEach(entry -> visitValue(entry.getValue(), stored.path(entry.getKey()),
-                    SettingType.argument(type, 1), path + "." + entry.getKey(), visitor));
+            value.properties().forEach(entry -> visitEntry(entry, stored.path(entry.getKey()), SettingType.argument(type, 1),
+                    path + "." + entry.getKey(), visitor));
         } else if (kind.isPresent()) {
             visitComponent(value, stored, kind.get(), path, visitor);
         } else if (SettingType.isNestedSettings(raw)) {

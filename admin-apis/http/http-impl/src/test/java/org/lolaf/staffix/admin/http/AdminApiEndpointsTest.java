@@ -22,6 +22,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixInitiatorTarget;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApi.ResetFixSessionMode;
 import org.lolaf.staffix.api.admin.FixAcceptorSessions;
@@ -35,6 +36,7 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
@@ -44,6 +46,8 @@ import org.lolaf.staffix.api.session.FixSessionId.FixSessionIdBuilder;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -496,6 +500,26 @@ class AdminApiEndpointsTest {
     }
 
     @Test
+    void pluginsSharingAnInstanceIdAreToldApartByTheirType() throws Exception {
+        EngineComponent first = plugin(new FirstPluginSettings());
+        EngineComponent second = plugin(new SecondPluginSettings());
+        when(adminApi.getComponents()).thenReturn(List.of(first, second));
+        String plugin = "/engines/alpha-engine/v1/components/session-plugin/default";
+
+        assertThat(call("DELETE", plugin, null).statusCode()).isEqualTo(400);
+        assertThat(call("DELETE", plugin + "?type=OtherSettings", null).statusCode()).isEqualTo(404);
+        assertThat(call("DELETE", plugin + "?type=SecondPluginSettings", null).statusCode()).isEqualTo(204);
+
+        verify(adminApi).removeComponent(second);
+    }
+
+    private static EngineComponent plugin(InstanceProvider<?> settings) {
+        EngineComponent component = mock(EngineComponent.class);
+        doReturn(settings).when(component).getSettings();
+        return component;
+    }
+
+    @Test
     void sessionComponentsNamePluginTypesAsTheSettingsKeyThem() throws Exception {
         when(adminApi.getFixSessionComponents()).thenReturn(FixSessionComponents.builder()
                 .applicationFactory(FixSessionComponents.ApplicationFactory.builder()
@@ -746,5 +770,15 @@ class AdminApiEndpointsTest {
         HttpAdminApi generated = export(adminApi("beta-engine"), 0, null);
 
         assertThat(generated.getApiToken()).hasSize(43).isNotEqualTo(export(adminApi("gamma-engine"), 0, null).getApiToken());
+    }
+
+    private static class FirstPluginSettings implements FixSessionsPluginSettings<FixSessionsPlugin<?>> {
+        @Override
+        public String getInstanceId() {
+            return DEFAULT_INSTANCE_ID;
+        }
+    }
+
+    private static class SecondPluginSettings extends FirstPluginSettings {
     }
 }

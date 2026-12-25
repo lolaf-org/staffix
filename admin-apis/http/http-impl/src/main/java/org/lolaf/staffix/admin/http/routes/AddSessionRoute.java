@@ -25,8 +25,6 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Slf4j
@@ -53,9 +51,5 @@ public final class AddSessionRoute extends Route {
         exchange.getResponseHeaders().set("Location", exchange.getHttpContext().getPath() + AdminApiHandler.API_VERSION + "/sessions/"
                 + encode(fixSessionId.getGroup()) + "/" + encode(fixSessionId.getName()));
         exchange.sendResponseHeaders(201, -1);
-    }
-
-    private static String encode(String pathSegment) {
-        return URLEncoder.encode(pathSegment, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }
