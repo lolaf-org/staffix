@@ -18,11 +18,15 @@ package org.lolaf.staffix.components.document;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
+import org.lolaf.staffix.api.admin.AdminApiExporter.AdminApiExporterFactory;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings.FixAlertsPublisherFactory;
+import org.lolaf.staffix.api.application.FixApplicationFactorySettings.FixApplicationFactoryFactory;
+import org.lolaf.staffix.api.ha.FixEngineHa.FixEngineHaFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings.FixMessagesLoggerFactory;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines.MessagesPipelinesFactory;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings.FixSessionsStoreFactory;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings.FixSessionsPluginFactory;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings.FixMessagesStoreFactory;
 
@@ -36,21 +40,38 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * The settings classes a document may describe: those of the components on the classpath that an engine can change while
- * it runs, found through the factories they register.
+ * The settings classes of the components on the classpath, found through the factories they register.
  */
 final class ComponentTypes {
 
     @SuppressWarnings("rawtypes")
-    private static final List<Class<? extends Factory>> FACTORIES = List.of(FixMessagesStoreFactory.class,
+    private static final List<Class<? extends Factory>> CHANGEABLE = List.of(FixMessagesStoreFactory.class,
             FixMessagesLoggerFactory.class, MessagesPipelinesFactory.class, FixAlertsPublisherFactory.class,
             FixSessionsPluginFactory.class, FixSessionMonitoringManagerFactory.class);
+    @SuppressWarnings("rawtypes")
+    private static final List<Class<? extends Factory>> FIXED = List.of(FixApplicationFactoryFactory.class,
+            FixSessionsStoreFactory.class, AdminApiExporterFactory.class, FixEngineHaFactory.class);
 
     private final Set<Class<?>> settingsClasses;
 
+    /**
+     * Those a document may describe: an engine can change them while it runs.
+     */
     ComponentTypes() {
+        this(CHANGEABLE);
+    }
+
+    @SuppressWarnings("rawtypes")
+    private ComponentTypes(List<Class<? extends Factory>> factories) {
         this.settingsClasses = new LinkedHashSet<>();
-        FACTORIES.forEach(this::register);
+        factories.forEach(this::register);
+    }
+
+    /**
+     * @return those an engine only takes when it is built
+     */
+    static ComponentTypes fixed() {
+        return new ComponentTypes(FIXED);
     }
 
     @SuppressWarnings("rawtypes")
@@ -61,6 +82,14 @@ final class ComponentTypes {
         }
     }
 
+    boolean has(String type) {
+        return settingsClasses.stream().anyMatch(settings -> isNamed(settings, type));
+    }
+
+    private static boolean isNamed(Class<?> settings, String type) {
+        return settings.getSimpleName().equals(type) || settings.getName().equals(type);
+    }
+
     /**
      * @param type the settings class's simple name, or its full name when two components share the simple one
      * @param kind the kind the component must be of, any when null
@@ -68,7 +97,7 @@ final class ComponentTypes {
      */
     Class<?> find(String type, @Nullable String kind) {
         List<Class<?>> found = ofKind(kind)
-                .filter(settings -> settings.getSimpleName().equals(type) || settings.getName().equals(type))
+                .filter(settings -> isNamed(settings, type))
                 .collect(Collectors.toList());
         if (found.isEmpty()) {
             throw new IllegalArgumentException("no " + (kind == null ? "component" : kind) + " of type '" + type

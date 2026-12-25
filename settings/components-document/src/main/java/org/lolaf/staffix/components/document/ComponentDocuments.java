@@ -57,6 +57,7 @@ public final class ComponentDocuments {
     public static final String MASK = "******";
 
     private final ComponentTypes types;
+    private final ComponentTypes fixedTypes;
     private final ConfigValueResolverChain resolvers;
 
     /**
@@ -64,11 +65,12 @@ public final class ComponentDocuments {
      *                  environment variables
      */
     public ComponentDocuments(List<ConfigValueResolver> resolvers) {
-        this(new ComponentTypes(), ConfigValueResolverChain.of(resolvers));
+        this(new ComponentTypes(), ComponentTypes.fixed(), ConfigValueResolverChain.of(resolvers));
     }
 
-    private ComponentDocuments(ComponentTypes types, ConfigValueResolverChain resolvers) {
+    private ComponentDocuments(ComponentTypes types, ComponentTypes fixedTypes, ConfigValueResolverChain resolvers) {
         this.types = types;
+        this.fixedTypes = fixedTypes;
         this.resolvers = resolvers;
     }
 
@@ -77,7 +79,7 @@ public final class ComponentDocuments {
      * @return the documents of the same components, with other placeholder resolvers
      */
     public ComponentDocuments withResolvers(List<ConfigValueResolver> resolvers) {
-        return new ComponentDocuments(types, ConfigValueResolverChain.of(resolvers));
+        return new ComponentDocuments(types, fixedTypes, ConfigValueResolverChain.of(resolvers));
     }
 
     /**
@@ -209,7 +211,8 @@ public final class ComponentDocuments {
 
     /**
      * Gives the schema of a component's documents for a form: without placeholders, and with the names to choose from in
-     * each setting naming an object of the application, as {@code x-staffix-names}.
+     * each setting naming an object of the application, as {@code x-staffix-names}. A component an engine only takes when it
+     * is built has one too, to show its settings: no document can describe it.
      *
      * @param type         the component's settings class, as a document names it
      * @param objectsNames gives the names of the objects of a type
@@ -217,7 +220,7 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when no component is of that type
      */
     public Optional<ObjectNode> getFormSchema(String type, Function<Class<?>, Set<String>> objectsNames) {
-        Class<?> settingsClass = types.find(type, null);
+        Class<?> settingsClass = (fixedTypes.has(type) ? fixedTypes : types).find(type, null);
         return ComponentSchemas.ofDocument(settingsClass, types, false)
                 .map(schema -> ComponentSchemas.withObjectsNames(schema, settingsClass, objectsNames));
     }

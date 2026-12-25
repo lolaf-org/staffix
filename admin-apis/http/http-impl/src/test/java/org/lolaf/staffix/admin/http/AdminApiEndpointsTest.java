@@ -486,6 +486,15 @@ class AdminApiEndpointsTest {
     }
 
     @Test
+    void aTypeTheEngineOnlyTakesWhenBuiltHasASchemaButIsNotListed() throws Exception {
+        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/HttpAdminApiSettings", null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"readOnlyApiToken\":{");
+        assertThat(call("GET", "/engines/alpha-engine/v1/schemas/components", null).body()).doesNotContain("HttpAdminApiSettings");
+    }
+
+    @Test
     void anUnknownComponentTypeIsNotFound() throws Exception {
         HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/Unknown", null);
 
