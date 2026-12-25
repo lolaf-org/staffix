@@ -123,8 +123,8 @@ paths:
       description: >
         The new one starts and is saved first, so the old one stays if that fails. Disconnected sessions move to it at once,
         connected ones when they next connect, unless restart asks for it now. A masked secret, or a placeholder sent back as it
-        was, keeps the value the component has. A placeholder can be replaced by another one, not by a plain value. The kind and
-        the instance id cannot change, nor the type of a session plugin. A 409 whose detail says that the component has changed
+        was, keeps the value the component has. A placeholder can be replaced by another one, not by a plain value. The type
+        and the instance id cannot change. A 409 whose detail says that the component has changed
         names sessions that failed to restart on it.
       operationId: replaceComponent
       parameters:

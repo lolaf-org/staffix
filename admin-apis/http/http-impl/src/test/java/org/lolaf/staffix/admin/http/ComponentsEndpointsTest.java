@@ -237,6 +237,16 @@ class ComponentsEndpointsTest {
     }
 
     @Test
+    void theDocumentOfAnotherTypeIsABadRequest() throws Exception {
+        ObjectNode anotherType = read(PUBLISHER).removeAll().put("schemaVersion", 1).put("type", "MemoryMessageStoreSettings");
+
+        HttpResponse<String> response = replace(PUBLISHER, anotherType);
+
+        assertStatus(response, 400);
+        assertThat(response.body()).contains("which cannot replace the TestingAlertsPublisherSettings");
+    }
+
+    @Test
     void anAddedComponentIsSavedAndFoundAtItsLocation() throws Exception {
         HttpResponse<String> added = add("files", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\",\"instanceId\":\"second\",\"url\":\"" + TYPED + "\"}");
 

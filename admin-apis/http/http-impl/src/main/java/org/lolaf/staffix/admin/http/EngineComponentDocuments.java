@@ -105,7 +105,7 @@ public final class EngineComponentDocuments {
         JsonNode sent = documents.restoreSecrets(JSON.readTree(body), stored, REQUEST);
         ComponentDocuments resolving = resolvingWith(resolvers);
         InstanceProvider<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
-        requireSameComponent(new Definition(settings, null), current);
+        requireSameComponent(settings, current.getSettings());
         return new Definition(settings, YAML.writeValueAsString(
                 resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), describe(current))));
     }
@@ -134,11 +134,10 @@ public final class EngineComponentDocuments {
         }
     }
 
-    private static void requireSameComponent(ComponentDefinition sent, ComponentDefinition current) {
-        if (!sent.isSameComponent(current)) {
-            throw new HttpProblemException(400, "The document is that of " + describe(sent) + " of type "
-                    + sent.getSettings().getClass().getSimpleName() + ", which cannot replace " + describe(current) + " of type "
-                    + current.getSettings().getClass().getSimpleName() + ": add it, then remove the other");
+    private static void requireSameComponent(InstanceProvider<?> sent, InstanceProvider<?> current) {
+        if (sent.getClass() != current.getClass() || !sent.getInstanceId().equals(current.getInstanceId())) {
+            throw new HttpProblemException(400, "The document is that of the " + sent.getClass().getSimpleName() + " '" + sent.getInstanceId()
+                    + "', which cannot replace the " + current.getClass().getSimpleName() + " '" + current.getInstanceId() + "': add it instead");
         }
     }
 

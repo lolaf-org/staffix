@@ -344,7 +344,7 @@ public interface AdminApi extends InstanceIdSupplier {
     void addComponent(String componentsStoreInstanceId, ComponentDefinition component);
 
     /**
-     * Replaces a component by another of the same kind and instance id, in the engine and in its components store. The new
+     * Replaces a component by another of the same type and instance id, in the engine and in its components store. The new
      * one is started and saved first, so the old one stays if that fails. As with changed session settings, a connected
      * session moves to the new one when it next connects, the others at once. The old one stops once no session uses it.
      *
@@ -353,8 +353,8 @@ public interface AdminApi extends InstanceIdSupplier {
      * @param restartLiveSessions true to restart the connected sessions on the new component now
      * @param acceptMessagesLoss  true to replace a message store by one that does not store in the same place, whose sessions
      *                            then start without their stored messages and sequence numbers
-     * @throws IllegalArgumentException if the engine has no such component, or the settings are invalid or name an object
-     *                                  that is not registered
+     * @throws IllegalArgumentException if the engine has no such component, or one of another type, or the settings are
+     *                                  invalid or name an object that is not registered
      * @throws IllegalStateException    if the engine is not started, if its high availability uses the component, or if
      *                                  messages would be lost without {@code acceptMessagesLoss}, or with it on a follower
      *                                  replicating into the old store. Also if a session failed to restart on the new

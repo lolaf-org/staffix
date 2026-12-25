@@ -48,6 +48,7 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
@@ -411,6 +412,17 @@ class TestFixEngineComponentsChanges {
     void onlyAComponentTheEngineHasIsReplaced() {
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second")), false, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("The engine has no messages-store 'second'");
+    }
+
+    @Test
+    void aComponentIsNotReplacedByOneOfAnotherType() {
+        FixMessagesStoreSettings anotherType = mock(FixMessagesStoreSettings.class);
+        when(anotherType.getInstanceId()).thenReturn("default");
+
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(anotherType), false, true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("Cannot replace messages-store 'default', a TestingFixMessagesStoreSettings, by a ");
+        assertThat(lifecycle).containsExactly("start default");
     }
 
     @Test

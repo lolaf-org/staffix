@@ -142,7 +142,7 @@ final class ComponentChanges {
     }
 
     /**
-     * Swaps a component for a new one of the same kind and id. The sessions keep the old one until they are moved.
+     * Swaps a component for a new one of the same type and id. The sessions keep the old one until they are moved.
      *
      * @param acceptMessagesLoss whether a message store may be replaced by one storing elsewhere
      * @param runsSessions       false on a follower, whose replicas would go on in the old store until opened again
@@ -158,6 +158,7 @@ final class ComponentChanges {
             Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
         T old = find(registry, definition);
+        requireSameType(currentOf(registry, definition), definition, name);
         List<String> engineParts = registry.engineChoicesOf(old);
         if (!engineParts.isEmpty()) {
             throw new IllegalStateException("Cannot replace " + name + " while the engine runs, which these use until it stops: " + engineParts);
@@ -174,6 +175,15 @@ final class ComponentChanges {
         registry.replace(old, component, new StoredComponent(saved, store.getInstanceId()));
         log.info("Replaced {}", name);
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
+    }
+
+    private static void requireSameType(EngineComponent current, ComponentDefinition replacement, String name) {
+        Class<?> type = current.getSettings().getClass();
+        Class<?> newType = replacement.getSettings().getClass();
+        if (type != newType) {
+            throw new IllegalArgumentException("Cannot replace " + name + ", a " + type.getSimpleName() + ", by a "
+                    + newType.getSimpleName() + ": add it under another instance id, for sessions to name");
+        }
     }
 
     private static void requireMessagesKept(FixMessagesStore old, FixMessagesStore replacement, String name, List<FixSessionSettings> sessions,
@@ -268,12 +278,11 @@ final class ComponentChanges {
     }
 
     private ComponentsStore storeOf(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
-        return registry.getDefinitions().stream()
-                .filter(definition::isSameComponent)
-                .findFirst()
-                .map(EngineComponent::getComponentsStoreInstanceId)
-                .map(this::store)
-                .orElseThrow();
+        return store(currentOf(registry, definition).getComponentsStoreInstanceId());
+    }
+
+    private static EngineComponent currentOf(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
+        return registry.getDefinitions().stream().filter(definition::isSameComponent).findFirst().orElseThrow();
     }
 
     private void stopRemoved(InstanceIdSupplier component, String name) {
