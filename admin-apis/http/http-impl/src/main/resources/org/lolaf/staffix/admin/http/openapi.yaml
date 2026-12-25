@@ -1870,6 +1870,25 @@ components:
         componentsStore:
           type: string
           description: The components store holding it; absent from a component that cannot change while the engine runs.
+        usedBy:
+          type: array
+          description: >
+            The sessions whose settings choose it, by naming it or by leaving it to the default. Those of the settings stores
+            that no initiator or acceptor runs are included. A connected session whose settings update is pending may still
+            run on another one. Absent as componentsStore is.
+          items:
+            type: object
+            required: [group, name]
+            properties:
+              group:
+                type: string
+              name:
+                type: string
+        usedByHighAvailability:
+          type: boolean
+          description: >
+            Whether the engine's high availability uses it: it can then be neither replaced nor removed while the engine runs.
+            Absent as componentsStore is.
         resolvedTelemetry:
           type: object
           description: >

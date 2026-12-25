@@ -444,6 +444,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
                 .hasMessageContaining("has no engine monitoring manager elsewhere");
         AdminApi admin = (AdminApi) initiatorFixEngine;
         EngineComponent plugin = component(admin, "monitoring");
+        assertThat(admin.isUsedByHighAvailability(plugin)).isTrue();
         assertThatThrownBy(() -> admin.removeComponent(plugin)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("[high availability]");
     }
@@ -480,6 +481,8 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
                 .filteredOn(event -> event.getProbeId().getScope().equals(haScope))
                 .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED, AlertEvent.Type.CLEARED));
         EngineComponent publisher = component(admin, "alerts");
+        assertThat(admin.isUsedByHighAvailability(publisher)).isTrue();
+        assertThat(admin.getSessionsUsing(publisher)).containsExactly(fixInitiatorBuilder.getMainTarget().getFixSessionId());
         assertThatThrownBy(() -> admin.removeComponent(publisher)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("component ha");
         assertThatThrownBy(() -> admin.replaceComponent(publisher, true, true)).isInstanceOf(IllegalStateException.class)

@@ -73,6 +73,7 @@ components of a running engine and saves the change to their store. The
 | operation | |
 |-----------|---|
 | `getComponents()` | the components that can change, each with its store |
+| `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | the sessions whose settings choose it, by name or by default, and whether high availability uses it |
 | `addComponent(storeId, component)` | adds one, which sessions can then name |
 | `replaceComponent(component, restartLiveSessions, acceptMessagesLoss)` | replaces the one of the same kind and id |
 | `removeComponent(component)` | removes one that nothing uses |

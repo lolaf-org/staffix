@@ -77,9 +77,9 @@ import java.util.stream.Stream;
  * {@code type}; a plugin also lists its {@link FixSessionsPluginSettings#getPluginTypes() pluginTypes}. A {@link Secret}
  * is masked, and so is a setting named like one, for a component that does not declare its secrets.
  *
- * <p>A component that can change while the engine runs names the {@code componentsStore} holding it, and shows its
- * {@code ${...}} placeholders rather than what they resolve to. Those saying where and how telemetry is sent are also given
- * resolved, as {@code resolvedTelemetry}, for a tool to find that telemetry.
+ * <p>A component that can change while the engine runs names the {@code componentsStore} holding it and the sessions using
+ * it ({@code usedBy}), and shows its {@code ${...}} placeholders rather than what they resolve to. Those saying where and how
+ * telemetry is sent are also given resolved, as {@code resolvedTelemetry}, for a tool to find that telemetry.
  */
 public final class ComponentsJson {
 
@@ -108,7 +108,7 @@ public final class ComponentsJson {
         adminApi.getComponents().forEach(component -> stored.put(component.getSettings(), component));
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
-            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, stored.get(settings))));
+            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, stored.get(settings), adminApi)));
         });
         ArrayNode stores = json.putArray("componentsStores");
         adminApi.getComponentsStoresInstanceIds().forEach(id -> stores.addObject()
@@ -131,7 +131,7 @@ public final class ComponentsJson {
         return kinds;
     }
 
-    private static JsonNode settings(InstanceProvider<?> settings, @Nullable EngineComponent stored) {
+    private static JsonNode settings(InstanceProvider<?> settings, @Nullable EngineComponent stored, AdminApi adminApi) {
         ObjectNode masked = MAPPER.valueToTree(settings);
         redact(masked);
         ObjectNode json = stored == null ? masked : withPlaceholders(masked, stored);
@@ -141,6 +141,11 @@ public final class ComponentsJson {
         }
         if (stored != null) {
             json.put("componentsStore", stored.getComponentsStoreInstanceId());
+            ArrayNode usedBy = json.putArray("usedBy");
+            adminApi.getSessionsUsing(stored).forEach(session -> usedBy.addObject()
+                    .put("group", session.getGroup())
+                    .put("name", session.getName()));
+            json.put("usedByHighAvailability", adminApi.isUsedByHighAvailability(stored));
         }
         return json;
     }

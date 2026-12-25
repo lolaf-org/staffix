@@ -305,6 +305,26 @@ class TestFixEngineComponentsChanges {
     }
 
     @Test
+    void theSessionsUsingAComponentAreThoseChoosingItByNameOrByDefault() {
+        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition monitoring = monitoring("monitoring");
+        FixSessionSettings alpha = session("alpha").toBuilder().fixMessageStoreInstanceId("second")
+                .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "monitoring").build();
+        assertThat(adminApi.getSessionsUsing(second)).as("not in the engine").isEmpty();
+        assertThat(adminApi.isUsedByHighAvailability(second)).isFalse();
+        adminApi.addComponent(CHANGES, second);
+        adminApi.addComponent(CHANGES, monitoring);
+        sessions.add(session("gamma"));
+        sessions.add(session("beta"));
+        sessions.add(alpha);
+
+        assertThat(adminApi.getSessionsUsing(firstStore)).extracting(FixSessionId::getName).containsExactly("beta", "gamma");
+        assertThat(adminApi.getSessionsUsing(second)).containsExactly(alpha.getFixSessionId());
+        assertThat(adminApi.getSessionsUsing(monitoring)).containsExactly(alpha.getFixSessionId());
+        assertThat(adminApi.isUsedByHighAvailability(second)).isFalse();
+    }
+
+    @Test
     void theLastMessagesStoreIsNotRemoved() {
         assertThatThrownBy(() -> adminApi.removeComponent(firstStore)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("the engine does not start without a messages-store");

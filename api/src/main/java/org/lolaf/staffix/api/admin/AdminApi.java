@@ -288,6 +288,24 @@ public interface AdminApi extends InstanceIdSupplier {
     List<EngineComponent> getComponents();
 
     /**
+     * Lists the sessions whose settings choose a component, by naming it or by leaving it to the default. A connected
+     * session whose changes are pending may still run on another one.
+     *
+     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     * @return the sessions of the settings stores, those no initiator or acceptor runs included; empty if the engine does
+     *         not have the component
+     */
+    List<FixSessionId> getSessionsUsing(ComponentDefinition component);
+
+    /**
+     * Whether the engine's high availability uses a component, which can then be neither replaced nor removed while the
+     * engine runs.
+     *
+     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     */
+    boolean isUsedByHighAvailability(ComponentDefinition component);
+
+    /**
      * Returns the instance ids of the {@link ComponentsStore}s configured in the engine.
      */
     List<String> getComponentsStoresInstanceIds();

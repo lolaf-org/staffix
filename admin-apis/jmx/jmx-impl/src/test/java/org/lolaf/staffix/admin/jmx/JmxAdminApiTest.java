@@ -579,6 +579,16 @@ class JmxAdminApiTest {
         }
 
         @Override
+        public List<FixSessionId> getSessionsUsing(ComponentDefinition component) {
+            return List.of();
+        }
+
+        @Override
+        public boolean isUsedByHighAvailability(ComponentDefinition component) {
+            return false;
+        }
+
+        @Override
         public List<String> getComponentsStoresInstanceIds() {
             return List.of();
         }

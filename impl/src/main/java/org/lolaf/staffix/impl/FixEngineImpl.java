@@ -725,6 +725,16 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
+    public List<FixSessionId> getSessionsUsing(ComponentDefinition component) {
+        return componentChanges.sessionsUsing(component, allFixSessionsSettings());
+    }
+
+    @Override
+    public boolean isUsedByHighAvailability(ComponentDefinition component) {
+        return componentChanges.isUsedByEngine(component);
+    }
+
+    @Override
     public List<String> getComponentsStoresInstanceIds() {
         return fixEngineBuilder.getComponentsStores().stream().map(InstanceIdSupplier::getInstanceId).collect(Collectors.toList());
     }

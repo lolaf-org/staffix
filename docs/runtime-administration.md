@@ -22,6 +22,7 @@ forced onto a management protocol you do not use.
 | `getInitiatorsTargets()` | each initiator's sessions, and the one it runs |
 | `getAcceptorsSessions()` | each acceptor's sessions |
 | `getComponents()`, `addComponent`, `replaceComponent`, `removeComponent` | see and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
+| `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | what uses a component |
 | `registerSessionLifecycleListener` / `unregister…` | be told as sessions come and go |
 
 **`AdminApiExporter`** is the SPI that publishes that contract over a transport. `JmxAdminApi` and `HttpAdminApi`
@@ -150,7 +151,7 @@ has every request and response body.
 
 | request | does |
 |---|---|
-| `GET components` | every component the engine has now, by kind, with its type and settings; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
+| `GET components` | every component the engine has now, by kind, with its type and settings; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); `usedBy` lists the sessions whose settings choose it, by name or by default, and `usedByHighAvailability` says whether high availability uses it, which stops it from being replaced or removed; a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
 | `GET components/{kind}/{id}` | the document of one that can change, as its [components store](components-stores.md#the-file-store) holds it but in JSON; secrets are masked and a `${...}` placeholder shown as it is, as for a session's settings |
 | `PUT components/{kind}/{id}?restart=&acceptMessagesLoss=` | replaces it with the document sent; a masked secret, or a placeholder sent back as it was, keeps the component's value. `restart` is required: `true` restarts the live sessions using it now, `false` moves each at its next connection. `acceptMessagesLoss`, `false` by default, is needed for a message store that does not store in the same place |
 | `DELETE components/{kind}/{id}` | removes it; 409 while something uses it |

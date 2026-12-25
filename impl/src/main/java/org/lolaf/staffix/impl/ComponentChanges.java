@@ -33,6 +33,7 @@ import org.lolaf.staffix.impl.alerting.ProbesManager;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -67,6 +68,27 @@ final class ComponentChanges {
 
     List<EngineComponent> getComponents() {
         return registries.stream().flatMap(registry -> registry.getDefinitions().stream()).collect(Collectors.toUnmodifiableList());
+    }
+
+    List<FixSessionId> sessionsUsing(ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+        return sessionsUsing(registryOf(definition), definition, sessions);
+    }
+
+    private static <T extends InstanceIdSupplier> List<FixSessionId> sessionsUsing(
+            ComponentRegistry<T, ?> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+        return registry.find(definition).map(component -> registry.sessionsNaming(component, sessions)).orElse(List.of()).stream()
+                .map(FixSessionSettings::getFixSessionId)
+                .distinct()
+                .sorted(Comparator.comparing(FixSessionId::getQualifiedName))
+                .collect(Collectors.toUnmodifiableList());
+    }
+
+    boolean isUsedByEngine(ComponentDefinition definition) {
+        return isUsedByEngine(registryOf(definition), definition);
+    }
+
+    private static <T extends InstanceIdSupplier> boolean isUsedByEngine(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
+        return registry.find(definition).filter(component -> !registry.engineChoicesOf(component).isEmpty()).isPresent();
     }
 
     ComponentsStore store(String instanceId) {

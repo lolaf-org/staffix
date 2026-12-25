@@ -27,8 +27,10 @@ import org.lolaf.staffix.api.logging.LogObfuscator;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
+import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import java.io.File;
 import java.net.InetSocketAddress;
@@ -98,6 +100,24 @@ class ComponentsJsonTest {
         assertThat(json.get("adminApiExporters").get(0).has("componentsStore")).isFalse();
         assertThat(json.get("componentsStores").toString())
                 .isEqualTo("[{\"instanceId\":\"memory\",\"persistent\":false},{\"instanceId\":\"files\",\"persistent\":true}]");
+    }
+
+    @Test
+    void tellsWhatUsesAComponentThatCanChange() {
+        FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
+        EngineComponent component = mock(EngineComponent.class);
+        doReturn(held).when(component).getSettings();
+        when(adminApi.getComponents()).thenReturn(List.of(component));
+        when(adminApi.getSessionsUsing(component)).thenReturn(List.of(
+                FixSessionId.of("alpha", FixRegularVersion.VERSION_44, "SENDER", "TARGET")));
+        when(adminApi.isUsedByHighAvailability(component)).thenReturn(true);
+
+        JsonNode json = componentsJson(List.of(held, HttpAdminApiSettings.builder().build()));
+
+        JsonNode logger = json.get("messagesLoggers").get(0);
+        assertThat(logger.get("usedBy").toString()).isEqualTo("[{\"group\":\"default\",\"name\":\"alpha\"}]");
+        assertThat(logger.get("usedByHighAvailability").booleanValue()).isTrue();
+        assertThat(json.get("adminApiExporters").get(0).has("usedBy")).isFalse();
     }
 
     private JsonNode loggerWithDocument(FixMessagesLoggerSettings settings, String document) {
