@@ -185,6 +185,44 @@ engine starts and stops yours as at any other time, which asks two things of it:
 To be described by a [file](components-stores.md#the-file-store), its settings class needs a public static `builder()`
 with a method per field, named as the field, which Lombok's `@Builder` gives. Annotate secrets with `@Secret`.
 
+### Describing it for tools
+
+`staffix-component-metadata-maven-plugin` describes your settings in your jar, as Staffix does for its own components:
+each setting's type, limits, default, whether it is required or a secret, and its javadoc as the help text. A tool can then
+offer a form for it. A component without this description works the same, but no form can be made for it.
+
+```xml
+<plugin>
+    <groupId>org.lolaf.staffix</groupId>
+    <artifactId>staffix-component-metadata-maven-plugin</artifactId>
+    <version>${staffix.version}</version>
+    <executions>
+        <execution>
+            <goals>
+                <goal>generate-component-metadata</goal>
+            </goals>
+        </execution>
+    </executions>
+</plugin>
+```
+
+Building with it needs Java 17 or later; the component can still target Java 11. The build fails if a setting holds code,
+which no form can edit, or if a default breaks its own limits. A setting is required when it has no default and is
+`@NotNull`, `@NotBlank` or `@NotEmpty`, or when its package is `@NullMarked` (JSpecify) and it is not `@Nullable`.
+
+To say more, such as what the component is for, add a `RedisMessageStoreSettings.guide.yaml` under
+`src/main/resources`, in the package of the settings class. Only its `summary` is required:
+
+```yaml
+summary: >-
+  Keeps the messages in Redis, for engines that already run one.
+production:
+  - Take the address from an environment variable.
+failures:
+  - symptom: Every session restarts at sequence 1.
+    fix: The server lost its data. Turn on its persistence.
+```
+
 ## Registering it
 
 In [a components store](getting-started.md#the-engine) of the engine, as message loggers, messages pipelines, alerts

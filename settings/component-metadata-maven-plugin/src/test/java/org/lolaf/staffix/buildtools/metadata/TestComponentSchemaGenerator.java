@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestComponentSchemaGenerator {
 
     private final ComponentSchemaGenerator generator =
-            new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java"))));
+            new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true));
 
     @ParameterizedTest
     @ValueSource(classes = {WrapperSettings.class, StrictSettings.class, TracingSettings.class})
@@ -81,7 +81,7 @@ class TestComponentSchemaGenerator {
 
     @Test
     void aStaffixClassWithoutSourceFailsRatherThanLosingItsDescriptions() {
-        ComponentSchemaGenerator withoutSources = new ComponentSchemaGenerator(new SourceIndex(List.of()));
+        ComponentSchemaGenerator withoutSources = new ComponentSchemaGenerator(new SourceIndex(List.of(), true));
 
         assertThatThrownBy(() -> withoutSources.generate(new Component(TracingSettings.class, "session-plugin"),
                 "org.lolaf.staffix", "fixture-impl"))

@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
  * its settings, holding the {@code <settings class>.guide.yaml} written beside the class, which the jar then leaves out.
  * A Spring Boot module gets {@code META-INF/staffix/spring/} instead, from its properties classes. Fails the build when
  * the module breaks a rule of {@link MetadataChecks}, or a setting refuses its own default.
+ *
+ * <p>With it, a component of your own can be set up from the admin UI as those of staffix are.
  */
 @Mojo(name = "generate-component-metadata", defaultPhase = LifecyclePhase.PROCESS_CLASSES,
         requiresDependencyResolution = ResolutionScope.COMPILE, threadSafe = true)
@@ -66,12 +68,19 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
     @Parameter(defaultValue = "${maven.multiModuleProjectDirectory}", required = true)
     private File buildRoot;
 
+    /**
+     * Whether to fail on what only leaves the metadata poorer: a component without a guide, a staffix class whose source is
+     * not found, a {@code @ConfigurationProperties} class linked to no component. For staffix's own build.
+     */
+    @Parameter(defaultValue = "false")
+    private boolean strict;
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try (URLClassLoader loader = new URLClassLoader(compileClasspath(), ClassLoader.getPlatformClassLoader())) {
             List<Component> components = ComponentScanner.scan(classesDirectory.toPath(), loader);
             List<Class<?>> classes = ComponentScanner.publicConcreteClasses(classesDirectory.toPath(), loader);
-            List<String> problems = MetadataChecks.problems(classesDirectory.toPath(), components, classes);
+            List<String> problems = MetadataChecks.problems(classesDirectory.toPath(), components, classes, strict);
             if (!problems.isEmpty()) {
                 throw new MojoFailureException("The staffix component metadata of " + project.getArtifactId()
                         + " is incomplete:\n- " + String.join("\n- ", problems));
@@ -85,7 +94,7 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
             }
             List<Path> moduleSourceRoots = project.getCompileSourceRoots().stream().map(Path::of)
                     .collect(Collectors.toList());
-            SourceIndex sources = SourceIndex.of(moduleSourceRoots, buildRoot.toPath());
+            SourceIndex sources = SourceIndex.of(moduleSourceRoots, buildRoot.toPath(), strict);
             ComponentSchemaGenerator generator = new ComponentSchemaGenerator(sources);
             for (Component component : components) {
                 writeComponent(generator, component);

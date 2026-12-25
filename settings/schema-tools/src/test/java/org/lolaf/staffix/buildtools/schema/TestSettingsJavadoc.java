@@ -52,6 +52,13 @@ class TestSettingsJavadoc {
     }
 
     @Test
+    void readsSyntaxMoreRecentThanStaffixsOwn() throws IOException {
+        javadoc.read(Path.of("src/test/resources/fixture/RecentSyntaxSettings.java"));
+
+        assertThat(javadoc.describe("org.example.RecentSyntaxSettings", "name")).isEqualTo("Read all the same.");
+    }
+
+    @Test
     void undocumentedIsNull() {
         assertThat(javadoc.describe("org.example.FixtureSettings", "undocumented")).isNull();
         assertThat(javadoc.describe("org.example.Unknown")).isNull();

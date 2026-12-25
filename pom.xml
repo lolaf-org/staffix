@@ -145,6 +145,9 @@
                     <groupId>org.lolaf.staffix</groupId>
                     <artifactId>staffix-component-metadata-maven-plugin</artifactId>
                     <version>${project.version}</version>
+                    <configuration>
+                        <strict>true</strict>
+                    </configuration>
                     <executions>
                         <execution>
                             <goals>
@@ -183,7 +186,6 @@
                     <configuration>
                         <excludeArtifacts>
                             <excludeArtifact>staffix-benchmarks</excludeArtifact>
-                            <excludeArtifact>staffix-component-metadata-maven-plugin</excludeArtifact>
                             <excludeArtifact>staffix-compatibility-tests</excludeArtifact>
                             <excludeArtifact>staffix-compatibility-tests-quickfixj</excludeArtifact>
                             <excludeArtifact>staffix-fix-conformance-tests</excludeArtifact>

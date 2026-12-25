@@ -38,7 +38,7 @@ class TestSpringComponentGenerator {
 
     private final ObjectMapper json = new ObjectMapper();
     private final SpringComponentGenerator generator =
-            new SpringComponentGenerator(new SourceIndex(List.of(Path.of("src/test/java"))));
+            new SpringComponentGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true));
 
     @Test
     void describesThePropertiesAsWrittenAndEmbedsTheComponentSchema() throws IOException {

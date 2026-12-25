@@ -272,8 +272,13 @@ public class ComponentSchemaGenerator {
      * A field is required when its class is {@code @NullMarked}, it is not {@code @Nullable}, and nothing sets it.
      */
     private static boolean isRequired(Field field) {
-        return !field.getType().isPrimitive() && isNullMarked(field.getDeclaringClass())
-                && !isNullable(field);
+        return !field.getType().isPrimitive() && !isNullable(field)
+                && (isNullMarked(field.getDeclaringClass()) || refusesNull(field));
+    }
+
+    private static boolean refusesNull(Field field) {
+        return Stream.of("NotNull", "NotBlank", "NotEmpty")
+                .anyMatch(constraint -> JsonTypes.annotation(field.getAnnotations(), METADATA + constraint).isPresent());
     }
 
     private static boolean isNullable(Field field) {

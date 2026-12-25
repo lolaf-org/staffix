@@ -43,7 +43,7 @@ class TestMetadataChecks {
         writeGuideBeside(FixtureStoreProps.class);
 
         assertThat(MetadataChecks.problems(classesDirectory, List.of(WRAPPER),
-                List.of(WrapperSettings.class, FixtureStoreProps.class))).isEmpty();
+                List.of(WrapperSettings.class, FixtureStoreProps.class), true)).isEmpty();
     }
 
     @Test
@@ -51,7 +51,7 @@ class TestMetadataChecks {
         writeGuideBeside(StoreSettings.class);
 
         assertThat(MetadataChecks.problems(classesDirectory, List.of(WRAPPER),
-                List.of(WrapperSettings.class, StoreSettings.class, UnlinkedProps.class))).containsExactly(
+                List.of(WrapperSettings.class, StoreSettings.class, UnlinkedProps.class), true)).containsExactly(
                 "No guide for " + WrapperSettings.class.getName() + ": write WrapperSettings.guide.yaml in"
                         + " src/main/resources beside it",
                 UnlinkedProps.class.getName() + " has @ConfigurationProperties but no @ConfiguresComponent",
@@ -59,13 +59,22 @@ class TestMetadataChecks {
     }
 
     @Test
+    void onlyReportsAnOrphanedGuideUnlessStrict() throws IOException {
+        writeGuideBeside(StoreSettings.class);
+
+        assertThat(MetadataChecks.problems(classesDirectory, List.of(WRAPPER),
+                List.of(WrapperSettings.class, StoreSettings.class, UnlinkedProps.class), false)).containsExactly(
+                StoreSettings.class.getName() + ".guide.yaml belongs to no component nor @ConfiguresComponent class");
+    }
+
+    @Test
     void aMissingDirectoryHasNoOrphanedGuide() throws IOException {
-        assertThat(MetadataChecks.problems(classesDirectory.resolve("missing"), List.of(), List.of())).isEmpty();
+        assertThat(MetadataChecks.problems(classesDirectory.resolve("missing"), List.of(), List.of(), true)).isEmpty();
     }
 
     @Test
     void reportsTheCodeInTheSettingsADocumentHolds() {
-        ComponentSchemaGenerator generator = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java"))));
+        ComponentSchemaGenerator generator = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true));
         Component references = new Component(ReferencingSettings.class, "messages-store");
         Component factory = new Component(WrapperSettings.class, "application-factory");
 

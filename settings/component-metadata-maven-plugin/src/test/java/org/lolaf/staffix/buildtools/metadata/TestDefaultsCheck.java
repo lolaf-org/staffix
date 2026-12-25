@@ -68,7 +68,7 @@ class TestDefaultsCheck {
 
     @Test
     void reportsTheUnsetPrimitivesOfASettingsClassItsNestedSettingsIncluded() {
-        ObjectNode schema = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java"))))
+        ObjectNode schema = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true))
                 .generate(new Component(BoundedSettings.class, "fixture-store"), "org.lolaf.staffix", "fixture-impl");
         ((ObjectNode) schema.at("/$defs/QueueSettings/properties/rollInterval")).put("default", "PT0S");
 

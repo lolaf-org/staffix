@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.buildtools.schema;
 
+import com.github.javaparser.JavaParserAdapter;
+import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.FieldDeclaration;
@@ -45,10 +47,17 @@ public class SettingsJavadoc {
     /**
      * Keyed by the qualified class name, nested classes dotted, then {@code #field} for a field.
      */
-    private final Map<String, String> descriptions = new HashMap<>();
+    private final Map<String, String> descriptions;
+    private final JavaParserAdapter parser;
+
+    public SettingsJavadoc() {
+        this.descriptions = new HashMap<>();
+        this.parser = StaticJavaParser.newParserAdapter(new ParserConfiguration()
+                .setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE));
+    }
 
     public void read(Path sourceFile) throws IOException {
-        CompilationUnit unit = StaticJavaParser.parse(sourceFile);
+        CompilationUnit unit = parser.parse(sourceFile);
         Map<String, String> constants = new HashMap<>();
         unit.findAll(VariableDeclarator.class).forEach(variable -> variable.getInitializer()
                 .filter(Expression::isLiteralStringValueExpr)

@@ -41,10 +41,25 @@ public class MetadataChecks {
 
     /**
      * @param classes the module's public concrete classes
+     * @param strict  whether each component needs a guide, and each {@code @ConfigurationProperties} class a component
      * @return each rule the module breaks, empty when it keeps them all
      */
-    public static List<String> problems(Path classesDirectory, List<Component> components, List<Class<?>> classes)
-            throws IOException {
+    public static List<String> problems(Path classesDirectory, List<Component> components, List<Class<?>> classes,
+                                        boolean strict) throws IOException {
+        List<String> problems = strict ? incomplete(classesDirectory, components, classes) : new ArrayList<>();
+        Set<String> described = Stream.concat(components.stream().map(Component::getSettingsClass),
+                        classes.stream().filter(type -> SpringComponentGenerator.configuredComponent(type) != null))
+                .map(Class::getName)
+                .collect(Collectors.toSet());
+        for (String owner : guideOwners(classesDirectory)) {
+            if (!described.contains(owner)) {
+                problems.add(owner + ".guide.yaml belongs to no component nor @ConfiguresComponent class");
+            }
+        }
+        return problems;
+    }
+
+    private static List<String> incomplete(Path classesDirectory, List<Component> components, List<Class<?>> classes) {
         List<String> problems = new ArrayList<>();
         for (Component component : components) {
             Class<?> type = component.getSettingsClass();
@@ -57,15 +72,6 @@ public class MetadataChecks {
             if (ComponentScanner.annotation(type, SpringComponentGenerator.CONFIGURATION_PROPERTIES).isPresent()
                     && SpringComponentGenerator.configuredComponent(type) == null) {
                 problems.add(type.getName() + " has @ConfigurationProperties but no @ConfiguresComponent");
-            }
-        }
-        Set<String> described = Stream.concat(components.stream().map(Component::getSettingsClass),
-                        classes.stream().filter(type -> SpringComponentGenerator.configuredComponent(type) != null))
-                .map(Class::getName)
-                .collect(Collectors.toSet());
-        for (String owner : guideOwners(classesDirectory)) {
-            if (!described.contains(owner)) {
-                problems.add(owner + ".guide.yaml belongs to no component nor @ConfiguresComponent class");
             }
         }
         return problems;

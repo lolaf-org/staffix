@@ -27,10 +27,11 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * The javadoc of the staffix classes a schema describes, read from the first source root holding each.
+ * The javadoc of the classes a schema describes, read from the first source root holding each.
  */
 public class SourceIndex {
 
@@ -39,16 +40,21 @@ public class SourceIndex {
     private final List<Path> sourceRoots;
     private final SettingsJavadoc javadoc = new SettingsJavadoc();
     private final Set<String> read = new HashSet<>();
+    private final boolean strict;
 
-    public SourceIndex(List<Path> sourceRoots) {
+    /**
+     * @param strict whether a staffix class without its source is an error, rather than left without a description
+     */
+    public SourceIndex(List<Path> sourceRoots, boolean strict) {
         this.sourceRoots = List.copyOf(sourceRoots);
+        this.strict = strict;
     }
 
     /**
      * The module's own source roots first, then every {@code src/main/java} of the build, so a class inherited from
      * another module is described whether that module comes from the reactor or from a repository jar.
      */
-    public static SourceIndex of(List<Path> moduleSourceRoots, Path buildRoot) throws IOException {
+    public static SourceIndex of(List<Path> moduleSourceRoots, Path buildRoot, boolean strict) throws IOException {
         List<Path> roots = new ArrayList<>(moduleSourceRoots);
         Files.walkFileTree(buildRoot, new SimpleFileVisitor<>() {
             @Override
@@ -67,7 +73,7 @@ public class SourceIndex {
                 return FileVisitResult.CONTINUE;
             }
         });
-        return new SourceIndex(roots);
+        return new SourceIndex(roots, strict);
     }
 
     public String describe(Class<?> type) {
@@ -84,17 +90,26 @@ public class SourceIndex {
             topLevel = topLevel.getEnclosingClass();
         }
         String name = topLevel.getName();
-        if (name.startsWith(STAFFIX_PACKAGE) && read.add(name)) {
-            String relative = name.replace('.', '/') + ".java";
-            Path source = sourceRoots.stream().map(root -> root.resolve(relative)).filter(Files::isRegularFile)
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException("No source for " + name + " in " + sourceRoots));
-            try {
-                javadoc.read(source);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
+        if (read.add(name)) {
+            sourceOf(name).ifPresent(this::read);
         }
         return javadoc;
+    }
+
+    private Optional<Path> sourceOf(String className) {
+        String relative = className.replace('.', '/') + ".java";
+        Optional<Path> source = sourceRoots.stream().map(root -> root.resolve(relative)).filter(Files::isRegularFile).findFirst();
+        if (source.isEmpty() && strict && className.startsWith(STAFFIX_PACKAGE)) {
+            throw new IllegalStateException("No source for " + className + " in " + sourceRoots);
+        }
+        return source;
+    }
+
+    private void read(Path source) {
+        try {
+            javadoc.read(source);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

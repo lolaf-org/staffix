@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestConstraintKeywords {
 
     private final ObjectMapper json = new ObjectMapper();
-    private final SourceIndex sources = new SourceIndex(List.of(Path.of("src/test/java")));
+    private final SourceIndex sources = new SourceIndex(List.of(Path.of("src/test/java")), true);
     private final ObjectNode component = new ComponentSchemaGenerator(sources)
             .generate(new Component(BoundedSettings.class, "fixture-store"), "org.lolaf.staffix", "fixture-impl");
 
@@ -48,6 +48,11 @@ class TestConstraintKeywords {
     })
     void writesTheConstraintsOfASetting(String setting, String expected) throws IOException {
         assertThat(component.path("properties").path(setting)).hasToString(json.readTree(expected).toString());
+    }
+
+    @Test
+    void aSettingThatCannotBeUnsetIsRequired() {
+        assertThat(component.path("required")).extracting(JsonNode::asText).contains("directory").doesNotContain("tablePrefix");
     }
 
     @Test
