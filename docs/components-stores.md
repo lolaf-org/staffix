@@ -67,9 +67,8 @@ queue:
 ## Changing components while the engine runs
 
 `AdminApi`, which an [admin API exporter](runtime-administration.md#writing-your-own-exporter) is given, changes the
-components of a running engine and saves the change to their store. The shipped JMX and HTTP exporters do not offer these
-operations; `GET components` of the [HTTP API](runtime-administration.md) tells which store holds each component, and
-whether that store keeps changes.
+components of a running engine and saves the change to their store. The
+[HTTP API](runtime-administration.md#http-for-the-staffix-admin-console) offers these operations too; JMX does not.
 
 | operation | |
 |-----------|---|
@@ -90,7 +89,8 @@ whether that store keeps changes.
 - **A messages pipeline named `default` takes the place of the engine's own.**
 
 A component given with its document is saved as that document, comments and placeholders included. Given only settings
-built in code, the file store writes them with their secrets in clear.
+built in code, the file store writes them with their secrets in clear. The HTTP API exchanges documents as JSON, so
+replacing a component through it loses the comments of its file.
 
 The file store follows the [rules of the session settings stores](session-settings-stores.md#values-from-system-properties-and-environment-variables)
 for placeholders: a replacement keeps those whose value is unchanged, may bring new ones, and is refused if it gives a plain

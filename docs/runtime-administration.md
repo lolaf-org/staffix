@@ -109,7 +109,7 @@ own token. `GET /engines/{instanceId}/` gives the engine's id, its staffix versi
 every other request is under one of them, `v1` today, so a later incompatible version can be served next to it.
 
 A request has 30 seconds to arrive before its connection is closed, as requests are served one at a time (a
-switchover, which can take long, does not hold the others). This is the JDK HTTP server's
+switchover or a change of components, which can take long, does not hold the others). This is the JDK HTTP server's
 `sun.net.httpserver.maxReqTime`, in seconds, which applies to every such server of the JVM; set it on the command line to
 choose another limit, or `-1` for none.
 
@@ -146,6 +146,35 @@ has every request and response body.
 | `POST session-settings-stores/{id}/sessions` | adds a session, a settings document, which starts it; `201` with its `Location` |
 | `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, messages pipelines, alerts publishers, plugins and the plugin types they serve |
 
+**Components**
+
+| request | does |
+|---|---|
+| `GET components` | every component the engine has now, by kind, with its type and settings; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
+| `GET components/{kind}/{id}` | the document of one that can change, as its [components store](components-stores.md#the-file-store) holds it but in JSON; secrets are masked and a `${...}` placeholder shown as it is, as for a session's settings |
+| `PUT components/{kind}/{id}?restart=&acceptMessagesLoss=` | replaces it with the document sent; a masked secret, or a placeholder sent back as it was, keeps the component's value. `restart` is required: `true` restarts the live sessions using it now, `false` moves each at its next connection. `acceptMessagesLoss`, `false` by default, is needed for a message store that does not store in the same place |
+| `DELETE components/{kind}/{id}` | removes it; 409 while something uses it |
+| `POST components-stores/{storeId}/components` | starts a new component and saves it to that store; `201` with its `Location` |
+| `GET schemas/components` | the types of component the engine can add while it runs, those of your own jars included, each with its `kind`, a `summary` and whether its settings are `described` |
+| `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the names to choose from, as `x-staffix-names`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
+
+A component is addressed by its kind (`messages-store`, `messages-logger`, `messages-pipeline`, `alerts-publisher` or
+`session-plugin`) and its `instanceId`. Session plugins of different types can share an id: `?type=` with the plugin's type
+then tells which one, and a request without it answers 400.
+
+A document is what a [component file](components-stores.md#writing-the-settings) holds, in JSON. This one, sent to
+`POST components-stores/default/components`, adds a message store that sessions can then name:
+
+```json
+{"schemaVersion": 1, "type": "JdbcMessageStoreSettings", "instanceId": "orders", "dataSource": "ordersDb"}
+```
+
+[Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) has the rules
+for what can be replaced or removed, and for placeholders, which this API applies whatever the store. A change that breaks
+them answers 409, an invalid document 400, and the engine keeps what it had. One 409 differs, and its `detail` says so: the
+component has changed, but the sessions it names failed to restart on it. With high availability, change the components
+[on every node](high-availability.md#components-on-every-node): they are not replicated.
+
 **Alerts and meters**
 
 | request | does |
@@ -170,9 +199,6 @@ has every request and response body.
 
 | request | does |
 |---|---|
-| `GET components` | every component the engine has now, by kind, with its type and settings, read-only; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
-| `GET schemas/components` | the types of component the engine can add while it runs, those of your own jars included, each with its `kind`, a `summary` and whether its settings are `described` |
-| `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the names to choose from, as `x-staffix-names`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
 | `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 
