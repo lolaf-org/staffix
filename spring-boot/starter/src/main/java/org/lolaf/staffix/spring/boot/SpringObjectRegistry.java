@@ -17,11 +17,15 @@ package org.lolaf.staffix.spring.boot;
 
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.ForComponents;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Description;
 
 import javax.net.ssl.SSLContext;
 import java.util.List;
@@ -68,5 +72,26 @@ class SpringObjectRegistry implements ObjectRegistry {
             sslBundles.getBundleNames().forEach(bundle -> names.add(BeanRef.SSL_BUNDLE_PREFIX + bundle));
         }
         return names;
+    }
+
+    @Override
+    public <T> ObjectRef<T> describe(ObjectRef<T> ref) {
+        String name = ref.getName();
+        if (name.startsWith(BeanRef.SSL_BUNDLE_PREFIX) || !context.containsBean(name)) {
+            return ref;
+        }
+        ListableBeanFactory beans = factoryOf(name);
+        Description description = beans.findAnnotationOnBean(name, Description.class);
+        ForComponents components = beans.findAnnotationOnBean(name, ForComponents.class);
+        ObjectRef<T> described = description == null ? ref : ref.describedAs(description.value());
+        return components == null ? described : described.forComponents(components.value());
+    }
+
+    private ListableBeanFactory factoryOf(String beanName) {
+        ApplicationContext owner = context;
+        while (!owner.containsLocalBean(beanName) && owner.getParent() != null) {
+            owner = owner.getParent();
+        }
+        return owner;
     }
 }

@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.ComponentProbeScope;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixInitiatorTarget;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApi.ResetFixSessionMode;
 import org.lolaf.staffix.api.admin.FixAcceptorSessions;
@@ -55,6 +56,7 @@ import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.tests.TestPorts;
 import org.mockito.ArgumentCaptor;
 
@@ -67,7 +69,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -476,13 +477,14 @@ class AdminApiEndpointsTest {
 
     @Test
     void aComponentTypeHasASchemaNamingTheObjectsItsSettingsCanUse() throws Exception {
-        when(adminApi.getObjectsNames(StoredMessageFilter.class)).thenReturn(Set.of("no-heartbeats"));
+        when(adminApi.getObjectRefs(StoredMessageFilter.class, MemoryMessageStoreSettings.class))
+                .thenReturn(List.of(ObjectRef.of("no-heartbeats", StoredMessageFilter.class).describedAs("Leaves heartbeats out")));
 
         HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/MemoryMessageStoreSettings", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/schema+json");
-        assertThat(response.body()).contains("\"x-staffix-names\":[\"no-heartbeats\"]", "\"guide\":{\"summary\"");
+        assertThat(response.body()).contains("\"x-staffix-objects\":[{\"name\":\"no-heartbeats\",\"description\":\"Leaves heartbeats out\"}]", "\"guide\":{\"summary\"");
     }
 
     @Test

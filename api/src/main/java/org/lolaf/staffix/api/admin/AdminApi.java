@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.admin;
 
 import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.ProbeDefinition;
 import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
@@ -39,7 +40,6 @@ import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Management control surface for a FIX engine's sessions. Implemented by the engine itself, which
@@ -373,13 +373,14 @@ public interface AdminApi extends InstanceIdSupplier {
     void removeComponent(ComponentDefinition component);
 
     /**
-     * Lists the application's objects that a component's settings can name with an {@code ObjectRef}, for a tool to offer
+     * Lists the application's objects that a component's setting can name with an {@code ObjectRef}, for a tool to offer
      * them.
      *
-     * @param type the type of object the setting needs
-     * @return the names of the objects of that type, from the engine's {@code ObjectRegistry}
+     * @param type          the type of object the setting needs
+     * @param settingsClass the component's settings class, which leaves out the objects registered for other components
+     * @return the references of these objects by name, with their descriptions, from the engine's {@code ObjectRegistry}
      */
-    Set<String> getObjectsNames(Class<?> type);
+    List<ObjectRef<?>> getObjectRefs(Class<?> type, Class<?> settingsClass);
 
     /**
      * The application factories (with the applications each serves), message stores, messages loggers, messages

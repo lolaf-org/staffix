@@ -157,7 +157,7 @@ has every request and response body.
 | `DELETE components/{kind}/{id}` | removes it; 409 while something uses it |
 | `POST components-stores/{storeId}/components` | starts a new component and saves it to that store; `201` with its `Location` |
 | `GET schemas/components` | the types of component the engine can add while it runs, those of your own jars included, each with its `kind`, a `summary` and whether its settings are `described` |
-| `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide, also for a component set when the engine is built, such as an application factory; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the names to choose from, as `x-staffix-names`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
+| `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide, also for a component set when the engine is built, such as an application factory; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the ones it can name in `x-staffix-objects`, each with its `name` and, if it was given one, its `description`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
 
 A component is addressed by its kind (`messages-store`, `messages-logger`, `messages-pipeline`, `alerts-publisher` or
 `session-plugin`) and its `instanceId`. Session plugins of different types can share an id: `?type=` with the plugin's type

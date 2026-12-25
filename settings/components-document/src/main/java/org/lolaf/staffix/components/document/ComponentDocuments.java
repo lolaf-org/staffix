@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
@@ -28,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
  * Reads and writes the documents of the components an engine can change while it runs: message stores and loggers,
@@ -210,19 +211,19 @@ public final class ComponentDocuments {
     }
 
     /**
-     * Gives the schema of a component's documents for a form: without placeholders, and with the names to choose from in
-     * each setting naming an object of the application, as {@code x-staffix-names}. A component an engine only takes when it
-     * is built has one too, to show its settings: no document can describe it.
+     * Gives the schema of a component's documents for a form: without placeholders, and with the objects to choose from in
+     * each setting naming one of the application's, as {@code x-staffix-objects}: a name, and a description if it has one. A
+     * component an engine only takes when it is built has one too, to show its settings: no document can describe it.
      *
-     * @param type         the component's settings class, as a document names it
-     * @param objectsNames gives the names of the objects of a type
+     * @param type       the component's settings class, as a document names it
+     * @param objectRefs gives the objects of a type that the settings of a class can name
      * @return the JSON Schema, empty for a component whose jar holds no staffix metadata
      * @throws IllegalArgumentException when no component is of that type
      */
-    public Optional<ObjectNode> getFormSchema(String type, Function<Class<?>, Set<String>> objectsNames) {
+    public Optional<ObjectNode> getFormSchema(String type, BiFunction<Class<?>, Class<?>, List<ObjectRef<?>>> objectRefs) {
         Class<?> settingsClass = (fixedTypes.has(type) ? fixedTypes : types).find(type, null);
         return ComponentSchemas.ofDocument(settingsClass, types, false)
-                .map(schema -> ComponentSchemas.withObjectsNames(schema, settingsClass, objectsNames));
+                .map(schema -> ComponentSchemas.withObjects(schema, settingsClass, objectRefs));
     }
 
     /**

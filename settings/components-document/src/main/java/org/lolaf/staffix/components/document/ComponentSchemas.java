@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
+import org.lolaf.staffix.api.ObjectRef;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,8 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
  * Turns the schema of a component's settings, which its jar holds, into the schema of their document.
@@ -45,7 +45,7 @@ class ComponentSchemas {
     private static final String NULLABLE = "x-staffix-nullable";
     private static final String KIND = "x-staffix-kind";
     private static final String REF = "x-staffix-ref";
-    private static final String NAMES = "x-staffix-names";
+    private static final String OBJECTS = "x-staffix-objects";
     private static final String DEFINITIONS = "$defs";
     private static final String PROPERTIES = "properties";
     private static final String REQUIRED = "required";
@@ -81,10 +81,15 @@ class ComponentSchemas {
     /**
      * @param schema a schema of the class, which is modified
      */
-    static ObjectNode withObjectsNames(ObjectNode schema, Class<?> settingsClass, Function<Class<?>, Set<String>> objectsNames) {
+    static ObjectNode withObjects(ObjectNode schema, Class<?> settingsClass, BiFunction<Class<?>, Class<?>, List<ObjectRef<?>>> objectRefs) {
         for (JsonNode setting : schema.findParents(REF)) {
-            ArrayNode names = ((ObjectNode) setting).putArray(NAMES);
-            new TreeSet<>(objectsNames.apply(referencedClass(setting.get(REF).asText(), settingsClass))).forEach(names::add);
+            ArrayNode objects = ((ObjectNode) setting).putArray(OBJECTS);
+            for (ObjectRef<?> ref : objectRefs.apply(referencedClass(setting.get(REF).asText(), settingsClass), settingsClass)) {
+                ObjectNode object = objects.addObject().put("name", ref.getName());
+                if (ref.getDescription() != null) {
+                    object.put("description", ref.getDescription());
+                }
+            }
         }
         return schema;
     }

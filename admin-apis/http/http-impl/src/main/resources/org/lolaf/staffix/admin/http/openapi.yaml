@@ -256,8 +256,8 @@ paths:
       summary: The JSON Schema of the documents of one type of component, for a form
       description: >
         It types each setting as its value. A ${...} placeholder may stand in for any of them, which the schema does not say.
-        A setting naming an object of the application, such as a data source, has the names to choose from in
-        x-staffix-names. x-staffix holds what a schema cannot say, such as the component's guide.
+        A setting naming an object of the application, such as a data source, has the ones to choose from in
+        x-staffix-objects, each with its name, which the document holds, and a description if it was given one. x-staffix holds what a schema cannot say, such as the component's guide.
       operationId: getComponentSchema
       parameters:
         - name: type

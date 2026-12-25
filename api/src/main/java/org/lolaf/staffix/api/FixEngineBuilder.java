@@ -91,11 +91,11 @@ public class FixEngineBuilder implements InstanceIdSupplier {
      */
     private ExecutorService disconnectedSessionsExecutor;
     /**
-     * The objects that components' settings name with an {@link ObjectRef}, by name. See
+     * The objects that components' settings name with an {@link ObjectRef}. See
      * {@link FixEngineBuilderBuilder#registerObject}.
      */
     @Getter(AccessLevel.NONE)
-    private Map<String, Object> registeredObjects;
+    private Map<ObjectRef<?>, Object> registeredObjects;
     /**
      * Gives the objects that are not registered on this builder, such as an application context's beans.
      */
@@ -108,7 +108,7 @@ public class FixEngineBuilder implements InstanceIdSupplier {
      * @return the objects registered on this builder, then those of the registry it was given
      */
     public ObjectRegistry getObjectRegistry() {
-        return registeredObjects == null ? objectRegistry : ObjectRegistry.of(registeredObjects).orElse(objectRegistry);
+        return registeredObjects == null ? objectRegistry : ObjectRegistry.ofRefs(registeredObjects).orElse(objectRegistry);
     }
 
     /**
@@ -126,15 +126,16 @@ public class FixEngineBuilder implements InstanceIdSupplier {
         /**
          * Registers an object that components' settings may name.
          *
-         * @param ref    what the settings name it by
+         * @param ref    what the settings name it by, with its description and the components it is for, if any
          * @param object the object, which the engine never closes
          * @throws IllegalArgumentException if another object has that name
          */
         public <T> B registerObject(ObjectRef<T> ref, T object) {
-            Map<String, Object> objects = registeredObjects == null ? new HashMap<>() : new HashMap<>(registeredObjects);
-            if (objects.putIfAbsent(ref.getName(), Objects.requireNonNull(object, ref.getName())) != null) {
+            Map<ObjectRef<?>, Object> objects = registeredObjects == null ? new HashMap<>() : new HashMap<>(registeredObjects);
+            if (objects.keySet().stream().anyMatch(registered -> registered.getName().equals(ref.getName()))) {
                 throw new IllegalArgumentException("Two objects are registered as '" + ref.getName() + "'");
             }
+            objects.put(ref, Objects.requireNonNull(object, ref.getName()));
             this.registeredObjects = objects;
             return self();
         }

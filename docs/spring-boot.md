@@ -128,6 +128,25 @@ This is the one place where the properties surface is narrower than the Java one
 `scheduler-bean` names a bean to use as the scheduler, so the engine's timers share your application's executor
 rather than creating their own.
 
+## Beans named by components
+
+The properties ending in `-bean` take the name of a bean, which is how a component gets an
+[object of your application](getting-started.md#objects-of-your-application). Two annotations, both optional, say more
+about it:
+
+```java
+@Bean
+@Description("Orders database, messages schema")
+@ForComponents(JdbcMessageStoreSettings.class)
+DataSource ordersDb() {
+    // …
+}
+```
+
+Spring's `@Description` tells an operator what the bean is. `@ForComponents` keeps it for the components of these settings
+classes, one or several, or of a whole kind with an interface such as `FixMessagesStoreSettings`: the engine refuses the
+settings of any other component that name it. Without it, any component's settings may.
+
 ## Monitoring and admin
 
 ```properties

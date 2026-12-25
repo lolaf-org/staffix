@@ -17,7 +17,10 @@ package org.lolaf.staffix.api;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -39,13 +42,32 @@ public interface ObjectRegistry {
     }
 
     /**
-     * Holds the objects of a map.
+     * Holds the objects of a map, which any component's settings may name.
      *
      * @param objects the objects by name, copied
      * @return a registry of these objects only
      */
     static ObjectRegistry of(Map<String, ?> objects) {
-        Map<String, Object> byName = Map.copyOf(objects);
+        return ofRefs(objects.entrySet().stream()
+                .collect(Collectors.toMap(entry -> ObjectRef.of(entry.getKey(), Object.class), Map.Entry::getValue)));
+    }
+
+    /**
+     * Holds the objects of a map, with their descriptions and the components they are for.
+     *
+     * @param objects the objects by reference, copied
+     * @return a registry of these objects only
+     * @throws IllegalArgumentException if two references have the same name
+     */
+    static ObjectRegistry ofRefs(Map<? extends ObjectRef<?>, ?> objects) {
+        Map<String, ObjectRef<?>> refs = new HashMap<>();
+        Map<String, Object> byName = new HashMap<>();
+        objects.forEach((ref, object) -> {
+            if (refs.put(ref.getName(), ref) != null) {
+                throw new IllegalArgumentException("Two objects are registered as '" + ref.getName() + "'");
+            }
+            byName.put(ref.getName(), Objects.requireNonNull(object, ref.getName()));
+        });
         return new ObjectRegistry() {
 
             @Override
@@ -59,6 +81,12 @@ public interface ObjectRegistry {
                         .filter(entry -> type.isInstance(entry.getValue()))
                         .map(Map.Entry::getKey)
                         .collect(Collectors.toSet());
+            }
+
+            @Override
+            public <T> ObjectRef<T> describe(ObjectRef<T> ref) {
+                ObjectRef<?> registered = refs.get(ref.getName());
+                return registered == null ? ref : ref.describedLike(registered);
             }
         };
     }
@@ -78,6 +106,31 @@ public interface ObjectRegistry {
      * @return the names of the objects of that type
      */
     Set<String> getNames(Class<?> type);
+
+    /**
+     * Completes a reference read from settings, which only has a name, with what was said when the object was registered.
+     *
+     * @param ref what a setting names
+     * @return the reference with the object's description and the components it is for, or as it is when the registry knows
+     * neither
+     */
+    default <T> ObjectRef<T> describe(ObjectRef<T> ref) {
+        return ref;
+    }
+
+    /**
+     * Lists what a component's setting may name.
+     *
+     * @param type          the type the setting needs
+     * @param settingsClass the component's settings class
+     * @return the described references of the objects of that type which are for that component, by name
+     */
+    default List<ObjectRef<?>> getRefs(Class<?> type, Class<?> settingsClass) {
+        return new TreeSet<>(getNames(type)).stream()
+                .map(name -> describe(ObjectRef.of(name, type)))
+                .filter(ref -> ref.isFor(settingsClass))
+                .collect(Collectors.toList());
+    }
 
     /**
      * Gets the object of a required setting.
@@ -128,6 +181,11 @@ public interface ObjectRegistry {
                 names.removeIf(name -> first.find(name).isPresent());
                 names.addAll(first.getNames(type));
                 return names;
+            }
+
+            @Override
+            public <T> ObjectRef<T> describe(ObjectRef<T> ref) {
+                return first.find(ref.getName()).isPresent() ? first.describe(ref) : others.describe(ref);
             }
         };
     }

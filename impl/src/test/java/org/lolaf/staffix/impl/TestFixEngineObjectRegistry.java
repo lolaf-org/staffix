@@ -23,15 +23,19 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
+import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
 class TestFixEngineObjectRegistry {
@@ -49,11 +53,32 @@ class TestFixEngineObjectRegistry {
     }
 
     @Test
-    void theAdminApiListsTheNamesOfTheObjectsOfAType() {
-        AdminApi adminApi = (AdminApi) engine(new PublisherSettings()).registerObject(PREFIX, "registered")
-                .registerObject(ObjectRef.of("other", Integer.class), 1).build().instance();
+    void theAdminApiListsTheObjectsAComponentCanName() {
+        AdminApi adminApi = (AdminApi) engine(new PublisherSettings()).registerObject(PREFIX.describedAs("Starts each alert"), "registered")
+                .registerObject(ObjectRef.of("other", Integer.class), 1)
+                .registerObject(ObjectRef.of("stores-only", String.class).forComponents(FixMessagesStoreSettings.class), "elsewhere")
+                .build().instance();
 
-        assertThat(adminApi.getObjectsNames(String.class)).containsExactly(PREFIX.getName());
+        assertThat(adminApi.getObjectRefs(String.class, PublisherSettings.class))
+                .extracting(ObjectRef::getName, ObjectRef::getDescription).containsExactly(tuple("prefix", "Starts each alert"));
+        assertThat(adminApi.getObjectRefs(String.class, MemoryMessageStoreSettings.class))
+                .extracting(ObjectRef::getName).containsExactly("prefix", "stores-only");
+    }
+
+    @Test
+    void anObjectForOtherComponentsFailsTheEngine() {
+        ObjectRef<StoredMessageFilter> filter = ObjectRef.of("filter", StoredMessageFilter.class);
+        FixEngineBuilder builder = FixEngineBuilder.builder()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().messageFilter(filter).build()).build())
+                .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
+                .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build())
+                .registerObject(filter.forComponents(TestingFixMessagesStoreSettings.class, FixAlertsPublisherSettings.class), StoredMessageFilter.NONE)
+                .registerObject(ObjectRef.of("usable", StoredMessageFilter.class).forComponents(FixMessagesStoreSettings.class), StoredMessageFilter.NONE)
+                .build();
+
+        assertThatThrownBy(builder::instance).hasStackTraceContaining("MemoryMessageStoreSettings 'default': messageFilter: 'filter' is registered for "
+                + "FixAlertsPublisherSettings, TestingFixMessagesStoreSettings, not for MemoryMessageStoreSettings, which can name [usable]");
     }
 
     @Test

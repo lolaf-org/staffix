@@ -828,8 +828,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public Set<String> getObjectsNames(Class<?> type) {
-        return objects.getNames(type);
+    public List<ObjectRef<?>> getObjectRefs(Class<?> type, Class<?> settingsClass) {
+        return objects.getRefs(type, settingsClass);
     }
 
     @Override

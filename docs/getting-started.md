@@ -215,8 +215,23 @@ FixEngineBuilder.builder()
 ```
 
 The engine is not built when a name is missing or gives an object of another type: the error lists every one. It never
-closes the objects it is given. In [Spring Boot](spring-boot.md), the names are those of your beans, which the properties
-ending in `-bean` take.
+closes the objects it is given.
+
+Two more things can be said when registering an object, both optional:
+
+```java
+ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class)
+        .describedAs("Orders database, messages schema")
+        .forComponents(JdbcMessageStoreSettings.class);
+```
+
+- `describedAs` tells an operator what the object is, where a tool offers it beside its name.
+- `forComponents` keeps it for the components of these settings classes, one or several, or of a whole kind with an
+  interface such as `FixMessagesStoreSettings`. The settings of any other component that name it are refused, when the
+  engine is built and when a component is [changed at runtime](runtime-administration.md). It keeps the database of one
+  store from being given to another. Without it, any component's settings may name the object.
+
+In [Spring Boot](spring-boot.md#beans-named-by-components), the names are those of your beans.
 
 ### The application
 

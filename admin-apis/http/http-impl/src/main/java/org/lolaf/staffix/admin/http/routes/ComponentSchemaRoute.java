@@ -43,7 +43,7 @@ public final class ComponentSchemaRoute extends Route {
 
     private ObjectNode schemaOf(String type) {
         try {
-            return documents.getFormSchema(type, adminApi::getObjectsNames).orElseThrow(() -> new HttpProblemException(404,
+            return documents.getFormSchema(type, adminApi::getObjectRefs).orElseThrow(() -> new HttpProblemException(404,
                     type + " does not describe its settings: build it with staffix-component-metadata-maven-plugin"));
         } catch (IllegalArgumentException e) {
             throw new HttpProblemException(404, e.getMessage());

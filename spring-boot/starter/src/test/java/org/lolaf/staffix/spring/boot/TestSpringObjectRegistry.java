@@ -19,13 +19,19 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.spring.boot.spi.ForComponents;
 import org.springframework.boot.ssl.DefaultSslBundleRegistry;
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Description;
 
 import javax.net.ssl.SSLContext;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 
@@ -83,10 +89,46 @@ class TestSpringObjectRegistry {
         assertThat(withoutBundles.getNames(SSLContext.class)).isEmpty();
     }
 
+    @Test
+    void aBeanIsDescribedByItsAnnotations() {
+        ObjectRef<ExecutorService> orders = objects.describe(ObjectRef.of("orders", ExecutorService.class));
+
+        assertThat(orders.getDescription()).isEqualTo("Runs the orders");
+        assertThat(orders.getComponents()).containsExactlyInAnyOrder(FixMessagesStoreSettings.class, FixMessagesLoggerSettings.class);
+        assertThat(objects.getRefs(ExecutorService.class, FixAlertsPublisherSettings.class)).isEmpty();
+    }
+
+    @Test
+    void aBeanOfAParentContextIsDescribedToo() {
+        try (AnnotationConfigApplicationContext child = new AnnotationConfigApplicationContext()) {
+            child.setParent(context);
+            child.refresh();
+
+            assertThat(new SpringObjectRegistry(child, null).describe(ObjectRef.of("orders", ExecutorService.class)).getDescription())
+                    .isEqualTo("Runs the orders");
+        }
+    }
+
+    @Test
+    void whatIsNotAnAnnotatedBeanHasNoDescriptionAndIsForAllComponents() {
+        assertThat(List.of("plain", "missing", "ssl-bundle:partner")).allSatisfy(name -> {
+            ObjectRef<Object> ref = objects.describe(ObjectRef.of(name, Object.class));
+            assertThat(ref.getDescription()).isNull();
+            assertThat(ref.getComponents()).isEmpty();
+        });
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class Beans {
 
         @Bean
+        Object plain() {
+            return new Object();
+        }
+
+        @Bean
+        @Description("Runs the orders")
+        @ForComponents({FixMessagesStoreSettings.class, FixMessagesLoggerSettings.class})
         ExecutorService orders() {
             return mock(ExecutorService.class);
         }

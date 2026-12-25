@@ -18,6 +18,7 @@ package org.lolaf.staffix.settings.constraints;
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
@@ -40,10 +41,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Reads settings, and the settings nested in them, field by field: which break the constraints of
- * {@code org.lolaf.staffix.api.metadata} they declare, and which objects they name.
+ * {@code org.lolaf.staffix.api.metadata} they declare, and which name an object they cannot use.
  */
 @UtilityClass
 public class SettingsConstraints {
@@ -54,7 +56,7 @@ public class SettingsConstraints {
      */
     public static List<String> violations(Object settings) {
         List<String> violations = new ArrayList<>();
-        visitFields(settings, "", newVisited(), (field, name, value) -> {
+        visitFields(settings, settings.getClass(), "", newVisited(), (component, field, name, value) -> {
             String broken = brokenConstraint(field, value);
             if (broken != null) {
                 violations.add(name + " must " + broken
@@ -65,26 +67,44 @@ public class SettingsConstraints {
     }
 
     /**
-     * Finds the objects settings name, so that a missing one is reported before anything is created.
+     * Checks the objects settings name, so that one a component cannot use is reported before anything is created.
      *
      * @param settings an object with a builder, of a component or of a session
-     * @return each reference by the path of its setting, in their order
+     * @param objects  what the settings may name
+     * @return the objects that are not registered, are of another type or are for other components, one message per setting
+     * naming it by its path; empty when all can be used
      */
-    public static Map<String, ObjectRef<?>> references(Object settings) {
-        Map<String, ObjectRef<?>> references = new LinkedHashMap<>();
-        visitFields(settings, "", newVisited(), (field, name, value) -> elements(value, name).forEach((elementName, element) -> {
-            if (element instanceof ObjectRef) {
-                references.put(elementName, (ObjectRef<?>) element);
-            }
-        }));
-        return references;
+    public static List<String> unusableObjects(Object settings, ObjectRegistry objects) {
+        List<String> unusable = new ArrayList<>();
+        visitFields(settings, settings.getClass(), "", newVisited(), (component, field, name, value) ->
+                elements(value, name).forEach((elementName, element) -> {
+                    if (element instanceof ObjectRef) {
+                        try {
+                            requireUsable((ObjectRef<?>) element, component, objects);
+                        } catch (IllegalArgumentException e) {
+                            unusable.add(elementName + ": " + e.getMessage());
+                        }
+                    }
+                }));
+        return unusable;
+    }
+
+    private static void requireUsable(ObjectRef<?> named, Class<?> component, ObjectRegistry objects) {
+        objects.get(named);
+        ObjectRef<?> ref = objects.describe(named);
+        if (!ref.isFor(component)) {
+            throw new IllegalArgumentException("'" + ref.getName() + "' is registered for "
+                    + ref.getComponents().stream().map(Class::getSimpleName).sorted().collect(Collectors.joining(", "))
+                    + ", not for " + component.getSimpleName() + ", which can name "
+                    + objects.getRefs(ref.getType(), component).stream().map(ObjectRef::getName).collect(Collectors.toList()));
+        }
     }
 
     private static Set<Object> newVisited() {
         return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
-    private static void visitFields(Object settings, String path, Set<Object> visited, FieldVisitor visitor) {
+    private static void visitFields(Object settings, Class<?> component, String path, Set<Object> visited, FieldVisitor visitor) {
         if (!visited.add(settings)) {
             return;
         }
@@ -95,10 +115,10 @@ public class SettingsConstraints {
                 }
                 Object value = read(field, settings);
                 String name = path + field.getName();
-                visitor.visit(field, name, value);
+                visitor.visit(component, field, name, value);
                 elements(value, name).forEach((elementName, element) -> {
                     if (isSettings(element)) {
-                        visitFields(element, elementName + ".", visited, visitor);
+                        visitFields(element, element instanceof InstanceProvider ? element.getClass() : component, elementName + ".", visited, visitor);
                     }
                 });
             }
@@ -215,6 +235,6 @@ public class SettingsConstraints {
     @FunctionalInterface
     private interface FieldVisitor {
 
-        void visit(Field field, String name, Object value);
+        void visit(Class<?> component, Field field, String name, Object value);
     }
 }

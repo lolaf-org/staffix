@@ -78,6 +78,7 @@ class TestFixEngineComponentsChanges {
 
     private static final String DECLARED = "declared";
     private static final String CHANGES = "changes";
+    private static final ObjectRef<LoggedMessageFilter> STORES_ONLY = ObjectRef.of("stores-only", LoggedMessageFilter.class);
 
     private final ControllableSettingsStore sessions;
     private final ComponentsStore changes;
@@ -147,6 +148,7 @@ class TestFixEngineComponentsChanges {
                         .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(new ControllableSettingsStore.Settings(sessions))
+                .registerObject(STORES_ONLY.forComponents(FixMessagesStoreSettings.class), LoggedMessageFilter.NONE)
                 .build()
                 .instance();
         fixEngine.start();
@@ -240,6 +242,17 @@ class TestFixEngineComponentsChanges {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No components store 'elsewhere'");
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(SimpleApplicationFactorySettings.builder().build())))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("A components store cannot hold");
+    }
+
+    @Test
+    void settingsNamingAnObjectForOtherComponentsAreRefused() {
+        ComponentDefinition invalid = definition(TestingFixMessagesLoggerSettings.builder().messageFilter(STORES_ONLY).build());
+
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, invalid)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("messageFilter: 'stores-only' is registered for FixMessagesStoreSettings, not for TestingFixMessagesLoggerSettings");
+        assertThatThrownBy(() -> adminApi.replaceComponent(invalid, false, false)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'stores-only' is registered for FixMessagesStoreSettings");
+        verify(changes, never()).save(any());
     }
 
     @Test

@@ -16,8 +16,12 @@
 package org.lolaf.staffix.settings.constraints;
 
 import lombok.Builder;
+import lombok.RequiredArgsConstructor;
 import lombok.Singular;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
@@ -71,6 +75,29 @@ class TestSettingsConstraints {
         return Outer.builder().timeout(Duration.ofSeconds(1)).password("secret");
     }
 
+    @Test
+    void anObjectIsUsableByTheNearestComponentAroundTheSettingNamingIt() {
+        ObjectRef<String> ref = ObjectRef.of("text", String.class);
+        Component settings = new Component(ref, new Part(ref), new OtherComponent(ref));
+
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).isEmpty();
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(Component.class), ""))))
+                .as("a kind of component").isEmpty();
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherComponent.class), "",
+                ObjectRef.of("usable", String.class), "", ObjectRef.of("number", Integer.class), 1)))).containsExactly(
+                "ref: 'text' is registered for OtherComponent, not for Component, which can name [usable]",
+                "part.ref: 'text' is registered for OtherComponent, not for Component, which can name [usable]");
+    }
+
+    @Test
+    void anObjectThatIsMissingOrOfAnotherTypeIsNotUsable() {
+        Component settings = new Component(ObjectRef.of("text", String.class), null, new OtherComponent(ObjectRef.of("number", String.class)));
+
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
+                "ref: No object is registered as 'text', the String ones are []",
+                "delegate.ref: 'number' is a java.lang.Integer, not a java.lang.String");
+    }
+
     @Builder
     static final class Outer {
 
@@ -94,5 +121,36 @@ class TestSettingsConstraints {
 
         @NotBlank
         private final String name;
+    }
+
+    @RequiredArgsConstructor
+    private static class Component implements InstanceProvider<Object> {
+
+        private final ObjectRef<String> ref;
+        private final Part part;
+        private final Component delegate;
+
+        @Override
+        public String getInstanceId() {
+            return DEFAULT_INSTANCE_ID;
+        }
+
+        @Override
+        public Object instance(ObjectRegistry objects) {
+            return this;
+        }
+    }
+
+    private static final class OtherComponent extends Component {
+
+        private OtherComponent(ObjectRef<String> ref) {
+            super(ref, null, null);
+        }
+    }
+
+    @Builder
+    static final class Part {
+
+        private final ObjectRef<String> ref;
     }
 }

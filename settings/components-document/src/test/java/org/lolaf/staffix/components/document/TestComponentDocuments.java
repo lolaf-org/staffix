@@ -143,13 +143,13 @@ class TestComponentDocuments {
         String type = "UndescribedAlertsPublisherSettings";
 
         assertThat(documents.getTypes()).contains(new ComponentType(type, "alerts-publisher", null, false));
-        assertThat(documents.getFormSchema(type, any -> Set.of())).isEmpty();
+        assertThat(documents.getFormSchema(type, (objectType, settingsClass) -> List.of())).isEmpty();
     }
 
     @Test
     void everyDescribedTypeHasAForm() {
         assertThat(documents.getTypes()).filteredOn(ComponentType::isDescribed).hasSizeGreaterThan(10)
-                .allSatisfy(type -> assertThat(documents.getFormSchema(type.getType(), any -> Set.of())).isPresent());
+                .allSatisfy(type -> assertThat(documents.getFormSchema(type.getType(), (objectType, settingsClass) -> List.of())).isPresent());
     }
 
     @Test
@@ -160,13 +160,16 @@ class TestComponentDocuments {
     }
 
     @Test
-    void aFormOffersTheNamesOfTheObjectsASettingCanName() {
-        ObjectNode schema = documents.getFormSchema("JdbcMessageStoreSettings",
-                type -> type == DataSource.class ? Set.of("reports", "orders") : Set.of()).orElseThrow();
+    void aFormOffersTheObjectsASettingCanName() {
+        ObjectNode schema = documents.getFormSchema("JdbcMessageStoreSettings", (type, settingsClass) ->
+                type == DataSource.class && settingsClass == JdbcMessageStoreSettings.class
+                        ? List.of(ObjectRef.of("orders", DataSource.class).describedAs("Orders database"), ObjectRef.of("reports", DataSource.class))
+                        : List.of()).orElseThrow();
 
-        assertThat(schema.at("/properties/dataSource/x-staffix-names").toString()).isEqualTo("[\"orders\",\"reports\"]");
-        assertThat(schema.at("/properties/messageFilter/x-staffix-names").toString()).isEqualTo("[]");
-        assertThat(schema.at("/properties/tablePrefix").has("x-staffix-names")).isFalse();
+        assertThat(schema.at("/properties/dataSource/x-staffix-objects").toString())
+                .isEqualTo("[{\"name\":\"orders\",\"description\":\"Orders database\"},{\"name\":\"reports\"}]");
+        assertThat(schema.at("/properties/messageFilter/x-staffix-objects").toString()).isEqualTo("[]");
+        assertThat(schema.at("/properties/tablePrefix").has("x-staffix-objects")).isFalse();
         assertThat(schema.at("/x-staffix/guide/production")).isNotEmpty();
         assertThat(schema.at("/properties/pruningCheckInterval").has("anyOf")).as("no placeholder alternative").isFalse();
     }
