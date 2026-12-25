@@ -29,8 +29,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Builds a {@code FixApplication} from a class name, one instance per session, through its no-argument
- * constructor.
+ * Gives each session the {@code FixApplication} registered under the id it names. Sessions naming the same id share the
+ * instance.
  */
 @Slf4j
 public class SimpleApplicationFactory extends Startable.SimpleStartable<FixApplicationFactory> implements FixApplicationFactory {

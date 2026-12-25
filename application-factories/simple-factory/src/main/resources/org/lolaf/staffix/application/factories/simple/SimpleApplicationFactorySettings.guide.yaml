@@ -1,6 +1,16 @@
 summary: >-
-  Maps application ids to FixApplication instances in plain Java. A session's fixApplicationInstanceId names the
-  application it runs.
-production:
+  Binds each FIX session to the FixApplication that handles its messages: your code, registered here under an id that the
+  session names in fixApplicationInstanceId.
+behaviour:
   - >-
-    Make each session's FIX version the one of its application's dictionary.
+    It hands out the instances registered on it: sessions naming the same id share one instance.
+failures:
+  - symptom: >-
+      A session is refused with "FIX application ... speaks ..., FIX session ... is on ...".
+    fix: >-
+      The application's dictionary is for another FIX version than the session's. Correct the session's version, or have it
+      name an application whose dictionary is for that version.
+  - symptom: >-
+      A session is refused with "Unable to find any FIX application for id ...".
+    fix: >-
+      Register the application under that id, or correct the session's fixApplicationInstanceId.
