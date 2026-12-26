@@ -61,6 +61,7 @@ public class StubGrpcServer implements AutoCloseable {
     private volatile byte[] responseMessage = new byte[0];
     private volatile boolean trailersOnly;
     private volatile boolean omitStatus;
+    private volatile boolean basicAuthenticationRequired;
 
     /**
      * Starts a server on a free loopback port, speaking cleartext HTTP/2.
@@ -74,6 +75,9 @@ public class StubGrpcServer implements AutoCloseable {
             @Override
             public @NonNull MockResponse dispatch(@NonNull RecordedRequest request) {
                 received.add(request);
+                if (basicAuthenticationRequired && request.getHeaders().get("Authorization") == null) {
+                    return new MockResponse.Builder().code(401).setHeader("WWW-Authenticate", "Basic realm=\"collector\"").build();
+                }
                 return respond();
             }
         });
@@ -139,6 +143,13 @@ public class StubGrpcServer implements AutoCloseable {
      */
     public void respondWithoutAnyStatus() {
         this.omitStatus = true;
+    }
+
+    /**
+     * Challenges the calls that carry no credentials, whatever these are.
+     */
+    public void requireBasicAuthentication() {
+        this.basicAuthenticationRequired = true;
     }
 
     /**

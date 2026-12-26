@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OkHttpGrpcSenderTest extends AbstractGrpcSenderTest {
 
     @Override
-    protected GrpcSender createSender(GrpcSenderSettings settings) {
-        return new OkHttpGrpcSender(settings, ObjectRegistry.empty());
+    protected GrpcSender createSender(GrpcSenderSettings settings, ObjectRegistry objects) {
+        return new OkHttpGrpcSender(settings, objects);
     }
 
     /**

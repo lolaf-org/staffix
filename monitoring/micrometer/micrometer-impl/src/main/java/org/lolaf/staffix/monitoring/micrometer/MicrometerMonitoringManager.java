@@ -128,8 +128,11 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        stoppingConsumer.accept(meterRegistry);
-        closeMeterRegistry(meterRegistry);
+        try {
+            stoppingConsumer.accept(meterRegistry);
+        } finally {
+            closeMeterRegistry(meterRegistry);
+        }
         destroyedSessionsStatus.clear();
         engineMeters.values().forEach(MicrometerMeters::remove);
         engineMeters.clear();
@@ -138,7 +141,12 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
     @Override
     protected void startMe() throws StartStopException {
         meterRegistry = openMeterRegistry();
-        startedConsumer.accept(meterRegistry);
+        try {
+            startedConsumer.accept(meterRegistry);
+        } catch (RuntimeException | Error ex) {
+            closeMeterRegistry(meterRegistry);
+            throw ex;
+        }
     }
 
     /**
@@ -151,8 +159,8 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
     }
 
     /**
-     * Releases the registry at each stop, after the stopping consumer. It does nothing here, as the registry belongs to
-     * the application.
+     * Releases the registry at each stop, after the stopping consumer, and when the started consumer fails. It does
+     * nothing here, as the registry belongs to the application.
      *
      * @param registry what {@link #openMeterRegistry()} gave
      */

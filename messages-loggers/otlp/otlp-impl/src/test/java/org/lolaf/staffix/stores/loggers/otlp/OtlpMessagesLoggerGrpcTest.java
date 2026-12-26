@@ -23,15 +23,18 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcFraming;
 import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
+import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.grpc.testkit.StubGrpcServer;
 import org.lolaf.staffix.http.okhttp.OkHttpGrpcSender;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings.OtlpTransport;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
@@ -50,6 +53,7 @@ import static org.mockito.Mockito.mock;
 class OtlpMessagesLoggerGrpcTest {
 
     private static final GrpcSenderFactory OKHTTP = OkHttpGrpcSender::new;
+    private static final FixSessionId SESSION = FixSessionId.of("grpcSid", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
 
     private StubGrpcServer server;
 
@@ -62,7 +66,7 @@ class OtlpMessagesLoggerGrpcTest {
         factory = new OtlpMessagesLogger(settings, ObjectRegistry.of(Map.of("okhttp", OKHTTP)));
         factory.start();
         return factory.instanciateLogger("engine", "test",
-                FixSessionId.of("grpcSid", FixRegularVersion.VERSION_44, "SENDER", "TARGET"),
+                SESSION,
                 mock(MessageTypeRegistry.class));
     }
 
@@ -96,11 +100,33 @@ class OtlpMessagesLoggerGrpcTest {
                 .otlpEndpointUrl(server.url())
                 .transport(OtlpTransport.GRPC)
                 .build();
-        assertThatThrownBy(() -> startLogger(loggerSettings))
+        ObjectRegistry objects = ObjectRegistry.empty();
+        assertThatThrownBy(() -> new OtlpMessagesLogger(loggerSettings, objects))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("grpcSenderFactory")
                 .hasMessageContaining("staffix-http-client-okhttp")
                 .hasMessageContaining("staffix-http-client-jetty");
+    }
+
+    @Test
+    void refusesASenderFactoryThatIsNotRegistered() {
+        OtlpMessagesLoggerSettings loggerSettings = grpcSettings().build();
+        ObjectRegistry objects = ObjectRegistry.empty();
+        assertThatThrownBy(() -> new OtlpMessagesLogger(loggerSettings, objects)).hasMessageContaining("okhttp");
+    }
+
+    @Test
+    void logsAgainOnceStoppedAndStarted() throws FixMessagesLogger.LoggingException {
+        startLogger(grpcSettings().build());
+        factory.stop(Deadline.immediate());
+
+        factory.start();
+        BatchingLogger logger = factory.instanciateLogger("engine", "test", SESSION, mock(MessageTypeRegistry.class));
+        logger.start();
+        logger.logEvent(UTCTime.of(Instant.now()), "connected");
+        logger.stop(Deadline.immediate());
+
+        assertThat(server.received()).isNotEmpty();
     }
 
     @Test

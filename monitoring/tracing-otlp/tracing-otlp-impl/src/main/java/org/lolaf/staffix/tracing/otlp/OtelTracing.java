@@ -86,6 +86,7 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
 
     private ExecutorService executorService;
     private SpanExporter spanExporter;
+    private BatchSpanProcessor spanProcessor;
     private SdkTracerProvider sdkTracerProvider;
 
     public OtelTracing(OtelTracingSettings otelTracingSettings, ObjectRegistry objects) {
@@ -115,7 +116,15 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
     protected void startMe() throws StartStopException {
         executorService = namedExecutorService
                 .orElseGet(() -> Executors.newSingleThreadExecutor(new NamedThreadFactory("otlp-spans-exporter-client")));
+        try {
+            openTracerProvider();
+        } catch (RuntimeException | Error ex) {
+            closeSpanExport();
+            throw ex;
+        }
+    }
 
+    private void openTracerProvider() {
         String endpoint = otelTracingSettings.getOtlpEndpointUrl();
         if (!endpoint.endsWith("/v1/traces")) {
             endpoint += "/v1/traces";
@@ -156,11 +165,12 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
                 .setScheduleDelay(Duration.ofMillis(5000))
                 .setExporterTimeout(Duration.ofSeconds(10));
         batchSpanProcessorCustomizer.customize(batchSpanProcessorBuilder);
+        spanProcessor = batchSpanProcessorBuilder.build();
 
         SdkTracerProviderBuilder skdBuilder = SdkTracerProvider.builder()
                 .setSampler(sampler)
                 .setResource(Resource.getDefault().merge(Resource.create(attributes.build())))
-                .addSpanProcessor(batchSpanProcessorBuilder.build());
+                .addSpanProcessor(spanProcessor);
         tracerProviderCustomizer.customize(skdBuilder);
         sdkTracerProvider = skdBuilder.build();
         log.info("OTLP tracer started with endpoint {}", endpoint);
@@ -180,19 +190,23 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
         sessionTracers.clear();
         sdkTracerProvider.forceFlush();
         sdkTracerProvider.close();
-        spanExporter.close();
-        spanExporter = null;
+        closeSpanExport();
+    }
+
+    private void closeSpanExport() {
+        if (spanProcessor != null) {
+            spanProcessor.close();
+            spanProcessor = null;
+        }
+        if (spanExporter != null) {
+            spanExporter.close();
+            spanExporter = null;
+        }
         if (namedExecutorService.isEmpty()) {
             executorService.shutdown();
         }
         executorService = null;
     }
-
-    @Override
-    public boolean isStarted() {
-        return spanExporter != null;
-    }
-
 
     private static class FixSessionPluginImpl implements FixSessionPlugin<FixTracer, Span> {
 

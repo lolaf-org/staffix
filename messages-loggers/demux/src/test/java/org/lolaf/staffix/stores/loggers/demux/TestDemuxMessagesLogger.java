@@ -18,26 +18,36 @@ package org.lolaf.staffix.stores.loggers.demux;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
+import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.Logger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LoggingException;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.stores.loggers.core.PasswordObfuscator;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 class TestDemuxMessagesLogger {
@@ -64,14 +74,59 @@ class TestDemuxMessagesLogger {
      * {@link DemuxMessagesLogger} that demultiplexes to them.
      */
     private DemuxMessagesLogger demuxWith(Logger... wrapped) {
-        DemuxMessagesLoggerSettings.DemuxMessagesLoggerSettingsBuilder<?, ?> builder =
-                DemuxMessagesLoggerSettings.builder().instanceId("demux");
+        return demuxWith(DemuxMessagesLoggerSettings.builder(), wrapped);
+    }
+
+    private DemuxMessagesLogger demuxWith(DemuxMessagesLoggerSettings.DemuxMessagesLoggerSettingsBuilder<?, ?> builder, Logger... wrapped) {
+        builder.instanceId("demux");
         for (Logger w : wrapped) {
             FixMessagesLogger outer = mock(FixMessagesLogger.class);
             when(outer.getLogger(any(), any(), any(), any(), any())).thenReturn(w);
             builder.demuxedLogger(settingsOf(outer));
         }
-        return new DemuxMessagesLogger(builder.build(), ObjectRegistry.empty());
+        return new DemuxMessagesLogger(builder.build(), ObjectRegistry.of(Map.of(
+                "password", PasswordObfuscator.getInstance(),
+                "noLogons", (LoggedMessageFilter) (type, eventType) -> type.equals(messageType))));
+    }
+
+    private static <T extends Logger> T loggingEverything(Class<T> type) {
+        T logger = mock(type);
+        when(logger.isLoggingIncoming()).thenReturn(true);
+        when(logger.isLoggingOutgoing()).thenReturn(true);
+        when(logger.isLoggingEvents()).thenReturn(true);
+        return logger;
+    }
+
+    private static String readWhole(ByteBuffer message) {
+        byte[] bytes = new byte[message.remaining()];
+        message.get(bytes);
+        return new String(bytes, StandardCharsets.US_ASCII);
+    }
+
+    /**
+     * A logger that reads the messages it is given to their end, as the file and SLF4J ones do.
+     */
+    private static BatchingLogger readingInto(List<String> read) throws LoggingException {
+        BatchingLogger logger = loggingEverything(BatchingLogger.class);
+        doAnswer(call -> read.add(readWhole(call.getArgument(2)))).when(logger).logIncoming(any(), any(), any());
+        doAnswer(call -> read.add(readWhole(call.getArgument(2)))).when(logger).logOutgoing(any(), any(), any());
+        doAnswer(call -> {
+            LogEvent[] events = call.getArgument(0);
+            for (int i = 0; i < call.<Integer>getArgument(1); i++) {
+                read.add(readWhole(events[i].getMessage()));
+            }
+            return null;
+        }).when(logger).logEvents(any(), anyInt());
+        return logger;
+    }
+
+    private static LogEvent receivedEvent(MessageType messageType, String message) {
+        ByteBuffer buffer = ByteBuffer.wrap(message.getBytes(StandardCharsets.US_ASCII));
+        LogEvent event = mock(LogEvent.class);
+        when(event.getMessageType()).thenReturn(messageType);
+        when(event.getLogEventType()).thenReturn(LogEventType.INCOMING_MSG);
+        when(event.getMessage()).thenReturn(buffer);
+        return event;
     }
 
     private static FixMessagesLoggerSettings settingsOf(FixMessagesLogger logger) {
@@ -122,6 +177,55 @@ class TestDemuxMessagesLogger {
         DemuxMessagesLogger demux = demuxWith(mock(BatchingLogger.class), mock(BatchingLogger.class));
         Logger composite = getCompositeLogger(demux);
         assertThat(composite).isInstanceOf(BatchingLogger.class);
+    }
+
+    @Test
+    void everyLoggerGetsTheWholeMessage() throws LoggingException {
+        List<String> read = new ArrayList<>();
+        Logger composite = getCompositeLogger(demuxWith(readingInto(read), readingInto(read)));
+
+        composite.logIncoming(now, messageType, ByteBuffer.wrap("received".getBytes()));
+        composite.logOutgoing(now, messageType, ByteBuffer.wrap("sent".getBytes()));
+        ((BatchingLogger) composite).logEvents(new LogEvent[]{receivedEvent(messageType, "first"), receivedEvent(messageType, "second")}, 2);
+
+        assertThat(read).containsExactly("received", "received", "sent", "sent", "first", "second", "first", "second");
+    }
+
+    @Test
+    void itsOwnObfuscatorsMaskWhatEveryLoggerGets() throws LoggingException {
+        MessageType logon = MessageType.of("A", true);
+        List<String> read = new ArrayList<>();
+        Logger composite = getCompositeLogger(demuxWith(DemuxMessagesLoggerSettings.builder()
+                .logObfuscator(ObjectRef.of("password", LogObfuscator.class)), readingInto(read), readingInto(read)));
+
+        composite.logIncoming(now, logon, ByteBuffer.wrap("35=A\u0001554=secret\u0001".getBytes()));
+        ((BatchingLogger) composite).logEvents(new LogEvent[]{receivedEvent(logon, "35=A\u0001554=secret\u0001")}, 1);
+
+        assertThat(read).hasSize(4).containsOnly("35=A\u0001554=******\u0001");
+    }
+
+    @Test
+    void itsOwnFilterLeavesMessagesOutOfEveryLogger() throws LoggingException {
+        List<String> read = new ArrayList<>();
+        Logger composite = getCompositeLogger(demuxWith(DemuxMessagesLoggerSettings.builder()
+                .messageFilter(ObjectRef.of("noLogons", LoggedMessageFilter.class)), readingInto(read), readingInto(read)));
+
+        composite.logIncoming(now, messageType, message);
+        composite.logOutgoing(now, messageType, message);
+        ((BatchingLogger) composite).logEvents(
+                new LogEvent[]{receivedEvent(messageType, "logon"), receivedEvent(MessageType.of("0", false), "heartbeat")}, 2);
+
+        assertThat(read).containsExactly("heartbeat", "heartbeat");
+    }
+
+    @Test
+    void whatItIsSetNotToLogIsLoggedByNone() {
+        Logger composite = getCompositeLogger(demuxWith(DemuxMessagesLoggerSettings.builder()
+                .logIncoming(false).logOutgoing(false).logEvents(false), loggingEverything(Logger.class)));
+
+        assertThat(composite.isLoggingIncoming()).isFalse();
+        assertThat(composite.isLoggingOutgoing()).isFalse();
+        assertThat(composite.isLoggingEvents()).isFalse();
     }
 
     @Test
@@ -263,12 +367,12 @@ class TestDemuxMessagesLogger {
 
     @Test
     void testBatchingLoggerLogEventsDelegatesToAllBatchingLoggers() throws LoggingException {
-        BatchingLogger first = mock(BatchingLogger.class);
-        BatchingLogger second = mock(BatchingLogger.class);
+        BatchingLogger first = loggingEverything(BatchingLogger.class);
+        BatchingLogger second = loggingEverything(BatchingLogger.class);
         Logger composite = getCompositeLogger(demuxWith(first, second));
         assertThat(composite).isInstanceOf(BatchingLogger.class);
 
-        LogEvent[] events = new LogEvent[]{mock(LogEvent.class)};
+        LogEvent[] events = new LogEvent[]{receivedEvent(messageType, "body")};
         ((BatchingLogger) composite).logEvents(events, 1);
 
         verify(first).logEvents(events, 1);

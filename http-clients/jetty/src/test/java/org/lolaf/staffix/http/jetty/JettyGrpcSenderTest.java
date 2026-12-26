@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JettyGrpcSenderTest extends AbstractGrpcSenderTest {
 
     @Override
-    protected GrpcSender createSender(GrpcSenderSettings settings) {
-        return new JettyGrpcSender(settings, ObjectRegistry.empty());
+    protected GrpcSender createSender(GrpcSenderSettings settings, ObjectRegistry objects) {
+        return new JettyGrpcSender(settings, objects);
     }
 
     /**

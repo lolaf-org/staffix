@@ -23,6 +23,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
@@ -50,6 +51,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
     /**
      * The collector's URL, reached as {@link #otlpEndpointType} says; {@code /v1/traces} is appended when missing.
      */
+    @NotBlank
     private final String otlpEndpointUrl;
 
     /**

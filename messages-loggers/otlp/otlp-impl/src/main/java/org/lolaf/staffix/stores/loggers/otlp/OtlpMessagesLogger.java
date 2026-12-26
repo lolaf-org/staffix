@@ -30,8 +30,11 @@ import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
 import org.lolaf.ringos.threading.NamedThreadFactory;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.fields.CoreFields;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.http.FastByteArrayOutputStream;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixMessageDirection;
@@ -52,11 +55,13 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Ships every message to an OpenTelemetry collector as an OTLP log record, over HTTP or gRPC.
@@ -65,48 +70,90 @@ import java.util.concurrent.atomic.AtomicReference;
 public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
 
     static final String OTLP_CONNECTOR_STATE_TEST_LOG = "OTLP messages logger connection state evaluation test log";
+
+    /**
+     * What this logger writes, whatever the sender was configured with.
+     */
+    private static final String PROTOBUF_CONTENT_TYPE = "application/x-protobuf";
+
+    /**
+     * The gRPC method an OTLP collector exposes for logs, as gRPC spells it on the wire.
+     */
+    private static final String LOGS_SERVICE_EXPORT_METHOD = "/opentelemetry.proto.collector.logs.v1.LogsService/Export";
+
     private final OtlpMessagesLoggerSettings settings;
     private final ObjectRegistry objects;
-    private final ScheduledExecutorService logsFlushingExecutorService;
-    private final boolean embeddedExecutor;
+    private final Optional<ScheduledExecutorService> namedExecutorService;
+    private final Optional<GrpcSenderFactory> grpcSenderFactory;
+    private final HttpSenderFactory httpSenderFactory;
+    private final IdleStrategyFactory batchedLogsFullIdleStrategy;
+    private final String otlpEndpoint;
+    private ScheduledExecutorService logsFlushingExecutorService;
 
     protected OtlpMessagesLogger(OtlpMessagesLoggerSettings settings, ObjectRegistry objects) {
         super(settings, objects);
         this.settings = settings;
         this.objects = objects;
-        this.embeddedExecutor = settings.getLogsFlushingExecutorService() == null;
-        this.logsFlushingExecutorService = objects.getOptional(settings.getLogsFlushingExecutorService())
-                .orElseGet(() -> Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("otlp-logs-publisher")));
+        this.namedExecutorService = objects.getOptional(settings.getLogsFlushingExecutorService());
+        this.grpcSenderFactory = objects.getOptional(settings.getGrpcSenderFactory());
+        this.httpSenderFactory = objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new);
+        this.batchedLogsFullIdleStrategy = objects.getOptional(settings.getLogsRecordsFullIdleStrategy()).orElse(BackoffIdleStrategy::new);
+        if (settings.getTransport() == OtlpMessagesLoggerSettings.OtlpTransport.GRPC && grpcSenderFactory.isEmpty()) {
+            throw new IllegalArgumentException("This logger is configured for OTLP/gRPC but has no"
+                    + " grpcSenderFactory. gRPC needs a client that can read HTTP/2 trailers, so"
+                    + " set one backed by staffix-http-client-okhttp or staffix-http-client-jetty;"
+                    + " the JDK client cannot serve gRPC at all.");
+        }
+        this.otlpEndpoint = otlpEndpointOf(settings);
+    }
+
+    /**
+     * gRPC addresses an authority and a method, so a trailing slash on the endpoint would put an empty segment in front
+     * of the method path.
+     */
+    private static String otlpEndpointOf(OtlpMessagesLoggerSettings settings) {
+        String endpoint = settings.getOtlpEndpointUrl();
+        if (settings.getTransport() == OtlpMessagesLoggerSettings.OtlpTransport.GRPC) {
+            return endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
+        }
+        return endpoint.endsWith("/v1/logs") ? endpoint : endpoint + "/v1/logs";
     }
 
     @Override
     protected void startMe() throws StartStopException {
-        // nothing to do
+        logsFlushingExecutorService = namedExecutorService
+                .orElseGet(() -> Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("otlp-logs-publisher")));
     }
 
     @Override
     protected void stopMe(Deadline stopDeadline) throws StartStopException {
-        if (embeddedExecutor) {
+        if (namedExecutorService.isEmpty()) {
             logsFlushingExecutorService.shutdown();
         }
     }
 
     @Override
     public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
-        return new LoggerImpl(settings, objects, fixSessionId, messageTypeRegistry, logsFlushingExecutorService, fixEngineId, fixInstanceId);
+        return new LoggerImpl(settings, fixSessionId, messageTypeRegistry, newTransport(), otlpEndpoint, () -> logsFlushingExecutorService,
+                batchedLogsFullIdleStrategy.newIdleStrategy(), fixEngineId, fixInstanceId);
+    }
+
+    /**
+     * The endpoint, the method and the content type belong to the logger, not to whoever configured the sender.
+     */
+    private OtlpLogsTransport newTransport() {
+        return grpcSenderFactory.filter(factory -> settings.getTransport() == OtlpMessagesLoggerSettings.OtlpTransport.GRPC)
+                .<OtlpLogsTransport>map(factory -> new GrpcLogsTransport(factory.newSender(settings.getGrpcSenderSettings().toBuilder()
+                        .endpointUrl(otlpEndpoint)
+                        .fullMethodName(LOGS_SERVICE_EXPORT_METHOD)
+                        .build(), objects), otlpEndpoint, LOGS_SERVICE_EXPORT_METHOD))
+                .orElseGet(() -> new HttpLogsTransport(httpSenderFactory.newSender(settings.getHttpSenderSettings().toBuilder()
+                        .endpointUrl(otlpEndpoint)
+                        .contentType(PROTOBUF_CONTENT_TYPE)
+                        .build(), objects), otlpEndpoint));
     }
 
     private static class LoggerImpl extends AbstractLogger implements BatchingLogger {
-
-        /**
-         * What this logger writes, whatever the sender was configured with.
-         */
-        private static final String PROTOBUF_CONTENT_TYPE = "application/x-protobuf";
-
-        /**
-         * The gRPC method an OTLP collector exposes for logs, as gRPC spells it on the wire.
-         */
-        private static final String LOGS_SERVICE_EXPORT_METHOD = "/opentelemetry.proto.collector.logs.v1.LogsService/Export";
 
         private static final KeyValue INCOMING = createKeyValue(FixMonitoringAttributes.FIX_MESSAGE_DIRECTION.getKey(), FixMessageDirection.IN.getValue());
         private static final KeyValue OUTGOING = createKeyValue(FixMonitoringAttributes.FIX_MESSAGE_DIRECTION.getKey(), FixMessageDirection.OUT.getValue());
@@ -121,56 +168,30 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         private final ResourceLogs.Builder resourceLogsBuilder;
         private final ScopeLogs.Builder scopeLogsBuilder;
         private final Map<MessageType, KeyValue> messageTypeCache;
-        private final ScheduledExecutorService logsFlushingExecutorService;
+        private final Supplier<ScheduledExecutorService> logsFlushingExecutorServices;
         private final IdleStrategy batchedLogsFullIdleStrategy;
         private final String otlpEndpoint;
         private final byte fieldDelimiterReplacementChar;
         private final String fixEngineId;
         private final String fixInstanceId;
         private final AtomicReference<IOException> unreportedFlushFailure;
+        private ScheduledExecutorService logsFlushingExecutorService;
         private ScheduledFuture<?> scheduledFlush;
         private long totalLogsSent = 0;
         private long cacheHitCount;
         private long logsDroppedSinceFailing;
         private boolean failing;
 
-        public LoggerImpl(OtlpMessagesLoggerSettings settings, ObjectRegistry objects, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry,
-                          ScheduledExecutorService logsFlushingExecutorService, String fixEngineId, String fixInstanceId) {
+        LoggerImpl(OtlpMessagesLoggerSettings settings, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry,
+                   OtlpLogsTransport transport, String otlpEndpoint, Supplier<ScheduledExecutorService> logsFlushingExecutorServices,
+                   IdleStrategy batchedLogsFullIdleStrategy, String fixEngineId, String fixInstanceId) {
             super(settings, fixSessionId);
             this.fixEngineId = fixEngineId;
             this.fixInstanceId = fixInstanceId;
             this.settings = settings;
             this.unreportedFlushFailure = new AtomicReference<>();
-            // The endpoint, the method and the content type belong to the logger, not to whoever
-            // configured the sender: it publishes protobuf, to its own OTLP logs endpoint, and nowhere
-            // else. gRPC addresses a method rather than a path, so the two differ in how they say it.
-            if (settings.getTransport() == OtlpMessagesLoggerSettings.OtlpTransport.GRPC) {
-                this.otlpEndpoint = stripTrailingSlash(settings.getOtlpEndpointUrl());
-                if (settings.getGrpcSenderFactory() == null) {
-                    throw new IllegalArgumentException("This logger is configured for OTLP/gRPC but has no"
-                            + " grpcSenderFactory. gRPC needs a client that can read HTTP/2 trailers, so"
-                            + " set one backed by staffix-http-client-okhttp or staffix-http-client-jetty;"
-                            + " the JDK client cannot serve gRPC at all.");
-                }
-                this.transport = new GrpcLogsTransport(
-                        objects.get(settings.getGrpcSenderFactory()).newSender(settings.getGrpcSenderSettings().toBuilder()
-                                .endpointUrl(otlpEndpoint)
-                                .fullMethodName(LOGS_SERVICE_EXPORT_METHOD)
-                                .build(), objects),
-                        otlpEndpoint, LOGS_SERVICE_EXPORT_METHOD);
-            } else {
-                String otlpEndpointString = settings.getOtlpEndpointUrl();
-                if (!otlpEndpointString.endsWith("/v1/logs")) {
-                    otlpEndpointString += "/v1/logs";
-                }
-                this.otlpEndpoint = otlpEndpointString;
-                this.transport = new HttpLogsTransport(
-                        objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new).newSender(settings.getHttpSenderSettings().toBuilder()
-                                .endpointUrl(otlpEndpoint)
-                                .contentType(PROTOBUF_CONTENT_TYPE)
-                                .build(), objects),
-                        otlpEndpoint);
-            }
+            this.transport = transport;
+            this.otlpEndpoint = otlpEndpoint;
             this.outputBuffer = new FastByteArrayOutputStream(2048);
             this.pooledLogRecords = RingBufferFactory.build(RingBufferFactory.AccessType.SINGLE_CONSUMER_MULTI_PRODUCER,
                     settings.getLogsBufferSize());
@@ -192,22 +213,13 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
                             .setKey(FixMonitoringAttributes.FIX_MESSAGE_TYPE.getKey())
                             .setValue(AnyValue.newBuilder().setStringValue(mt.code()).build())
                             .build()));
-            this.logsFlushingExecutorService = logsFlushingExecutorService;
-            this.batchedLogsFullIdleStrategy = objects.getOptional(settings.getLogsRecordsFullIdleStrategy())
-                    .orElse(BackoffIdleStrategy::new).newIdleStrategy();
+            this.logsFlushingExecutorServices = logsFlushingExecutorServices;
+            this.batchedLogsFullIdleStrategy = batchedLogsFullIdleStrategy;
             this.fieldDelimiterReplacementChar = settings.getFixMessageFieldsDelimiter() == null ? CoreFields.FIELD_SEPARATOR_BYTE : (byte) settings.getFixMessageFieldsDelimiter().charValue();
         }
 
         private static KeyValue createKeyValue(String key, String value) {
             return KeyValue.newBuilder().setKey(key).setValue(AnyValue.newBuilder().setStringValue(value)).build();
-        }
-
-        /**
-         * gRPC addresses an authority and a method, so a trailing slash on the endpoint would put an
-         * empty segment in front of the method path.
-         */
-        private static String stripTrailingSlash(String endpoint) {
-            return endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
         }
 
         /**
@@ -392,6 +404,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
 
         @Override
         protected void startMe() throws StartStopException {
+            logsFlushingExecutorService = logsFlushingExecutorServices.get();
             scheduledFlush = logsFlushingExecutorService.scheduleAtFixedRate(this::flushLogs, calculateInitialDelay(), settings.getLogsFlushDelay().toMillis(), TimeUnit.MILLISECONDS);
             log.info("OTLP logger for session {} started with endpoint {}", getFixSessionId(), otlpEndpoint);
         }

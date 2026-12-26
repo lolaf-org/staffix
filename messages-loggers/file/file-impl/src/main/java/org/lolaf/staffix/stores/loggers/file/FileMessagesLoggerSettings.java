@@ -22,6 +22,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
+import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -64,6 +65,7 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     /**
      * Where the log files are written. Required.
      */
+    @NotBlank
     private String logDirectory;
     /**
      * Names each session's log file. Null, the default, names it after the session's qualified name, {@code group.name}.

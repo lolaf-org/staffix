@@ -26,7 +26,8 @@ import org.lolaf.staffix.api.metadata.NotEmpty;
 import java.util.List;
 
 /**
- * The loggers a demultiplexing logger feeds.
+ * The loggers a demultiplexing logger feeds. Its own filter, obfuscators and choice of what is logged apply to all of them,
+ * on top of theirs.
  */
 @NullMarked
 @Getter

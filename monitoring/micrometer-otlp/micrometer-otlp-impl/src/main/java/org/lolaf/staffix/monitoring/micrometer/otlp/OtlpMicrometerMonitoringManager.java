@@ -20,9 +20,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.util.NamedThreadFactory;
 import io.micrometer.registry.otlp.*;
 import lombok.extern.slf4j.Slf4j;
-import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
-import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
@@ -131,11 +129,15 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
     }
 
     /**
-     * Closes the registry, which is this manager's own: that pushes the last metrics, before the sender closes.
+     * Closes the registry first, which pushes the last metrics, and only then the client behind it.
      */
     @Override
     protected void closeMeterRegistry(MeterRegistry registry) {
-        registry.close();
+        try {
+            registry.close();
+        } finally {
+            httpSender.close();
+        }
     }
 
     private MicrometerHttpSenderAdapter newHttpSender() {
@@ -146,22 +148,6 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
                 .contentType(PROTOBUF_CONTENT_TYPE)
                 .build();
         return new MicrometerHttpSenderAdapter(httpSenderFactory.newSender(httpSenderSettings, objects), httpSenderSettings);
-    }
-
-    /**
-     * Stops the registry first, so its final publish still goes out, and only then releases the client
-     * behind it - its connection pool, and any thread it owns.
-     */
-    @Override
-    protected void stopMe(Deadline stopDeadline) throws Startable.StartStopException {
-        try {
-            super.stopMe(stopDeadline);
-        } finally {
-            if (httpSender != null) {
-                httpSender.close();
-                httpSender = null;
-            }
-        }
     }
 
     public static class OtlpMicrometerMonitoringManagerFactoryImpl implements FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory<OtlpMicrometerMonitoringManagerSettings> {

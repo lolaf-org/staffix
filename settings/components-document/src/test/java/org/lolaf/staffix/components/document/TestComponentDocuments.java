@@ -332,6 +332,8 @@ class TestComponentDocuments {
         refused("type: Unknown", "doc: no component of type 'Unknown' on the classpath");
         refused("type: JdbcMessageStoreSettings", "doc: required settings are missing: [dataSource]");
         refused("type: AsyncMessagesPipelineSettings\nqueue: {}", "doc at queue: required settings are missing: [directory]");
+        refused("type: FileMessagesLoggerSettings", "doc: required settings are missing: [logDirectory]");
+        refused("type: OtelTracingSettings", "doc: required settings are missing: [otlpEndpointUrl]");
         refused("type: MemoryMessageStoreSettings\nmaxEntries: 1", "doc at maxEntries: no such setting");
         refused("type: JdbcMessageStoreSettings\ndataSource: ordersDb\nresourceCheckInterval: 5", "doc at resourceCheckInterval: expected an ISO-8601 duration");
     }

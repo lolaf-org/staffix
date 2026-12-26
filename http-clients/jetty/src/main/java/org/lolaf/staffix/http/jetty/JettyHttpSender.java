@@ -152,7 +152,8 @@ public class JettyHttpSender implements HttpSender {
         if (proxy != null) {
             client.getProxyConfiguration().getProxies().add(proxy);
         }
-        objects.getOptional(settings.getAuthenticator()).ifPresent(this::addBasicAuthentication);
+        objects.getOptional(settings.getAuthenticator())
+                .ifPresent(authenticator -> JettyBasicAuthentication.add(client, endpoint, authenticator));
         try {
             this.client.start();
         } catch (Exception e) {
