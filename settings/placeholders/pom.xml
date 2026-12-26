@@ -10,7 +10,8 @@
 
     <name>Staffix Settings Placeholders</name>
     <description>
-        Keeps the ${...} placeholders of the settings documents of sessions and components when these are saved again.
+        Reads and writes the settings documents of sessions and components, and keeps their ${...} placeholders when these
+        are saved again.
     </description>
 
     <properties>

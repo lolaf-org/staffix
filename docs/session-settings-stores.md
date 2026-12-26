@@ -117,7 +117,10 @@ A file added to the directory is picked up by the next [reload](#changing-settin
 
 The directory is also where changes go: `add` and `update` write the session's file, `remove` deletes it. On start,
 the store creates the directory if needed and copies the [JSON schema](#the-json-schema) into it. A read-only
-directory only costs the schema file, with a warning.
+directory only costs the schema file, with a warning, until a session is changed.
+
+A changed file is replaced at once, so a crash never leaves half of it, and keeps its permissions. A new file is only
+readable by its owner, as it may hold a secret.
 
 ### Loading files from the classpath or a URL
 
@@ -351,7 +354,7 @@ public class DbSessionsSettingsStore extends FixSessionsSettingsStore.AbstractFi
 | `startMe()` | `hold` the sessions found: acceptors and initiators read them as soon as the store has started |
 | `getEngineId()` | the instance id of the engine the store serves, known from before `startMe()`: a backing source several engines share keeps their sessions apart by it |
 | `onLoad()` | read the backing source and return what is there: on a reload, the engine compares the result with `getSettings()` and applies the difference through `add`, `remove` and `update` |
-| `onAdd`, `onUpdate` | write to the backing source if the store does, and return the settings to manage; `onUpdate` replaces the entry with the same `FixSessionId` and type |
+| `onAdd`, `onUpdate` | write to the backing source if the store does, and return the settings to manage; `onUpdate` replaces the entry with the same `FixSessionId` and type. Neither is called for settings the last reload read, which the source has already |
 | `onRemove` | delete from the backing source if the store writes to it |
 
 To have a store [replicated between the two nodes of a high availability pair](high-availability.md#session-settings-on-every-node),

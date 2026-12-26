@@ -30,6 +30,7 @@ import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCo
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec.ReadDocument;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentMapper;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsJsonSchema;
+import org.lolaf.staffix.settings.placeholders.SettingsDocuments;
 
 import java.io.File;
 import java.io.IOException;
@@ -70,10 +71,6 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      * The file each session was read from, named as the operator chose: writing elsewhere would leave two files for it.
      */
     private final Map<FixSessionId, File> files;
-    /**
-     * What the last load read and no change took since: adopting it writes nothing, its file having it already.
-     */
-    private final Map<FixSessionId, FixSessionSettings> lastLoaded;
 
     private volatile String storageIdentity;
 
@@ -92,7 +89,6 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         this.savable = directory != null;
         this.mapper = newMapper();
         this.files = new ConcurrentHashMap<>();
-        this.lastLoaded = new ConcurrentHashMap<>();
         this.configValueResolvers = settings.getConfigValueResolvers();
         this.codec = new FixSessionSettingsDocumentCodec(mapper, configValueResolvers);
     }
@@ -130,10 +126,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      */
     @Override
     protected Set<FixSessionSettings> onLoad() {
-        Set<FixSessionSettings> loaded = loadFromSources();
-        lastLoaded.clear();
-        loaded.forEach(settings -> lastLoaded.put(settings.getFixSessionId(), settings));
-        return loaded;
+        return loadFromSources();
     }
 
     @Override
@@ -224,7 +217,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     private ReadDocument readRetaining(File file) {
         try {
-            return codec.read(mapper.readValue(file, JsonNode.class), file.getPath());
+            return read(Files.readString(file.toPath()), file.getPath());
         } catch (IOException e) {
             throw new IllegalStateException("Unable to read FIX session settings file " + file, e);
         }
@@ -232,10 +225,20 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     private ReadDocument readRetaining(URI uri) {
         try (InputStream in = uri.toURL().openStream()) {
-            return codec.read(mapper.readValue(in, JsonNode.class), uri.toString());
+            return read(new String(in.readAllBytes(), StandardCharsets.UTF_8), uri.toString());
         } catch (IOException | IllegalArgumentException e) {
             throw new IllegalStateException("Unable to read FIX session settings from " + uri, e);
         }
+    }
+
+    private ReadDocument read(String document, String source) {
+        JsonNode parsed;
+        try {
+            parsed = SettingsDocuments.parse(mapper, document, source);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Unable to read FIX session settings: " + e.getMessage(), e);
+        }
+        return codec.read(parsed, source);
     }
 
     private void ensureDirectory() {
@@ -276,7 +279,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     @Override
     protected FixSessionSettings onAdd(FixSessionSettings settings) {
-        return adoptLoaded(settings) || getSettings().contains(settings) ? settings : writeToDisk(settings);
+        return getSettings().contains(settings) ? settings : writeToDisk(settings);
     }
 
     @Override
@@ -290,7 +293,6 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
             throw new IllegalStateException("Unable to delete FIX session settings file " + file);
         }
         files.remove(settings.getFixSessionId());
-        lastLoaded.remove(settings.getFixSessionId());
     }
 
     /**
@@ -298,12 +300,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      */
     @Override
     protected FixSessionSettings onUpdate(FixSessionSettings settings) {
-        return adoptLoaded(settings) ? settings : writeToDisk(settings);
-    }
-
-    private boolean adoptLoaded(FixSessionSettings settings) {
-        FixSessionSettings loaded = lastLoaded.remove(settings.getFixSessionId());
-        return settings.equals(loaded) && settings.getPlaceholders().equals(loaded.getPlaceholders());
+        return writeToDisk(settings);
     }
 
     /**
@@ -320,7 +317,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
                 find(settings.getFixSessionId(), settings.getFixSessionType()), file.getPath());
         try {
             String content = SCHEMA_HEADER + mapper.writeValueAsString(written.getTree());
-            Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
+            SettingsDocuments.write(file.toPath(), content);
         } catch (IOException e) {
             throw new IllegalStateException("Unable to write FIX session settings file " + file, e);
         }

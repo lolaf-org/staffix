@@ -15,12 +15,10 @@
  */
 package org.lolaf.staffix.stores.components.file;
 
-import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.JacksonYAMLParseException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import lombok.Getter;
 import lombok.Value;
@@ -33,14 +31,12 @@ import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
+import org.lolaf.staffix.settings.placeholders.SettingsDocuments;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -131,22 +127,8 @@ public class FileComponentsStore implements ComponentsStore {
         }
     }
 
-    /**
-     * The parser's own message quotes the file, secrets included, so neither it nor the exception goes any further.
-     */
     private JsonNode parse(String document, Path file) {
-        try {
-            return mapper.readTree(document);
-        } catch (JacksonYAMLParseException e) {
-            throw new IllegalArgumentException(file + " is not valid YAML" + position(e));
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(file + ": " + e.getOriginalMessage() + position(e));
-        }
-    }
-
-    private static String position(JsonProcessingException e) {
-        JsonLocation location = e.getLocation();
-        return location == null ? "" : ", at line " + location.getLineNr() + ", column " + location.getColumnNr();
+        return SettingsDocuments.parse(mapper, document, file.toString());
     }
 
     @Override
@@ -157,7 +139,7 @@ public class FileComponentsStore implements ComponentsStore {
         try {
             document = documentToSave(component, replaced, file);
             Files.createDirectories(directory);
-            write(file, document);
+            SettingsDocuments.write(file, document);
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);
         }
@@ -189,23 +171,6 @@ public class FileComponentsStore implements ComponentsStore {
             throw new IllegalStateException(file + " exists already and is not the file of this component");
         }
         return file;
-    }
-
-    /**
-     * Never leaves half a file, which would stop the next start. A new file is only readable by its owner, as it may hold
-     * a secret.
-     */
-    private void write(Path file, String document) throws IOException {
-        Path written = Files.createTempFile(directory, file.getFileName().toString(), ".tmp");
-        try {
-            Files.write(written, document.getBytes(StandardCharsets.UTF_8));
-            if (Files.exists(file) && Files.getFileAttributeView(file, PosixFileAttributeView.class) != null) {
-                Files.setPosixFilePermissions(written, Files.getPosixFilePermissions(file));
-            }
-            Files.move(written, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(written);
-        }
     }
 
     @Override

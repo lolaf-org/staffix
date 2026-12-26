@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.sessions.jdbc;
 
+import org.assertj.core.util.Throwables;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -385,6 +386,15 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
         assertThatThrownBy(this::startedStore)
                 .hasMessageContaining("fix_sessions_settings row engine-a/test/desk.alpha")
                 .hasMessageContaining("written by a newer staffix");
+    }
+
+    @Test
+    void aSecretIsNotShownWhenTheJsonIsWrong() throws SQLException {
+        insertRow("desk.alpha", "{\"schemaVersion\": 1, \"password\": secret}");
+
+        assertThatThrownBy(this::startedStore)
+                .hasMessageContaining("row engine-a/test/desk.alpha is not valid JSON, at line ")
+                .satisfies(failure -> assertThat(Throwables.getStackTrace(failure)).doesNotContain("secret"));
     }
 
     @Test

@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.sessions.file;
 
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -165,6 +166,16 @@ class TestUriSessionSettingsSources {
         store.start();
 
         assertThat(ids(Set.copyOf(store.getSettings()))).containsExactly("one");
+    }
+
+    @Test
+    void aSecretIsNotShownWhenTheYamlIsWrong() throws IOException {
+        URI uri = write("bad.yaml", session("one") + "logonFields: { Password: secret\n");
+
+        assertThatThrownBy(() -> load(uri))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(uri + " is not valid YAML, at line ")
+                .satisfies(failure -> assertThat(Throwables.getStackTrace(failure)).doesNotContain("secret"));
     }
 
     private Set<FixSessionSettings> load(URI... uris) {

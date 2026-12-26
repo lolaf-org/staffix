@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec.WrittenDocument;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentMapper;
+import org.lolaf.staffix.settings.placeholders.SettingsDocuments;
 
 import javax.sql.DataSource;
 import java.sql.*;
@@ -62,11 +63,9 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     private final List<ConfigValueResolver> configValueResolvers;
     private final @Nullable String engineIdOverride;
     /**
-     * What the last {@link #load()} read: the engine applies it back through add and update, which must then adopt
-     * the row rather than write it, or the version check would refuse a change that came from the table itself. An
-     * entry is used once, so a session removed and added again afterwards is written.
+     * The versions the last load read, each taken when its session is adopted: before that, writing over the row must fail.
      */
-    private final Map<FixSessionId, Row> lastLoaded = new ConcurrentHashMap<>();
+    private final Map<FixSessionId, Long> loadedVersions = new ConcurrentHashMap<>();
 
     /**
      * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only
@@ -102,8 +101,8 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     @Override
     protected Set<FixSessionSettings> onLoad() {
         Map<FixSessionId, Row> rows = readRows();
-        lastLoaded.clear();
-        lastLoaded.putAll(rows);
+        loadedVersions.clear();
+        rows.forEach((fixSessionId, row) -> loadedVersions.put(fixSessionId, row.getVersion()));
         // an equal row is not reconciled, so its newer version would fail the next write
         rows.values().forEach(row -> find(row.getSettings().getFixSessionId(), row.getSettings().getFixSessionType())
                 .filter(row.getSettings()::equals)
@@ -120,9 +119,6 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     @Override
     protected FixSessionSettings onAdd(FixSessionSettings settings) {
-        if (adoptLoaded(settings)) {
-            return settings;
-        }
         WrittenDocument written = write(settings);
         insert(settings, written.getTree());
         return written.getSettings();
@@ -130,9 +126,6 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     @Override
     protected FixSessionSettings onUpdate(FixSessionSettings settings) {
-        if (adoptLoaded(settings)) {
-            return settings;
-        }
         WrittenDocument written = write(settings);
         update(settings, written.getTree(), versionOf(settings.getFixSessionId()));
         return written.getSettings();
@@ -143,7 +136,6 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      */
     @Override
     protected void onRemove(FixSessionSettings settings) {
-        lastLoaded.remove(settings.getFixSessionId());
         delete(settings.getFixSessionId());
         versions.remove(settings.getFixSessionId());
     }
@@ -164,13 +156,9 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         return storageIdentity.get();
     }
 
-    private boolean adoptLoaded(FixSessionSettings settings) {
-        Row row = lastLoaded.remove(settings.getFixSessionId());
-        if (row == null || !row.getSettings().equals(settings) || !row.getSettings().getPlaceholders().equals(settings.getPlaceholders())) {
-            return false;
-        }
-        versions.put(settings.getFixSessionId(), row.getVersion());
-        return true;
+    @Override
+    protected void onAdopt(FixSessionSettings settings) {
+        versions.put(settings.getFixSessionId(), loadedVersions.get(settings.getFixSessionId()));
     }
 
     private long versionOf(FixSessionId fixSessionId) {
@@ -219,9 +207,9 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     private JsonNode parse(String json, String source) {
         try {
-            return mapper.readValue(json, JsonNode.class);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unable to read the FIX session settings of " + source, e);
+            return SettingsDocuments.parse(mapper, json, source);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Unable to read FIX session settings: " + e.getMessage(), e);
         }
     }
 
