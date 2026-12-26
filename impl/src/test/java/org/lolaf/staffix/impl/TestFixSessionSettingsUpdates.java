@@ -377,6 +377,19 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         assertThat(fixInitiator.isStarted()).isTrue();
     }
 
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void aLiveSessionThatFailsToRestartOnAReplacementIsNamed(ConnectorType connectorType) {
+        logonClient();
+        FixSessionId id = getFixSessionImpl(connectorType).getFixSessionId();
+        AdminApi admin = adminApi(connectorType);
+
+        assertThatThrownBy(() -> admin.replaceComponent(brokenLogger(connectorType), true, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("failed to restart on it").hasMessageContaining(id.getQualifiedName());
+
+        assertThat(admin.getManagedFixSessions()).noneMatch(FixSession::isLoggedIn);
+    }
+
     private ComponentDefinition workingLogger(ConnectorType connectorType) {
         return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(getLogger(connectorType)).build());
     }

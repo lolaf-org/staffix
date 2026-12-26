@@ -20,6 +20,7 @@ import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,6 +83,24 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
         store.save(withoutDocument(unchanged));
 
         assertThat(savedComponents()).contains(HELD).doesNotContain("held-value", "rotated-value");
+    }
+
+    @Test
+    void theStoreItselfRefusesADocumentWithAPlainValueForAPlaceholder() throws Exception {
+        ComponentsStore store = openStoreWithAComponent();
+        ComponentDefinition held = held(store);
+        String before = savedComponents();
+        OtelTracingSettings changed = settingsOf(held).toBuilder().header("token", "plain-secret").build();
+        String document = held.getDocument().orElseThrow().replace(HELD, "plain-secret");
+
+        assertThatThrownBy(() -> store.save(ComponentDefinition.of(changed, document, Map.of())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("headers.token is configured as " + HELD)
+                .hasMessageNotContaining("held-value")
+                .hasMessageNotContaining("plain-secret");
+
+        assertThat(savedComponents()).isEqualTo(before);
+        assertThat(settingsOf(held(store)).getHeaders()).containsEntry("token", "held-value");
     }
 
     @Test

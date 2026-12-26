@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
@@ -54,6 +55,7 @@ import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingLogger;
 
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,6 +67,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -85,6 +88,7 @@ class TestFixEngineComponentsChanges {
     private final ComponentsStore changes;
     private final List<String> lifecycle;
     private final ComponentDefinition firstStore;
+    private final FixApplication application;
     private FixEngine fixEngine;
     private AdminApi adminApi;
 
@@ -93,6 +97,7 @@ class TestFixEngineComponentsChanges {
         this.changes = mock(ComponentsStore.class);
         this.lifecycle = new CopyOnWriteArrayList<>();
         this.firstStore = definition(store("default"));
+        this.application = mock(FixApplication.class);
     }
 
     private static ComponentDefinition definition(InstanceProvider<?> settings) {
@@ -133,7 +138,6 @@ class TestFixEngineComponentsChanges {
 
     @BeforeEach
     void startEngine() {
-        FixApplication application = mock(FixApplication.class);
         when(application.getFixApiVersion()).thenReturn(FixApiVersion.of("test app", SemVer.of(1, 0, 0), "test vendor"));
         when(application.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
         when(changes.getInstanceId()).thenReturn(CHANGES);
@@ -288,7 +292,33 @@ class TestFixEngineComponentsChanges {
 
         assertThat(lifecycle).containsExactly("start default", "start second");
         assertThat(adminApi.getChangeableComponents()).hasSize(2);
-        adminApi.addFixSessionSettings("sessions", session("alpha").toBuilder().fixMessageStoreInstanceId("second").build());
+        startAcceptor();
+        FixSessionSettings alpha = session("alpha").toBuilder().fixMessageStoreInstanceId("second").build();
+        adminApi.addFixSessionSettings("sessions", alpha);
+        assertThat(adminApi.getManagedFixSessions()).extracting(FixSession::getFixSessionId).containsExactly(alpha.getFixSessionId());
+    }
+
+    private void startAcceptor() {
+        fixEngine.newAcceptor(FixAcceptorBuilder.builder()
+                .bindAddress(new InetSocketAddress("localhost", 0))
+                .targetFixSessionsSettingsStoreInstancesIds(List.of("sessions"))
+                .build()).start();
+    }
+
+    @Test
+    void theSessionsThatFailToMoveAreAllNamedAndTheOthersMove() {
+        for (String name : List.of("alpha", "beta", "gamma")) {
+            sessions.add(session(name));
+        }
+        startAcceptor();
+        doThrow(new IllegalStateException("application down")).when(application)
+                .setup(argThat(settings -> settings != null && !settings.getFixSessionId().getName().equals("beta")), any(), any());
+
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, logger("default"))).isInstanceOf(IllegalStateException.class)
+                .hasMessage("The component has changed, but these sessions failed to restart on it: [default.alpha, default.gamma]");
+
+        assertThat(adminApi.getFixSessionComponents().getMessagesLoggers()).containsExactly("default");
+        assertThat(adminApi.getManagedFixSessions()).extracting(managed -> managed.getFixSessionId().getName()).containsExactly("beta");
     }
 
     @Test

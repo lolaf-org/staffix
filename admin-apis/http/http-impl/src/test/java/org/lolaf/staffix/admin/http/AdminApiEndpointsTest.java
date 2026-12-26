@@ -61,8 +61,6 @@ import org.lolaf.staffix.tests.TestPorts;
 import org.mockito.ArgumentCaptor;
 
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
@@ -83,13 +81,11 @@ class AdminApiEndpointsTest {
     private static final FixSessionId TRADING_DRP = id("trading-drp");
     private static final FixSessionId DROP_COPY = id("drop-copy");
 
-    private final HttpClient client;
     private final List<HttpAdminApi> exporters;
     private AdminApi adminApi;
-    private int port;
+    private TestingAdminClient client;
 
     AdminApiEndpointsTest() {
-        this.client = HttpClient.newHttpClient();
         this.exporters = new ArrayList<>();
     }
 
@@ -142,7 +138,7 @@ class AdminApiEndpointsTest {
     @BeforeEach
     void setUp() {
         adminApi = adminApi("alpha-engine");
-        port = export(adminApi, 0, TOKEN).getAddress().getPort();
+        client = new TestingAdminClient(export(adminApi, 0, TOKEN), "", TOKEN);
     }
 
     @AfterEach
@@ -150,30 +146,16 @@ class AdminApiEndpointsTest {
         exporters.forEach(exporter -> exporter.shutdown(Deadline.of(Duration.ofSeconds(1))));
     }
 
-    private HttpResponse<String> call(String method, String path, String body, String token) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(Duration.ofSeconds(5))
-                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private HttpResponse<String> call(String method, String path, String body) throws Exception {
-        return call(method, path, body, TOKEN);
-    }
-
     @Test
     void aRequestWithoutTheTokenIsRefused() throws Exception {
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null, null).statusCode()).isEqualTo(401);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null, "wrong").statusCode()).isEqualTo(401);
+        assertThat(client.withToken(null).call("GET", "/engines/alpha-engine/v1/status", null).statusCode()).isEqualTo(401);
+        assertThat(client.withToken("wrong").call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(401);
         verify(adminApi, never()).logonSession(any());
     }
 
     @Test
     void statusListsTheSessions() throws Exception {
-        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/status", null);
+        HttpResponse<String> response = client.call("GET", "/engines/alpha-engine/v1/status", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/json");
@@ -183,27 +165,23 @@ class AdminApiEndpointsTest {
     @Test
     void statusTellsWhetherASessionHasASettingsUpdatePending() throws Exception {
         FixSession trading = adminApi.getManagedFixSessions().get(0);
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"pendingSettingsUpdate\":false");
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"pendingSettingsUpdate\":false");
 
         when(trading.hasPendingSettingsUpdate()).thenReturn(true);
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"pendingSettingsUpdate\":true");
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"pendingSettingsUpdate\":true");
     }
 
     @Test
     void sessionsAreServedWithTheVersionStatusReportsAsTheirETag() throws Exception {
-        HttpResponse<String> sessions = call("GET", "/engines/alpha-engine/v1/sessions", null);
+        HttpResponse<String> sessions = client.call("GET", "/engines/alpha-engine/v1/sessions", null);
 
         assertThat(sessions.statusCode()).isEqualTo(200);
         assertThat(sessions.body()).contains("\"name\":\"trading\"", "\"configs\":[{\"name\":\"trading\"");
         String etag = sessions.headers().firstValue("ETag").orElseThrow();
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"sessionsVersion\":" + etag);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"sessionsVersion\":" + etag);
 
-        HttpResponse<String> unchanged = client.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + port + "/engines/alpha-engine/v1/sessions"))
-                .header("Authorization", "Bearer " + TOKEN)
-                .header("If-None-Match", etag)
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> unchanged = client.getUnlessUnchanged("/engines/alpha-engine/v1/sessions", etag);
         assertThat(unchanged.statusCode()).isEqualTo(304);
     }
 
@@ -215,25 +193,21 @@ class AdminApiEndpointsTest {
                 .label("team", "fix_ops").runbookUrl(URI.create("https://wiki.example.com/order-flow"))
                 .onlyWhileActive(false).build()));
 
-        HttpResponse<String> probes = call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes", null);
+        HttpResponse<String> probes = client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes", null);
 
         assertThat(probes.statusCode()).isEqualTo(200);
         assertThat(probes.body()).isEqualTo("[{\"name\":\"order-flow\",\"description\":\"Time since the last order\","
                 + "\"evaluationInterval\":\"PT1S\",\"reminderInterval\":\"PT1M\",\"labels\":{\"team\":\"fix_ops\"},"
                 + "\"runbookUrl\":\"https://wiki.example.com/order-flow\",\"onlyWhileActive\":false}]");
         String etag = probes.headers().firstValue("ETag").orElseThrow();
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"probesVersion\":" + etag);
-        HttpResponse<String> unchanged = client.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + port + "/engines/alpha-engine/v1/sessions/alpha/trading/probes"))
-                .header("Authorization", "Bearer " + TOKEN)
-                .header("If-None-Match", etag)
-                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"probesVersion\":" + etag);
+        HttpResponse<String> unchanged = client.getUnlessUnchanged("/engines/alpha-engine/v1/sessions/alpha/trading/probes", etag);
         assertThat(unchanged.statusCode()).isEqualTo(304);
     }
 
     @Test
     void aProbeAddedChangesTheProbesVersion() throws Exception {
-        String before = call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes", null).headers()
+        String before = client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes", null).headers()
                 .firstValue("ETag").orElseThrow();
         ProbeDefinition added = ProbeDefinition.builder().name("queue").description("d").evaluationInterval(Duration.ofSeconds(1)).build();
         when(adminApi.getProbeDefinitions(FixSessionProbeScope.of(TRADING))).thenReturn(List.of(added));
@@ -242,7 +216,7 @@ class AdminApiEndpointsTest {
 
         listener.getValue().onProbeAdded(FixSessionProbeScope.of(TRADING), added);
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes", null).headers()
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes", null).headers()
                 .firstValue("ETag")).isNotEqualTo(Optional.of(before));
     }
 
@@ -251,7 +225,7 @@ class AdminApiEndpointsTest {
         when(adminApi.getProbeStates(FixSessionProbeScope.of(TRADING))).thenReturn(List.of(ProbeState.builder().probeName("orders")
                 .lastEvaluation(Instant.parse("2026-10-10T10:00:05Z")).suspended(true).build()));
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/states", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/states", null).body())
                 .isEqualTo("[{\"probe\":\"orders\",\"lastEvaluation\":\"2026-10-10T10:00:05Z\",\"suspended\":true}]");
     }
 
@@ -259,7 +233,7 @@ class AdminApiEndpointsTest {
     void aProbeSuspendedBeforeItsFirstEvaluationHasNoLastEvaluation() throws Exception {
         when(adminApi.getProbeStates(FixSessionProbeScope.of(TRADING))).thenReturn(List.of(ProbeState.builder().probeName("orders").suspended(true).build()));
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/states", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/states", null).body())
                 .isEqualTo("[{\"probe\":\"orders\",\"suspended\":true}]");
     }
 
@@ -272,15 +246,15 @@ class AdminApiEndpointsTest {
         when(adminApi.getActiveAlerts()).thenReturn(List.of(new ScopedProbeState(FixSessionProbeScope.of(TRADING_DRP), alerting,
                 URI.create("https://wiki.example.com/session-down"))));
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/states", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/states", null).body())
                 .isEqualTo("[{\"probe\":\"session-down\",\"level\":\"CRITICAL\",\"message\":\"down\","
                         + "\"since\":\"2026-10-10T10:00:00Z\",\"lastEvaluation\":\"2026-10-10T10:00:05Z\",\"suspended\":false}]");
-        assertThat(call("GET", "/engines/alpha-engine/v1/alerts", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/alerts", null).body())
                 .startsWith("{\"engineId\":\"alpha-engine\",\"alertsVersion\":")
                 .endsWith("\"alerts\":[{\"group\":\"alpha\",\"name\":\"trading\",\"selectedConfig\":\"trading-drp\","
                         + "\"probe\":\"session-down\",\"level\":\"CRITICAL\",\"message\":\"down\",\"since\":\"2026-10-10T10:00:00Z\","
                         + "\"runbookUrl\":\"https://wiki.example.com/session-down\"}]}");
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"alertLevel\":\"CRITICAL\"");
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"alertLevel\":\"CRITICAL\"");
     }
 
     @Test
@@ -294,19 +268,19 @@ class AdminApiEndpointsTest {
         when(adminApi.getProbeStates(ha)).thenReturn(List.of(alerting));
         when(adminApi.getActiveAlerts()).thenReturn(List.of(new ScopedProbeState(ha, alerting)));
 
-        HttpResponse<String> probes = call("GET", "/engines/alpha-engine/v1/engine/ha/probes", null);
+        HttpResponse<String> probes = client.call("GET", "/engines/alpha-engine/v1/engine/ha/probes", null);
 
         assertThat(probes.statusCode()).isEqualTo(200);
         assertThat(probes.body()).contains("\"name\":\"followers\"");
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"components\":[{\"component\":\"ha\","
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).body()).contains("\"components\":[{\"component\":\"ha\","
                 + "\"probesVersion\":" + probes.headers().firstValue("ETag").orElseThrow() + ",\"alertLevel\":\"MAJOR\"}]");
-        assertThat(call("GET", "/engines/alpha-engine/v1/engine/ha/probes/states", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/engine/ha/probes/states", null).body())
                 .startsWith("[{\"probe\":\"followers\",\"level\":\"MAJOR\"");
-        assertThat(call("GET", "/engines/alpha-engine/v1/alerts", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/alerts", null).body())
                 .endsWith("\"alerts\":[{\"component\":\"ha\",\"probe\":\"followers\",\"level\":\"MAJOR\","
                         + "\"message\":\"no follower\",\"since\":\"2026-10-10T10:00:00Z\"}]}");
-        assertThat(call("GET", "/engines/alpha-engine/v1/engine/other/probes", null).statusCode()).isEqualTo(404);
-        assertThat(call("GET", "/engines/alpha-engine/v1/engine/other/probes/states", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/engine/other/probes", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/engine/other/probes/states", null).statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -318,10 +292,10 @@ class AdminApiEndpointsTest {
                 ProbeDefinition.builder().name("followers").description("d").evaluationInterval(Duration.ofSeconds(1)).build()));
         when(adminApi.clearAlert(ProbeId.of(ha, "unprotected"))).thenReturn(true);
 
-        assertThat(call("POST", "/engines/alpha-engine/v1/engine/ha/probes/unprotected/clear", null).statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/engine/ha/probes/followers/clear", null).statusCode()).isEqualTo(409);
-        assertThat(call("POST", "/engines/alpha-engine/v1/engine/ha/probes/unknown/clear", null).statusCode()).isEqualTo(404);
-        assertThat(call("POST", "/engines/alpha-engine/v1/engine/other/probes/followers/clear", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/engine/ha/probes/unprotected/clear", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/engine/ha/probes/followers/clear", null).statusCode()).isEqualTo(409);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/engine/ha/probes/unknown/clear", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/engine/other/probes/followers/clear", null).statusCode()).isEqualTo(404);
         verify(adminApi, never()).clearAlert(ProbeId.of(ha, "unknown"));
     }
 
@@ -347,7 +321,7 @@ class AdminApiEndpointsTest {
     }
 
     private long alertsVersion() throws Exception {
-        String status = call("GET", "/engines/alpha-engine/v1/status", null).body();
+        String status = client.call("GET", "/engines/alpha-engine/v1/status", null).body();
         Matcher version = Pattern.compile("\"alertsVersion\":(\\d+)").matcher(status);
         assertThat(version.find()).isTrue();
         return Long.parseLong(version.group(1));
@@ -355,13 +329,13 @@ class AdminApiEndpointsTest {
 
     @Test
     void sessionOperationsReachTheAdminApi() throws Exception {
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logout", null).statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"RESET_SEQUENCE\"}").statusCode()).isEqualTo(204);
-        assertThat(call("PUT", "/engines/alpha-engine/v1/sessions/alpha/trading/seqnums", "{\"outgoing\":42}").statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages",
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logout", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"RESET_SEQUENCE\"}").statusCode()).isEqualTo(204);
+        assertThat(client.call("PUT", "/engines/alpha-engine/v1/sessions/alpha/trading/seqnums", "{\"outgoing\":42}").statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages",
                 "{\"messages\":[\"35=B|148=hello|\",\"35=B|148=again|\"],\"separator\":\"|\",\"possDup\":true}").statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/activate", "{\"config\":\"trading-drp\"}").statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/activate", "{\"config\":\"trading-drp\"}").statusCode()).isEqualTo(204);
 
         verify(adminApi).logonSession(TRADING);
         verify(adminApi).logoutSession(TRADING);
@@ -379,9 +353,9 @@ class AdminApiEndpointsTest {
                 ProbeDefinition.builder().name("queue").description("d").evaluationInterval(Duration.ofSeconds(1)).build()));
         when(adminApi.clearAlert(ProbeId.of(FixSessionProbeScope.of(TRADING), "rejects"))).thenReturn(true);
 
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/rejects/clear", null).statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/queue/clear", null).statusCode()).isEqualTo(409);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/unknown/clear", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/rejects/clear", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/queue/clear", null).statusCode()).isEqualTo(409);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/probes/unknown/clear", null).statusCode()).isEqualTo(404);
         verify(adminApi, never()).clearAlert(ProbeId.of(FixSessionProbeScope.of(TRADING), "unknown"));
     }
 
@@ -389,9 +363,9 @@ class AdminApiEndpointsTest {
     void aSessionRunningABackupIsStillAddressedByItsName() throws Exception {
         running(adminApi, TRADING_DRP);
 
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/settings", null).statusCode()).isEqualTo(200);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading-drp/logon", null).statusCode())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/settings", null).statusCode()).isEqualTo(200);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading-drp/logon", null).statusCode())
                 .as("a backup's name is not a session's").isEqualTo(404);
         verify(adminApi).logonSession(TRADING_DRP);
     }
@@ -403,7 +377,7 @@ class AdminApiEndpointsTest {
             throw new IllegalArgumentException("Unknown session ID: " + TRADING);
         }).when(adminApi).logonSession(TRADING);
 
-        HttpResponse<String> response = call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null);
+        HttpResponse<String> response = client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null);
 
         assertThat(response.statusCode()).isEqualTo(409);
         assertThat(response.body()).contains("retry");
@@ -411,48 +385,48 @@ class AdminApiEndpointsTest {
 
     @Test
     void onlyAnInitiatorSessionsOwnConfigsCanBeActivated() throws Exception {
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/activate", "{\"config\":\"trading-uat\"}").statusCode())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/activate", "{\"config\":\"trading-uat\"}").statusCode())
                 .isEqualTo(404);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/drop-copy/activate", "{\"config\":\"drop-copy\"}").statusCode())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/drop-copy/activate", "{\"config\":\"drop-copy\"}").statusCode())
                 .isEqualTo(409);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/activate", "{}").statusCode()).isEqualTo(400);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/activate", "{}").statusCode()).isEqualTo(400);
         verify(adminApi, never()).switchInitiatorSession(any());
     }
 
     @Test
     void theResetModeIsNoLongerAcceptedUnderItsFirstMisspeltName() throws Exception {
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"LOGOUT_LOGON_RESET_NUM_FLAG\"}").statusCode())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"LOGOUT_LOGON_RESET_NUM_FLAG\"}").statusCode())
                 .isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"LOGOUT_LOGON_REST_NUM_FLAG\"}").statusCode())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"LOGOUT_LOGON_REST_NUM_FLAG\"}").statusCode())
                 .isEqualTo(400);
     }
 
     @Test
     void theEngineTellsItsVersionAndTheApiVersionsItServes() throws Exception {
-        HttpResponse<String> engine = call("GET", "/engines/alpha-engine/", null);
+        HttpResponse<String> engine = client.call("GET", "/engines/alpha-engine/", null);
 
         assertThat(engine.statusCode()).isEqualTo(200);
         assertThat(engine.body()).contains("\"engineId\":\"alpha-engine\"", "\"staffixVersion\":\"0.0.0-test\"", "\"apiVersions\":[\"v1\"]");
-        HttpResponse<String> unknownVersion = call("GET", "/engines/alpha-engine/v2/status", null);
+        HttpResponse<String> unknownVersion = client.call("GET", "/engines/alpha-engine/v2/status", null);
         assertThat(unknownVersion.statusCode()).isEqualTo(404);
         assertThat(unknownVersion.body()).contains("this engine serves v1");
     }
 
     @Test
     void theReadOnlyTokenReadsButChangesNothing() throws Exception {
-        port = export(adminApi("beta-engine"), 0, "beta-token", "beta-reader").getAddress().getPort();
+        client = new TestingAdminClient(export(adminApi("beta-engine"), 0, "beta-token", "beta-reader"), "", "beta-token");
 
-        assertThat(call("GET", "/engines/beta-engine/v1/status", null, "beta-reader").statusCode()).isEqualTo(200);
-        HttpResponse<String> refused = call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null, "beta-reader");
+        assertThat(client.withToken("beta-reader").call("GET", "/engines/beta-engine/v1/status", null).statusCode()).isEqualTo(200);
+        HttpResponse<String> refused = client.withToken("beta-reader").call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null);
         assertThat(refused.statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null, "beta-token").statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
     }
 
     @Test
     void anUnexpectedFailureDoesNotExposeItsCause() throws Exception {
         doThrow(new NullPointerException("internal detail")).when(adminApi).logonSession(TRADING);
 
-        HttpResponse<String> response = call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null);
+        HttpResponse<String> response = client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null);
 
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(response.body()).doesNotContain("internal detail", "NullPointerException");
@@ -463,13 +437,13 @@ class AdminApiEndpointsTest {
         when(adminApi.getFixSessionsSettingsStoresInstanceIds()).thenReturn(List.of("main-store"));
         when(adminApi.isFixSessionsSettingsStorePersistent("main-store")).thenReturn(true);
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/session-settings-stores", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/session-settings-stores", null).body())
                 .isEqualTo("[{\"instanceId\":\"main-store\",\"persistent\":true}]");
     }
 
     @Test
     void componentTypesAreThoseOfTheJarsTheEngineHas() throws Exception {
-        String body = call("GET", "/engines/alpha-engine/v1/schemas/components", null).body();
+        String body = client.call("GET", "/engines/alpha-engine/v1/schemas/components", null).body();
 
         assertThat(body).contains("{\"type\":\"MemoryMessageStoreSettings\",\"kind\":\"messages-store\",\"summary\":\"Keeps outgoing messages",
                 "{\"type\":\"TestingFixMessagesStoreSettings\",\"kind\":\"messages-store\",\"described\":false}");
@@ -480,7 +454,7 @@ class AdminApiEndpointsTest {
         when(adminApi.getObjectRefs(StoredMessageFilter.class, MemoryMessageStoreSettings.class))
                 .thenReturn(List.of(ObjectRef.of("no-heartbeats", StoredMessageFilter.class).describedAs("Leaves heartbeats out")));
 
-        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/MemoryMessageStoreSettings", null);
+        HttpResponse<String> response = client.call("GET", "/engines/alpha-engine/v1/schemas/components/MemoryMessageStoreSettings", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/schema+json");
@@ -489,16 +463,16 @@ class AdminApiEndpointsTest {
 
     @Test
     void aTypeTheEngineOnlyTakesWhenBuiltHasASchemaButIsNotListed() throws Exception {
-        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/HttpAdminApiSettings", null);
+        HttpResponse<String> response = client.call("GET", "/engines/alpha-engine/v1/schemas/components/HttpAdminApiSettings", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("\"readOnlyApiToken\":{");
-        assertThat(call("GET", "/engines/alpha-engine/v1/schemas/components", null).body()).doesNotContain("HttpAdminApiSettings");
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/schemas/components", null).body()).doesNotContain("HttpAdminApiSettings");
     }
 
     @Test
     void anUnknownComponentTypeIsNotFound() throws Exception {
-        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/schemas/components/Unknown", null);
+        HttpResponse<String> response = client.call("GET", "/engines/alpha-engine/v1/schemas/components/Unknown", null);
 
         assertThat(response.statusCode()).isEqualTo(404);
         assertThat(response.body()).contains("MemoryMessageStoreSettings");
@@ -506,7 +480,7 @@ class AdminApiEndpointsTest {
 
     @Test
     void aComponentTypeWithoutMetadataHasNoSchema() throws Exception {
-        assertThat(call("GET", "/engines/alpha-engine/v1/schemas/components/TestingFixMessagesStoreSettings", null).statusCode())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/schemas/components/TestingFixMessagesStoreSettings", null).statusCode())
                 .isEqualTo(404);
     }
 
@@ -517,9 +491,9 @@ class AdminApiEndpointsTest {
         when(adminApi.getChangeableComponents()).thenReturn(List.of(first, second));
         String plugin = "/engines/alpha-engine/v1/components/session-plugin/default";
 
-        assertThat(call("DELETE", plugin, null).statusCode()).isEqualTo(400);
-        assertThat(call("DELETE", plugin + "?type=OtherSettings", null).statusCode()).isEqualTo(404);
-        assertThat(call("DELETE", plugin + "?type=SecondPluginSettings", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("DELETE", plugin, null).statusCode()).isEqualTo(400);
+        assertThat(client.call("DELETE", plugin + "?type=OtherSettings", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("DELETE", plugin + "?type=SecondPluginSettings", null).statusCode()).isEqualTo(204);
 
         verify(adminApi).removeComponent(second);
     }
@@ -543,7 +517,7 @@ class AdminApiEndpointsTest {
                         .instanceId("metrics").pluginType(FixSessionsMonitoringManager.class).build())
                 .build());
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/session-components", null).body()).isEqualTo(
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/session-components", null).body()).isEqualTo(
                 "{\"applicationFactories\":[{\"instanceId\":\"default\",\"applicationIds\":[\"drop-copy\",\"orders\"]}],"
                         + "\"messagesStores\":[\"default\"],\"messagesLoggers\":[\"clients-otlp\"],\"messagesPipelines\":[\"async\"],\"alertsPublishers\":[\"pager\"],"
                         + "\"sessionsPlugins\":[{\"instanceId\":\"metrics\",\"pluginTypes\":[\"org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager\"]}]}");
@@ -564,10 +538,10 @@ class AdminApiEndpointsTest {
         String meter = "{\"name\":\"orders.pricing\",\"type\":\"TIMER\",\"description\":\"Pricing an order\","
                 + "\"tagKeys\":[\"venue\"],\"percentiles\":true,\"custom\":true}";
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/meters", null).body()).isEqualTo("[" + meter + "]");
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/meters", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/meters", null).body()).isEqualTo("[" + meter + "]");
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/meters", null).body())
                 .isEqualTo("[{\"group\":\"alpha\",\"name\":\"trading\",\"meters\":[" + meter + "]}]");
-        assertThat(call("GET", "/engines/alpha-engine/v1/meters", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/meters", null).statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -575,23 +549,23 @@ class AdminApiEndpointsTest {
         when(adminApi.getEngineMeters()).thenReturn(List.of(FixMeterDescriptor.builder().name("ha.role")
                 .type(FixMeterDescriptor.Type.GAUGE).description("The role").build()));
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/engine/meters", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/engine/meters", null).body())
                 .isEqualTo("[{\"name\":\"ha.role\",\"type\":\"GAUGE\",\"description\":\"The role\",\"tagKeys\":[],"
                         + "\"percentiles\":false,\"custom\":false}]");
     }
 
     @Test
     void settingsAreJson() throws Exception {
-        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/settings", null);
+        HttpResponse<String> response = client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/settings", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/json");
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading-drp/settings", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading-drp/settings", null).statusCode()).isEqualTo(404);
     }
 
     @Test
     void aDictionaryIsServedWithItsHashAsETag() throws Exception {
-        HttpResponse<String> dictionary = call("GET", "/engines/alpha-engine/v1/dictionaries/alpha-FIX.4.4", null);
+        HttpResponse<String> dictionary = client.call("GET", "/engines/alpha-engine/v1/dictionaries/alpha-FIX.4.4", null);
 
         assertThat(dictionary.statusCode()).isEqualTo(200);
         assertThat(dictionary.headers().firstValue("Content-Type")).hasValue("application/xml");
@@ -599,20 +573,16 @@ class AdminApiEndpointsTest {
         String etag = dictionary.headers().firstValue("ETag").orElseThrow();
         assertThat(etag).isEqualTo("\"" + Dictionaries.hash("alpha-FIX.4.4").orElseThrow() + "\"");
 
-        HttpResponse<String> unchanged = client.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + port + "/engines/alpha-engine/v1/dictionaries/alpha-FIX.4.4"))
-                .header("Authorization", "Bearer " + TOKEN)
-                .header("If-None-Match", etag)
-                .build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> unchanged = client.getUnlessUnchanged("/engines/alpha-engine/v1/dictionaries/alpha-FIX.4.4", etag);
         assertThat(unchanged.statusCode()).isEqualTo(304);
-        assertThat(call("GET", "/engines/alpha-engine/v1/dictionaries/beta-FIX.4.4", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/dictionaries/beta-FIX.4.4", null).statusCode()).isEqualTo(404);
     }
 
     @Test
     void aProblemAfterADocumentHoldsOnlyItself() throws Exception {
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null).statusCode()).isEqualTo(200);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).statusCode()).isEqualTo(200);
 
-        HttpResponse<String> problem = call("GET", "/engines/alpha-engine/v1/ha", null);
+        HttpResponse<String> problem = client.call("GET", "/engines/alpha-engine/v1/ha", null);
 
         assertThat(problem.statusCode()).isEqualTo(404);
         assertThat(problem.headers().firstValue("Content-Type")).hasValue("application/problem+json");
@@ -624,22 +594,22 @@ class AdminApiEndpointsTest {
         doThrow(new IllegalStateException("trading is not logged in"))
                 .when(adminApi).sendFixMessages(any(), anyList(), anyChar(), anyBoolean());
 
-        HttpResponse<String> refused = call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages",
+        HttpResponse<String> refused = client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages",
                 "{\"messages\":[\"35=B|\"],\"separator\":\"|\"}");
         assertThat(refused.statusCode()).isEqualTo(409);
         assertThat(refused.headers().firstValue("Content-Type")).hasValue("application/problem+json");
         assertThat(refused.body()).isEqualTo("{\"status\":409,\"detail\":\"trading is not logged in\"}");
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages", "{\"messages\":[],\"separator\":\"|\"}").body())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages", "{\"messages\":[],\"separator\":\"|\"}").body())
                 .isEqualTo("{\"status\":400,\"detail\":\"No message to send\"}");
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages", "{\"messages\":[\"35=B|\"]}").statusCode())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/messages", "{\"messages\":[\"35=B|\"]}").statusCode())
                 .isEqualTo(400);
 
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/beta/trading/logon", null).statusCode()).isEqualTo(404);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading-drp/logon", null).statusCode()).isEqualTo(404);
-        assertThat(call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(405);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"NOPE\"}").statusCode()).isEqualTo(400);
-        assertThat(call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{}").statusCode()).isEqualTo(400);
-        assertThat(call("GET", "/engines/gamma-engine/v1/status", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/beta/trading/logon", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading-drp/logon", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(405);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{\"mode\":\"NOPE\"}").statusCode()).isEqualTo(400);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/reset", "{}").statusCode()).isEqualTo(400);
+        assertThat(client.call("GET", "/engines/gamma-engine/v1/status", null).statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -649,25 +619,25 @@ class AdminApiEndpointsTest {
         AdminApi beta = adminApi("beta-engine");
         export(alpha, sharedPort, "alpha-token");
         HttpAdminApi betaExporter = export(beta, sharedPort, "beta-token");
-        port = sharedPort;
+        client = new TestingAdminClient(betaExporter, "", "beta-token");
 
-        assertThat(call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null, "beta-token").statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null, "alpha-token").statusCode()).isEqualTo(401);
+        assertThat(client.call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
+        assertThat(client.withToken("alpha-token").call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(401);
         verify(beta).logonSession(TRADING);
         verify(alpha, never()).logonSession(any());
 
         betaExporter.shutdown(Deadline.of(Duration.ofSeconds(1)));
-        assertThat(call("GET", "/engines/beta-engine/v1/status", null, "beta-token").statusCode()).isEqualTo(404);
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null, "alpha-token").statusCode()).isEqualTo(200);
+        assertThat(client.call("GET", "/engines/beta-engine/v1/status", null).statusCode()).isEqualTo(404);
+        assertThat(client.withToken("alpha-token").call("GET", "/engines/alpha-engine/v1/status", null).statusCode()).isEqualTo(200);
     }
 
     @Test
     void anEngineWithoutHighAvailabilityAnswersNotFound() throws Exception {
-        HttpResponse<String> response = call("GET", "/engines/alpha-engine/v1/ha", null);
+        HttpResponse<String> response = client.call("GET", "/engines/alpha-engine/v1/ha", null);
 
         assertThat(response.statusCode()).isEqualTo(404);
         assertThat(response.body()).contains("This engine has no high availability");
-        assertThat(call("GET", "/engines/alpha-engine/v1/ha/sessions", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/ha/sessions", null).statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -693,7 +663,7 @@ class AdminApiEndpointsTest {
                 .nextOutgoingSeqNum(-1).build()));
         when(adminApi.getHa()).thenReturn(Optional.of(ha));
 
-        assertThat(call("GET", "/engines/alpha-engine/v1/ha", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/ha", null).body())
                 .isEqualTo("{\"nodeId\":\"1\",\"pairName\":\"gateway\",\"role\":\"LEADER\",\"epoch\":7,\"leaderId\":\"1\",\"leadershipValid\":true,"
                         + "\"leaderElectionType\":\"PrimosLeaderElection\",\"roleSince\":\"2026-10-10T10:00:00Z\","
                         + "\"transferLeadershipSupported\":false,\"electableSupported\":false,\"electable\":false,\"switchoverMaxDuration\":\"PT1M\",\"monitoringInstanceId\":\"metrics\",\"peers\":[\"2\"],\"syncFollowers\":[\"2\"],"
@@ -703,7 +673,7 @@ class AdminApiEndpointsTest {
                         + "\"heldOffUntil\":\"2026-10-10T10:05:02Z\"}],"
                         + "\"sessionSettingsDifferences\":[{\"store\":\"files\",\"fixSessionType\":\"ACCEPTOR\",\"fixSessionId\":\"s\",\"kind\":\"DIFFERENT\"}],"
                         + "\"lanePositions\":[]}");
-        assertThat(call("GET", "/engines/alpha-engine/v1/ha/sessions", null).body())
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/ha/sessions", null).body())
                 .isEqualTo("[{\"group\":\"alpha\",\"name\":\"trading\",\"fixSessionType\":\"INITIATOR\",\"replicationMode\":\"ASYNC\","
                         + "\"replicationAckTimeout\":\"PT0S\",\"replicationQuorum\":0,\"unencryptedMessageTypes\":[\"S\"],\"inSync\":true,\"lastSendUnacknowledged\":false,"
                         + "\"unacknowledgedSends\":0,\"nextIncomingSeqNum\":-1,\"nextOutgoingSeqNum\":-1,\"handedOver\":false,\"pendingWrites\":0,\"lostWrites\":0}]");
@@ -717,20 +687,20 @@ class AdminApiEndpointsTest {
                 .replicationAckTimeout(Duration.ZERO).build()));
         when(adminApi.getHa()).thenReturn(Optional.of(ha));
 
-        assertThat(call("POST", "/engines/alpha-engine/v1/ha/electable", "{\"electable\":false}").statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/ha/resync", null).statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/ha/sessions/alpha/trading/resync", null).statusCode()).isEqualTo(204);
-        assertThat(call("POST", "/engines/alpha-engine/v1/ha/sessions/alpha/drop-copy/resync", null).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/ha/electable", "{\"electable\":false}").statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/ha/resync", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/ha/sessions/alpha/trading/resync", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/ha/sessions/alpha/drop-copy/resync", null).statusCode()).isEqualTo(404);
 
         when(ha.switchover()).thenReturn(SwitchoverOutcome.NOT_TRANSFERRED);
-        HttpResponse<String> switchover = call("POST", "/engines/alpha-engine/v1/ha/switchover", null);
+        HttpResponse<String> switchover = client.call("POST", "/engines/alpha-engine/v1/ha/switchover", null);
         assertThat(switchover.statusCode()).isEqualTo(200);
         assertThat(switchover.body()).isEqualTo("{\"outcome\":\"NOT_TRANSFERRED\"}");
         when(ha.switchover("node 2")).thenReturn(SwitchoverOutcome.TRANSFERRED);
-        assertThat(call("POST", "/engines/alpha-engine/v1/ha/switchover?to=node%202", null).body())
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/ha/switchover?to=node%202", null).body())
                 .isEqualTo("{\"outcome\":\"TRANSFERRED\"}");
         when(ha.switchover("3")).thenThrow(new IllegalArgumentException("not a sync follower"));
-        assertThat(call("POST", "/engines/alpha-engine/v1/ha/switchover?to=3", null).statusCode()).isEqualTo(400);
+        assertThat(client.call("POST", "/engines/alpha-engine/v1/ha/switchover?to=3", null).statusCode()).isEqualTo(400);
 
         verify(ha).setElectable(false);
         verify(ha).resync();
@@ -747,7 +717,7 @@ class AdminApiEndpointsTest {
                 .when(ha).resync(TRADING, FixSession.FixSessionType.INITIATOR);
         when(adminApi.getHa()).thenReturn(Optional.of(ha));
 
-        HttpResponse<String> response = call("POST", "/engines/alpha-engine/v1/ha/sessions/alpha/trading/resync", null);
+        HttpResponse<String> response = client.call("POST", "/engines/alpha-engine/v1/ha/sessions/alpha/trading/resync", null);
 
         assertThat(response.statusCode()).isEqualTo(409);
         assertThat(response.body()).contains("is not replicated until it is next built");
@@ -759,7 +729,7 @@ class AdminApiEndpointsTest {
         doThrow(new IllegalStateException("Only the leader re-syncs its followers")).when(ha).resync();
         when(adminApi.getHa()).thenReturn(Optional.of(ha));
 
-        HttpResponse<String> response = call("POST", "/engines/alpha-engine/v1/ha/resync", null);
+        HttpResponse<String> response = client.call("POST", "/engines/alpha-engine/v1/ha/resync", null);
 
         assertThat(response.statusCode()).isEqualTo(409);
         assertThat(response.body()).contains("Only the leader re-syncs its followers");
@@ -768,12 +738,11 @@ class AdminApiEndpointsTest {
     @Test
     void aSecondEngineWithTheSameInstanceIdIsNotServed() throws Exception {
         int sharedPort = TestPorts.findFree();
-        export(adminApi("alpha-engine"), sharedPort, "first");
+        client = new TestingAdminClient(export(adminApi("alpha-engine"), sharedPort, "first"), "", "first");
         HttpAdminApi duplicate = export(adminApi("alpha-engine"), sharedPort, "second");
-        port = sharedPort;
 
         assertThat(duplicate.getAddress()).isNull();
-        assertThat(call("GET", "/engines/alpha-engine/v1/status", null, "first").statusCode()).isEqualTo(200);
+        assertThat(client.call("GET", "/engines/alpha-engine/v1/status", null).statusCode()).isEqualTo(200);
     }
 
     @Test

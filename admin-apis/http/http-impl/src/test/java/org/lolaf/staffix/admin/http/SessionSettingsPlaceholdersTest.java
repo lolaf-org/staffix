@@ -44,9 +44,6 @@ import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -77,9 +74,9 @@ class SessionSettingsPlaceholdersTest {
 
     @TempDir
     private Path directory;
-    private final HttpClient client = HttpClient.newHttpClient();
     private FixEngine engine;
     private HttpAdminApi exporter;
+    private TestingAdminClient client;
 
     @BeforeEach
     void startAnEngineWithASessionWhosePasswordIsAPlaceholder() throws IOException {
@@ -122,6 +119,7 @@ class SessionSettingsPlaceholdersTest {
                 .build()).start();
         exporter = new HttpAdminApi(HttpAdminApiSettings.builder().bindAddress("127.0.0.1").port(0).apiToken(TOKEN).build());
         exporter.export((AdminApi) engine);
+        client = new TestingAdminClient(exporter, "/engines/engine/v1/", TOKEN);
     }
 
     @AfterEach
@@ -132,22 +130,14 @@ class SessionSettingsPlaceholdersTest {
         System.clearProperty(TYPED_PROPERTY);
     }
 
-    private HttpResponse<String> call(String method, String path, HttpRequest.BodyPublisher body) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + "/engines/engine/v1/" + path))
-                .timeout(Duration.ofSeconds(5))
-                .header("Authorization", "Bearer " + TOKEN)
-                .method(method, body)
-                .build(), HttpResponse.BodyHandlers.ofString());
-    }
-
     private ObjectNode readAlpha() throws Exception {
-        HttpResponse<String> response = call("GET", "sessions/default/alpha/settings", HttpRequest.BodyPublishers.noBody());
+        HttpResponse<String> response = client.call("GET", "sessions/default/alpha/settings", null);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return (ObjectNode) JSON.readTree(response.body());
     }
 
     private HttpResponse<String> updateAlpha(ObjectNode settings) throws Exception {
-        return call("PUT", "sessions/default/alpha/settings?restart=true", HttpRequest.BodyPublishers.ofString(settings.toString()));
+        return client.call("PUT", "sessions/default/alpha/settings?restart=true", settings.toString());
     }
 
     private static void assertAccepted(HttpResponse<String> response) {
@@ -322,8 +312,8 @@ class SessionSettingsPlaceholdersTest {
     void anAddedSessionResolvesItsPlaceholdersAndSavesThemAsTyped() throws Exception {
         ObjectNode beta = withFixSessionId(withFixSessionId(readAlpha(), "name", "beta"), "targetCompID", "BETA");
 
-        assertAccepted(call("POST", "session-settings-stores/" + STORE_ID + "/sessions",
-                HttpRequest.BodyPublishers.ofString(withApplicationSetting(beta, PASSWORD, TYPED).toString())));
+        assertAccepted(client.call("POST", "session-settings-stores/" + STORE_ID + "/sessions",
+                withApplicationSetting(beta, PASSWORD, TYPED).toString()));
 
         assertThat(applicationSettingOf("beta", PASSWORD)).isEqualTo("typed-value");
         assertThat(savedSessions()).contains(TYPED).doesNotContain("typed-value");

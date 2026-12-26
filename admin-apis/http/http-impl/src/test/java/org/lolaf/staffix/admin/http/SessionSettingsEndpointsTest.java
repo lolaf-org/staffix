@@ -39,9 +39,6 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.mockito.ArgumentCaptor;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
@@ -71,9 +68,9 @@ class SessionSettingsEndpointsTest {
             FixApplicationSessionSettingDescriptor.secret("endpoints.logon", "The Logon password");
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final HttpClient client = HttpClient.newHttpClient();
     private final AdminApi adminApi = mock(AdminApi.class);
     private HttpAdminApi exporter;
+    private TestingAdminClient client;
 
     private static FixSessionId id(String name) {
         return FixSessionId.of(FixRegularVersion.VERSION_44, FixSessionIdBuilder.builder()
@@ -111,6 +108,7 @@ class SessionSettingsEndpointsTest {
         running(TRADING);
         exporter = new HttpAdminApi(HttpAdminApiSettings.builder().bindAddress("127.0.0.1").port(0).apiToken(TOKEN).build());
         exporter.export(adminApi);
+        client = new TestingAdminClient(exporter, ENGINE, TOKEN);
     }
 
     @AfterEach
@@ -118,27 +116,15 @@ class SessionSettingsEndpointsTest {
         exporter.shutdown(Deadline.of(Duration.ofSeconds(1)));
     }
 
-    private HttpResponse<String> call(String method, String path, String body) throws Exception {
-        return client.send(request(method, path, body), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private HttpRequest request(String method, String path, String body) {
-        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + ENGINE + path))
-                .timeout(Duration.ofSeconds(5))
-                .header("Authorization", "Bearer " + TOKEN)
-                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
-                .build();
-    }
-
     private JsonNode settingsOf(String session) throws Exception {
-        HttpResponse<String> response = call("GET", "sessions/alpha/" + session + "/settings", null);
+        HttpResponse<String> response = client.call("GET", "sessions/alpha/" + session + "/settings", null);
         assertThat(response.statusCode()).isEqualTo(200);
         return JSON.readTree(response.body());
     }
 
     @Test
     void theSchemaDescribesResolvedValues() throws Exception {
-        HttpResponse<String> response = call("GET", "schemas/session-settings", null);
+        HttpResponse<String> response = client.call("GET", "schemas/session-settings", null);
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/schema+json");
@@ -181,7 +167,7 @@ class SessionSettingsEndpointsTest {
         ObjectNode settings = (ObjectNode) settingsOf("drop-copy");
         settings.put("desiredSessionState", "LOGGED_OUT");
 
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.toString()).statusCode()).isEqualTo(204);
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.toString()).statusCode()).isEqualTo(204);
 
         ArgumentCaptor<FixSessionSettings> updated = ArgumentCaptor.forClass(FixSessionSettings.class);
         verify(adminApi).updateFixSessionSettings(eq(DROP_COPY), updated.capture(), eq(true));
@@ -193,14 +179,14 @@ class SessionSettingsEndpointsTest {
     void anInvalidDocumentIsABadRequest() throws Exception {
         ObjectNode settings = (ObjectNode) settingsOf("drop-copy");
 
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.deepCopy().put("unknown", 1).toString()).statusCode())
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.deepCopy().put("unknown", 1).toString()).statusCode())
                 .isEqualTo(400);
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.deepCopy().put("schemaVersion", 2).toString()).statusCode())
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.deepCopy().put("schemaVersion", 2).toString()).statusCode())
                 .isEqualTo(400);
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.deepCopy().without("schemaVersion").toString()).statusCode())
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.deepCopy().without("schemaVersion").toString()).statusCode())
                 .isEqualTo(400);
         settings.remove("fixSessionId");
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.toString()).statusCode()).isEqualTo(400);
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=true", settings.toString()).statusCode()).isEqualTo(400);
         verify(adminApi, never()).updateFixSessionSettings(any(), any(), anyBoolean());
     }
 
@@ -208,7 +194,7 @@ class SessionSettingsEndpointsTest {
     void anUpdatePassesOnWhetherToRestartTheLiveSession() throws Exception {
         String settings = settingsOf("drop-copy").toString();
 
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=false", settings).statusCode()).isEqualTo(204);
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=false", settings).statusCode()).isEqualTo(204);
 
         verify(adminApi).updateFixSessionSettings(eq(DROP_COPY), any(), eq(false));
     }
@@ -244,11 +230,11 @@ class SessionSettingsEndpointsTest {
             waiting.addFixSessionSettings(any(), any());
         }
 
-        CompletableFuture<HttpResponse<String>> change = client.sendAsync(request(method, path, body), HttpResponse.BodyHandlers.ofString());
+        CompletableFuture<HttpResponse<String>> change = client.callAsync(method, path, body);
         try {
             assertThat(changing.await(5, TimeUnit.SECONDS)).isTrue();
 
-            assertThat(call("GET", "session-settings-stores", null).statusCode()).isEqualTo(200);
+            assertThat(client.call("GET", "session-settings-stores", null).statusCode()).isEqualTo(200);
             assertThat(change).isNotDone();
         } finally {
             changed.countDown();
@@ -258,14 +244,14 @@ class SessionSettingsEndpointsTest {
 
     @Test
     void aSessionIsRemovedFromItsStore() throws Exception {
-        assertThat(call("DELETE", "sessions/alpha/drop-copy/settings", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("DELETE", "sessions/alpha/drop-copy/settings", null).statusCode()).isEqualTo(204);
 
         verify(adminApi).removeFixSessionSettings(DROP_COPY, FixSessionType.ACCEPTOR);
     }
 
     @Test
     void aStoreReloadPassesOnWhetherToRestartLiveSessions() throws Exception {
-        assertThat(call("POST", "session-settings-stores/main-store/reload?restart=false", null).statusCode()).isEqualTo(204);
+        assertThat(client.call("POST", "session-settings-stores/main-store/reload?restart=false", null).statusCode()).isEqualTo(204);
 
         verify(adminApi).reloadFixSessionsSettingsStore("main-store", false);
     }
@@ -274,9 +260,9 @@ class SessionSettingsEndpointsTest {
     void whetherToRestartALiveSessionMustBeStated() throws Exception {
         String settings = settingsOf("drop-copy").toString();
 
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings", settings).statusCode()).isEqualTo(400);
-        assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=yes", settings).statusCode()).isEqualTo(400);
-        assertThat(call("POST", "session-settings-stores/main-store/reload?other=true", null).statusCode()).isEqualTo(400);
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings", settings).statusCode()).isEqualTo(400);
+        assertThat(client.call("PUT", "sessions/alpha/drop-copy/settings?restart=yes", settings).statusCode()).isEqualTo(400);
+        assertThat(client.call("POST", "session-settings-stores/main-store/reload?other=true", null).statusCode()).isEqualTo(400);
 
         verify(adminApi, never()).updateFixSessionSettings(any(), any(), anyBoolean());
         verify(adminApi, never()).reloadFixSessionsSettingsStore(any(), anyBoolean());
@@ -288,7 +274,7 @@ class SessionSettingsEndpointsTest {
         ((ObjectNode) settings.get("fixSessionId")).put("name", "drop-copy-2");
         ((ObjectNode) settings.get("fixApplicationSessionSettings")).put("endpoints.logon", "s3cret");
 
-        HttpResponse<String> response = call("POST", "session-settings-stores/main-store/sessions", settings.toString());
+        HttpResponse<String> response = client.call("POST", "session-settings-stores/main-store/sessions", settings.toString());
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(response.headers().firstValue("Location")).hasValue("/engines/alpha-engine/v1/sessions/alpha/drop-copy-2");
@@ -300,7 +286,7 @@ class SessionSettingsEndpointsTest {
         ObjectNode settings = (ObjectNode) settingsOf("drop-copy");
         ((ObjectNode) settings.get("fixSessionId")).put("name", "drop-copy-2");
 
-        assertThat(call("POST", "session-settings-stores/main-store/sessions", settings.toString()).statusCode()).isEqualTo(400);
+        assertThat(client.call("POST", "session-settings-stores/main-store/sessions", settings.toString()).statusCode()).isEqualTo(400);
     }
 
     @Test
@@ -309,15 +295,15 @@ class SessionSettingsEndpointsTest {
         doThrow(new IllegalStateException("The engine already has a session alpha.drop-copy"))
                 .when(adminApi).addFixSessionSettings(eq("main-store"), any());
 
-        assertThat(call("POST", "session-settings-stores/missing/sessions", settings).statusCode()).isEqualTo(404);
-        assertThat(call("POST", "session-settings-stores/main-store/sessions", settings.replace("******", "x")).statusCode()).isEqualTo(409);
+        assertThat(client.call("POST", "session-settings-stores/missing/sessions", settings).statusCode()).isEqualTo(404);
+        assertThat(client.call("POST", "session-settings-stores/main-store/sessions", settings.replace("******", "x")).statusCode()).isEqualTo(409);
     }
 
     @Test
     void theApplicationSettingsASessionDeclaresSayWhichAreSecret() throws Exception {
         when(adminApi.getFixApplicationSessionSettingDescriptors(DROP_COPY)).thenReturn(List.of(PASSWORD));
 
-        JsonNode declared = JSON.readTree(call("GET", "sessions/alpha/drop-copy/application-settings", null).body());
+        JsonNode declared = JSON.readTree(client.call("GET", "sessions/alpha/drop-copy/application-settings", null).body());
 
         assertThat(declared.get(0).path("id").asText()).isEqualTo("endpoints.logon");
         assertThat(declared.get(0).path("description").asText()).isEqualTo("The Logon password");

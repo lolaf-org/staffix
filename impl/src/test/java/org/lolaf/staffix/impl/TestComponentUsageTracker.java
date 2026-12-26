@@ -83,6 +83,18 @@ class TestComponentUsageTracker {
     }
 
     @Test
+    void aComponentWhoseRetirementIsCancelledIsUsableAgain() {
+        ComponentUsageTracker.Hold hold = holdBy("session");
+        assertThat(tracker.retire(component)).isEmpty();
+        assertThatThrownBy(hold::acquire).isInstanceOf(IllegalStateException.class);
+
+        tracker.cancelRetirement(component);
+        hold.acquire();
+
+        assertThat(tracker.usersOf(component)).containsExactly("session");
+    }
+
+    @Test
     void anotherComponentIsNotConcerned() {
         ComponentUsageTracker.Hold other = tracker.newHold("other", List.of(new Object()));
         ComponentUsageTracker.Hold hold = holdBy("hold");

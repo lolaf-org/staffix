@@ -19,17 +19,28 @@ import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.Singular;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.metadata.Max;
+import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.NotNull;
+import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Secret;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -69,6 +80,43 @@ class TestSettingsConstraints {
     @Test
     void aSecretIsNotShown() {
         assertThat(SettingsConstraints.violations(valid().password(" ").build())).containsExactly("password must be set");
+        assertThat(SettingsConstraints.violations(bounded().token("not a token").build())).containsExactly("token must match \\w+");
+    }
+
+    private static Bounded.BoundedBuilder bounded() {
+        return Bounded.builder().threads(1).queueSize(2).ratio(0.5).directory("data").url("http://localhost");
+    }
+
+    private static Arguments refused(UnaryOperator<Bounded.BoundedBuilder> change, String violation) {
+        return Arguments.of(change.apply(bounded()).build(), violation);
+    }
+
+    static Stream<Arguments> refusedSettings() {
+        return Stream.of(
+                refused(b -> b.threads(0), "threads must be positive, got 0"),
+                refused(b -> b.ratio(-0.1), "ratio must be positive, got -0.1"),
+                refused(b -> b.interval(Duration.ZERO), "interval must be positive, got PT0S"),
+                refused(b -> b.delay(Duration.ofMillis(-1)), "delay must not be negative, got PT-0.001S"),
+                refused(b -> b.port(-1), "port must not be negative, got -1"),
+                refused(b -> b.port(65536), "port must be at most 65535, got 65536"),
+                refused(b -> b.queueSize(1), "queueSize must be at least 2, got 1"),
+                refused(b -> b.queueSize(3), "queueSize must be a power of two, got 3"),
+                refused(b -> b.directory(" "), "directory must be set, got ' '"),
+                refused(b -> b.directory(null), "directory must be set"),
+                refused(b -> b.tablePrefix("a;b"), "tablePrefix must match \\w*, got 'a;b'"),
+                refused(Bounded.BoundedBuilder::clearUrls, "urls must hold at least one element, got []"));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void refusedSettings(Bounded settings, String violation) {
+        assertThat(SettingsConstraints.violations(settings)).containsExactly(violation);
+    }
+
+    @Test
+    void aValueOnItsBoundIsAccepted() {
+        assertThat(SettingsConstraints.violations(bounded().port(65535).delay(Duration.ZERO).tablePrefix("").build())).isEmpty();
+        assertThat(SettingsConstraints.violations(bounded().port(0).build())).isEmpty();
     }
 
     @Test
@@ -117,6 +165,45 @@ class TestSettingsConstraints {
         assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
                 "ref: No object is registered as 'text', the String ones are []",
                 "delegate.ref: 'number' is a java.lang.Integer, not a java.lang.String");
+    }
+
+    @Test
+    void anObjectInAListIsNamedByItsIndex() {
+        Bounded settings = bounded().ref(ObjectRef.of("text", String.class)).ref(ObjectRef.of("unknown", String.class)).build();
+
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).containsExactly(
+                "refs[1]: No object is registered as 'unknown', the String ones are [text]");
+    }
+
+    @Builder
+    static final class Bounded {
+
+        @Positive
+        private final int threads;
+        @Positive
+        private final double ratio;
+        @Positive
+        private final Duration interval;
+        @PositiveOrZero
+        private final Duration delay;
+        @PositiveOrZero
+        @Max(65535)
+        private final int port;
+        @Min(2)
+        @PowerOfTwo
+        private final int queueSize;
+        @NotBlank
+        private final String directory;
+        @Pattern(regexp = "\\w*")
+        private final String tablePrefix;
+        @Secret
+        @Pattern(regexp = "\\w+")
+        private final String token;
+        @NotEmpty
+        @Singular
+        private final List<String> urls;
+        @Singular
+        private final List<ObjectRef<String>> refs;
     }
 
     @Builder

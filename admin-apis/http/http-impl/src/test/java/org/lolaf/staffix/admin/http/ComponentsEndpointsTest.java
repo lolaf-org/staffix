@@ -21,12 +21,19 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.session.FixSession;
+import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.stores.components.file.FileComponentsStoreSettings;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
@@ -34,9 +41,6 @@ import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,7 +48,14 @@ import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class ComponentsEndpointsTest {
 
@@ -60,9 +71,10 @@ class ComponentsEndpointsTest {
     @TempDir
     private Path directory;
     private Path publisherFile;
-    private final HttpClient client = HttpClient.newHttpClient();
     private FixEngine engine;
+    private AdminApi adminApi;
     private HttpAdminApi exporter;
+    private TestingAdminClient client;
 
     @BeforeEach
     void startAnEngineWithAComponentInAFile() throws IOException {
@@ -78,6 +90,8 @@ class ComponentsEndpointsTest {
                 + "proxyPassword: hunter1\n"
                 + "headers: { Tenant: hunter2 }\n"
                 + "options: { room: ops, apiKey: hunter3 }\n");
+        FixApplication application = mock(FixApplication.class);
+        when(application.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
         engine = FixEngineBuilder.builder()
                 .instanceId("engine")
                 .componentsStore(MemoryComponentsStoreSettings.builder()
@@ -86,7 +100,7 @@ class ComponentsEndpointsTest {
                         .build())
                 .componentsStore(FileComponentsStoreSettings.builder().instanceId("files").directory(components.toFile()).build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, mock(FixApplication.class))
+                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(FileSessionsSettingsStoreSettings.builder()
                         .fixSessionSettingsDirectory(Files.createDirectory(directory.resolve("sessions")).toFile())
@@ -95,7 +109,9 @@ class ComponentsEndpointsTest {
                 .instance();
         engine.start();
         exporter = new HttpAdminApi(HttpAdminApiSettings.builder().bindAddress("127.0.0.1").port(0).apiToken(TOKEN).build());
-        exporter.export((AdminApi) engine);
+        adminApi = mock(AdminApi.class, delegatesTo(engine));
+        exporter.export(adminApi);
+        client = new TestingAdminClient(exporter, "/engines/engine/v1/", TOKEN);
     }
 
     @AfterEach
@@ -106,26 +122,18 @@ class ComponentsEndpointsTest {
         System.clearProperty(TYPED_PROPERTY);
     }
 
-    private HttpResponse<String> call(String method, String path, String body) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + "/engines/engine/v1/" + path))
-                .timeout(Duration.ofSeconds(10))
-                .header("Authorization", "Bearer " + TOKEN)
-                .method(method, HttpRequest.BodyPublishers.ofString(body))
-                .build(), HttpResponse.BodyHandlers.ofString());
-    }
-
     private ObjectNode read(String component) throws Exception {
-        HttpResponse<String> response = call("GET", component, "");
+        HttpResponse<String> response = client.call("GET", component, null);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return (ObjectNode) JSON.readTree(response.body());
     }
 
     private HttpResponse<String> replace(String component, ObjectNode document) throws Exception {
-        return call("PUT", component + "?restart=false", document.toString());
+        return client.call("PUT", component + "?restart=false", document.toString());
     }
 
     private HttpResponse<String> add(String store, String document) throws Exception {
-        return call("POST", "components-stores/" + store + "/components", document);
+        return client.call("POST", "components-stores/" + store + "/components", document);
     }
 
     private static void assertStatus(HttpResponse<String> response, int status) {
@@ -252,6 +260,43 @@ class ComponentsEndpointsTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"restart=true,true,false", "restart=false&acceptMessagesLoss=true,false,true", "restart=true&acceptMessagesLoss=false,true,false"})
+    void whatAReplacementAsksForReachesTheEngine(String query, boolean restart, boolean acceptMessagesLoss) throws Exception {
+        assertStatus(client.call("PUT", PUBLISHER + "?" + query, read(PUBLISHER).toString()), 204);
+
+        verify(adminApi).replaceComponent(any(), eq(restart), eq(acceptMessagesLoss));
+    }
+
+    @Test
+    void theStoreOfASessionIsReplacedByOneWithoutItsMessagesOnlyWhenTheLossIsAccepted() throws Exception {
+        adminApi.addFixSessionSettings(InstanceProvider.DEFAULT_INSTANCE_ID, FixSessionSettings.builder()
+                .fixSessionId(FixSessionId.of("alpha", FixRegularVersion.VERSION_44, "SENDER", "ALPHA"))
+                .fixSessionType(FixSession.FixSessionType.ACCEPTOR)
+                .fixAlertsPublisherInstanceId("publisher")
+                .build());
+        String changed = read(STORE_IN_CODE).put("maxEntriesInMemory", 7).toString();
+
+        HttpResponse<String> refused = client.call("PUT", STORE_IN_CODE + "?restart=false", changed);
+
+        assertStatus(refused, 409);
+        assertThat(refused.body()).contains("may lose the stored messages", "default.alpha");
+        assertThat(read(STORE_IN_CODE).has("maxEntriesInMemory")).isFalse();
+        assertStatus(client.call("PUT", STORE_IN_CODE + "?restart=false&acceptMessagesLoss=true", changed), 204);
+        assertThat(read(STORE_IN_CODE).path("maxEntriesInMemory").intValue()).isEqualTo(7);
+    }
+
+    @Test
+    void theSessionsThatFailedToRestartAreTold() throws Exception {
+        doThrow(new IllegalStateException("these sessions failed to restart on it: [default.alpha]"))
+                .when(adminApi).replaceComponent(any(), anyBoolean(), anyBoolean());
+
+        HttpResponse<String> response = client.call("PUT", PUBLISHER + "?restart=true", read(PUBLISHER).toString());
+
+        assertStatus(response, 409);
+        assertThat(response.body()).contains("these sessions failed to restart on it: [default.alpha]");
+    }
+
     @Test
     void anInvalidDocumentIsABadRequestThatChangesNothing() throws Exception {
         String before = saved();
@@ -267,10 +312,11 @@ class ComponentsEndpointsTest {
             assertStatus(replace(PUBLISHER, invalid), 400);
         }
         for (String invalid : List.of("", "null", "[]", "{", "{\"schemaVersion\":1}")) {
-            assertStatus(call("PUT", PUBLISHER + "?restart=false", invalid), 400);
+            assertStatus(client.call("PUT", PUBLISHER + "?restart=false", invalid), 400);
             assertStatus(add("files", invalid), 400);
         }
-        assertStatus(call("PUT", PUBLISHER, read(PUBLISHER).toString()), 400);
+        assertStatus(client.call("PUT", PUBLISHER + "?restart=true&acceptMessagesLoss=maybe", read(PUBLISHER).toString()), 400);
+        assertStatus(client.call("PUT", PUBLISHER, read(PUBLISHER).toString()), 400);
         assertThat(saved()).isEqualTo(before);
     }
 
@@ -304,11 +350,11 @@ class ComponentsEndpointsTest {
 
     @Test
     void aRemovedComponentIsGoneFromTheEngineAndItsStore() throws Exception {
-        assertStatus(call("DELETE", PUBLISHER, ""), 204);
+        assertStatus(client.call("DELETE", PUBLISHER, null), 204);
 
         assertThat(publisherFile).doesNotExist();
-        assertStatus(call("GET", PUBLISHER, ""), 404);
-        assertStatus(call("DELETE", PUBLISHER, ""), 404);
-        assertStatus(call("DELETE", STORE_IN_CODE, ""), 409);
+        assertStatus(client.call("GET", PUBLISHER, null), 404);
+        assertStatus(client.call("DELETE", PUBLISHER, null), 404);
+        assertStatus(client.call("DELETE", STORE_IN_CODE, null), 409);
     }
 }
