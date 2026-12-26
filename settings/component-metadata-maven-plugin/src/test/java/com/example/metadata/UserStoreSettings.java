@@ -17,16 +17,19 @@ package com.example.metadata;
 
 import lombok.Builder;
 import lombok.Getter;
+import org.lolaf.staffix.buildtools.metadata.fixture.generate.StoreSettings;
 
 /**
  * A store of an application, outside staffix's packages.
  */
 @Getter
 @Builder
-public class UserStoreSettings {
+public class UserStoreSettings implements StoreSettings {
 
     /**
      * Where the store connects.
      */
     private final String url;
+
+    private final UserPoolSettings pool;
 }

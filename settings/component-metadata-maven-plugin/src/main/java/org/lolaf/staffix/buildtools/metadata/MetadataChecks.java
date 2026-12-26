@@ -36,9 +36,6 @@ import java.util.stream.Stream;
 @UtilityClass
 public class MetadataChecks {
 
-    private static final Set<String> DOCUMENTED_KINDS = Set.of("messages-store", "messages-logger", "messages-pipeline",
-            "alerts-publisher", "session-plugin");
-
     /**
      * @param classes the module's public concrete classes
      * @param strict  whether each component needs a guide, and each {@code @ConfigurationProperties} class a component
@@ -84,7 +81,7 @@ public class MetadataChecks {
      * @return each setting that is neither data nor an {@code ObjectRef}, empty when a document can hold them all
      */
     public static List<String> codeSettings(Component component, ObjectNode schema) {
-        if (!DOCUMENTED_KINDS.contains(component.getKind())) {
+        if (!ComponentScanner.isChangeableAtRuntime(component.getSettingsClass())) {
             return List.of();
         }
         List<String> problems = new ArrayList<>();

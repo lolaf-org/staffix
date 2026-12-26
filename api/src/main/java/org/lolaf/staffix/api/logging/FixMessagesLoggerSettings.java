@@ -32,7 +32,7 @@ import java.util.List;
  * <p>{@link #getLogObfuscators()} matters more than it looks: a Logon carries Username(553) and Password(554)
  * in clear, and a log of raw FIX would otherwise keep them.
  */
-@ComponentKind("messages-logger")
+@ComponentKind(value = "messages-logger", changeableAtRuntime = true)
 @SelectedBy(setting = "fixMessageLoggerInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED_ONCE_ANY_REGISTERED)
 public interface FixMessagesLoggerSettings extends InstanceProvider<FixMessagesLogger> {

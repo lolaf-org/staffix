@@ -74,6 +74,11 @@ public class ComponentScanner {
                 .map(kind -> (String) value(kind, "value"));
     }
 
+    static boolean isChangeableAtRuntime(Class<?> type) {
+        return kindType(type).flatMap(kindType -> annotation(kindType, COMPONENT_KIND))
+                .filter(kind -> (boolean) value(kind, "changeableAtRuntime")).isPresent();
+    }
+
     /**
      * The supertype carrying {@code @ComponentKind}, where the facts about the whole kind are declared.
      */

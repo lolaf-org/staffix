@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.admin.AdminApiExporter.AdminApiExporterFactory;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings.FixAlertsPublisherFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings.FixApplicationFactoryFactory;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.ha.FixEngineHa.FixEngineHaFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings.FixMessagesLoggerFactory;
 import org.lolaf.staffix.api.metadata.ComponentKind;
@@ -45,11 +46,9 @@ import java.util.stream.Stream;
 final class ComponentTypes {
 
     @SuppressWarnings("rawtypes")
-    private static final List<Class<? extends Factory>> CHANGEABLE = List.of(FixMessagesStoreFactory.class,
+    private static final List<Class<? extends Factory>> FACTORIES = List.of(FixMessagesStoreFactory.class,
             FixMessagesLoggerFactory.class, MessagesPipelinesFactory.class, FixAlertsPublisherFactory.class,
-            FixSessionsPluginFactory.class, FixSessionMonitoringManagerFactory.class);
-    @SuppressWarnings("rawtypes")
-    private static final List<Class<? extends Factory>> FIXED = List.of(FixApplicationFactoryFactory.class,
+            FixSessionsPluginFactory.class, FixSessionMonitoringManagerFactory.class, FixApplicationFactoryFactory.class,
             FixSessionsStoreFactory.class, AdminApiExporterFactory.class, FixEngineHaFactory.class);
 
     private final Set<Class<?>> settingsClasses;
@@ -58,28 +57,27 @@ final class ComponentTypes {
      * Those a document may describe: an engine can change them while it runs.
      */
     ComponentTypes() {
-        this(CHANGEABLE);
+        this(true);
     }
 
-    @SuppressWarnings("rawtypes")
-    private ComponentTypes(List<Class<? extends Factory>> factories) {
-        this.settingsClasses = new LinkedHashSet<>();
-        factories.forEach(this::register);
+    private ComponentTypes(boolean changeableAtRuntime) {
+        this.settingsClasses = FACTORIES.stream().flatMap(ComponentTypes::settingsClassesOf)
+                .filter(settings -> ComponentDefinition.kindOf(settings).filter(kind -> kind.changeableAtRuntime() == changeableAtRuntime).isPresent())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**
      * @return those an engine only takes when it is built
      */
     static ComponentTypes fixed() {
-        return new ComponentTypes(FIXED);
+        return new ComponentTypes(false);
     }
 
     @SuppressWarnings("rawtypes")
-    private void register(Class<? extends Factory> factoryClass) {
-        for (ServiceLoader<? extends Factory> factories : List.of(ServiceLoader.load(factoryClass),
-                ServiceLoader.load(factoryClass, factoryClass.getClassLoader()))) {
-            factories.forEach(factory -> settingsClasses.add(factory.getSettingsClass()));
-        }
+    private static Stream<Class<?>> settingsClassesOf(Class<? extends Factory> factoryClass) {
+        return Stream.of(ServiceLoader.load(factoryClass), ServiceLoader.load(factoryClass, factoryClass.getClassLoader()))
+                .flatMap(ServiceLoader::stream)
+                .map(factory -> (Class<?>) factory.get().getSettingsClass());
     }
 
     boolean has(String type) {
@@ -148,17 +146,7 @@ final class ComponentTypes {
     /**
      * @return the kind of component a type holds the settings of, empty when it holds none
      */
-    static Optional<String> kindOf(@Nullable Class<?> type) {
-        if (type == null) {
-            return Optional.empty();
-        }
-        ComponentKind kind = type.getAnnotation(ComponentKind.class);
-        if (kind != null) {
-            return Optional.of(kind.value());
-        }
-        return Stream.concat(Stream.ofNullable(type.getSuperclass()), Stream.of(type.getInterfaces()))
-                .map(ComponentTypes::kindOf)
-                .flatMap(Optional::stream)
-                .findFirst();
+    static Optional<String> kindOf(Class<?> type) {
+        return ComponentDefinition.kindOf(type).map(ComponentKind::value);
     }
 }

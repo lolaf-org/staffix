@@ -34,6 +34,7 @@ import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
@@ -76,8 +77,6 @@ import java.util.stream.Stream;
 public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implements FixEngine, AdminApi, FixSessionsObserver {
 
     private static final String PROVIDE_AT_LEAST_ONE = "Provide at least one ";
-    private static final List<Class<?>> CHANGEABLE_KINDS = List.of(FixMessagesStoreSettings.class, FixMessagesLoggerSettings.class,
-            MessagesPipelineSettings.class, FixAlertsPublisherSettings.class, FixSessionsPluginSettings.class);
 
     private final ComponentRegistry<FixMessagesStore, FixMessagesStoreSettings> fixMessagesStores;
     @Getter
@@ -189,7 +188,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     private static void requireChangeableKinds(List<StoredComponent> declared) {
         declared.stream().map(StoredComponent::getSettings)
-                .filter(settings -> CHANGEABLE_KINDS.stream().noneMatch(kind -> kind.isInstance(settings)))
+                .filter(settings -> ComponentDefinition.kindOf(settings.getClass()).filter(ComponentKind::changeableAtRuntime).isEmpty())
                 .findFirst()
                 .ifPresent(settings -> {
                     throw new IllegalArgumentException("A components store cannot hold " + settings.getClass().getName());

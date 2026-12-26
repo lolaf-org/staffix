@@ -307,7 +307,7 @@ public class ComponentSchemaGenerator {
     }
 
     private static boolean isNestedSettings(Class<?> type) {
-        if (!type.getName().startsWith("org.lolaf.staffix.") || type.isInterface()) {
+        if (type.isInterface() || type.getName().startsWith("java")) {
             return false;
         }
         try {

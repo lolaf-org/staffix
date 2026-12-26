@@ -56,6 +56,13 @@ class TestComponentKindCounts {
         assertThat(kind.getAnnotation(ComponentKind.class).cardinality()).isEqualTo(observedCount(kind));
     }
 
+    @ParameterizedTest
+    @MethodSource("kinds")
+    void aComponentsStoreHoldsTheChangeableKinds(Class<?> kind) {
+        assertThat(kind.getAnnotation(ComponentKind.class).changeableAtRuntime())
+                .isEqualTo(builderField(kind).getDeclaringClass() == MemoryComponentsStoreSettings.class);
+    }
+
     private static Cardinality observedCount(Class<?> kind) {
         if (builderField(kind).getType() == kind) {
             return Cardinality.AT_MOST_ONE;

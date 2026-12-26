@@ -123,7 +123,7 @@ public class SpringComponentGenerator {
     }
 
     private static boolean isNestedProperties(Class<?> type) {
-        return type.getName().startsWith("org.lolaf.staffix.") && !type.isInterface() && !type.isEnum()
+        return !type.getName().startsWith("java") && !type.isInterface() && !type.isEnum()
                 && !Modifier.isAbstract(type.getModifiers()) && publicNoArgConstructor(type) != null;
     }
 

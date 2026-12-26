@@ -15,8 +15,12 @@
  */
 package org.lolaf.staffix.buildtools.metadata;
 
+import com.example.metadata.UserStoreSettings;
+import lombok.Builder;
+import lombok.Getter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.ReferencingSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.StoreSettings;
 import org.lolaf.staffix.buildtools.metadata.fixture.generate.WrapperSettings;
@@ -27,6 +31,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -76,7 +81,7 @@ class TestMetadataChecks {
     void reportsTheCodeInTheSettingsADocumentHolds() {
         ComponentSchemaGenerator generator = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true));
         Component references = new Component(ReferencingSettings.class, "messages-store");
-        Component factory = new Component(WrapperSettings.class, "application-factory");
+        Component factory = new Component(FixedSettings.class, "fixture-fixed");
 
         assertThat(MetadataChecks.codeSettings(WRAPPER, generator.generate(WRAPPER, "group", "artifact"))).containsExactly(
                 "WrapperSettings.idleStrategy is a java.util.function.Supplier<java.lang.Object>: make it data, or name the object with an ObjectRef",
@@ -85,9 +90,25 @@ class TestMetadataChecks {
         assertThat(MetadataChecks.codeSettings(factory, generator.generate(factory, "group", "artifact"))).isEmpty();
     }
 
+    @Test
+    void nestedSettingsOfAnyPackageAreData() {
+        ComponentSchemaGenerator generator = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true));
+        Component store = new Component(UserStoreSettings.class, "fixture-store");
+
+        assertThat(MetadataChecks.codeSettings(store, generator.generate(store, "com.example", "store"))).isEmpty();
+    }
+
     private void writeGuideBeside(Class<?> type) throws IOException {
         Path guide = ComponentGuide.besideClass(type, classesDirectory);
         Files.createDirectories(guide.getParent());
         Files.writeString(guide, "summary: A fixture.\n");
+    }
+
+    @Getter
+    @Builder
+    @ComponentKind("fixture-fixed")
+    public static class FixedSettings {
+
+        private final Supplier<Object> code;
     }
 }

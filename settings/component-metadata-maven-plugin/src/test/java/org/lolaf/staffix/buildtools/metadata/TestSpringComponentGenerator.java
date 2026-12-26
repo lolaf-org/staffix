@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.buildtools.metadata;
 
+import com.example.metadata.UserStoreProps;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,16 @@ class TestSpringComponentGenerator {
                 .toPrettyString())
                 .isEqualTo(json.readTree(Path.of("src/test/resources/expected/FixtureStoreProps.spring.json").toFile())
                         .toPrettyString());
+    }
+
+    @Test
+    void nestedPropertiesOfAnyPackageAreDescribed() {
+        ObjectNode properties = (ObjectNode) generator.generate(UserStoreProps.class, json.createObjectNode(), "com.example", "store")
+                .get("properties");
+
+        assertThat(properties.at("/properties/pool/$ref").asText()).isEqualTo("#/$defs/UserPoolProps");
+        assertThat(properties.at("/properties/pool").has("x-staffix-codeDefault")).isFalse();
+        assertThat(properties.at("/$defs/UserPoolProps/properties/size/default").asInt()).isEqualTo(4);
     }
 
     @Test

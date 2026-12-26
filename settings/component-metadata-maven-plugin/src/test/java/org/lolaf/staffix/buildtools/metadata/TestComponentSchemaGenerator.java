@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.buildtools.metadata;
 
+import com.example.metadata.UserStoreSettings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -77,6 +78,15 @@ class TestComponentSchemaGenerator {
         assertThat(schema.at("/properties/onStop/items/x-staffix-ref").asText()).isEqualTo("java.lang.Runnable");
         assertThat(schema.at("/properties/stores/items").has("x-staffix-kind")).isTrue();
         assertThat(schema.get("required")).extracting(JsonNode::asText).contains("executor").doesNotContain("onStart");
+    }
+
+    @Test
+    void nestedSettingsOfAnyPackageAreDescribed() {
+        ObjectNode schema = generator.generate(new Component(UserStoreSettings.class, "fixture-store"), "com.example", "store");
+
+        assertThat(schema.at("/properties/pool/$ref").asText()).isEqualTo("#/$defs/UserPoolSettings");
+        assertThat(schema.at("/$defs/UserPoolSettings/description").asText()).isEqualTo("The store's connections.");
+        assertThat(schema.at("/$defs/UserPoolSettings/properties/size/default").asInt()).isEqualTo(4);
     }
 
     @Test

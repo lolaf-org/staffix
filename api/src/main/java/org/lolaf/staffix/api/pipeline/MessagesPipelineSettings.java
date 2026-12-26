@@ -28,7 +28,7 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
  * other way, write a {@link org.lolaf.staffix.api.stores.FixMessagesStore} or a
  * {@link org.lolaf.staffix.api.logging.FixMessagesLogger}.
  */
-@ComponentKind("messages-pipeline")
+@ComponentKind(value = "messages-pipeline", changeableAtRuntime = true)
 @SelectedBy(setting = "fixMessagesPipelineInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE_IF_REGISTERED,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED)
 public interface MessagesPipelineSettings extends InstanceProvider<MessagesPipelines> {

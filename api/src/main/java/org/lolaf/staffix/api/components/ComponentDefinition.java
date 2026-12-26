@@ -16,10 +16,8 @@
 package org.lolaf.staffix.api.components;
 
 import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +27,23 @@ import java.util.stream.Stream;
  * One component of a {@link ComponentsStore}.
  */
 public interface ComponentDefinition {
+
+    /**
+     * Finds the kind of component a type holds the settings of, which one of its supertypes declares.
+     *
+     * @param type a settings class, or any other type
+     * @return the kind, empty when the type holds no component's settings
+     */
+    static Optional<ComponentKind> kindOf(Class<?> type) {
+        ComponentKind kind = type.getAnnotation(ComponentKind.class);
+        if (kind != null) {
+            return Optional.of(kind);
+        }
+        return Stream.concat(Stream.ofNullable(type.getSuperclass()), Stream.of(type.getInterfaces()))
+                .map(ComponentDefinition::kindOf)
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
 
     /**
      * What the engine creates the component from.
@@ -63,9 +78,13 @@ public interface ComponentDefinition {
     default boolean isSameComponent(ComponentDefinition other) {
         InstanceProvider<?> settings = getSettings();
         InstanceProvider<?> otherSettings = other.getSettings();
-        return settings.getInstanceId().equals(otherSettings.getInstanceId())
-                && (settings.getClass() == otherSettings.getClass()
-                || Stream.of(FixMessagesStoreSettings.class, FixMessagesLoggerSettings.class, MessagesPipelineSettings.class,
-                FixAlertsPublisherSettings.class).anyMatch(kind -> kind.isInstance(settings) && kind.isInstance(otherSettings)));
+        if (!settings.getInstanceId().equals(otherSettings.getInstanceId())) {
+            return false;
+        }
+        if (settings.getClass() == otherSettings.getClass()) {
+            return true;
+        }
+        Optional<ComponentKind> kind = kindOf(settings.getClass());
+        return kind.isPresent() && !(settings instanceof FixSessionsPluginSettings) && kind.equals(kindOf(otherSettings.getClass()));
     }
 }

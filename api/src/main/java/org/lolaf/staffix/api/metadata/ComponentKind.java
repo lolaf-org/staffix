@@ -40,6 +40,12 @@ public @interface ComponentKind {
      */
     Cardinality cardinality() default Cardinality.ANY;
 
+    /**
+     * Whether a running engine can add, replace and remove components of this kind, which its components stores then hold.
+     * Their settings are data only, as a document may describe them.
+     */
+    boolean changeableAtRuntime() default false;
+
     enum Cardinality {
         ANY,
         AT_LEAST_ONE,

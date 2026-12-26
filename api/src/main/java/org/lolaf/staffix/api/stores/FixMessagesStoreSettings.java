@@ -32,7 +32,7 @@ import java.time.Duration;
  * <p>{@link #getMessageFilter()} decides what is not worth keeping: a store only has to hold what could be asked
  * for again, so filtering out what will never be resent is the cheapest way to bound it.
  */
-@ComponentKind(value = "messages-store", cardinality = ComponentKind.Cardinality.AT_LEAST_ONE)
+@ComponentKind(value = "messages-store", cardinality = ComponentKind.Cardinality.AT_LEAST_ONE, changeableAtRuntime = true)
 @SelectedBy(setting = "fixMessageStoreInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED)
 public interface FixMessagesStoreSettings extends InstanceProvider<FixMessagesStore> {
