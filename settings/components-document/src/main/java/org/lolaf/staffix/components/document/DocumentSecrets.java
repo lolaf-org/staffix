@@ -109,7 +109,7 @@ final class DocumentSecrets {
     }
 
     private void visitEntry(Map.Entry<String, JsonNode> entry, JsonNode stored, Type type, String path, SecretVisitor visitor) {
-        if (entry.getValue().isTextual() && SecretNames.looksSecret(entry.getKey())) {
+        if (SecretNames.isSecret(entry.getKey(), entry.getValue())) {
             entry.setValue(visitSecret(entry.getValue(), stored, path, visitor));
         } else {
             visitValue(entry.getValue(), stored, type, path, visitor);

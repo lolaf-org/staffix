@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
+import org.lolaf.staffix.settings.placeholders.SettingValuesModule;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -54,6 +55,7 @@ final class SettingsBinder {
 
     private static final ObjectMapper SCALARS = JsonMapper.builder()
             .addModule(new JavaTimeModule())
+            .addModule(new SettingValuesModule())
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
             .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
             .withCoercionConfigDefaults(config -> config.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))

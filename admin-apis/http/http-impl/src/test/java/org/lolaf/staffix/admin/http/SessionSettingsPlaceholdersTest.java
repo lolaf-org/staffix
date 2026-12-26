@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
@@ -210,7 +211,7 @@ class SessionSettingsPlaceholdersTest {
             ObjectNode alpha = readAlpha();
 
             assertThat(alpha.toString()).doesNotContain("hunter2");
-            assertThat(alpha.at("/fixApplicationSessionSettings/" + PASSWORD).asText()).isEqualTo(SessionSettingsDocuments.MASK);
+            assertThat(alpha.at("/fixApplicationSessionSettings/" + PASSWORD).asText()).isEqualTo(ComponentDocuments.MASK);
             assertAccepted(updateAlpha(withApplicationSetting(alpha, ACCOUNT, "ACC-2")));
             assertThat(savedSessions()).contains(telling);
         }

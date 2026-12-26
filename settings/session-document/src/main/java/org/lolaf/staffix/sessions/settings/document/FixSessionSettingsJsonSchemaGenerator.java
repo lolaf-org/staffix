@@ -34,6 +34,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 import org.lolaf.staffix.buildtools.schema.SettingsJavadoc;
 import org.lolaf.staffix.buildtools.schema.ValueSchemas;
+import org.lolaf.staffix.settings.placeholders.DocumentUpgrader;
 
 import java.io.File;
 import java.io.IOException;
@@ -187,7 +188,7 @@ public class FixSessionSettingsJsonSchemaGenerator {
     }
 
     private static void pinSchemaVersion(ObjectNode schema) {
-        ((ObjectNode) schema.path("properties").path(FixSessionSettingsDocumentUpgrader.SCHEMA_VERSION))
+        ((ObjectNode) schema.path("properties").path(DocumentUpgrader.SCHEMA_VERSION))
                 .put("const", FixSessionSettingsDocument.CURRENT_SCHEMA_VERSION);
     }
 
@@ -213,7 +214,7 @@ public class FixSessionSettingsJsonSchemaGenerator {
         ObjectNode defaults = FixSessionSettingsDocumentMapper.configure(new ObjectMapper())
                 .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
                 .valueToTree(ToFixSessionSettingsDocumentTransformer.toDocument(unset));
-        defaults.remove(List.of(FixSessionSettingsDocumentUpgrader.SCHEMA_VERSION, "fixSessionId", "fixSessionType"));
+        defaults.remove(List.of(DocumentUpgrader.SCHEMA_VERSION, "fixSessionId", "fixSessionType"));
         defaults.with("sessionScheduleSettings").remove("timeZone");
         return defaults;
     }

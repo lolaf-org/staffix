@@ -51,14 +51,13 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.components.document.SecretNames;
+import org.lolaf.staffix.components.document.SettingType;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.temporal.Temporal;
 import java.util.Collection;
 import java.util.HashMap;
@@ -157,7 +156,7 @@ public final class ComponentsJson {
                 .map(document -> ComponentDocuments.getPlaceholders(EngineComponentDocuments.parse(document, stored)))
                 .orElse(Map.of()));
         placeholders.remove("/instanceId");
-        ObjectNode json = (ObjectNode) DocumentPlaceholders.overlayMasked(masked, placeholders, SessionSettingsDocuments.MASK);
+        ObjectNode json = (ObjectNode) DocumentPlaceholders.overlayMasked(masked, placeholders, ComponentDocuments.MASK);
         placeholders.keySet().stream().map(JsonPointer::compile)
                 .filter(pointer -> TELEMETRY_SETTINGS.contains(pointer.last().getMatchingProperty()) && masked.at(pointer).isValueNode())
                 .forEach(pointer -> ((ObjectNode) json.at(pointer.head())).withObject("/resolvedTelemetry")
@@ -170,11 +169,11 @@ public final class ComponentsJson {
             ObjectNode object = (ObjectNode) json;
             for (Iterator<Map.Entry<String, JsonNode>> fields = object.fields(); fields.hasNext(); ) {
                 Map.Entry<String, JsonNode> field = fields.next();
-                if (SecretNames.looksSecret(field.getKey()) && !field.getValue().isContainerNode() && !field.getValue().isNull()) {
-                    field.setValue(object.textNode(SessionSettingsDocuments.MASK));
-                } else if (field.getKey().equals("headers") && field.getValue() instanceof ObjectNode) {
+                if (SecretNames.isSecret(field.getKey(), field.getValue())) {
+                    field.setValue(object.textNode(ComponentDocuments.MASK));
+                } else if (SecretNames.holdsSecrets(field.getKey()) && field.getValue() instanceof ObjectNode) {
                     ObjectNode headers = (ObjectNode) field.getValue();
-                    headers.fieldNames().forEachRemaining(name -> headers.put(name, SessionSettingsDocuments.MASK));
+                    headers.fieldNames().forEachRemaining(name -> headers.put(name, ComponentDocuments.MASK));
                 } else {
                     redact(field.getValue());
                 }
@@ -202,11 +201,11 @@ public final class ComponentsJson {
             if (secret instanceof Map) {
                 json.writeStartObject();
                 for (Object key : ((Map<?, ?>) secret).keySet()) {
-                    json.writeStringField(String.valueOf(key), SessionSettingsDocuments.MASK);
+                    json.writeStringField(String.valueOf(key), ComponentDocuments.MASK);
                 }
                 json.writeEndObject();
             } else {
-                json.writeString(SessionSettingsDocuments.MASK);
+                json.writeString(ComponentDocuments.MASK);
             }
         }
     }
@@ -284,9 +283,8 @@ public final class ComponentsJson {
                 return (type.getKeyType() == null || isPlain(type.getKeyType())) && isPlain(type.getContentType());
             }
             Class<?> raw = type.getRawClass();
-            return raw.isPrimitive() || raw.isEnum() || Number.class.isAssignableFrom(raw) || raw == Boolean.class
-                    || raw == Character.class || CharSequence.class.isAssignableFrom(raw) || raw == Duration.class
-                    || Temporal.class.isAssignableFrom(raw) || raw == URI.class || raw == File.class || raw == Path.class
+            return SettingType.isScalar(raw) || raw.isPrimitive() || Number.class.isAssignableFrom(raw)
+                    || CharSequence.class.isAssignableFrom(raw) || Temporal.class.isAssignableFrom(raw)
                     || raw == InetSocketAddress.class || raw == ObjectRef.class || InstanceProvider.class.isAssignableFrom(raw)
                     || raw.getSimpleName().endsWith("Settings");
         }

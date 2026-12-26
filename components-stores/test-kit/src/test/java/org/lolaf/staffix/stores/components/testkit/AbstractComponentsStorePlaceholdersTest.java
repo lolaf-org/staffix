@@ -20,7 +20,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
-import lombok.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,7 @@ import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 
-import java.util.Optional;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -83,8 +82,8 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
         store.load();
         JsonNode document = YAML.readTree("{schemaVersion: 1, type: OtelTracingSettings, otlpEndpointUrl: 'http://collector:4318',"
                 + " headers: {tenant: staffix, token: '" + HELD + "'}}");
-        store.save(new Definition(new ComponentDocuments(store.getConfigValueResolvers()).toSettings(document, "the test"),
-                Optional.of(YAML.writeValueAsString(document))));
+        store.save(ComponentDefinition.of(new ComponentDocuments(store.getConfigValueResolvers()).toSettings(document, "the test"),
+                YAML.writeValueAsString(document), Map.of()));
         return store;
     }
 
@@ -100,7 +99,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
         JsonNode sent = YAML.readTree(YAML.writeValueAsString(document));
         InstanceProvider<?> settings = documents.toSettings(sent, "the test");
         JsonNode kept = documents.keepPlaceholders(sent, settings, documentOf(current), current.getSettings(), "the test");
-        return store.save(new Definition(settings, Optional.of(YAML.writeValueAsString(kept))));
+        return store.save(ComponentDefinition.of(settings, YAML.writeValueAsString(kept), Map.of()));
     }
 
     protected static ComponentDefinition held(ComponentsStore store) {
@@ -193,12 +192,5 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
         assertThatThrownBy(() -> set(store, held(store), URL, OTHER)).hasMessageContaining(OTHER_PROPERTY);
 
         assertThat(settingsOf(held(store)).getOtlpEndpointUrl()).isEqualTo("http://collector:4318");
-    }
-
-    @Value
-    protected static class Definition implements ComponentDefinition {
-
-        InstanceProvider<?> settings;
-        Optional<String> document;
     }
 }

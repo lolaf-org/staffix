@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.IOException;
 import java.util.List;
@@ -47,7 +48,7 @@ public final class AddComponentRoute extends BlockingRoute {
             throw new HttpProblemException(404, "No components store " + storeId);
         }
         ComponentDefinition component = documents.readNew(exchange.getRequestBody(), adminApi.getComponentsStoreConfigValueResolvers(storeId));
-        log.info("Admin API: add {} to components store {}", EngineComponentDocuments.describe(component), storeId);
+        log.info("Admin API: add {} to components store {}", ComponentDocuments.describe(component), storeId);
         adminApi.addComponent(storeId, component);
         sendCreated(exchange, resourceOf(component.getSettings()));
     }

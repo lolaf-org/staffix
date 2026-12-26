@@ -31,6 +31,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.File;
 import java.net.InetSocketAddress;
@@ -43,6 +44,7 @@ import java.util.Optional;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -80,7 +82,7 @@ class ComponentsJsonTest {
         assertThat(adminApiExporter.get("type").asText()).isEqualTo("HttpAdminApiSettings");
         assertThat(adminApiExporter.get("instanceId").asText()).isEqualTo("http");
         assertThat(adminApiExporter.get("port").asInt()).isEqualTo(8686);
-        assertThat(adminApiExporter.get("apiToken").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(adminApiExporter.get("apiToken").asText()).isEqualTo(ComponentDocuments.MASK);
         assertThat(adminApiExporter.get("sslContext").isNull()).isTrue();
     }
 
@@ -184,7 +186,7 @@ class ComponentsJsonTest {
         JsonNode plugin = componentsJson(List.of(settings)).get("sessionsPlugins").get(0);
 
         assertThat(plugin.get("passphrase").asText()).isEqualTo("${env:PASSPHRASE}");
-        assertThat(plugin.at("/requestHeaders/X-Scope").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(plugin.at("/requestHeaders/X-Scope").asText()).isEqualTo(ComponentDocuments.MASK);
     }
 
     @Test
@@ -207,6 +209,7 @@ class ComponentsJsonTest {
         assertThat(plugin.get("directory").asText()).isEqualTo(new File("sessions").getPath());
         assertThat(plugin.get("stateDirectory").asText()).isEqualTo(Path.of("state").toString());
         assertThat(plugin.get("peers").get("beta").asText()).isEqualTo("beta-host:9000");
+        assertThat(plugin.get("timeZone").asText()).isEqualTo("Europe/Paris");
     }
 
     @Test
@@ -238,8 +241,8 @@ class ComponentsJsonTest {
         JsonNode monitoring = plugins.get(0);
         assertThat(monitoring.get("baseTimeUnit").asText()).isEqualTo("MICROSECONDS");
         assertThat(monitoring.get("decodingLatencyEnabled").asBoolean()).isTrue();
-        assertThat(monitoring.get("headers").get("Authorization").asText()).isEqualTo(SessionSettingsDocuments.MASK);
-        assertThat(monitoring.get("apiToken").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(monitoring.get("headers").get("Authorization").asText()).isEqualTo(ComponentDocuments.MASK);
+        assertThat(monitoring.get("apiToken").asText()).isEqualTo(ComponentDocuments.MASK);
         assertThat(monitoring.get("registrySupplier").get("javaType").asText()).isEqualTo("java.util.function.Supplier");
     }
 
@@ -247,9 +250,9 @@ class ComponentsJsonTest {
     void masksWhatIsDeclaredSecretWhateverItsNameAndShowsWhichHeadersAreSent() {
         JsonNode plugin = emitters(List.of(), List.of(new AlphaSecretsSettings())).get("sessionsPlugins").get(0);
 
-        assertThat(plugin.get("passphrase").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(plugin.get("passphrase").asText()).isEqualTo(ComponentDocuments.MASK);
         assertThat(plugin.get("requestHeaders").toString())
-                .isEqualTo("{\"X-Scope\":\"" + SessionSettingsDocuments.MASK + "\"}");
+                .isEqualTo("{\"X-Scope\":\"" + ComponentDocuments.MASK + "\"}");
         assertThat(plugin.toString()).doesNotContain("alpha-");
     }
 
@@ -282,6 +285,7 @@ class ComponentsJsonTest {
         File directory = new File("sessions");
         Path stateDirectory = Path.of("state");
         Map<String, InetSocketAddress> peers = Map.of("beta", InetSocketAddress.createUnresolved("beta-host", 9000));
+        TimeZone timeZone = TimeZone.getTimeZone("Europe/Paris");
     }
 
     @Value

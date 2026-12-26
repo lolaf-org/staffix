@@ -55,6 +55,7 @@ import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingLogger;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -95,7 +96,7 @@ class TestFixEngineComponentsChanges {
     }
 
     private static ComponentDefinition definition(InstanceProvider<?> settings) {
-        return new Definition(settings, Optional.empty());
+        return ComponentDefinition.of(settings);
     }
 
     private static FixSessionSettings session(String name) {
@@ -182,7 +183,7 @@ class TestFixEngineComponentsChanges {
     @Test
     void aComponentIsListedAsItsStoreSavedIt() {
         ComponentDefinition sent = definition(store("second"));
-        ComponentDefinition saved = new Definition(sent.getSettings(), Optional.of("with its placeholders"));
+        ComponentDefinition saved = ComponentDefinition.of(sent.getSettings(), "with its placeholders", Map.of());
         when(changes.save(sent)).thenReturn(saved);
 
         adminApi.addComponent(CHANGES, sent);
@@ -192,7 +193,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void anAddedComponentIsStartedSavedAndCanBeNamed() {
-        ComponentDefinition second = new Definition(store("second"), Optional.of("as written: ${env:SECRET}"));
+        ComponentDefinition second = ComponentDefinition.of(store("second"), "as written: ${env:SECRET}", Map.of());
         FixSessionSettings onSecond = session("alpha").toBuilder().fixMessageStoreInstanceId("second").build();
         assertThatThrownBy(() -> adminApi.addFixSessionSettings("sessions", onSecond)).isInstanceOf(IllegalArgumentException.class);
 
@@ -393,8 +394,8 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aReplacedComponentKeepsItsPlaceAndTheOldOneStops() {
-        ComponentDefinition replacement = new Definition(store("default").toBuilder()
-                .onStart(() -> lifecycle.add("start new")).build(), Optional.of("as written"));
+        ComponentDefinition replacement = ComponentDefinition.of(store("default").toBuilder()
+                .onStart(() -> lifecycle.add("start new")).build(), "as written", Map.of());
         adminApi.addComponent(CHANGES, definition(store("second")));
 
         adminApi.replaceComponent(replacement, false, false);
@@ -508,13 +509,6 @@ class TestFixEngineComponentsChanges {
                 .hasMessageContaining("is not started");
         assertThatThrownBy(() -> adminApi.removeComponent(second)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("is not started");
-    }
-
-    @Value
-    private static class Definition implements ComponentDefinition {
-
-        InstanceProvider<?> settings;
-        Optional<String> document;
     }
 
     @Value

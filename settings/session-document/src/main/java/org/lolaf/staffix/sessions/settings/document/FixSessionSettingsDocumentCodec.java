@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
+import org.lolaf.staffix.settings.placeholders.DocumentUpgrader;
 
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +36,7 @@ import java.util.Optional;
  */
 public final class FixSessionSettingsDocumentCodec {
 
+    private static final DocumentUpgrader UPGRADER = new DocumentUpgrader(FixSessionSettingsDocument.CURRENT_SCHEMA_VERSION, List.of());
     private static final ObjectMapper JSON = FixSessionSettingsDocumentMapper.configure(new ObjectMapper());
 
     private final ObjectMapper mapper;
@@ -79,9 +81,9 @@ public final class FixSessionSettingsDocumentCodec {
      * @param heldValues what {@link DocumentPlaceholders#heldValues} found, used as they are
      */
     public ReadDocument read(JsonNode tree, Map<String, JsonNode> heldValues, String source) {
-        JsonNode unresolved = FixSessionSettingsDocumentUpgrader.upgrade(tree, source);
+        JsonNode unresolved = UPGRADER.upgrade(tree, source);
         try {
-            return new ReadDocument(unresolved, mapper.treeToValue(DocumentPlaceholderResolver.resolve(unresolved, resolvers, heldValues, source), FixSessionSettingsDocument.class));
+            return new ReadDocument(unresolved, mapper.treeToValue(DocumentPlaceholders.resolve(unresolved, resolvers, heldValues, source), FixSessionSettingsDocument.class));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Unable to read the FIX session settings of " + source, e);
         }

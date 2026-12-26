@@ -31,7 +31,6 @@ import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSetti
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -102,14 +101,8 @@ class TestFixEngineComponentsStores {
         @Override
         public ComponentsStore instance(ObjectRegistry objects) {
             ComponentsStore store = mock(ComponentsStore.class);
-            when(store.load()).thenReturn(List.of(new Definition(component, Optional.empty())));
+            when(store.load()).thenReturn(List.of(ComponentDefinition.of(component)));
             return store;
         }
-    }
-
-    @Value
-    private static class Definition implements ComponentDefinition {
-        InstanceProvider<?> settings;
-        Optional<String> document;
     }
 }

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.net.InetAddress;
 import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,9 +44,14 @@ class TestFixSessionSettingsDocumentMapper {
     }
 
     @Test
+    void aBlankAddressFailsInsteadOfBecomingTheLoopbackOne() {
+        assertThatThrownBy(() -> mapper.readValue("\" \"", InetAddress.class)).isInstanceOf(InvalidFormatException.class);
+    }
+
+    @Test
     void everyZoneTimeZoneKnowsIsReadAsBefore() {
         assertThat(TimeZone.getAvailableIDs()).allSatisfy(id ->
-                assertThat(FixSessionSettingsDocumentMapper.timeZone(id).getID()).isEqualTo(TimeZone.getTimeZone(id).getID()));
+                assertThat(mapper.readValue("\"" + id + "\"", TimeZone.class).getID()).isEqualTo(TimeZone.getTimeZone(id).getID()));
     }
 
     @Test

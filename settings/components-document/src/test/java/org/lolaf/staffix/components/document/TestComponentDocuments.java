@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.logging.LogObfuscator;
@@ -56,6 +57,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -255,6 +257,23 @@ class TestComponentDocuments {
     }
 
     @Test
+    void timeZonesAndAddressesAreReadAsInASessionDocument() {
+        UndescribedAlertsPublisherSettings settings = read("type: UndescribedAlertsPublisherSettings\nreportsTimeZone: EST\nrelay: localhost");
+
+        assertThat(settings.getReportsTimeZone()).isEqualTo(TimeZone.getTimeZone("EST"));
+        assertThat(settings.getRelay().isLoopbackAddress()).isTrue();
+        assertThat((Object) documents.toSettings(documents.toDocument(settings), "doc")).isEqualTo(settings);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"reportsTimeZone: Europe/Pariss", "reportsTimeZone: ''", "relay: ''", "relay: ' '"})
+    void aTimeZoneOrAddressThatIsNotOneIsRefused(String setting) {
+        assertThatThrownBy(() -> read("type: UndescribedAlertsPublisherSettings\n" + setting))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("expected a value of type ");
+    }
+
+    @Test
     void nestedSettingsAndMapsAreRead() {
         OtlpMessagesLoggerSettings settings = read("type: OtlpMessagesLoggerSettings\notlpEndpointUrl: http://collector:4318"
                 + "\nhttpSenderSettings: { headers: { Authorization: Bearer abc } }");
@@ -344,7 +363,7 @@ class TestComponentDocuments {
 
         for (ThrowingCallable use : List.<ThrowingCallable>of(() -> documents.toSettings(document, "doc"),
                 () -> documents.mask(document), () -> documents.restoreSecrets(document, document, "doc"))) {
-            assertThatThrownBy(use).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("schemaVersion is 2");
+            assertThatThrownBy(use).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("is of schemaVersion 2");
         }
     }
 

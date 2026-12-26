@@ -17,7 +17,6 @@ package org.lolaf.staffix.admin.http.routes;
 
 import com.sun.net.httpserver.HttpExchange;
 import lombok.RequiredArgsConstructor;
-import org.lolaf.staffix.admin.http.EngineComponentDocuments;
 import org.lolaf.staffix.admin.http.HttpProblemException;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
@@ -48,7 +47,7 @@ public final class EngineComponentLookup {
                     + type.map(name -> " of type " + name).orElse("") + " that can change");
         }
         if (found.size() > 1) {
-            throw new HttpProblemException(400, "Several components are " + EngineComponentDocuments.describe(found.get(0))
+            throw new HttpProblemException(400, "Several components are " + ComponentDocuments.describe(found.get(0))
                     + ", name one with the query parameter type: " + found.stream()
                     .map(component -> component.getSettings().getClass().getSimpleName()).sorted().collect(Collectors.toList()));
         }

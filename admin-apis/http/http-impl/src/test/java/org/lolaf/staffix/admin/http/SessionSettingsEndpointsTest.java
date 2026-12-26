@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionId.FixSessionIdBuilder;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.mockito.ArgumentCaptor;
 
 import java.net.URI;
@@ -153,7 +154,7 @@ class SessionSettingsEndpointsTest {
         assertThat(settings.path("schemaVersion").intValue()).isEqualTo(1);
         assertThat(settings.at("/fixSessionId/name").asText()).isEqualTo("drop-copy");
         assertThat(settings.path("logInOrOutResponseTimeout").asText()).isEqualTo("PT10S");
-        assertThat(settings.at("/fixApplicationSessionSettings/endpoints.logon").asText()).isEqualTo(SessionSettingsDocuments.MASK);
+        assertThat(settings.at("/fixApplicationSessionSettings/endpoints.logon").asText()).isEqualTo(ComponentDocuments.MASK);
         assertThat(settings.at("/fixApplicationSessionSettings/account").asText()).isEqualTo("ACC-1");
     }
 
@@ -165,7 +166,7 @@ class SessionSettingsEndpointsTest {
                 .build();
 
         assertThat(JSON.readTree(SessionSettingsDocuments.write(settings)).path("fixApplicationSessionSettings").path(id).asText())
-                .isEqualTo(SessionSettingsDocuments.MASK);
+                .isEqualTo(ComponentDocuments.MASK);
     }
 
     @Test

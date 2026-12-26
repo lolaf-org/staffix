@@ -70,7 +70,7 @@ final class Setting {
     private static boolean isSecret(Field field) {
         return field.isAnnotationPresent(Secret.class)
                 || field.getType() == String.class && SecretNames.looksSecret(field.getName())
-                || field.getType() == Map.class && field.getName().equals("headers");
+                || field.getType() == Map.class && SecretNames.holdsSecrets(field.getName());
     }
 
     static Method builderFactory(Class<?> settingsClass) {

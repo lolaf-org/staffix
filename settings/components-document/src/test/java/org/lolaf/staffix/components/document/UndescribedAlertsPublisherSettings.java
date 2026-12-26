@@ -21,6 +21,9 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 
+import java.net.InetAddress;
+import java.util.TimeZone;
+
 /**
  * A component of an application built without the metadata plugin.
  */
@@ -30,6 +33,8 @@ public class UndescribedAlertsPublisherSettings implements FixAlertsPublisherSet
 
     @Builder.Default
     String instanceId = DEFAULT_INSTANCE_ID;
+    TimeZone reportsTimeZone;
+    InetAddress relay;
 
     public static class Factory implements FixAlertsPublisherFactory<UndescribedAlertsPublisherSettings> {
 

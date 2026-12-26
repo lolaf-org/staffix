@@ -16,8 +16,6 @@
 package org.lolaf.staffix.stores.components.memory;
 
 import lombok.Getter;
-import lombok.Value;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentsStore;
@@ -26,7 +24,6 @@ import org.lolaf.staffix.api.session.ConfigValueResolver;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -47,7 +44,7 @@ public class MemoryComponentsStore implements ComponentsStore {
         Stream.of(settings.getFixMessagesStores(), settings.getFixMessagesLoggers(), settings.getMessagesPipelines(),
                         settings.getFixAlertsPublishers(), settings.getFixSessionsPlugins())
                 .flatMap(List::stream)
-                .map(ComponentDeclaredInCode::new)
+                .<ComponentDefinition>map(ComponentDefinition::of)
                 .forEach(components::add);
     }
 
@@ -76,17 +73,6 @@ public class MemoryComponentsStore implements ComponentsStore {
     @Override
     public boolean isPersistent() {
         return false;
-    }
-
-    @Value
-    private static class ComponentDeclaredInCode implements ComponentDefinition {
-
-        InstanceProvider<?> settings;
-
-        @Override
-        public Optional<String> getDocument() {
-            return Optional.empty();
-        }
     }
 
     public static class MemoryComponentsStoreFactory implements ComponentsStoreSettings.ComponentsStoreFactory<MemoryComponentsStoreSettings> {

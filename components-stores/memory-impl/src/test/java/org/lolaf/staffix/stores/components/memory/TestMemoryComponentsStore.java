@@ -31,7 +31,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,7 +85,7 @@ class TestMemoryComponentsStore {
         FixMessagesLoggerSettings logger = settings(FixMessagesLoggerSettings.class, "main");
         ComponentsStore components = MemoryComponentsStoreSettings.builder()
                 .fixMessagesStore(replaced).fixMessagesStore(other).fixMessagesLogger(logger).build().instance();
-        Definition replacement = new Definition(new OtherStore("main"), Optional.of("type: OtherStore"));
+        ComponentDefinition replacement = ComponentDefinition.of(new OtherStore("main"), "type: OtherStore", Map.of());
 
         components.save(replacement);
 
@@ -97,10 +97,10 @@ class TestMemoryComponentsStore {
     void pluginsOfDifferentTypesShareAnId() {
         ComponentsStore components = MemoryComponentsStoreSettings.builder().fixSessionsPlugin(new Metrics("main")).build().instance();
 
-        components.save(new Definition(new Tracing("main"), Optional.empty()));
+        components.save(ComponentDefinition.of(new Tracing("main")));
         assertThat(load(components)).containsExactly(new Metrics("main"), new Tracing("main"));
 
-        components.remove(new Definition(new Metrics("main"), Optional.empty()));
+        components.remove(ComponentDefinition.of(new Metrics("main")));
         assertThat(load(components)).containsExactly(new Tracing("main"));
     }
 
@@ -108,8 +108,8 @@ class TestMemoryComponentsStore {
     void removingWhatItDoesNotHaveChangesNothing() {
         ComponentsStore components = MemoryComponentsStoreSettings.builder().fixSessionsPlugin(new Metrics("main")).build().instance();
 
-        components.remove(new Definition(new Metrics("other"), Optional.empty()));
-        components.remove(new Definition(settings(FixMessagesStoreSettings.class, "main"), Optional.empty()));
+        components.remove(ComponentDefinition.of(new Metrics("other")));
+        components.remove(ComponentDefinition.of(settings(FixMessagesStoreSettings.class, "main")));
 
         assertThat(load(components)).containsExactly(new Metrics("main"));
     }
@@ -117,15 +117,9 @@ class TestMemoryComponentsStore {
     @Test
     void anEngineBuiltAgainFromTheSameSettingsStartsFromWhatWasDeclared() {
         MemoryComponentsStoreSettings settings = MemoryComponentsStoreSettings.builder().fixSessionsPlugin(new Metrics("main")).build();
-        settings.instance().save(new Definition(new Tracing("added"), Optional.empty()));
+        settings.instance().save(ComponentDefinition.of(new Tracing("added")));
 
         assertThat(load(settings.instance())).containsExactly(new Metrics("main"));
-    }
-
-    @Value
-    private static class Definition implements ComponentDefinition {
-        InstanceProvider<?> settings;
-        Optional<String> document;
     }
 
     @Value

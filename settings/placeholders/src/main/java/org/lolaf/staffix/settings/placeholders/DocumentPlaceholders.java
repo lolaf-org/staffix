@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -42,9 +43,34 @@ public class DocumentPlaceholders {
      * @return each placeholder's expression by its JSON pointer
      */
     public static Map<String, String> find(JsonNode unresolved) {
-        Map<String, String> placeholders = new HashMap<>();
+        return Map.copyOf(findInOrder(unresolved));
+    }
+
+    private static Map<String, String> findInOrder(JsonNode unresolved) {
+        Map<String, String> placeholders = new LinkedHashMap<>();
         collect(unresolved, "", placeholders);
-        return Map.copyOf(placeholders);
+        return placeholders;
+    }
+
+    /**
+     * Gives a document the values of its placeholders, before it is bound: on the tree, so a placeholder works in a field of
+     * any type.
+     *
+     * @param unresolved the document as written, not modified
+     * @param heldValues by path, those of the placeholders not to resolve, as {@link #heldValues} gives them
+     * @param source     named in the failure
+     * @return a copy with every placeholder replaced
+     * @throws IllegalStateException if one cannot be resolved
+     */
+    public static JsonNode resolve(JsonNode unresolved, ConfigValueResolverChain resolvers, Map<String, JsonNode> heldValues, String source) {
+        JsonNode resolved = unresolved.deepCopy();
+        findInOrder(unresolved).forEach((pointer, expression) -> {
+            JsonPointer place = JsonPointer.compile(pointer);
+            String path = pathOf(place, unresolved);
+            JsonNode held = heldValues.get(path);
+            replace(resolved, place, held == null ? TextNode.valueOf(resolvers.resolve(expression, source + " at " + path)) : held);
+        });
+        return resolved;
     }
 
     /**
@@ -110,33 +136,38 @@ public class DocumentPlaceholders {
     public static Map<String, String> keep(Map<String, String> held, Map<String, String> given, JsonNode current, JsonNode written,
                                            String where) {
         Map<String, String> kept = new HashMap<>(given);
-        held.forEach((pointer, expression) -> {
-            JsonPointer place = JsonPointer.compile(pointer);
-            JsonNode value = current.at(place);
-            boolean replaced = given.containsKey(pointer);
-            boolean resized = isInAResizedList(place, current, written);
-            if (written.at(place.head()).isArray() && value.isValueNode()) {
-                if (holdsInTheSameList(given, place, expression)) {
-                    return;
-                }
-                Optional<String> found = findInItsList(place, value, written, kept.keySet());
-                if (found.isPresent()) {
-                    kept.put(found.get(), expression);
-                    return;
-                }
-            }
-            if (replaced || resized || written.at(place).isMissingNode()) {
-                return;
-            }
-            if (!value.asText().equals(written.at(place).asText())) {
-                // neither value is named, as it may be a secret and this message reaches logs and admin clients
-                throw new IllegalStateException("Refusing to write " + where + ": " + pathOf(place, written) + " is configured as "
-                        + ConfigValueResolverChain.describe(expression) + " and the value to write differs from what it resolved to. A value backed by a placeholder is"
-                        + " owned by its source and cannot be changed through the store, other than by giving another placeholder.");
-            }
-            kept.put(pointer, expression);
-        });
+        held.forEach((pointer, expression) ->
+                placeToKeep(JsonPointer.compile(pointer), expression, given, kept.keySet(), current, written, where)
+                        .ifPresent(place -> kept.put(place, expression)));
         return kept;
+    }
+
+    private static Optional<String> placeToKeep(JsonPointer place, String expression, Map<String, String> given, Set<String> taken,
+                                                JsonNode current, JsonNode written, String where) {
+        JsonNode value = current.at(place);
+        if (written.at(place.head()).isArray() && value.isValueNode()) {
+            if (holdsInTheSameList(given, place, expression)) {
+                return Optional.empty();
+            }
+            Optional<String> found = findInItsList(place, value, written, taken);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        if (given.containsKey(place.toString()) || isInAResizedList(place, current, written) || written.at(place).isMissingNode()) {
+            return Optional.empty();
+        }
+        requireSameValue(place, expression, value, written, where);
+        return Optional.of(place.toString());
+    }
+
+    private static void requireSameValue(JsonPointer place, String expression, JsonNode value, JsonNode written, String where) {
+        if (!value.asText().equals(written.at(place).asText())) {
+            // neither value is named, as it may be a secret and this message reaches logs and admin clients
+            throw new IllegalStateException("Refusing to write " + where + ": " + pathOf(place, written) + " is configured as "
+                    + ConfigValueResolverChain.describe(expression) + " and the value to write differs from what it resolved to. A value backed by a placeholder is"
+                    + " owned by its source and cannot be changed through the store, other than by giving another placeholder.");
+        }
     }
 
     private static boolean holdsInTheSameList(Map<String, String> given, JsonPointer place, String expression) {

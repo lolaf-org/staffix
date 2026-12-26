@@ -17,7 +17,6 @@ package org.lolaf.staffix.stores.components.file;
 
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
-import lombok.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +47,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -69,8 +69,8 @@ class TestFileComponentsStore {
         return store.load().stream().map(ComponentDefinition::getSettings).collect(Collectors.toList());
     }
 
-    private static Definition definition(InstanceProvider<?> settings) {
-        return new Definition(settings, Optional.empty());
+    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+        return ComponentDefinition.of(settings);
     }
 
     private static List<String> warnings() {
@@ -151,7 +151,7 @@ class TestFileComponentsStore {
         Path file = directory.resolve("orders.yaml");
 
         write("orders.yaml", "");
-        refused(file + ": schemaVersion is required");
+        refused(file + " has no schemaVersion");
         write("orders.yaml", "schemaVersion: 1\ntype: Unknown\n");
         refused(file + ": no component of type 'Unknown'");
         write("orders.yaml", STORE + "maxEntries: 1\n");
@@ -218,8 +218,8 @@ class TestFileComponentsStore {
     void aNewComponentIsSavedToAFileNamedAfterIt() throws IOException {
         store.save(definition(MemoryMessageStoreSettings.builder().instanceId("orders").maxEntriesInMemory(5).build()));
         store.save(definition(MicrometerMonitoringManagerSettings.builder().instanceId("main").build()));
-        store.save(new Definition(OtelTracingSettings.builder().instanceId("main").otlpEndpointUrl("http://collector:4318").build(),
-                Optional.of("# ours\n" + TRACING + "instanceId: main\n")));
+        store.save(ComponentDefinition.of(OtelTracingSettings.builder().instanceId("main").otlpEndpointUrl("http://collector:4318").build(),
+                "# ours\n" + TRACING + "instanceId: main\n", Map.of()));
 
         assertThat(files()).containsExactly("messages-store.orders.yaml", "session-plugin.MicrometerMonitoringManagerSettings.main.yaml",
                 "session-plugin.OtelTracingSettings.main.yaml");
@@ -244,7 +244,7 @@ class TestFileComponentsStore {
         engine.start();
 
         try {
-            ((AdminApi) engine).addComponent("file", new Definition(settings, Optional.of(document)));
+            ((AdminApi) engine).addComponent("file", ComponentDefinition.of(settings, document, Map.of()));
         } finally {
             engine.stop(Deadline.unlimited());
         }
@@ -262,7 +262,7 @@ class TestFileComponentsStore {
         InstanceProvider<?> replacement = JdbcMessageStoreSettings.builder()
                 .dataSource(ObjectRef.of("ordersDb", DataSource.class)).build();
 
-        store.save(new Definition(replacement, Optional.of(document)));
+        store.save(ComponentDefinition.of(replacement, document, Map.of()));
 
         assertThat(files()).containsExactly("our-orders.yaml");
         assertThat(file).hasContent(document);
@@ -307,12 +307,6 @@ class TestFileComponentsStore {
         store.remove(definition(MemoryMessageStoreSettings.builder().instanceId("unknown").build()));
 
         assertThat(files()).containsExactly("other.yaml");
-    }
-
-    @Value
-    private static class Definition implements ComponentDefinition {
-        InstanceProvider<?> settings;
-        Optional<String> document;
     }
 
     private static class CountingResolver implements ConfigValueResolver {

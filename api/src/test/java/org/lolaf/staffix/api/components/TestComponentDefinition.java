@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.components;
 
-import lombok.Value;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
@@ -24,7 +23,6 @@ import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -39,10 +37,10 @@ class TestComponentDefinition {
     }
 
     @SuppressWarnings("rawtypes")
-    private static Definition definition(Class<? extends InstanceProvider> settingsClass, String instanceId) {
+    private static ComponentDefinition definition(Class<? extends InstanceProvider> settingsClass, String instanceId) {
         InstanceProvider<?> settings = mock(settingsClass);
         when(settings.getInstanceId()).thenReturn(instanceId);
-        return new Definition(settings, Optional.empty());
+        return ComponentDefinition.of(settings);
     }
 
     @Test
@@ -67,11 +65,5 @@ class TestComponentDefinition {
 
         assertThat(plugin.isSameComponent(definition(FixSessionsPluginSettings.class, "main"))).isTrue();
         assertThat(plugin.isSameComponent(definition(FixSessionMonitoringManagerSettings.class, "main"))).isFalse();
-    }
-
-    @Value
-    private static class Definition implements ComponentDefinition {
-        InstanceProvider<?> settings;
-        Optional<String> document;
     }
 }

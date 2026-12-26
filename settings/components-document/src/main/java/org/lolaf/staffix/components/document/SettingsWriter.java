@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
@@ -29,7 +30,6 @@ import java.lang.reflect.Type;
 import java.net.InetAddress;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TimeZone;
 
 /**
@@ -60,41 +60,31 @@ final class SettingsWriter {
     }
 
     private void write(ObjectNode document, Object settings, String path) {
-        if (complete) {
-            writeAll(document, settings, path);
-            return;
-        }
-        Object unset = Setting.unsetInstance(settings.getClass());
+        Object unset = complete ? null : Setting.unsetInstance(settings.getClass());
         Setting.of(settings.getClass()).forEach((name, setting) -> {
             Object value = setting.get(settings);
-            Object defaultValue = setting.getDefault(unset);
-            if (Objects.equals(value, defaultValue)) {
-                return;
-            }
+            Object defaultValue = complete ? null : setting.getDefault(unset);
             String settingPath = path.isEmpty() ? name : path + "." + name;
             if (value == null) {
-                if (!setting.isNullable()) {
-                    throw refused(settingPath, "null is not one of its values");
+                writeNull(document, name, setting, defaultValue, settingPath);
+            } else if (!value.equals(defaultValue)) {
+                JsonNode written = convert(value, setting.getType(), settingPath);
+                if (defaultValue == null || !written.equals(convert(defaultValue, setting.getType(), settingPath))) {
+                    document.set(name, written);
                 }
-                document.putNull(name);
-                return;
-            }
-            JsonNode written = convert(value, setting.getType(), settingPath);
-            if (defaultValue == null || !written.equals(convert(defaultValue, setting.getType(), settingPath))) {
-                document.set(name, written);
             }
         });
     }
 
-    private void writeAll(ObjectNode document, Object settings, String path) {
-        Setting.of(settings.getClass()).forEach((name, setting) -> {
-            Object value = setting.get(settings);
-            if (value != null) {
-                document.set(name, convert(value, setting.getType(), path.isEmpty() ? name : path + "." + name));
-            } else if (setting.isNullable()) {
-                document.putNull(name);
-            }
-        });
+    private void writeNull(ObjectNode document, String name, Setting setting, @Nullable Object defaultValue, String path) {
+        if (!complete && defaultValue == null) {
+            return;
+        }
+        if (setting.isNullable()) {
+            document.putNull(name);
+        } else if (!complete) {
+            throw refused(path, "null is not one of its values");
+        }
     }
 
     private JsonNode convert(Object value, Type type, String path) {

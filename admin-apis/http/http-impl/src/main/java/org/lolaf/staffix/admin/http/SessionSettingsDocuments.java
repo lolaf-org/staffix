@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.components.document.SecretNames;
 import org.lolaf.staffix.sessions.settings.document.*;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
@@ -42,7 +43,6 @@ import java.util.Optional;
  */
 public final class SessionSettingsDocuments {
 
-    static final String MASK = "******";
     private static final String REQUEST = "the request";
     private static final ObjectMapper MAPPER = FixSessionSettingsDocumentMapper.configure(new ObjectMapper());
 
@@ -54,11 +54,11 @@ public final class SessionSettingsDocuments {
         Map<String, String> applicationSettings = document.getFixApplicationSessionSettings();
         if (applicationSettings != null) {
             Map<String, String> masked = new HashMap<>(applicationSettings);
-            masked.replaceAll((id, value) -> isSecret(id) ? MASK : value);
+            masked.replaceAll((id, value) -> isSecret(id) ? ComponentDocuments.MASK : value);
             document.setFixApplicationSessionSettings(masked);
         }
         try {
-            return MAPPER.writeValueAsBytes(DocumentPlaceholders.overlayMasked(MAPPER.valueToTree(document), settings.getPlaceholders(), MASK));
+            return MAPPER.writeValueAsBytes(DocumentPlaceholders.overlayMasked(MAPPER.valueToTree(document), settings.getPlaceholders(), ComponentDocuments.MASK));
         } catch (JsonProcessingException e) {
             // the engine's own settings failed to write: its fault, not the request's
             throw new UncheckedIOException(e);
@@ -123,12 +123,12 @@ public final class SessionSettingsDocuments {
 
     private static void restoreMaskedSecrets(FixSessionSettingsDocument document, FixSessionSettings current) {
         Map<String, String> applicationSettings = document.getFixApplicationSessionSettings();
-        if (applicationSettings == null || !applicationSettings.containsValue(MASK)) {
+        if (applicationSettings == null || !applicationSettings.containsValue(ComponentDocuments.MASK)) {
             return;
         }
         Map<String, String> restored = new HashMap<>(applicationSettings);
         restored.replaceAll((id, value) -> {
-            if (!MASK.equals(value)) {
+            if (!ComponentDocuments.MASK.equals(value)) {
                 return value;
             }
             String stored = current == null ? null

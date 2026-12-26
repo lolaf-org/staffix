@@ -19,8 +19,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,6 +58,26 @@ class TestDocumentPlaceholders {
         Map<String, String> found = DocumentPlaceholders.find(json("{\"timeout\":\"${a}\"}"));
 
         assertThatThrownBy(() -> found.put("/other", "${b}")).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void eachPlaceholderIsResolvedUnlessItsValueIsHeld() throws JsonProcessingException {
+        JsonNode unresolved = json("{\"list\":[\"y\",{\"b\":\"${a}\"}],\"map\":{\"a/b\":\"x-${b}\"},\"held\":\"${c}\",\"n\":1}");
+        JsonNode untouched = unresolved.deepCopy();
+        ConfigValueResolverChain resolvers = ConfigValueResolverChain.of(List.of(placeholder -> Optional.of(placeholder.getKey().toUpperCase())));
+
+        assertThat(DocumentPlaceholders.resolve(unresolved, resolvers, Map.of("held", json("5")), "doc"))
+                .isEqualTo(json("{\"list\":[\"y\",{\"b\":\"A\"}],\"map\":{\"a/b\":\"x-B\"},\"held\":5,\"n\":1}"));
+        assertThat(unresolved).isEqualTo(untouched);
+    }
+
+    @Test
+    void theFirstPlaceholderThatCannotBeResolvedIsNamedByItsPlace() throws JsonProcessingException {
+        JsonNode unresolved = json("{\"z\":[{\"b\":\"${a}\"}],\"y\":\"${b}\"}");
+        ConfigValueResolverChain resolvers = ConfigValueResolverChain.of(List.of(placeholder -> Optional.empty()));
+
+        assertThatThrownBy(() -> DocumentPlaceholders.resolve(unresolved, resolvers, Map.of(), "doc"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("doc at z[0].b");
     }
 
     @Test

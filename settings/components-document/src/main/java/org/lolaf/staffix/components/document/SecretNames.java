@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.components.document;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.experimental.UtilityClass;
 
 import java.util.regex.Pattern;
@@ -33,5 +34,22 @@ public class SecretNames {
      */
     public static boolean looksSecret(String name) {
         return SECRET_NAME.matcher(name).find();
+    }
+
+    /**
+     * @param name  the name of a setting, or of an entry of one
+     * @param value its value
+     * @return whether that value is to be masked
+     */
+    public static boolean isSecret(String name, JsonNode value) {
+        return value.isValueNode() && !value.isNull() && looksSecret(name);
+    }
+
+    /**
+     * @param name the name of a setting that is a map
+     * @return whether every value of the map is to be masked
+     */
+    public static boolean holdsSecrets(String name) {
+        return name.equals("headers");
     }
 }

@@ -21,6 +21,7 @@ import org.lolaf.staffix.admin.http.EngineComponentDocuments;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.IOException;
 import java.util.List;
@@ -47,7 +48,7 @@ public final class ReplaceComponentRoute extends BlockingRoute {
         EngineComponent current = components.component(exchange, param(path, "kind"), param(path, "id"));
         ComponentDefinition replacement = documents.readReplacement(exchange.getRequestBody(), current,
                 adminApi.getComponentsStoreConfigValueResolvers(current.getComponentsStoreInstanceId()));
-        log.info("Admin API: replace {}, restart={}, acceptMessagesLoss={}", EngineComponentDocuments.describe(current), restart, acceptMessagesLoss);
+        log.info("Admin API: replace {}, restart={}, acceptMessagesLoss={}", ComponentDocuments.describe(current), restart, acceptMessagesLoss);
         adminApi.replaceComponent(replacement, restart, acceptMessagesLoss);
         sendNoContent(exchange);
     }

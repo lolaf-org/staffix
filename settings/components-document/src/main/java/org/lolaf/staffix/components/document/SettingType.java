@@ -40,14 +40,17 @@ import java.util.TimeZone;
  * is neither a scalar, a reference, settings nor a collection of those is code, which a document cannot hold.
  */
 @UtilityClass
-class SettingType {
+public class SettingType {
 
     private static final Set<Class<?>> SCALARS = Set.of(String.class, Character.class, char.class, Boolean.class,
             boolean.class, Integer.class, int.class, Long.class, long.class, Short.class, short.class, Byte.class,
             byte.class, Double.class, double.class, Float.class, float.class, URI.class, URL.class, File.class, Path.class,
             Duration.class, LocalTime.class);
 
-    static boolean isScalar(Class<?> type) {
+    /**
+     * @return whether a document writes a value of the type as a single one, such as a text or a number
+     */
+    public static boolean isScalar(Class<?> type) {
         return SCALARS.contains(type) || type.isEnum() || InetAddress.class.isAssignableFrom(type)
                 || TimeZone.class.isAssignableFrom(type) || ZoneId.class.isAssignableFrom(type);
     }

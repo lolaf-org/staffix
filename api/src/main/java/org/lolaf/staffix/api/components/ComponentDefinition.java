@@ -29,6 +29,28 @@ import java.util.stream.Stream;
 public interface ComponentDefinition {
 
     /**
+     * Defines a component by settings built in code.
+     *
+     * @param settings the component's settings
+     * @return a definition without a document
+     */
+    static ComponentDefinition of(InstanceProvider<?> settings) {
+        return new ComponentDefinitionImpl(settings, Optional.empty(), Map.of());
+    }
+
+    /**
+     * Defines a component by a document and what it was read as.
+     *
+     * @param settings     the component's settings, with what the placeholders resolve to
+     * @param document     the document, with its placeholders
+     * @param placeholders those of the document, as {@link #getPlaceholders()} gives them
+     * @return a definition with that document
+     */
+    static ComponentDefinition of(InstanceProvider<?> settings, String document, Map<String, String> placeholders) {
+        return new ComponentDefinitionImpl(settings, Optional.of(document), Map.copyOf(placeholders));
+    }
+
+    /**
      * Finds the kind of component a type holds the settings of, which one of its supertypes declares.
      *
      * @param type a settings class, or any other type

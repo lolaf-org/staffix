@@ -21,7 +21,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import lombok.RequiredArgsConstructor;
-import lombok.Value;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
@@ -31,8 +30,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -55,15 +52,8 @@ public final class EngineComponentDocuments {
         try {
             return YAML.readTree(document);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unable to read the document of " + describe(component));
+            throw new IllegalStateException("Unable to read the document of " + ComponentDocuments.describe(component));
         }
-    }
-
-    /**
-     * Names a component for a log or an error, such as {@code messages-store 'default'}.
-     */
-    public static String describe(ComponentDefinition component) {
-        return ComponentDocuments.getKind(component.getSettings()) + " '" + component.getSettings().getInstanceId() + "'";
     }
 
     /**
@@ -88,7 +78,7 @@ public final class EngineComponentDocuments {
         JsonNode sent = JSON.readTree(body);
         documents.requireNoMask(sent, REQUEST);
         ComponentDocuments resolving = resolvingWith(resolvers);
-        return new Definition(resolved(() -> resolving.toSettings(sent, REQUEST)), YAML.writeValueAsString(sent),
+        return ComponentDefinition.of(resolved(() -> resolving.toSettings(sent, REQUEST)), YAML.writeValueAsString(sent),
                 ComponentDocuments.getPlaceholders(sent));
     }
 
@@ -108,8 +98,8 @@ public final class EngineComponentDocuments {
         ComponentDocuments resolving = resolvingWith(resolvers);
         InstanceProvider<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
         requireSameComponent(settings, current.getSettings());
-        JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), describe(current));
-        return new Definition(settings, YAML.writeValueAsString(kept), ComponentDocuments.getPlaceholders(kept));
+        JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), ComponentDocuments.describe(current));
+        return ComponentDefinition.of(settings, YAML.writeValueAsString(kept), ComponentDocuments.getPlaceholders(kept));
     }
 
     private JsonNode storedDocument(ComponentDefinition component) {
@@ -140,19 +130,6 @@ public final class EngineComponentDocuments {
         if (sent.getClass() != current.getClass() || !sent.getInstanceId().equals(current.getInstanceId())) {
             throw new HttpProblemException(400, "The document is that of the " + sent.getClass().getSimpleName() + " '" + sent.getInstanceId()
                     + "', which cannot replace the " + current.getClass().getSimpleName() + " '" + current.getInstanceId() + "': add it instead");
-        }
-    }
-
-    @Value
-    private static class Definition implements ComponentDefinition {
-
-        InstanceProvider<?> settings;
-        String content;
-        Map<String, String> placeholders;
-
-        @Override
-        public Optional<String> getDocument() {
-            return Optional.ofNullable(content);
         }
     }
 }

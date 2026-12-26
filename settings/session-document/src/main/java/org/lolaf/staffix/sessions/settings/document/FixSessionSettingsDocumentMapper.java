@@ -16,23 +16,14 @@
 package org.lolaf.staffix.sessions.settings.document;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.experimental.UtilityClass;
-
-import java.io.IOException;
-import java.net.InetAddress;
-import java.time.DateTimeException;
-import java.time.ZoneId;
-import java.util.TimeZone;
+import org.lolaf.staffix.settings.placeholders.SettingValuesModule;
 
 /**
  * How a {@link FixSessionSettingsDocument} is read and written, whatever the format: YAML for a file, JSON over HTTP.
@@ -62,27 +53,7 @@ public class FixSessionSettingsDocumentMapper {
     public static ObjectMapper configure(ObjectMapper mapper) {
         // explicitly rather than through findAndRegisterModules, whose service files a fat jar can lose
         mapper.registerModule(new JavaTimeModule());
-        SimpleModule valuesModule = new SimpleModule();
-        // Jackson's built-in InetAddress deserializer (2.19+) rejects any string that is not an IP literal
-        valuesModule.addDeserializer(InetAddress.class, new JsonDeserializer<>() {
-            @Override
-            public InetAddress deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
-                return InetAddress.getByName(p.getValueAsString().trim());
-            }
-        });
-        // Jackson's built-in one is TimeZone.getTimeZone, which reads an id it does not know as GMT
-        valuesModule.addDeserializer(TimeZone.class, new JsonDeserializer<>() {
-            @Override
-            public TimeZone deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
-                String id = p.getValueAsString().trim();
-                try {
-                    return timeZone(id);
-                } catch (DateTimeException e) {
-                    return (TimeZone) ctxt.handleWeirdStringValue(TimeZone.class, id, "unknown time zone id");
-                }
-            }
-        });
-        mapper.registerModule(valuesModule);
+        mapper.registerModule(new SettingValuesModule());
         mapper.configure(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS, false);
         mapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false); // LocalTime as "10:10:11", not [10,10,11]
         mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
@@ -92,15 +63,5 @@ public class FixSessionSettingsDocumentMapper {
         mapper.configure(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, true);
         mapper.configure(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL, false);
         return mapper;
-    }
-
-    /**
-     * A legacy short id such as {@code EST} keeps its name, so a document read and written back is unchanged.
-     *
-     * @throws DateTimeException for an id {@link ZoneId#of(String, java.util.Map)} does not know
-     */
-    static TimeZone timeZone(String id) {
-        ZoneId zone = ZoneId.of(id, ZoneId.SHORT_IDS);
-        return ZoneId.SHORT_IDS.containsKey(id) ? TimeZone.getTimeZone(id) : TimeZone.getTimeZone(zone);
     }
 }

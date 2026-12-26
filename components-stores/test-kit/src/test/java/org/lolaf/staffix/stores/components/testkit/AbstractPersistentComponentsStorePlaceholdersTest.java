@@ -20,7 +20,6 @@ import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,7 +36,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
     protected abstract String savedComponents() throws Exception;
 
     private static ComponentDefinition withoutDocument(OtelTracingSettings settings) {
-        return new Definition(settings, Optional.empty());
+        return ComponentDefinition.of(settings);
     }
 
     @Test

@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import lombok.Getter;
 import lombok.Value;
+import lombok.experimental.Delegate;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
@@ -39,7 +40,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -121,7 +121,7 @@ public class FileComponentsStore implements ComponentsStore {
         }
         JsonNode parsed = parse(document, file);
         try {
-            return new ComponentFile(documents.toSettings(parsed, file.toString()), document, ComponentDocuments.getPlaceholders(parsed), file);
+            return new ComponentFile(ComponentDefinition.of(documents.toSettings(parsed, file.toString()), document, ComponentDocuments.getPlaceholders(parsed)), file);
         } catch (IllegalStateException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
         }
@@ -143,7 +143,7 @@ public class FileComponentsStore implements ComponentsStore {
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);
         }
-        ComponentFile saved = new ComponentFile(component.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file)), file);
+        ComponentFile saved = new ComponentFile(ComponentDefinition.of(component.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file))), file);
         replaced.ifPresentOrElse(other -> components.set(components.indexOf(other), saved), () -> components.add(saved));
         return saved;
     }
@@ -155,7 +155,7 @@ public class FileComponentsStore implements ComponentsStore {
         InstanceProvider<?> settings = component.getSettings();
         JsonNode sent = component.getDocument().isPresent() ? parse(component.getDocument().get(), file) : documents.toDocument(settings);
         JsonNode kept = replaced.isEmpty() ? sent
-                : documents.keepPlaceholders(sent, settings, parse(replaced.get().getContent(), file), replaced.get().getSettings(), file.toString());
+                : documents.keepPlaceholders(sent, settings, parse(replaced.get().getDocument().orElseThrow(), file), replaced.get().getSettings(), file.toString());
         return component.getDocument().isPresent() && kept.equals(sent) ? component.getDocument().get() : mapper.writeValueAsString(kept);
     }
 
@@ -190,9 +190,7 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     private static String describe(ComponentDefinition component) {
-        InstanceProvider<?> settings = component.getSettings();
-        return ComponentDocuments.getKind(settings) + " '" + settings.getInstanceId() + "' ("
-                + settings.getClass().getSimpleName() + ")";
+        return ComponentDocuments.describe(component) + " (" + component.getSettings().getClass().getSimpleName() + ")";
     }
 
     @Override
@@ -203,15 +201,9 @@ public class FileComponentsStore implements ComponentsStore {
     @Value
     private static class ComponentFile implements ComponentDefinition {
 
-        InstanceProvider<?> settings;
-        String content;
-        Map<String, String> placeholders;
+        @Delegate(types = ComponentDefinition.class)
+        ComponentDefinition definition;
         Path file;
-
-        @Override
-        public Optional<String> getDocument() {
-            return Optional.of(content);
-        }
     }
 
     public static class FileComponentsStoreFactory implements ComponentsStoreSettings.ComponentsStoreFactory<FileComponentsStoreSettings> {

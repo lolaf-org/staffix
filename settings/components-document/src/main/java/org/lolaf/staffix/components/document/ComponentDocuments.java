@@ -21,9 +21,11 @@ import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
+import org.lolaf.staffix.settings.placeholders.DocumentUpgrader;
 
 import java.util.List;
 import java.util.Map;
@@ -43,7 +45,7 @@ public final class ComponentDocuments {
     /**
      * The document's format version, required.
      */
-    public static final String SCHEMA_VERSION = "schemaVersion";
+    public static final String SCHEMA_VERSION = DocumentUpgrader.SCHEMA_VERSION;
     /**
      * The version this staffix writes. It reads the earlier ones too, upgraded as they are read.
      */
@@ -56,6 +58,12 @@ public final class ComponentDocuments {
      * Stands for a secret in a masked document.
      */
     public static final String MASK = "******";
+
+    /**
+     * The version is shared by every component, so an upgrade checks the {@code type}, also of the components nested in the
+     * document.
+     */
+    private static final DocumentUpgrader UPGRADER = new DocumentUpgrader(CURRENT_SCHEMA_VERSION, List.of());
 
     private final ComponentTypes types;
     private final ComponentTypes fixedTypes;
@@ -93,7 +101,7 @@ public final class ComponentDocuments {
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
     public InstanceProvider<?> toSettings(JsonNode document, String source) {
-        return toSettings(ComponentDocumentUpgrader.upgrade(document, source), Map.of(), source);
+        return toSettings(UPGRADER.upgrade(document, source), Map.of(), source);
     }
 
     /**
@@ -108,9 +116,9 @@ public final class ComponentDocuments {
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
     public InstanceProvider<?> toSettings(JsonNode document, JsonNode stored, InstanceProvider<?> storedSettings, String source) {
-        JsonNode upgraded = ComponentDocumentUpgrader.upgrade(document, source);
+        JsonNode upgraded = UPGRADER.upgrade(document, source);
         return toSettings(upgraded, new PlaceholdersKeeper(types, source).heldValues(upgraded,
-                ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), storedSettings), source);
+                UPGRADER.upgrade(stored, "the document stored for " + source), storedSettings), source);
     }
 
     private InstanceProvider<?> toSettings(JsonNode upgraded, Map<String, JsonNode> heldValues, String source) {
@@ -147,8 +155,8 @@ public final class ComponentDocuments {
      */
     public JsonNode keepPlaceholders(JsonNode document, InstanceProvider<?> settings, JsonNode stored,
                                      InstanceProvider<?> storedSettings, String source) {
-        return new PlaceholdersKeeper(types, source).keep(ComponentDocumentUpgrader.upgrade(document, source), settings,
-                ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), storedSettings);
+        return new PlaceholdersKeeper(types, source).keep(UPGRADER.upgrade(document, source), settings,
+                UPGRADER.upgrade(stored, "the document stored for " + source), storedSettings);
     }
 
     /**
@@ -158,7 +166,7 @@ public final class ComponentDocuments {
      * @return each placeholder's expression by its JSON pointer
      */
     public static Map<String, String> getPlaceholders(JsonNode document) {
-        return DocumentPlaceholders.find(ComponentDocumentUpgrader.upgrade(document, "the document"));
+        return DocumentPlaceholders.find(UPGRADER.upgrade(document, "the document"));
     }
 
     /**
@@ -169,7 +177,7 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when it names no known component, or is of a version this staffix cannot read
      */
     public ObjectNode mask(JsonNode document) {
-        return new DocumentSecrets(types).mask(ComponentDocumentUpgrader.upgrade(document, "the document"));
+        return new DocumentSecrets(types).mask(UPGRADER.upgrade(document, "the document"));
     }
 
     /**
@@ -182,8 +190,8 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when none is stored, as for a new setting or a component of another type
      */
     public ObjectNode restoreSecrets(JsonNode document, JsonNode stored, String source) {
-        return new DocumentSecrets(types).restore(ComponentDocumentUpgrader.upgrade(document, source),
-                ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), source);
+        return new DocumentSecrets(types).restore(UPGRADER.upgrade(document, source),
+                UPGRADER.upgrade(stored, "the document stored for " + source), source);
     }
 
     /**
@@ -194,7 +202,7 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when it holds one
      */
     public void requireNoMask(JsonNode document, String source) {
-        new DocumentSecrets(types).restore(ComponentDocumentUpgrader.upgrade(document, source), MissingNode.getInstance(), source);
+        new DocumentSecrets(types).restore(UPGRADER.upgrade(document, source), MissingNode.getInstance(), source);
     }
 
     /**
@@ -206,6 +214,16 @@ public final class ComponentDocuments {
     public static String getKind(InstanceProvider<?> settings) {
         return ComponentTypes.kindOf(settings.getClass()).orElseThrow(() ->
                 new IllegalArgumentException(settings.getClass().getName() + " is not the settings class of a component"));
+    }
+
+    /**
+     * Names a component for a log or an error, such as {@code messages-store 'default'}.
+     *
+     * @param component a component of the engine or of a store
+     * @throws IllegalArgumentException when it does not have the settings of a component
+     */
+    public static String describe(ComponentDefinition component) {
+        return getKind(component.getSettings()) + " '" + component.getSettings().getInstanceId() + "'";
     }
 
     /**
