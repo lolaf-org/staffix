@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -42,6 +43,15 @@ public interface ComponentDefinition {
      * @return the document, empty for settings built in code that no store wrote
      */
     Optional<String> getDocument();
+
+    /**
+     * The placeholders of the document, for the engine to name them in its errors rather than what they resolve to.
+     *
+     * @return each {@code ${...}} expression by the JSON pointer of its setting, empty without a document
+     */
+    default Map<String, String> getPlaceholders() {
+        return Map.of();
+    }
 
     /**
      * Tells whether both define the same component, one replacing the other. Two session plugins of different types may

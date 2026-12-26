@@ -21,6 +21,7 @@ import lombok.Value;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 
 import java.time.Duration;
@@ -47,6 +48,7 @@ public class TestingAlertsPublisherSettings implements FixAlertsPublisherSetting
     @Singular
     Map<String, String> options;
     @Builder.Default
+    @Positive
     Duration timeout = Duration.ofSeconds(5);
 
     public static class Factory implements FixAlertsPublisherFactory<TestingAlertsPublisherSettings> {

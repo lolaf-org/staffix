@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -55,12 +56,23 @@ public class SettingsConstraints {
      * @return what breaks a constraint, one message per setting naming it by its path; empty when nothing does
      */
     public static List<String> violations(Object settings) {
+        return violations(settings, Map.of());
+    }
+
+    /**
+     * As {@link #violations(Object)}, for settings read from a document.
+     *
+     * @param placeholders each expression by the JSON pointer of its setting, named instead of what it resolved to
+     */
+    public static List<String> violations(Object settings, Map<String, String> placeholders) {
+        Map<String, String> expressions = byComparablePath(placeholders);
         List<String> violations = new ArrayList<>();
         visitFields(settings, settings.getClass(), "", newVisited(), (component, field, name, value) -> {
             String broken = brokenConstraint(field, value);
             if (broken != null) {
-                violations.add(name + " must " + broken
-                        + (value == null || field.isAnnotationPresent(Secret.class) ? "" : ", got " + describe(value)));
+                String expression = expressions.get(comparable(name));
+                violations.add(name + " must " + broken + (value == null || field.isAnnotationPresent(Secret.class) ? ""
+                        : ", got " + (expression == null ? describe(value) : resolvedFrom(expression))));
             }
         });
         return violations;
@@ -75,6 +87,16 @@ public class SettingsConstraints {
      * naming it by its path; empty when all can be used
      */
     public static List<String> unusableObjects(Object settings, ObjectRegistry objects) {
+        return unusableObjects(settings, Map.of(), objects);
+    }
+
+    /**
+     * As {@link #unusableObjects(Object, ObjectRegistry)}, for settings read from a document.
+     *
+     * @param placeholders as for {@link #violations(Object, Map)}
+     */
+    public static List<String> unusableObjects(Object settings, Map<String, String> placeholders, ObjectRegistry objects) {
+        Map<String, String> expressions = byComparablePath(placeholders);
         List<String> unusable = new ArrayList<>();
         visitFields(settings, settings.getClass(), "", newVisited(), (component, field, name, value) ->
                 elements(value, name).forEach((elementName, element) -> {
@@ -82,7 +104,10 @@ public class SettingsConstraints {
                         try {
                             requireUsable((ObjectRef<?>) element, component, objects);
                         } catch (IllegalArgumentException e) {
-                            unusable.add(elementName + ": " + e.getMessage());
+                            String expression = expressions.get(comparable(elementName));
+                            unusable.add(elementName + ": " + (expression == null ? e.getMessage()
+                                    : resolvedFrom(expression) + " is not an object it can name, which are "
+                                    + namesUsableBy(component, ((ObjectRef<?>) element).getType(), objects)));
                         }
                     }
                 }));
@@ -96,8 +121,28 @@ public class SettingsConstraints {
             throw new IllegalArgumentException("'" + ref.getName() + "' is registered for "
                     + ref.getComponents().stream().map(Class::getSimpleName).sorted().collect(Collectors.joining(", "))
                     + ", not for " + component.getSimpleName() + ", which can name "
-                    + objects.getRefs(ref.getType(), component).stream().map(ObjectRef::getName).collect(Collectors.toList()));
+                    + namesUsableBy(component, ref.getType(), objects));
         }
+    }
+
+    private static List<String> namesUsableBy(Class<?> component, Class<?> type, ObjectRegistry objects) {
+        return objects.getRefs(type, component).stream().map(ObjectRef::getName).collect(Collectors.toList());
+    }
+
+    private static String resolvedFrom(String expression) {
+        return "what " + ConfigValueResolverChain.describe(expression) + " resolves to";
+    }
+
+    private static Map<String, String> byComparablePath(Map<String, String> placeholders) {
+        return placeholders.entrySet().stream().collect(Collectors.toMap(entry -> comparable(entry.getKey().substring(1)
+                .replace('/', '.').replace("~1", "/").replace("~0", "~")), Map.Entry::getValue, (first, second) -> first));
+    }
+
+    /**
+     * A JSON pointer writes a list's index as it does a name.
+     */
+    private static String comparable(String path) {
+        return path.replace('[', '.').replace("]", "");
     }
 
     private static Set<Object> newVisited() {

@@ -23,7 +23,7 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.metadata.Secret;
-import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
+import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -43,7 +43,7 @@ final class DocumentSecrets {
     ObjectNode mask(JsonNode document) {
         ObjectNode masked = document.deepCopy();
         visitComponent(masked, MissingNode.getInstance(), null, "", (value, stored, path) ->
-                value.isTextual() && DocumentPlaceholders.isLoneAndWithoutDefault(value.textValue()) ? value : TextNode.valueOf(ComponentDocuments.MASK));
+                value.isTextual() && ConfigValueResolverChain.isLoneAndWithoutDefault(value.textValue()) ? value : TextNode.valueOf(ComponentDocuments.MASK));
         return masked;
     }
 

@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -87,7 +88,8 @@ public final class EngineComponentDocuments {
         JsonNode sent = JSON.readTree(body);
         documents.requireNoMask(sent, REQUEST);
         ComponentDocuments resolving = resolvingWith(resolvers);
-        return new Definition(resolved(() -> resolving.toSettings(sent, REQUEST)), YAML.writeValueAsString(sent));
+        return new Definition(resolved(() -> resolving.toSettings(sent, REQUEST)), YAML.writeValueAsString(sent),
+                ComponentDocuments.getPlaceholders(sent));
     }
 
     /**
@@ -106,8 +108,8 @@ public final class EngineComponentDocuments {
         ComponentDocuments resolving = resolvingWith(resolvers);
         InstanceProvider<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
         requireSameComponent(settings, current.getSettings());
-        return new Definition(settings, YAML.writeValueAsString(
-                resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), describe(current))));
+        JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), describe(current));
+        return new Definition(settings, YAML.writeValueAsString(kept), ComponentDocuments.getPlaceholders(kept));
     }
 
     private JsonNode storedDocument(ComponentDefinition component) {
@@ -146,6 +148,7 @@ public final class EngineComponentDocuments {
 
         InstanceProvider<?> settings;
         String content;
+        Map<String, String> placeholders;
 
         @Override
         public Optional<String> getDocument() {

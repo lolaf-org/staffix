@@ -42,7 +42,7 @@ import java.util.*;
 public class FixSessionSettingsValidator {
 
     public static void validate(FixSessionSettings settings) {
-        List<String> violations = new ArrayList<>(SettingsConstraints.violations(settings));
+        List<String> violations = new ArrayList<>(SettingsConstraints.violations(settings, settings.getPlaceholders()));
 
         validateHeartbeatInterval(settings, violations);
         validateScheduleSettings(settings, violations);

@@ -274,6 +274,37 @@ class SessionSettingsPlaceholdersTest {
     }
 
     @Test
+    void theRefusalOfAPlainValueDoesNotTellTheSecretInAPlaceholder() throws Exception {
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), PASSWORD, "${sysprop:" + TYPED_PROPERTY + ":hunter2}")));
+
+        HttpResponse<String> response = updateAlpha(withApplicationSetting(readAlpha(), PASSWORD, "plain"));
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(response.body()).contains(PASSWORD + " is configured as a placeholder").doesNotContain("hunter2");
+    }
+
+    @Test
+    void aValueRefusedByTheEngineIsNamedByItsPlaceholder() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "PT-7S");
+
+        HttpResponse<String> response = updateAlpha(readAlpha().put(TIMEOUT, TYPED));
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains(TIMEOUT + " must be positive, got what " + TYPED + " resolves to").doesNotContain("PT-7S");
+    }
+
+    @Test
+    void aValueThatLooksLikeAPlaceholderIsNotResolvedAgain() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "ab${cd");
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), PASSWORD, TYPED)));
+
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), ACCOUNT, "ACC-2")));
+
+        assertThat(applicationSettingOf("alpha", PASSWORD)).isEqualTo("ab${cd");
+        assertThat(savedSessions()).contains(TYPED, "ACC-2").doesNotContain("ab${cd");
+    }
+
+    @Test
     void aPlaceholderNothingResolvesIsABadRequestNamingIt() throws Exception {
         System.clearProperty(TYPED_PROPERTY);
         String before = savedSessions();

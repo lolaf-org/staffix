@@ -83,7 +83,7 @@ public final class SessionSettingsDocuments {
 
     private static FixSessionSettings toSettings(JsonNode sent, FixSessionSettings current, FixSessionSettingsDocumentCodec codec) {
         try {
-            FixSessionSettingsDocumentCodec.ReadDocument read = codec.read(current == null ? sent : withHeldValues(sent, current), REQUEST);
+            FixSessionSettingsDocumentCodec.ReadDocument read = codec.read(sent, current == null ? Map.of() : heldValues(sent, current), REQUEST);
             restoreMaskedSecrets(read.getDocument(), current);
             FixSessionSettings settings = codec.toSettings(read, Optional.empty(), REQUEST);
             // a certificate cannot be written as a document, so the ones the session has stay
@@ -98,8 +98,8 @@ public final class SessionSettingsDocuments {
         }
     }
 
-    private static JsonNode withHeldValues(JsonNode sent, FixSessionSettings current) {
-        return DocumentPlaceholders.withHeldValues(sent, current.getPlaceholders(),
+    private static Map<String, JsonNode> heldValues(JsonNode sent, FixSessionSettings current) {
+        return DocumentPlaceholders.heldValues(sent, current.getPlaceholders(),
                 MAPPER.valueToTree(ToFixSessionSettingsDocumentTransformer.toDocument(current)));
     }
 

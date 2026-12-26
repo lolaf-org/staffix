@@ -18,11 +18,12 @@ package org.lolaf.staffix.impl;
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -34,11 +35,15 @@ import java.util.stream.Stream;
 class ComponentsSettingsValidator {
 
     /**
+     * @param componentsSettings those of the components set when the engine is built
+     * @param definitions        those of the components stores
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validate(Collection<? extends InstanceProvider<?>> componentsSettings, ObjectRegistry objects) {
-        requireNoneRefused(componentsSettings, settings -> Stream.concat(SettingsConstraints.violations(settings).stream(),
-                SettingsConstraints.unusableObjects(settings, objects).stream()));
+    static void validate(Collection<? extends InstanceProvider<?>> componentsSettings, Collection<? extends ComponentDefinition> definitions,
+                         ObjectRegistry objects) {
+        requireNone(Stream.concat(
+                componentsSettings.stream().flatMap(settings -> refusals(settings, Map.of(), objects)),
+                definitions.stream().flatMap(definition -> refusals(definition.getSettings(), definition.getPlaceholders(), objects))));
     }
 
     /**
@@ -48,14 +53,20 @@ class ComponentsSettingsValidator {
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
     static void validateObjects(Collection<? extends InstanceProvider<?>> componentsSettings, ObjectRegistry objects) {
-        requireNoneRefused(componentsSettings, settings -> SettingsConstraints.unusableObjects(settings, objects).stream());
+        requireNone(componentsSettings.stream().flatMap(settings -> namingComponent(settings, SettingsConstraints.unusableObjects(settings, objects))));
     }
 
-    private static void requireNoneRefused(Collection<? extends InstanceProvider<?>> componentsSettings, Function<InstanceProvider<?>, Stream<String>> refusals) {
-        List<String> refused = componentsSettings.stream()
-                .flatMap(settings -> refusals.apply(settings)
-                        .map(reason -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + reason))
-                .collect(Collectors.toList());
+    private static Stream<String> refusals(InstanceProvider<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {
+        return Stream.concat(namingComponent(settings, SettingsConstraints.violations(settings, placeholders)),
+                namingComponent(settings, SettingsConstraints.unusableObjects(settings, placeholders, objects)));
+    }
+
+    private static Stream<String> namingComponent(InstanceProvider<?> settings, List<String> reasons) {
+        return reasons.stream().map(reason -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + reason);
+    }
+
+    private static void requireNone(Stream<String> refusals) {
+        List<String> refused = refusals.collect(Collectors.toList());
         if (!refused.isEmpty()) {
             throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", refused));
         }

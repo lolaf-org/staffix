@@ -28,7 +28,6 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -37,8 +36,6 @@ import java.util.stream.IntStream;
  */
 @UtilityClass
 public class DocumentPlaceholders {
-
-    private static final Pattern LONE_WITHOUT_DEFAULT = Pattern.compile("\\$\\{(?:(?:env|sysprop):)?[^:}]+}");
 
     /**
      * @param unresolved a document as written, before its placeholders are resolved
@@ -71,35 +68,29 @@ public class DocumentPlaceholders {
      */
     public static JsonNode overlayMasked(JsonNode masked, Map<String, String> placeholders, String mask) {
         Map<String, String> shown = new HashMap<>(placeholders);
-        shown.entrySet().removeIf(entry -> masked.at(entry.getKey()).asText().equals(mask) && !isLoneAndWithoutDefault(entry.getValue()));
+        shown.entrySet().removeIf(entry -> masked.at(entry.getKey()).asText().equals(mask) && !ConfigValueResolverChain.isLoneAndWithoutDefault(entry.getValue()));
         return overlay(masked, shown);
     }
 
     /**
-     * Tells whether an expression can be shown for a secret: a default, or the text around a placeholder, may be the secret.
-     */
-    public static boolean isLoneAndWithoutDefault(String expression) {
-        return LONE_WITHOUT_DEFAULT.matcher(expression).matches();
-    }
-
-    /**
-     * Gives the placeholders sent back unchanged the values they have, as resolving them again would take a source that
-     * changed since for an edit.
+     * Finds the values of the placeholders sent back unchanged. They are not to be resolved again: a source that changed since
+     * would be taken for an edit, and a value may itself look like a placeholder.
      *
-     * @param sent    a document with placeholders, not modified
+     * @param sent    a document with placeholders
      * @param held    the placeholders of the document it replaces
      * @param current the document it replaces, with its values
-     * @return a copy, whose other placeholders are still to be resolved
+     * @return each value by the path of its setting, such as {@code list[0].name}
      */
-    public static JsonNode withHeldValues(JsonNode sent, Map<String, String> held, JsonNode current) {
-        JsonNode withValues = sent.deepCopy();
+    public static Map<String, JsonNode> heldValues(JsonNode sent, Map<String, String> held, JsonNode current) {
+        Map<String, JsonNode> values = new HashMap<>();
         held.forEach((pointer, expression) -> {
-            JsonNode value = current.at(pointer);
-            if (!value.isMissingNode() && expression.equals(sent.at(pointer).textValue())) {
-                replace(withValues, JsonPointer.compile(pointer), value);
+            JsonPointer place = JsonPointer.compile(pointer);
+            JsonNode value = current.at(place);
+            if (!value.isMissingNode() && expression.equals(sent.at(place).textValue())) {
+                values.put(pathOf(place, sent), value);
             }
         });
-        return withValues;
+        return values;
     }
 
     /**
@@ -138,9 +129,9 @@ public class DocumentPlaceholders {
                 return;
             }
             if (!value.asText().equals(written.at(place).asText())) {
-                // neither value is named: a placeholder may hold a secret, and this message reaches logs and admin clients
-                throw new IllegalStateException("Refusing to write " + where + ": " + describe(place, written) + " is configured as "
-                        + expression + " and the value to write differs from what it resolved to. A value backed by a placeholder is"
+                // neither value is named, as it may be a secret and this message reaches logs and admin clients
+                throw new IllegalStateException("Refusing to write " + where + ": " + pathOf(place, written) + " is configured as "
+                        + ConfigValueResolverChain.describe(expression) + " and the value to write differs from what it resolved to. A value backed by a placeholder is"
                         + " owned by its source and cannot be changed through the store, other than by giving another placeholder.");
             }
             kept.put(pointer, expression);
@@ -170,7 +161,7 @@ public class DocumentPlaceholders {
                 || isInAResizedList(place.tail(), child(current, place), child(written, place));
     }
 
-    private static String describe(JsonPointer place, JsonNode document) {
+    private static String pathOf(JsonPointer place, JsonNode document) {
         StringBuilder path = new StringBuilder();
         JsonNode parent = document;
         for (JsonPointer rest = place; !rest.matches(); rest = rest.tail()) {

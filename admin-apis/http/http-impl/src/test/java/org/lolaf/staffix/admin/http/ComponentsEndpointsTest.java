@@ -215,6 +215,44 @@ class ComponentsEndpointsTest {
     }
 
     @Test
+    void theRefusalOfAPlainValueDoesNotTellTheSecretInAPlaceholder() throws Exception {
+        for (String telling : List.of("${sysprop:" + TYPED_PROPERTY + ":hunter9}", "hunter9" + TYPED)) {
+            assertStatus(replace(PUBLISHER, read(PUBLISHER).put("signature", telling)), 204);
+
+            HttpResponse<String> response = replace(PUBLISHER, read(PUBLISHER).put("signature", "plain"));
+
+            assertStatus(response, 409);
+            assertThat(response.body()).contains("signature is configured as a placeholder").doesNotContain("hunter9");
+        }
+    }
+
+    @Test
+    void aValueRefusedByTheEngineIsNamedByItsPlaceholder() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "PT-7S");
+        ObjectNode invalid = read(PUBLISHER).put("timeout", TYPED);
+
+        for (HttpResponse<String> response : List.of(replace(PUBLISHER, invalid),
+                add("files", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\",\"instanceId\":\"second\",\"timeout\":\"" + TYPED + "\"}"))) {
+            assertStatus(response, 400);
+            assertThat(response.body()).contains("timeout must be positive, got what " + TYPED + " resolves to").doesNotContain("PT-7S");
+        }
+    }
+
+    @Test
+    void aValueThatLooksLikeAPlaceholderIsNotResolvedAgain() throws Exception {
+        for (String value : List.of("ab${cd", "a${" + HELD_PROPERTY + "}b")) {
+            System.setProperty(TYPED_PROPERTY, value);
+            assertStatus(replace(PUBLISHER, read(PUBLISHER).put("signature", HELD)), 204);
+            assertStatus(replace(PUBLISHER, read(PUBLISHER).put("signature", TYPED)), 204);
+
+            assertStatus(replace(PUBLISHER, read(PUBLISHER).put("url", "http://other")), 204);
+
+            assertThat(running("publisher").getSignature()).isEqualTo(value);
+            assertThat(saved()).contains(TYPED).doesNotContain(value);
+        }
+    }
+
+    @Test
     void anInvalidDocumentIsABadRequestThatChangesNothing() throws Exception {
         String before = saved();
         System.clearProperty(TYPED_PROPERTY);

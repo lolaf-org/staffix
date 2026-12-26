@@ -19,8 +19,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.Map;
 
@@ -127,22 +125,23 @@ class TestDocumentPlaceholders {
                 .hasMessageContaining("list[0]");
     }
 
-    @ParameterizedTest
-    @CsvSource({"${KEY},true", "${env:KEY},true", "${sysprop:a.key},true", "${KEY:default},false", "${env:KEY:default},false",
-            "prefix${KEY},false", "${A}${B},false", "plain,false"})
-    void onlyALonePlaceholderWithoutADefaultTellsNothingOfItsValue(String expression, boolean tellsNothing) {
-        assertThat(DocumentPlaceholders.isLoneAndWithoutDefault(expression)).isEqualTo(tellsNothing);
+    @Test
+    void onlyThePlaceholdersSentAsTheyWereHeldHaveTheirValues() throws JsonProcessingException {
+        JsonNode sent = json("{\"a\":\"${A}\",\"b\":\"${NEW}\",\"c\":3,\"list\":[{\"n\":\"${L}\"}],\"gone\":\"${GONE}\"}");
+        JsonNode current = json("{\"a\":1,\"b\":2,\"c\":3,\"list\":[{\"n\":\"l\"}]}");
+
+        assertThat(DocumentPlaceholders.heldValues(sent,
+                Map.of("/a", "${A}", "/b", "${B}", "/c", "${C}", "/list/0/n", "${L}", "/gone", "${GONE}"), current))
+                .containsOnly(Map.entry("a", json("1")), Map.entry("list[0].n", json("\"l\"")));
     }
 
     @Test
-    void valuesAreGivenBackToThePlaceholdersSentAsTheyWereHeld() throws JsonProcessingException {
-        JsonNode sent = json("{\"a\":\"${A}\",\"b\":\"${NEW}\",\"c\":3,\"list\":[\"${L}\"],\"gone\":\"${GONE}\"}");
-        JsonNode current = json("{\"a\":1,\"b\":2,\"c\":3,\"list\":[\"l\"]}");
+    void aRefusalDoesNotShowAPlaceholderWhoseTextMayTellASecret() throws JsonProcessingException {
+        JsonNode current = json("{\"a\":\"x\"}");
+        JsonNode written = json("{\"a\":\"y\"}");
 
-        JsonNode withValues = DocumentPlaceholders.withHeldValues(sent,
-                Map.of("/a", "${A}", "/b", "${B}", "/c", "${C}", "/list/0", "${L}", "/gone", "${GONE}"), current);
-
-        assertThat(withValues).isEqualTo(json("{\"a\":1,\"b\":\"${NEW}\",\"c\":3,\"list\":[\"l\"],\"gone\":\"${GONE}\"}"));
-        assertThat(sent.path("a").asText()).isEqualTo("${A}");
+        assertThatThrownBy(() -> DocumentPlaceholders.keep(Map.of("/a", "${A:hunter2}"), Map.of(), current, written, "the test"))
+                .hasMessageContaining("a is configured as a placeholder and")
+                .hasMessageNotContaining("hunter2");
     }
 }

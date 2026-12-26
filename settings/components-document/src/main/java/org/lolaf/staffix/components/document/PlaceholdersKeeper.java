@@ -47,13 +47,13 @@ final class PlaceholdersKeeper {
     }
 
     /**
-     * Gives the placeholders sent back unchanged the values the component has, for the document to be read with.
+     * Applies {@link DocumentPlaceholders#heldValues} to a document about to be read.
      */
-    JsonNode withHeldValues(JsonNode document, JsonNode stored, Object storedSettings) {
+    Map<String, JsonNode> heldValues(JsonNode document, JsonNode stored, Object storedSettings) {
         ObjectNode current = writeWhole(storedSettings);
         Map<String, String> held = new HashMap<>(DocumentPlaceholders.find(stored));
         held.keySet().removeIf(pointer -> isInAComponentOfAnotherType(JsonPointer.compile(pointer), current, document));
-        return DocumentPlaceholders.withHeldValues(document, held, current);
+        return DocumentPlaceholders.heldValues(document, held, current);
     }
 
     private ObjectNode writeWhole(Object settings) {

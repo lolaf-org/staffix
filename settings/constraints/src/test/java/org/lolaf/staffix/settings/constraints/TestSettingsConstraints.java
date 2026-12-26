@@ -71,6 +71,27 @@ class TestSettingsConstraints {
         assertThat(SettingsConstraints.violations(valid().password(" ").build())).containsExactly("password must be set");
     }
 
+    @Test
+    void aValueFromAPlaceholderIsNamedByIt() {
+        Outer settings = valid().timeout(Duration.ZERO).size(-1)
+                .element(Inner.builder().name("a").build()).element(Inner.builder().name(" ").build())
+                .build();
+
+        assertThat(SettingsConstraints.violations(settings, Map.of("/timeout", "${env:TIMEOUT}", "/size", "${env:SIZE:-1}",
+                "/elements/1/name", "${NAME}"))).containsExactlyInAnyOrder(
+                "timeout must be positive, got what ${env:TIMEOUT} resolves to",
+                "size must be positive, got what a placeholder resolves to",
+                "elements[1].name must be set, got what ${NAME} resolves to");
+    }
+
+    @Test
+    void anObjectNamedByAPlaceholderIsRefusedWithoutItsName() {
+        Component settings = new Component(ObjectRef.of("hunter2", String.class), null, null);
+
+        assertThat(SettingsConstraints.unusableObjects(settings, Map.of("/ref", "${env:NAME}"), ObjectRegistry.of(Map.of("text", ""))))
+                .containsExactly("ref: what ${env:NAME} resolves to is not an object it can name, which are [text]");
+    }
+
     private static Outer.OuterBuilder valid() {
         return Outer.builder().timeout(Duration.ofSeconds(1)).password("secret");
     }

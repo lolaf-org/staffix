@@ -85,7 +85,7 @@ class TestComponentsSettingsValidator {
     @ParameterizedTest
     @MethodSource
     void refusedSettings(BoundedSettings settings, String message) {
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings), OBJECTS))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings), List.of(), OBJECTS))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': " + message);
     }
@@ -93,20 +93,20 @@ class TestComponentsSettingsValidator {
     @Test
     void acceptsBoundsAndUnsetSettings() {
         assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().port(65535).delay(Duration.ZERO).tablePrefix("").build(), valid().port(0).build()), OBJECTS))
+                valid().port(65535).delay(Duration.ZERO).tablePrefix("").build(), valid().port(0).build()), List.of(), OBJECTS))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void aRefusedSecretIsNotShown() {
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(valid().token("not a token").build()), OBJECTS))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(valid().token("not a token").build()), List.of(), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': token must match \\w+");
     }
 
     @Test
     void namesEveryInvalidSettingOfEveryComponent() {
         assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().threads(0).port(-1).build(), MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build()), OBJECTS))
+                valid().threads(0).port(-1).build(), MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build()), List.of(), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': threads must be positive, got 0; "
                         + "BoundedSettings 'bounded': port must not be negative, got -1; "
                         + "MemoryMessageStoreSettings 'default': maxEntriesInMemory must not be negative, got -1");
@@ -117,7 +117,7 @@ class TestComponentsSettingsValidator {
         ObjectRef<Clock> clock = ObjectRef.of("clock", Clock.class);
 
         assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().clock(clock).clocks(List.of(clock)).wrapped(valid().clock(clock).build()).build()), OBJECTS))
+                valid().clock(clock).clocks(List.of(clock)).wrapped(valid().clock(clock).build()).build()), List.of(), OBJECTS))
                 .doesNotThrowAnyException();
     }
 
@@ -128,7 +128,7 @@ class TestComponentsSettingsValidator {
         BoundedSettings settings = valid().clocks(List.of(clock, unknown)).wrapped(valid().clock(unknown).build()).build();
         String missing = "No object is registered as 'unknown', the Clock ones are [clock]";
 
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings), OBJECTS))
+        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(settings), List.of(), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': wrapped.clock: " + missing
                         + "; BoundedSettings 'bounded': clocks[1]: " + missing);
     }
@@ -136,7 +136,7 @@ class TestComponentsSettingsValidator {
     @Test
     void anObjectOfAnotherTypeIsRefused() {
         assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().clock(ObjectRef.of("clock", Clock.class)).build()), ObjectRegistry.of(Map.of("clock", "noon"))))
+                valid().clock(ObjectRef.of("clock", Clock.class)).build()), List.of(), ObjectRegistry.of(Map.of("clock", "noon"))))
                 .hasMessageContaining("clock: 'clock' is a java.lang.String, not a java.time.Clock");
     }
 

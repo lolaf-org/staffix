@@ -105,7 +105,7 @@ final class ComponentChanges {
     List<FixSessionSettings> add(String storeInstanceId, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         ComponentsStore store = store(storeInstanceId);
         ComponentRegistry<?, ?> registry = registryOf(definition);
-        ComponentsSettingsValidator.validate(List.of(definition.getSettings()), objects);
+        ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
         if (registry.find(definition).isPresent()) {
             throw new IllegalStateException("The engine already has " + describe(registry, definition));
         }
@@ -149,7 +149,7 @@ final class ComponentChanges {
      */
     Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, boolean runsSessions, Collection<FixSessionSettings> sessions) {
         ComponentRegistry<?, ?> registry = registryOf(definition);
-        ComponentsSettingsValidator.validate(List.of(definition.getSettings()), objects);
+        ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
         return replace(registry, definition, acceptMessagesLoss, runsSessions, sessions);
     }
 

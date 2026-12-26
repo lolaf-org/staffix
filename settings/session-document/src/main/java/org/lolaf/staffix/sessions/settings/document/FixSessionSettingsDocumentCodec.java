@@ -70,9 +70,18 @@ public final class FixSessionSettingsDocumentCodec {
      * @throws IllegalStateException if a placeholder cannot be resolved or the document does not bind
      */
     public ReadDocument read(JsonNode tree, String source) {
+        return read(tree, Map.of(), source);
+    }
+
+    /**
+     * As {@link #read(JsonNode, String)}, for a document replacing another.
+     *
+     * @param heldValues what {@link DocumentPlaceholders#heldValues} found, used as they are
+     */
+    public ReadDocument read(JsonNode tree, Map<String, JsonNode> heldValues, String source) {
         JsonNode unresolved = FixSessionSettingsDocumentUpgrader.upgrade(tree, source);
         try {
-            return new ReadDocument(unresolved, mapper.treeToValue(DocumentPlaceholderResolver.resolve(unresolved, resolvers, source), FixSessionSettingsDocument.class));
+            return new ReadDocument(unresolved, mapper.treeToValue(DocumentPlaceholderResolver.resolve(unresolved, resolvers, heldValues, source), FixSessionSettingsDocument.class));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Unable to read the FIX session settings of " + source, e);
         }

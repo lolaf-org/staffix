@@ -135,8 +135,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 .flatMap(store -> store.load().stream().map(definition -> new StoredComponent(definition, store.getInstanceId())))
                 .collect(Collectors.toList());
         requireChangeableKinds(declared);
-        ComponentsSettingsValidator.validate(componentsSettings(declared.stream().map(StoredComponent::getSettings)
-                .collect(Collectors.toList())), objects);
+        ComponentsSettingsValidator.validate(componentsSettings(List.of()), declared, objects);
         ComponentsSettingsValidator.validateObjects(settingsOfFixedComponents(fixEngineBuilder), objects);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());

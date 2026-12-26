@@ -43,6 +43,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -124,7 +125,7 @@ public class FileComponentsStore implements ComponentsStore {
         }
         JsonNode parsed = parse(document, file);
         try {
-            return new ComponentFile(documents.toSettings(parsed, file.toString()), document, file);
+            return new ComponentFile(documents.toSettings(parsed, file.toString()), document, ComponentDocuments.getPlaceholders(parsed), file);
         } catch (IllegalStateException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
         }
@@ -160,7 +161,7 @@ public class FileComponentsStore implements ComponentsStore {
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);
         }
-        ComponentFile saved = new ComponentFile(component.getSettings(), document, file);
+        ComponentFile saved = new ComponentFile(component.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file)), file);
         replaced.ifPresentOrElse(other -> components.set(components.indexOf(other), saved), () -> components.add(saved));
         return saved;
     }
@@ -239,6 +240,7 @@ public class FileComponentsStore implements ComponentsStore {
 
         InstanceProvider<?> settings;
         String content;
+        Map<String, String> placeholders;
         Path file;
 
         @Override

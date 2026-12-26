@@ -93,8 +93,7 @@ public final class ComponentDocuments {
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
     public InstanceProvider<?> toSettings(JsonNode document, String source) {
-        return (InstanceProvider<?>) new SettingsBinder(types, resolvers, source)
-                .bindComponent(ComponentDocumentUpgrader.upgrade(document, source), null, Set.of(SCHEMA_VERSION, TYPE), "");
+        return toSettings(ComponentDocumentUpgrader.upgrade(document, source), Map.of(), source);
     }
 
     /**
@@ -109,8 +108,14 @@ public final class ComponentDocuments {
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
     public InstanceProvider<?> toSettings(JsonNode document, JsonNode stored, InstanceProvider<?> storedSettings, String source) {
-        return toSettings(new PlaceholdersKeeper(types, source).withHeldValues(ComponentDocumentUpgrader.upgrade(document, source),
+        JsonNode upgraded = ComponentDocumentUpgrader.upgrade(document, source);
+        return toSettings(upgraded, new PlaceholdersKeeper(types, source).heldValues(upgraded,
                 ComponentDocumentUpgrader.upgrade(stored, "the document stored for " + source), storedSettings), source);
+    }
+
+    private InstanceProvider<?> toSettings(JsonNode upgraded, Map<String, JsonNode> heldValues, String source) {
+        return (InstanceProvider<?>) new SettingsBinder(types, resolvers, heldValues, source)
+                .bindComponent(upgraded, null, Set.of(SCHEMA_VERSION, TYPE), "");
     }
 
     /**

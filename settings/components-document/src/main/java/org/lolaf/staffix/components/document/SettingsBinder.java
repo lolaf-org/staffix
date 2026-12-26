@@ -62,6 +62,10 @@ final class SettingsBinder {
     private final ComponentTypes types;
     private final ConfigValueResolverChain resolvers;
     /**
+     * By path, those of the placeholders not to resolve.
+     */
+    private final Map<String, JsonNode> heldValues;
+    /**
      * The document's name, for the errors.
      */
     private final String source;
@@ -126,7 +130,7 @@ final class SettingsBinder {
     private @Nullable Object convert(JsonNode value, Type type, Optional<JsonNode> schema, String path) {
         Class<?> raw = SettingType.raw(type);
         if (SettingType.isScalar(raw)) {
-            return scalar(value, raw, path);
+            return scalar(value, resolveUnlessHeld(value, path), raw, path);
         }
         if (SettingType.isReference(raw)) {
             return reference(value, SettingType.raw(SettingType.argument(type, 0)), path);
@@ -164,7 +168,8 @@ final class SettingsBinder {
         Map<Object, Object> entries = new LinkedHashMap<>();
         value.fields().forEachRemaining(entry -> {
             String entryPath = path + "." + entry.getKey();
-            entries.put(scalar(TextNode.valueOf(entry.getKey()), keyType, entryPath),
+            JsonNode key = TextNode.valueOf(entry.getKey());
+            entries.put(scalar(key, resolve(key, entryPath), keyType, entryPath),
                     convert(entry.getValue(), SettingType.argument(type, 1), schema, entryPath));
         });
         return entries;
@@ -173,8 +178,7 @@ final class SettingsBinder {
     /**
      * The error shows the value as written, never what a placeholder stands for, which may be a secret.
      */
-    private Object scalar(JsonNode value, Class<?> type, String path) {
-        JsonNode resolved = value.isTextual() ? TextNode.valueOf(resolvers.resolve(value.textValue(), source + " at " + path)) : value;
+    private Object scalar(JsonNode value, JsonNode resolved, Class<?> type, String path) {
         boolean mustBeText = type == Duration.class || type == LocalTime.class;
         try {
             Object converted = !resolved.isValueNode() || mustBeText && !resolved.isTextual() ? null : SCALARS.convertValue(resolved, type);
@@ -185,6 +189,15 @@ final class SettingsBinder {
             // reported below, as Jackson's message shows the resolved value
         }
         throw refused(path, "expected " + expected(type) + ", got " + value);
+    }
+
+    private JsonNode resolveUnlessHeld(JsonNode value, String path) {
+        JsonNode held = heldValues.get(path);
+        return held == null ? resolve(value, path) : held;
+    }
+
+    private JsonNode resolve(JsonNode value, String path) {
+        return value.isTextual() ? TextNode.valueOf(resolvers.resolve(value.textValue(), source + " at " + path)) : value;
     }
 
     private static String expected(Class<?> type) {
@@ -198,8 +211,8 @@ final class SettingsBinder {
      * The object is looked up by the engine, before it creates the component.
      */
     private ObjectRef<?> reference(JsonNode value, Class<?> type, String path) {
-        String name = value.isTextual() ? resolvers.resolve(value.textValue(), source + " at " + path) : "";
-        if (name.isBlank()) {
+        String name = resolveUnlessHeld(value, path).textValue();
+        if (name == null || name.isBlank()) {
             throw refused(path, "expected the name of a " + type.getSimpleName() + " registered on the engine, got " + value);
         }
         return ObjectRef.of(name, type);

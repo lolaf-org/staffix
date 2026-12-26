@@ -40,48 +40,53 @@ import java.util.Map;
 final class DocumentPlaceholderResolver {
 
     /**
-     * @param raw   the file as parsed, which is not modified
-     * @param chain the resolvers to ask
-     * @param file  named in the failure message when a placeholder cannot be resolved
+     * @param raw        the file as parsed, which is not modified
+     * @param chain      the resolvers to ask
+     * @param heldValues by path, those of the placeholders not to resolve
+     * @param file       named in the failure message when a placeholder cannot be resolved
      * @return a copy with every placeholder replaced
      */
-    static JsonNode resolve(JsonNode raw, ConfigValueResolverChain chain, String file) {
+    static JsonNode resolve(JsonNode raw, ConfigValueResolverChain chain, Map<String, JsonNode> heldValues, String file) {
         JsonNode resolved = raw.deepCopy();
-        resolveInto(resolved, chain, file, "");
+        resolveInto(resolved, chain, heldValues, file, "");
         return resolved;
     }
 
-    private static void resolveInto(JsonNode node, ConfigValueResolverChain chain, String file, String path) {
+    private static void resolveInto(JsonNode node, ConfigValueResolverChain chain, Map<String, JsonNode> heldValues, String file, String path) {
         if (node instanceof ObjectNode) {
             ObjectNode object = (ObjectNode) node;
             for (Iterator<Map.Entry<String, JsonNode>> fields = object.fields(); fields.hasNext(); ) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 String childPath = path.isEmpty() ? field.getKey() : path + "." + field.getKey();
-                JsonNode replacement = resolvedScalar(field.getValue(), chain, file, childPath);
+                JsonNode replacement = resolvedScalar(field.getValue(), chain, heldValues, file, childPath);
                 if (replacement != null) {
                     field.setValue(replacement);
                 } else {
-                    resolveInto(field.getValue(), chain, file, childPath);
+                    resolveInto(field.getValue(), chain, heldValues, file, childPath);
                 }
             }
         } else if (node instanceof ArrayNode) {
             ArrayNode array = (ArrayNode) node;
             for (int i = 0; i < array.size(); i++) {
                 String childPath = path + "[" + i + "]";
-                JsonNode replacement = resolvedScalar(array.get(i), chain, file, childPath);
+                JsonNode replacement = resolvedScalar(array.get(i), chain, heldValues, file, childPath);
                 if (replacement != null) {
                     array.set(i, replacement);
                 } else {
-                    resolveInto(array.get(i), chain, file, childPath);
+                    resolveInto(array.get(i), chain, heldValues, file, childPath);
                 }
             }
         }
     }
 
-    private static JsonNode resolvedScalar(JsonNode node, ConfigValueResolverChain chain, String file,
+    private static JsonNode resolvedScalar(JsonNode node, ConfigValueResolverChain chain, Map<String, JsonNode> heldValues, String file,
                                            String path) {
         if (!node.isTextual() || !ConfigValueResolverChain.holdsPlaceholder(node.textValue())) {
             return null;
+        }
+        JsonNode held = heldValues.get(path);
+        if (held != null) {
+            return held;
         }
         return TextNode.valueOf(chain.resolve(node.textValue(), file + " at " + path));
     }
