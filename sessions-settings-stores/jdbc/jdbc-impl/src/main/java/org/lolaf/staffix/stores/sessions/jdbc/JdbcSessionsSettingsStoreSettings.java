@@ -20,6 +20,8 @@ import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
@@ -44,9 +46,10 @@ public class JdbcSessionsSettingsStoreSettings implements FixSessionsSettingsSto
 
     /**
      * Where the {@code fix_sessions_settings} table lives; pooled, since every change is one statement on its own
-     * connection.
+     * connection. Required.
      */
-    private final DataSource dataSource;
+    @NotNull
+    private final ObjectRef<DataSource> dataSource;
 
     /**
      * Table name prefix, letters, digits and underscores only; the table is then {@code <prefix>_fix_sessions_settings}.

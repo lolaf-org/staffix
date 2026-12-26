@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.sessions.jdbc.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsSettingsStoreSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.SpringConfigValueResolvers;
@@ -59,7 +60,7 @@ public class JdbcSessionsSettingsStoreContributor implements FixSessionsSettings
         }
         JdbcSessionsSettingsStoreSettings.JdbcSessionsSettingsStoreSettingsBuilder builder = JdbcSessionsSettingsStoreSettings.builder()
                 .instanceId(mapKey)
-                .dataSource(ctx.getBean(ip.getDataSourceBean(), DataSource.class))
+                .dataSource(ObjectRef.of(ip.getDataSourceBean(), DataSource.class))
                 .configValueResolvers(SpringConfigValueResolvers.of(ctx, environment, ip.getConfigValueResolverBeans()));
         if (ip.getTablePrefix() != null) {
             builder.tablePrefix(ip.getTablePrefix());

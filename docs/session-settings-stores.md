@@ -52,15 +52,21 @@ side of the same id.
 The sessions are declared in Java and held in memory:
 
 ```java
-MemorySessionsSettingsStoreSettings.builder()
-        .instanceId("ACCEPTOR")
-        .fixSessionSetting(session1)
-        .fixSessionSetting(session2)
-        .defaultFixSessionSettings((declared, builder) -> builder.fixMessageStoreInstanceId("ACCEPTOR"))
-        .build();
+ObjectRef<FixSessionSettingsDefaults> acceptorDefaults = ObjectRef.of("acceptor-defaults", FixSessionSettingsDefaults.class);
+
+FixEngineBuilder.builder()
+        .registerObject(acceptorDefaults, (declared, builder) -> builder.fixMessageStoreInstanceId("ACCEPTOR"))
+        .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
+                .instanceId("ACCEPTOR")
+                .fixSessionSetting(session1)
+                .fixSessionSetting(session2)
+                .defaultFixSessionSettings(acceptorDefaults)
+                .build())
+        // …
 ```
 
-`defaultFixSessionSettings` is applied to every session, the declared ones and any added at runtime. It receives the
+`defaultFixSessionSettings` is optional, and [names](getting-started.md#objects-of-your-application) a function applied
+to every session, the declared ones and any added at runtime. It receives the
 session as declared and a builder already loaded with it, so it can check a field before setting it. On a map field
 the last write wins, so a default written there replaces the session's own entry unless the function checks first.
 
@@ -227,12 +233,16 @@ system-property and environment resolvers and before Spring's own `Environment`.
 
 ## The JDBC store
 
-The sessions are rows of a `fix_sessions_settings` table, reached through a `DataSource` you supply:
+The sessions are rows of a `fix_sessions_settings` table, reached through a `DataSource` you
+[register on the engine](getting-started.md#objects-of-your-application):
 
 ```java
+ObjectRef<DataSource> sessionsDb = ObjectRef.of("sessions-db", DataSource.class)
+        .forComponents(JdbcSessionsSettingsStoreSettings.class);
+
 JdbcSessionsSettingsStoreSettings.builder()
         .instanceId("ACCEPTOR")
-        .dataSource(dataSource)
+        .dataSource(sessionsDb)
         .tablePrefix("gateway") // optional: the table is then gateway_fix_sessions_settings
         .build();
 ```

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.sessions.jdbc.spring;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.stores.sessions.jdbc.JdbcSessionsSettingsStoreSettings;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -45,7 +46,7 @@ class TestJdbcSessionsSettingsStoreAutoConfiguration {
                             contribute(context.getBean(JdbcSessionsSettingsStoreContributor.class));
 
                     assertThat(settings.getInstanceId()).isEqualTo("MAIN");
-                    assertThat(settings.getDataSource()).isSameAs(dataSource);
+                    assertThat(settings.getDataSource()).isEqualTo(ObjectRef.of("dataSource", DataSource.class));
                     assertThat(settings.getTablePrefix()).isEqualTo("desk");
                 });
     }

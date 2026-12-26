@@ -137,6 +137,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         requireChangeableKinds(declared);
         ComponentsSettingsValidator.validate(componentsSettings(declared.stream().map(StoredComponent::getSettings)
                 .collect(Collectors.toList())), objects);
+        ComponentsSettingsValidator.validateObjects(settingsOfFixedComponents(fixEngineBuilder), objects);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
         if (fixApplicationFactories.isEmpty()) {
@@ -176,6 +177,14 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.active = fixEngineBuilder.getHighAvailability() == null;
         this.initiators = new ConcurrentHashMap<>();
         this.acceptors = new ConcurrentHashMap<>();
+    }
+
+    private static List<InstanceProvider<?>> settingsOfFixedComponents(FixEngineBuilder builder) {
+        List<InstanceProvider<?>> settings = new ArrayList<>(builder.getComponentsStores());
+        settings.addAll(builder.getFixApplicationFactories());
+        settings.addAll(builder.getFixSessionsSettingsStores());
+        Stream.of(builder.getAdminApiExporter(), builder.getHighAvailability()).filter(Objects::nonNull).forEach(settings::add);
+        return settings;
     }
 
     private static void requireChangeableKinds(List<StoredComponent> declared) {

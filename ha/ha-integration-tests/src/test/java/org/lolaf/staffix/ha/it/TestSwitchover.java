@@ -21,6 +21,8 @@ import java.sql.SQLException;
 import java.sql.ResultSet;
 import java.sql.Connection;
 import javax.sql.DataSource;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
@@ -122,6 +124,7 @@ class TestSwitchover {
     private boolean asyncPipeline;
     private SettingsStorage settingsStorage;
     private Map<String, Duration> timeoutPerNode;
+    private static final ObjectRef<DataSource> SETTINGS_DATABASE = ObjectRef.of("settings-database", DataSource.class);
     private HikariDataSource settingsDataSource;
     private Duration switchoverTimeout = Duration.ofSeconds(30);
     private Duration followerStallTimeout = Duration.ofSeconds(10);
@@ -259,6 +262,7 @@ class TestSwitchover {
                 .instanceId(engineIdOf(nodeId))
                 .clearFixSessionsSettingsStores()
                 .fixSessionsSettingsStore(settingsStoreOf(nodeId, settings))
+                .objectRegistry(settingsObjects())
                 .highAvailability(ReplicationHaSettings.builder()
                         .sessionSettingsReplicated(sessionSettingsReplicated)
                         .nodeId(nodeId)
@@ -290,9 +294,8 @@ class TestSwitchover {
     }
 
     private FixSessionsSettingsStoreSettings settingsStoreOf(String nodeId, FixSessionSettings... settings) {
-        if (settingsStorage == SettingsStorage.JDBC_ROWS_PER_NODE || settingsStorage == SettingsStorage.JDBC_SHARED_ROWS
-                || settingsStorage == SettingsStorage.JDBC_SAME_ENGINE_ID) {
-            return seeded(engineIdOf(nodeId), JdbcSessionsSettingsStoreSettings.builder().dataSource(settingsDataSource())
+        if (usesSettingsDatabase()) {
+            return seeded(engineIdOf(nodeId), JdbcSessionsSettingsStoreSettings.builder().dataSource(SETTINGS_DATABASE)
                     .engineIdOverride(settingsStorage == SettingsStorage.JDBC_SHARED_ROWS ? "pair" : null).build(), settings);
         }
         if (!fileSettingsStores) {
@@ -307,7 +310,7 @@ class TestSwitchover {
     }
 
     private FixSessionsSettingsStoreSettings seeded(String nodeId, FixSessionsSettingsStoreSettings storeSettings, FixSessionSettings... settings) {
-        FixSessionsSettingsStore seeding = storeSettings.instance();
+        FixSessionsSettingsStore seeding = storeSettings.instance(settingsObjects());
         seeding.bind(nodeId);
         seeding.start();
         for (FixSessionSettings session : settings) {
@@ -317,6 +320,15 @@ class TestSwitchover {
         }
         seeding.stop(Deadline.of(Duration.ofSeconds(5)));
         return storeSettings;
+    }
+
+    private ObjectRegistry settingsObjects() {
+        return usesSettingsDatabase() ? ObjectRegistry.of(Map.of(SETTINGS_DATABASE.getName(), settingsDataSource())) : ObjectRegistry.empty();
+    }
+
+    private boolean usesSettingsDatabase() {
+        return settingsStorage == SettingsStorage.JDBC_ROWS_PER_NODE || settingsStorage == SettingsStorage.JDBC_SHARED_ROWS
+                || settingsStorage == SettingsStorage.JDBC_SAME_ENGINE_ID;
     }
 
     private DataSource settingsDataSource() {

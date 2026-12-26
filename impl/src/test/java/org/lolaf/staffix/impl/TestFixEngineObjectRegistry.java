@@ -28,6 +28,7 @@ import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
+import org.lolaf.staffix.stores.sessions.memory.FixSessionSettingsDefaults;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 
@@ -79,6 +80,18 @@ class TestFixEngineObjectRegistry {
 
         assertThatThrownBy(builder::instance).hasStackTraceContaining("MemoryMessageStoreSettings 'default': messageFilter: 'filter' is registered for "
                 + "FixAlertsPublisherSettings, TestingFixMessagesStoreSettings, not for MemoryMessageStoreSettings, which can name [usable]");
+    }
+
+    @Test
+    void anObjectForOtherComponentsIsRefusedToTheOnesSetWhenTheEngineIsBuiltToo() {
+        ObjectRef<FixSessionSettingsDefaults> defaults = ObjectRef.of("defaults", FixSessionSettingsDefaults.class);
+        FixEngineBuilder builder = engine(new PublisherSettings()).registerObject(PREFIX, "registered")
+                .registerObject(defaults.forComponents(FixMessagesStoreSettings.class), FixSessionSettingsDefaults.NONE)
+                .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().instanceId("other").defaultFixSessionSettings(defaults).build())
+                .build();
+
+        assertThatThrownBy(builder::instance).hasStackTraceContaining("MemorySessionsSettingsStoreSettings 'other': defaultFixSessionSettings: "
+                + "'defaults' is registered for FixMessagesStoreSettings, not for MemorySessionsSettingsStoreSettings, which can name []");
     }
 
     @Test

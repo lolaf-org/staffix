@@ -71,14 +71,14 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     /**
      * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only
      */
-    protected JdbcFixSessionsSettingsStore(JdbcSessionsSettingsStoreSettings settings) {
+    protected JdbcFixSessionsSettingsStore(JdbcSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
         if (!TABLE_PREFIX.matcher(settings.getTablePrefix()).matches()) {
             throw new IllegalArgumentException("The table prefix is written into the SQL statements as it is, so it may only "
                     + "hold letters, digits and underscores: '" + settings.getTablePrefix() + "'");
         }
         this.instanceId = settings.getInstanceId();
         this.engineIdOverride = settings.getEngineIdOverride();
-        this.dataSource = Objects.requireNonNull(settings.getDataSource(), "dataSource");
+        this.dataSource = objects.get(Objects.requireNonNull(settings.getDataSource(), "dataSource"));
         this.configValueResolvers = settings.getConfigValueResolvers();
         this.codec = new FixSessionSettingsDocumentCodec(mapper, configValueResolvers);
         this.tableName = settings.getTablePrefix().isEmpty()
@@ -306,7 +306,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
         @Override
         public FixSessionsSettingsStore newInstance(JdbcSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
-            return new JdbcFixSessionsSettingsStore(settings);
+            return new JdbcFixSessionsSettingsStore(settings, objects);
         }
 
         @Override

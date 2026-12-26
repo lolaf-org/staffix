@@ -22,6 +22,7 @@ import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,8 +37,23 @@ class ComponentsSettingsValidator {
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
     static void validate(Collection<? extends InstanceProvider<?>> componentsSettings, ObjectRegistry objects) {
+        requireNoneRefused(componentsSettings, settings -> Stream.concat(SettingsConstraints.violations(settings).stream(),
+                SettingsConstraints.unusableObjects(settings, objects).stream()));
+    }
+
+    /**
+     * Only checks the objects named, for components that may hold sessions' settings: these are checked on their own, once
+     * they have their defaults.
+     *
+     * @throws IllegalArgumentException naming every setting that is refused, not only the first
+     */
+    static void validateObjects(Collection<? extends InstanceProvider<?>> componentsSettings, ObjectRegistry objects) {
+        requireNoneRefused(componentsSettings, settings -> SettingsConstraints.unusableObjects(settings, objects).stream());
+    }
+
+    private static void requireNoneRefused(Collection<? extends InstanceProvider<?>> componentsSettings, Function<InstanceProvider<?>, Stream<String>> refusals) {
         List<String> refused = componentsSettings.stream()
-                .flatMap(settings -> Stream.concat(SettingsConstraints.violations(settings).stream(), SettingsConstraints.unusableObjects(settings, objects).stream())
+                .flatMap(settings -> refusals.apply(settings)
                         .map(reason -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + reason))
                 .collect(Collectors.toList());
         if (!refused.isEmpty()) {

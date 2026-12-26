@@ -19,6 +19,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -27,6 +28,7 @@ import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.stores.sessions.testkit.AbstractPersistentSettingsStorePlaceholdersTest;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
+import javax.sql.DataSource;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -56,6 +58,8 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
     private static final String PLACEHOLDER_PROPERTY = "staffix.test.jdbc.settings.timeout";
     private static final String EXPRESSION = "${sysprop:" + PLACEHOLDER_PROPERTY + "}";
     private static final String TIMEOUT_POINTER = "/logInOrOutResponseTimeout";
+
+    private static final ObjectRef<DataSource> DATA_SOURCE = ObjectRef.of("sessions", DataSource.class);
 
     private HikariDataSource dataSource;
 
@@ -114,8 +118,8 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
         JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(storeInstanceId)
-                        .dataSource(dataSource)
-                        .build(), ObjectRegistry.empty());
+                        .dataSource(DATA_SOURCE)
+                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource)));
         store.bind(engineId);
         return store;
     }
@@ -219,9 +223,9 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
         JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(STORE)
-                        .dataSource(dataSource)
+                        .dataSource(DATA_SOURCE)
                         .engineIdOverride(engineIdOverride)
-                        .build(), ObjectRegistry.empty());
+                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource)));
         store.bind(engineId);
         return store;
     }
@@ -405,9 +409,9 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
     void tablePrefixThatIsNotAnIdentifierIsRefused() {
         assertThatThrownBy(() -> new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
-                        .dataSource(dataSource)
+                        .dataSource(DATA_SOURCE)
                         .tablePrefix("x; drop table y")
-                        .build(), ObjectRegistry.empty()))
+                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

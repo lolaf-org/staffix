@@ -15,9 +15,12 @@
  */
 package org.lolaf.staffix.stores.sessions.memory.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsSettingsStoreSettingsContributor;
+import org.lolaf.staffix.stores.sessions.memory.FixSessionSettingsDefaults;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 
 import java.util.Map;
 
@@ -27,10 +30,14 @@ import java.util.Map;
  */
 public class MemorySessionsSettingsStoreContributor implements FixSessionsSettingsStoreSettingsContributor {
 
-    private final MemorySessionsSettingsStoreProps props;
+    private static final String PREFIX = "staffix.sessions-settings-stores-memory.instances.";
 
-    public MemorySessionsSettingsStoreContributor(MemorySessionsSettingsStoreProps props) {
+    private final MemorySessionsSettingsStoreProps props;
+    private final ConfigurableListableBeanFactory beans;
+
+    public MemorySessionsSettingsStoreContributor(MemorySessionsSettingsStoreProps props, ConfigurableListableBeanFactory beans) {
         this.props = props;
+        this.beans = beans;
     }
 
     @Override
@@ -39,14 +46,15 @@ public class MemorySessionsSettingsStoreContributor implements FixSessionsSettin
             MemorySessionsSettingsStoreSettings.MemorySessionsSettingsStoreSettingsBuilder builder =
                     MemorySessionsSettingsStoreSettings.builder().instanceId(mapKey);
             if (ip.getDefaults() != null) {
-                builder.defaultFixSessionSettings(
-                        (existing, b) -> FixSessionSettingsMapper.applyTo(ip.getDefaults(), b));
+                String beanName = PREFIX + mapKey + ".defaults";
+                beans.registerSingleton(beanName, new DeclaredSessionDefaults(ip.getDefaults()));
+                builder.defaultFixSessionSettings(ObjectRef.of(beanName, FixSessionSettingsDefaults.class));
             }
             for (FixSessionSettingsProps s : ip.getSessions()) {
                 builder.fixSessionSetting(FixSessionSettingsMapper.toSettings(s));
             }
             if (registry.putIfAbsent(mapKey, builder.build()) != null) {
-                throw new IllegalStateException("staffix.sessions-settings-stores-memory.instances." + mapKey
+                throw new IllegalStateException(PREFIX + mapKey
                         + " collides with another sessions-settings-store contributor for the same key");
             }
         });
