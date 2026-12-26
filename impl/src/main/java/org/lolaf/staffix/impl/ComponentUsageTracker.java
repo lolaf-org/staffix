@@ -18,28 +18,29 @@ package org.lolaf.staffix.impl;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
-import java.util.Collections;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.stream.Collectors;
 
 /**
  * What uses the engine's components now, which the settings of the sessions do not tell: a live session keeps the
  * components of its old settings until it moves to the new ones, and a follower those it opened a store with.
+ * Components are compared by identity, as one may equal the one replacing it.
  */
 public final class ComponentUsageTracker {
 
     private final Set<Hold> holds;
-    private final Set<Object> retired;
+    private final List<WeakReference<Object>> retired;
     private final Map<Object, Runnable> onceUnused;
 
     ComponentUsageTracker() {
         this.holds = new HashSet<>();
-        this.retired = Collections.newSetFromMap(new WeakHashMap<>());
+        this.retired = new ArrayList<>();
         this.onceUnused = new IdentityHashMap<>();
     }
 
@@ -59,14 +60,15 @@ public final class ComponentUsageTracker {
     synchronized List<String> retire(Object component) {
         List<String> users = usersOf(component);
         if (users.isEmpty()) {
-            retired.add(component);
+            retired.removeIf(old -> old.get() == null);
+            retired.add(new WeakReference<>(component));
         }
         return users;
     }
 
     synchronized List<String> usersOf(Object component) {
         return holds.stream()
-                .filter(hold -> hold.components.contains(component))
+                .filter(hold -> hold.components.stream().anyMatch(held -> held == component))
                 .map(hold -> hold.user)
                 .distinct()
                 .sorted()
@@ -74,7 +76,11 @@ public final class ComponentUsageTracker {
     }
 
     synchronized void cancelRetirement(Object component) {
-        retired.remove(component);
+        retired.removeIf(old -> old.get() == component);
+    }
+
+    private boolean isRetired(Object component) {
+        return retired.stream().anyMatch(old -> old.get() == component);
     }
 
     /**
@@ -102,7 +108,7 @@ public final class ComponentUsageTracker {
     }
 
     private synchronized void acquire(Hold hold) {
-        if (hold.components.stream().anyMatch(retired::contains)) {
+        if (hold.components.stream().anyMatch(this::isRetired)) {
             throw new IllegalStateException(hold.user + " uses a component that was just removed from the engine");
         }
         holds.add(hold);

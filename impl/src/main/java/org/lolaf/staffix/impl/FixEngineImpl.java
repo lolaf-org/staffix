@@ -16,6 +16,7 @@
 package org.lolaf.staffix.impl;
 
 import lombok.Getter;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
@@ -93,7 +94,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
      * The engine contexts handed to the engine's components, whose meters {@link #getEngineMeters()} lists.
      */
     private final CopyOnWriteArrayList<FixEngineMonitoringContext> engineMonitoringContexts;
-    private final Map<String, ProbesImpl> componentProbes;
+    private final Map<String, ComponentProbes> componentProbes;
     private final List<FixApplicationFactory> fixApplicationFactories;
     @Getter
     private final FixEngineBuilder fixEngineBuilder;
@@ -763,6 +764,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         synchronized (settingsChangesLock) {
             requireStartedToChangeComponents();
             toMove = componentChanges.add(componentsStoreInstanceId, component, allFixSessionsSettings());
+            componentProbes.values().stream().filter(probes -> probes.isPublishedTo(component)).forEach(this::republish);
         }
         Set<String> failed = sessionsFailing(toMove, this::refreshSessionComponents);
         fixEngineHa.onComponentAdded();
@@ -782,6 +784,19 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             failed.addAll(sessionsFailing(replacement.getSessions(), this::restartOnPendingSettings));
         }
         requireNoneFailed(failed);
+    }
+
+    /**
+     * Registered anew, so that an alert raised before the engine had the publisher is raised to it.
+     */
+    private void republish(ComponentProbes component) {
+        probesManager.unregister(component.getProbes());
+        register(component);
+    }
+
+    private void register(ComponentProbes component) {
+        probesManager.register(component.getProbes(), findMatchAmongstAlertsPublishers(component.getAlertsPublisherInstanceId()),
+                component.getActive());
     }
 
     private void refreshSessionComponents(FixSessionSettings settings) {
@@ -907,7 +922,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public List<ProbeScope> getComponentProbeScopes() {
         return componentProbes.values().stream()
-                .map(ProbesImpl::getScope)
+                .map(component -> component.getProbes().getScope())
                 .sorted(Comparator.comparing(ProbeScope::getName))
                 .collect(Collectors.toUnmodifiableList());
     }
@@ -918,9 +933,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
      */
     private Probes probesOf(ProbeScope scope) {
         if (ComponentProbeScope.isComponent(scope)) {
-            ProbesImpl probes = componentProbes.get(scope.getName());
-            if (probes != null) {
-                return probes;
+            ComponentProbes component = componentProbes.get(scope.getName());
+            if (component != null) {
+                return component.getProbes();
             }
         } else if (FixSessionProbeScope.isSession(scope)) {
             for (FixSession session : getManagedFixSessions()) {
@@ -1122,6 +1137,19 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         }
     }
 
+    @Value
+    private static class ComponentProbes {
+
+        ProbesImpl probes;
+        String alertsPublisherInstanceId;
+        BooleanSupplier active;
+
+        private boolean isPublishedTo(ComponentDefinition component) {
+            return component.getSettings() instanceof FixAlertsPublisherSettings
+                    && component.getSettings().getInstanceId().equals(alertsPublisherInstanceId);
+        }
+    }
+
     private final class HaEngineAccess implements FixEngineHa.EngineAccess {
 
         @Override
@@ -1207,11 +1235,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         @Override
         public Probes probes(String component, String alertsPublisherInstanceId, BooleanSupplier componentActive) {
             return componentProbes.computeIfAbsent(component, name -> {
-                ProbesImpl probes = new ProbesImpl(ComponentProbeScope.of(name));
-                probesManager.register(probes, findMatchAmongstAlertsPublishers(alertsPublisherInstanceId), componentActive);
+                ComponentProbes probes = new ComponentProbes(new ProbesImpl(ComponentProbeScope.of(name)), alertsPublisherInstanceId, componentActive);
+                register(probes);
                 fixAlertsPublishers.addEngineChoice("component " + name, ComponentRegistry.named(alertsPublisherInstanceId));
                 return probes;
-            });
+            }).getProbes();
         }
 
         @Override

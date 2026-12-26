@@ -136,7 +136,11 @@ final class ComponentChanges {
             checkOnceStarted.run();
             return store.save(definition);
         } catch (RuntimeException notSaved) {
-            ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
+            try {
+                ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
+            } catch (RuntimeException notStopped) {
+                notSaved.addSuppressed(notStopped);
+            }
             throw notSaved;
         }
     }

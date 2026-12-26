@@ -422,6 +422,16 @@ class TestFixEngineComponentsChanges {
     }
 
     @Test
+    void whyAComponentIsRefusedIsToldEvenWhenItFailsToStop() {
+        doThrow(new IllegalStateException("read only")).when(changes).save(any());
+
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(store("second").toBuilder().onStop(() -> {
+            throw new IllegalStateException("still busy");
+        }).build()))).hasMessage("read only").satisfies(refusal -> assertThat(refusal.getSuppressed())
+                .singleElement().extracting(Throwable::getMessage).isEqualTo("still busy"));
+    }
+
+    @Test
     void onlyAComponentTheEngineHasIsReplaced() {
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second")), false, false))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("The engine has no messages-store 'second'");

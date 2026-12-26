@@ -492,6 +492,26 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     @Test
+    void theHighAvailabilityAlertsReachThePublisherItNamesOnceAdded() {
+        withHighAvailability();
+        setupInitiatorSessionSettings(b -> b.fixAlertsPublisherInstanceId("alerts").build());
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        ProbeScope haScope = ComponentProbeScope.of("ha");
+        Probes probes = engine.probes("ha", "alerts", () -> true);
+        probes.add(Probe.builder().name("followers").description("No follower").evaluator(() -> Optional.of(Alert.major("none"))).build());
+        await().untilAsserted(() -> assertThat(admin.getActiveAlerts()).extracting(ScopedProbeState::getScope).contains(haScope));
+        TestingFixAlertsPublisherSettings alerts = TestingFixAlertsPublisherSettings.builder().instanceId("alerts").build();
+
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), definition(alerts));
+
+        await().untilAsserted(() -> assertThat(alerts.getEvents())
+                .filteredOn(event -> event.getProbeId().equals(ProbeId.of(haScope, "followers")))
+                .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED));
+        assertThat(engine.probes("ha", "alerts", () -> true)).isSameAs(probes);
+        assertThat(admin.getComponentProbeScopes()).containsExactly(haScope);
+    }
+
+    @Test
     void anUnencryptedMessageTypeIsCheckedAgainstTheSessionsDictionaryWhenTheEngineLoadsIt() {
         withHighAvailability();
 

@@ -81,6 +81,9 @@ components of a running engine and saves the change to their store. The
 - **A component is started before it is saved.** If it fails to start, the engine and the store are left as they were.
 - **A connected session keeps the replaced component until it next connects**, or until `restartLiveSessions` restarts
   it. The old component stops once no session uses it.
+- **A session that fails to start on the new component is reported, and the component stays.** An acceptor's session
+  starts again once the component is replaced by one that works. An initiator is stopped: call `start()` on it, until
+  which each replacement reports its session again.
 - **A message store is only replaced by one that stores in the same place**, since its sessions would lose their stored
   messages and sequence numbers. `acceptMessagesLoss` accepts that loss. A memory store always needs it.
 - **What is in use is not removed**: a component that session settings name, or that a connected session still runs on.

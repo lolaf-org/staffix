@@ -52,9 +52,13 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Settings updated or removed through the admin API, as an operator does from the console.
@@ -314,6 +318,76 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
 
         assertThat(currentSession(ConnectorType.ACCEPTOR, session.getFixSessionId())).isNotSameAs(session);
         await().untilTrue(logger.oldStopped);
+    }
+
+    @Test
+    void anAcceptorSessionThatFailedToStartOnAReplacementRunsOnTheNextOne() {
+        logonClient();
+        FixSessionId id = logoutThroughTheAdminApi(ConnectorType.ACCEPTOR).getFixSessionId();
+        // it dials again, and a connected session would only move to the replacement later
+        fixInitiator.stop();
+        await().untilAsserted(() -> assertThat(currentSession(ConnectorType.ACCEPTOR, id).isConnected()).isFalse());
+        AdminApi admin = adminApi(ConnectorType.ACCEPTOR);
+
+        assertThatThrownBy(() -> admin.replaceComponent(brokenLogger(ConnectorType.ACCEPTOR), false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(id.getQualifiedName());
+        assertThat(fixAcceptor.getSessions()).isEmpty();
+        admin.replaceComponent(workingLogger(ConnectorType.ACCEPTOR), false, false);
+
+        assertThat(currentSession(ConnectorType.ACCEPTOR, id).getStatus())
+                .as("the operator's logout is kept").isEqualTo(FixSessionStatus.LOGGED_OUT_BY_OPERATOR);
+        admin.logonSession(id);
+        fixInitiator.start();
+        fixInitiator.getSession().logon();
+        await().untilAsserted(() -> assertThat(currentSession(ConnectorType.ACCEPTOR, id).isLoggedIn()).isTrue());
+    }
+
+    @Test
+    void anAcceptorSessionThatFailsToStartReleasesItsComponents() {
+        AtomicBoolean stopped = new AtomicBoolean();
+        fixAcceptor.start();
+        AdminApi admin = adminApi(ConnectorType.ACCEPTOR);
+        doThrow(new IllegalStateException("application down")).when(fixAcceptorApplication).setup(any(), any(), any());
+
+        assertThatThrownBy(() -> admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder()
+                .testingLogger(getLogger(ConnectorType.ACCEPTOR)).onStop(() -> stopped.set(true)).build()), false, false))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(fixAcceptorApplication, times(2)).onSessionPreDestroy(any());
+        setupOrResetFixAcceptorApplication();
+        admin.replaceComponent(workingLogger(ConnectorType.ACCEPTOR), false, false);
+        assertThat(fixAcceptor.getSessions()).hasSize(1);
+        await().untilTrue(stopped);
+    }
+
+    @Test
+    void anInitiatorStoppedByAReplacementIsReportedUntilItIsStartedAgain() {
+        logonClient();
+        FixSessionId id = logoutThroughTheAdminApi(ConnectorType.INITIATOR).getFixSessionId();
+        AdminApi admin = adminApi(ConnectorType.INITIATOR);
+
+        assertThatThrownBy(() -> admin.replaceComponent(brokenLogger(ConnectorType.INITIATOR), false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(id.getQualifiedName());
+        assertThat(fixInitiator.isStarted()).isFalse();
+        assertThatThrownBy(() -> admin.replaceComponent(workingLogger(ConnectorType.INITIATOR), false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(id.getQualifiedName());
+
+        fixInitiator.start();
+        admin.replaceComponent(workingLogger(ConnectorType.INITIATOR), false, false);
+        assertThat(fixInitiator.isStarted()).isTrue();
+    }
+
+    private ComponentDefinition workingLogger(ConnectorType connectorType) {
+        return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(getLogger(connectorType)).build());
+    }
+
+    private static ComponentDefinition brokenLogger(ConnectorType connectorType) {
+        return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger(connectorType.name()) {
+            @Override
+            public boolean isLoggingOutgoing() {
+                throw new IllegalStateException("no disk");
+            }
+        }).build());
     }
 
     @Test

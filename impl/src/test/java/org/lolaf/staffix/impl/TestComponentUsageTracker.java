@@ -17,6 +17,7 @@ package org.lolaf.staffix.impl;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -65,6 +66,20 @@ class TestComponentUsageTracker {
         second.release();
         assertThat(retired).hasValue(1);
         assertThatThrownBy(first::acquire).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aComponentEqualToARetiredOneIsStillUsable() {
+        List<String> old = new ArrayList<>(List.of("same settings"));
+        List<String> replacement = new ArrayList<>(old);
+        ComponentUsageTracker.Hold hold = tracker.newHold("session", List.of(replacement));
+
+        tracker.retireOnceUnused(old, retired::incrementAndGet);
+        hold.acquire();
+
+        assertThat(retired).hasValue(1);
+        assertThat(tracker.usersOf(old)).isEmpty();
+        assertThat(tracker.usersOf(replacement)).containsExactly("session");
     }
 
     @Test

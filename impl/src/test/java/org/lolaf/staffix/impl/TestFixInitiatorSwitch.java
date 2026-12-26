@@ -34,12 +34,16 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
@@ -353,6 +357,30 @@ class TestFixInitiatorSwitch extends AbstractFixTests {
         assertThat(fixInitiator.getSession().getFixSessionId()).isEqualTo(BACKUP_INITIATOR);
         fixInitiator.getSession().logon();
         await().untilAsserted(() -> assertThat(fixInitiator.getSession().isConnected()).isTrue());
+    }
+
+    @Test
+    void aStopWhileASwitchFailsDoesNotBlockEither() throws InterruptedException {
+        logonMainTarget();
+        Thread stopping = new Thread(() -> fixInitiator.stop(), "stopping-initiator");
+        stopping.setDaemon(true);
+        doAnswer(invocation -> {
+            stopping.start();
+            await().until(() -> stopping.getState() == Thread.State.BLOCKED);
+            throw new IllegalStateException("backup application down");
+        }).when(fixInitiatorApplication).setup(argThat(settings -> settings.getFixSessionId().equals(BACKUP_INITIATOR)), any(), any());
+        AtomicReference<Throwable> switchFailure = new AtomicReference<>();
+        Thread switching = new Thread(() -> switchFailure.set(catchThrowable(() -> fixInitiator.switchTo(BACKUP_INITIATOR))), "switching-initiator");
+        switching.setDaemon(true);
+
+        switching.start();
+        switching.join(TimeUnit.SECONDS.toMillis(20));
+        stopping.join(TimeUnit.SECONDS.toMillis(20));
+
+        assertThat(switching.isAlive()).as("switch blocked").isFalse();
+        assertThat(stopping.isAlive()).as("stop blocked").isFalse();
+        assertThat(switchFailure.get()).hasMessage("backup application down");
+        assertStoppedWithoutThreads();
     }
 
     @Test
