@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.loggers.file.spring;
 
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesLoggerSettingsContributor;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.loggers.file.FileLogLineFormat;
@@ -40,12 +41,8 @@ public class FileMessagesLoggerContributor implements FixMessagesLoggerSettingsC
 
     @Override
     public void contribute(Map<String, FixMessagesLoggerSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException("staffix.messages-loggers-file.instances." + key
-                        + " collides with another logger contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), "staffix.messages-loggers-file.instances." + key));
     }
 
     private static PlainFileLogLineFormat plain(FileLoggerEntryProps.PlainProps p) {

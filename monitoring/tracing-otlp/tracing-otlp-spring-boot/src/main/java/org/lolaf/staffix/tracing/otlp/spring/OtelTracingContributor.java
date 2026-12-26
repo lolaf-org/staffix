@@ -22,6 +22,7 @@ import org.lolaf.staffix.tracing.otlp.HttpSpanExporterCustomizer;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
 import org.lolaf.staffix.tracing.otlp.TracerProviderCustomizer;
 
@@ -42,9 +43,6 @@ public class OtelTracingContributor implements FixSessionsPluginSettingsContribu
 
     @Override
     public void contribute(Map<String, FixSessionsPluginSettings<?>> registry) {
-        if (props.getInstances().isEmpty()) {
-            return;
-        }
         props.getInstances().forEach((instanceId, ip) -> {
             OtelTracingSettings.OtelTracingSettingsBuilder b = OtelTracingSettings.builder()
                     .instanceId(instanceId);
@@ -63,10 +61,7 @@ public class OtelTracingContributor implements FixSessionsPluginSettingsContribu
             BeanRef.optional(ip.getSamplerBean(), Sampler.class).ifPresent(b::sampler);
             BeanRef.optional(ip.getExecutorServiceBean(), ExecutorService.class).ifPresent(b::executorService);
 
-            if (registry.putIfAbsent(instanceId, b.build()) != null) {
-                throw new IllegalStateException("staffix.tracing.otel.instances." + instanceId
-                        + " collides with another sessions plugin contributor for the same key");
-            }
+            Contributions.add(registry, instanceId, b.build(), "staffix.tracing.otel.instances." + instanceId);
         });
     }
 }

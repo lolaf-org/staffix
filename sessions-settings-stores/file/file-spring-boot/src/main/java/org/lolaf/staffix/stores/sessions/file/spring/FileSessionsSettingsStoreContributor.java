@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.sessions.file.spring;
 
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsSettingsStoreSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.SpringConfigValueResolvers;
 import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
@@ -58,10 +59,7 @@ public class FileSessionsSettingsStoreContributor implements FixSessionsSettings
                     .fixSessionSettingsUris(ip.getUris())
                     .configValueResolvers(SpringConfigValueResolvers.of(ctx, environment, ip.getConfigValueResolverBeans()))
                     .build();
-            if (registry.putIfAbsent(mapKey, settings) != null) {
-                throw new IllegalStateException("staffix.sessions-settings-stores-file.instances." + mapKey
-                        + " collides with another sessions-settings-store contributor for the same key");
-            }
+            Contributions.add(registry, mapKey, settings, "staffix.sessions-settings-stores-file.instances." + mapKey);
         });
     }
 }

@@ -94,12 +94,9 @@ public class OkHttpGrpcSender implements GrpcSender {
                 .build();
         this.compress = settings.getCompression() == GrpcSenderSettings.GrpcCompression.GZIP;
 
-        OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .connectTimeout(settings.getConnectTimeout())
-                .callTimeout(settings.getRequestTimeout())
-                .socketFactory(new NoDelaySocketFactory());
-        objects.getOptional(settings.getSslContext()).ifPresent(sslContext -> builder.sslSocketFactory(sslContext.getSocketFactory(),
-                trustManager != null ? trustManager : OkHttpSender.platformTrustManager()));
+        OkHttpClient.Builder builder = OkHttpClients.newBuilder(settings.getConnectTimeout(), settings.getRequestTimeout(),
+                objects.getOptional(settings.getSslContext()), trustManager, objects.getOptional(settings.getProxySelector()),
+                objects.getOptional(settings.getAuthenticator()));
         if (!this.endpoint.isHttps()) {
             // Cleartext gRPC is HTTP/2 from the first byte; there is no upgrade dance to fall back on,
             // and offering http/1.1 here would let the client negotiate something gRPC cannot use.
@@ -108,11 +105,6 @@ public class OkHttpGrpcSender implements GrpcSender {
             // a connection where ALPN never runs, and the call would go out as HTTP/1.1.
             builder.protocols(Collections.singletonList(Protocol.H2_PRIOR_KNOWLEDGE));
         }
-        objects.getOptional(settings.getProxySelector()).ifPresent(builder::proxySelector);
-        objects.getOptional(settings.getAuthenticator()).ifPresent(authenticator -> {
-            builder.proxyAuthenticator(JdkAuthenticatorBridge.forProxy(authenticator));
-            builder.authenticator(JdkAuthenticatorBridge.forServer(authenticator));
-        });
         this.client = builder.build();
 
         Headers.Builder headers = new Headers.Builder()

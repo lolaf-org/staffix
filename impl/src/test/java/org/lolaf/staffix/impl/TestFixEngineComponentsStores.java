@@ -69,7 +69,7 @@ class TestFixEngineComponentsStores {
         FixEngineBuilder builder = engine(memory("a").fixMessagesStore(STORE).build(), memory("b").fixMessagesStore(STORE).build());
 
         assertThatThrownBy(builder::instance).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Provided FixMessagesStores have multiple instance with the same id:[default]");
+                .hasMessage("Two components are messages-store 'default', held by the components stores [a, b]");
     }
 
     @Test

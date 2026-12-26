@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.messages.jdbc.spring;
 
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesStoreSettingsContributor;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
 
@@ -37,12 +38,8 @@ public class JdbcMessagesStoreContributor implements FixMessagesStoreSettingsCon
 
     @Override
     public void contribute(Map<String, FixMessagesStoreSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException("staffix.messages-stores-jdbc.instances." + key
-                        + " collides with another store contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), "staffix.messages-stores-jdbc.instances." + key));
     }
 
     private FixMessagesStoreSettings build(String mapKey, JdbcStoreEntryProps p) {

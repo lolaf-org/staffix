@@ -23,6 +23,7 @@ import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.monitoring.micrometer.otlp.OtlpMicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
 
 import java.net.Authenticator;
@@ -43,9 +44,6 @@ public class OtlpMicrometerMonitoringContributor implements FixSessionsPluginSet
 
     @Override
     public void contribute(Map<String, FixSessionsPluginSettings<?>> registry) {
-        if (props.getInstances().isEmpty()) {
-            return;
-        }
         props.getInstances().forEach((instanceId, ip) -> {
             OtlpMicrometerMonitoringManagerSettings.OtlpMicrometerMonitoringManagerSettingsBuilder<?, ?> b =
                     OtlpMicrometerMonitoringManagerSettings.builder()
@@ -74,10 +72,7 @@ public class OtlpMicrometerMonitoringContributor implements FixSessionsPluginSet
             BeanRef.optional(ip.getHttpSenderFactoryBean(), HttpSenderFactory.class).ifPresent(b::httpSenderFactory);
             b.httpSenderSettings(httpSenderSettings(ip));
 
-            if (registry.putIfAbsent(instanceId, b.build()) != null) {
-                throw new IllegalStateException("staffix.monitoring.otlp.instances." + instanceId
-                        + " collides with another sessions plugin contributor for the same key");
-            }
+            Contributions.add(registry, instanceId, b.build(), "staffix.monitoring.otlp.instances." + instanceId);
         });
     }
 

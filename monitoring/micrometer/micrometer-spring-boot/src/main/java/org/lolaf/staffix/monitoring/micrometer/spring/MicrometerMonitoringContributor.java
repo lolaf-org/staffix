@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
 import org.springframework.context.ApplicationContext;
 
@@ -65,10 +66,7 @@ public class MicrometerMonitoringContributor implements FixSessionsPluginSetting
             ip.getTimerSettings().forEach((name, t) -> b.timerSetting(name, t.toSettings()));
             BeanRef.optional(ip.getStoppingMeterRegistryConsumerBean(), MeterRegistryConsumer.class).ifPresent(b::stoppingMeterRegistryConsumer);
             BeanRef.optional(ip.getStartedMeterRegistryConsumerBean(), MeterRegistryConsumer.class).ifPresent(b::startedMeterRegistryConsumer);
-            if (registry.putIfAbsent(instanceId, b.build()) != null) {
-                throw new IllegalStateException("staffix.monitoring.instances." + instanceId
-                        + " collides with another sessions plugin contributor for the same key");
-            }
+            Contributions.add(registry, instanceId, b.build(), "staffix.monitoring.instances." + instanceId);
         });
     }
 }

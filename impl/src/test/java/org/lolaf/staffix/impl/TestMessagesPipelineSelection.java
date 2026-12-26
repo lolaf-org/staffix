@@ -139,7 +139,7 @@ class TestMessagesPipelineSelection {
     @Test
     void aSessionNamingAnUnknownOneIsRefused() {
         assertThatThrownBy(() -> startEngine("missing", "other")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Unable to find any messages pipeline for id 'missing' within: 'other,default'");
+                .hasMessage("The engine has no messages-pipeline 'missing' within: 'other,default'");
     }
 
     @Test
@@ -155,7 +155,7 @@ class TestMessagesPipelineSelection {
     @Test
     void twoUnderTheSameIdAreRefused() {
         assertThatThrownBy(() -> startEngine(null, "same", "same")).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Provided MessagesPipelines have multiple instance with the same id:[same]");
+                .hasMessage("Two components are messages-pipeline 'same', held by the components stores [default]");
     }
 
     @Test

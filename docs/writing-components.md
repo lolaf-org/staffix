@@ -266,10 +266,10 @@ public class RedisMessagesStoreContributor implements FixMessagesStoreSettingsCo
 
     @Override
     public void contribute(Map<String, FixMessagesStoreSettings> registry) {
-        props.getInstances().forEach((id, entry) -> registry.put(id, RedisMessageStoreSettings.builder()
+        props.getInstances().forEach((id, entry) -> Contributions.add(registry, id, RedisMessageStoreSettings.builder()
                 .instanceId(id)
                 .redisUrl(entry.getRedisUrl())
-                .build()));
+                .build(), "myapp.messages-stores-redis.instances." + id));
     }
 }
 ```

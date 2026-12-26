@@ -24,7 +24,7 @@ import java.util.Map;
  * store the starter fills from the properties, which has the default instance id.
  *
  * <p>Each contributor mutates a shared {@code registry} (key -> {@link ComponentsStoreSettings}).
- * Contributors should fail on collisions on the same key.
+ * Contributors add theirs with {@link Contributions#add}, which refuses an instance id already taken.
  */
 public interface ComponentsStoreSettingsContributor {
 

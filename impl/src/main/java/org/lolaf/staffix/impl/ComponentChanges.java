@@ -28,6 +28,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.impl.ComponentRegistry.RegisteredComponent;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.alerting.ProbesManager;
 
@@ -76,7 +77,7 @@ final class ComponentChanges {
 
     private static <T extends InstanceIdSupplier> List<FixSessionId> sessionsUsing(
             ComponentRegistry<T, ?> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
-        return registry.find(definition).map(component -> registry.sessionsNaming(component, sessions)).orElse(List.of()).stream()
+        return registry.find(definition).map(registered -> registry.sessionsNaming(registered.getComponent(), sessions)).orElse(List.of()).stream()
                 .map(FixSessionSettings::getFixSessionId)
                 .distinct()
                 .sorted(Comparator.comparing(FixSessionId::getQualifiedName))
@@ -88,7 +89,7 @@ final class ComponentChanges {
     }
 
     private static <T extends InstanceIdSupplier> boolean isUsedByEngine(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
-        return registry.find(definition).filter(component -> !registry.engineChoicesOf(component).isEmpty()).isPresent();
+        return registry.find(definition).filter(registered -> !registry.engineChoicesOf(registered.getComponent()).isEmpty()).isPresent();
     }
 
     ComponentsStore store(String instanceId) {
@@ -161,14 +162,15 @@ final class ComponentChanges {
             ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, boolean runsSessions,
             Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
-        T old = find(registry, definition);
-        requireSameType(currentOf(registry, definition), definition, name);
+        RegisteredComponent<T, S> current = require(registry, definition);
+        requireSameType(current.getDefinition(), definition, name);
+        T old = current.getComponent();
         List<String> engineParts = registry.engineChoicesOf(old);
         if (!engineParts.isEmpty()) {
             throw new IllegalStateException("Cannot replace " + name + " while the engine runs, which these use until it stops: " + engineParts);
         }
         List<FixSessionSettings> toMove = registry.sessionsNaming(old, sessions);
-        ComponentsStore store = storeOf(registry, definition);
+        ComponentsStore store = storeOf(current);
         T component = registry.create(definition, objects);
         ComponentDefinition saved = startAndSave(component, store, definition, () -> {
             if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
@@ -234,7 +236,8 @@ final class ComponentChanges {
         stopping.start();
     }
 
-    private static <T extends InstanceIdSupplier> T find(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
+    private static <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> RegisteredComponent<T, S> require(
+            ComponentRegistry<T, S> registry, ComponentDefinition definition) {
         return registry.find(definition).orElseThrow(() -> new IllegalArgumentException("The engine has no " + describe(registry, definition)));
     }
 
@@ -255,10 +258,11 @@ final class ComponentChanges {
         remove(registryOf(definition), definition, sessions);
     }
 
-    private <T extends InstanceIdSupplier> void remove(ComponentRegistry<T, ?> registry, ComponentDefinition definition,
-                                                       Collection<FixSessionSettings> sessions) {
+    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> void remove(
+            ComponentRegistry<T, S> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
-        T component = find(registry, definition);
+        RegisteredComponent<T, S> current = require(registry, definition);
+        T component = current.getComponent();
         List<String> namedBy = registry.namedBy(component, sessions);
         if (!namedBy.isEmpty()) {
             throw new IllegalStateException("Cannot remove " + name + ", which these name: " + namedBy);
@@ -272,7 +276,7 @@ final class ComponentChanges {
                     + " settings no longer name it: " + users);
         }
         try {
-            storeOf(registry, definition).remove(definition);
+            storeOf(current).remove(definition);
         } catch (RuntimeException notRemoved) {
             usageTracker.cancelRetirement(component);
             throw notRemoved;
@@ -281,12 +285,8 @@ final class ComponentChanges {
         stopRemoved(component, name);
     }
 
-    private ComponentsStore storeOf(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
-        return store(currentOf(registry, definition).getComponentsStoreInstanceId());
-    }
-
-    private static EngineComponent currentOf(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
-        return registry.getDefinitions().stream().filter(definition::isSameComponent).findFirst().orElseThrow();
+    private ComponentsStore storeOf(RegisteredComponent<?, ?> component) {
+        return store(component.getDefinition().getComponentsStoreInstanceId());
     }
 
     private void stopRemoved(InstanceIdSupplier component, String name) {

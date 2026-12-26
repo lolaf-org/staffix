@@ -20,6 +20,7 @@ import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixAlertsPublisherSettingsContributor;
 
 import java.net.Authenticator;
@@ -42,11 +43,8 @@ public class AlertmanagerAlertsPublisherContributor implements FixAlertsPublishe
 
     @Override
     public void contribute(Map<String, FixAlertsPublisherSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException(PREFIX + key + " collides with another alerts publisher contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), PREFIX + key));
     }
 
     private FixAlertsPublisherSettings build(String mapKey, AlertmanagerAlertsPublisherEntryProps p) {

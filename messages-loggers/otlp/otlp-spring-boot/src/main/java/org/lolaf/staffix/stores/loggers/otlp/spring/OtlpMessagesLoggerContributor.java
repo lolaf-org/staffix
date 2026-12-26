@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesLoggerSettingsContributor;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings;
 
@@ -44,12 +45,8 @@ public class OtlpMessagesLoggerContributor implements FixMessagesLoggerSettingsC
 
     @Override
     public void contribute(Map<String, FixMessagesLoggerSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException("staffix.messages-loggers-otlp.instances." + key
-                        + " collides with another logger contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), "staffix.messages-loggers-otlp.instances." + key));
     }
 
     private FixMessagesLoggerSettings build(String mapKey, OtlpLoggerEntryProps p) {

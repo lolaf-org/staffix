@@ -77,11 +77,7 @@ public class FixSessionSettingsMapper {
         }
         if (p.getAllowedAddresses() != null) {
             for (String addr : p.getAllowedAddresses()) {
-                try {
-                    b.allowedAddress(InetAddress.getByName(addr));
-                } catch (UnknownHostException e) {
-                    throw new IllegalArgumentException("Invalid allowed-address '" + addr + "'", e);
-                }
+                b.allowedAddress(address(addr));
             }
         }
         if (p.getResetSeqNumOnLogon() != null) {
@@ -246,5 +242,17 @@ public class FixSessionSettingsMapper {
             b.sessionScheduleSettings(ssb.build());
         }
         return b;
+    }
+
+    private static InetAddress address(String allowed) {
+        if (allowed.isBlank()) {
+            // the JDK reads it as the loopback address
+            throw new IllegalArgumentException("Invalid allowed-address '" + allowed + "'");
+        }
+        try {
+            return InetAddress.getByName(allowed);
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException("Invalid allowed-address '" + allowed + "'", e);
+        }
     }
 }

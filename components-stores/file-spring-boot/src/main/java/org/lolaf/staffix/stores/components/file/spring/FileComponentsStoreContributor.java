@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.components.file.spring;
 
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.spring.boot.spi.ComponentsStoreSettingsContributor;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.SpringConfigValueResolvers;
 import org.lolaf.staffix.stores.components.file.FileComponentsStoreSettings;
 import org.springframework.context.ApplicationContext;
@@ -52,9 +53,6 @@ public class FileComponentsStoreContributor implements ComponentsStoreSettingsCo
                 .directory(new File(props.getDirectory()))
                 .configValueResolvers(SpringConfigValueResolvers.of(context, context.getEnvironment(), props.getConfigValueResolverBeans()))
                 .build();
-        if (registry.putIfAbsent(INSTANCE_ID, settings) != null) {
-            throw new IllegalStateException("staffix.components-store-file collides with another components store"
-                    + " contributor for the key " + INSTANCE_ID);
-        }
+        Contributions.add(registry, INSTANCE_ID, settings, "staffix.components-store-file");
     }
 }

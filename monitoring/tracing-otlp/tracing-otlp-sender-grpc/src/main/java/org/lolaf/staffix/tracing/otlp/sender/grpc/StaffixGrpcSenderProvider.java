@@ -18,11 +18,10 @@ package org.lolaf.staffix.tracing.otlp.sender.grpc;
 import io.opentelemetry.sdk.common.export.GrpcSender;
 import io.opentelemetry.sdk.common.export.GrpcSenderConfig;
 import io.opentelemetry.sdk.common.export.GrpcSenderProvider;
-import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
+import org.lolaf.staffix.tracing.otlp.sender.SenderFactories;
 import org.lolaf.staffix.tracing.otlp.sender.StaffixOtelGrpcSender;
 
 import java.util.HashMap;
@@ -77,30 +76,12 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
     }
 
     private static GrpcSenderFactory resolveFactory() {
-        String className = System.getProperty(FACTORY_PROPERTY);
-        if (className == null || className.trim().isEmpty()) {
-            throw new IllegalStateException("OTLP/gRPC needs an HTTP client that can read HTTP/2 trailers,"
-                    + " and none is configured. Set -D" + FACTORY_PROPERTY + " to a factory backed by"
-                    + " staffix-http-client-okhttp or staffix-http-client-jetty, and put that module on"
-                    + " the classpath. The JDK client cannot serve gRPC: java.net.http.HttpResponse"
-                    + " exposes no trailers at all.");
-        }
-        Object factory;
-        try {
-            ClassLoader loader = Thread.currentThread().getContextClassLoader();
-            Class<?> type = Class.forName(className.trim(), true,
-                    loader == null ? StaffixGrpcSenderProvider.class.getClassLoader() : loader);
-            factory = type.getDeclaredConstructor().newInstance();
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            throw new IllegalStateException(FACTORY_PROPERTY + " names " + className
-                    + ", which could not be instantiated. It must be on the classpath and have a public"
-                    + " no-argument constructor.", e);
-        }
-        if (!(factory instanceof GrpcSenderFactory)) {
-            throw new IllegalStateException(FACTORY_PROPERTY + " names " + className + ", which is a "
-                    + factory.getClass().getName() + " rather than a " + GrpcSenderFactory.class.getName());
-        }
-        return (GrpcSenderFactory) factory;
+        return SenderFactories.namedBy(FACTORY_PROPERTY, GrpcSenderFactory.class).orElseThrow(() -> new IllegalStateException(
+                "OTLP/gRPC needs an HTTP client that can read HTTP/2 trailers,"
+                + " and none is configured. Set -D" + FACTORY_PROPERTY + " to a factory backed by"
+                + " staffix-http-client-okhttp or staffix-http-client-jetty, and put that module on"
+                + " the classpath. The JDK client cannot serve gRPC: java.net.http.HttpResponse"
+                + " exposes no trailers at all."));
     }
 
     /**
@@ -121,20 +102,12 @@ public final class StaffixGrpcSenderProvider implements GrpcSenderProvider {
                 // OTel's timeout is per attempt, which is what ours means too; the retry loop is what
                 // turns several of them into one export.
                 .requestTimeout(config.getTimeout())
-                .sslContext(named(objects, "sslContext", SSLContext.class, config.getSslContext()))
+                .sslContext(SenderFactories.register(objects, "sslContext", SSLContext.class, config.getSslContext()))
                 .compression(config.getCompressor() == null
                         ? GrpcSenderSettings.GrpcCompression.NONE
                         : GrpcSenderSettings.GrpcCompression.GZIP)
                 .build();
         GrpcSenderFactory chosen = factory != null ? factory : resolveFactory();
         return new StaffixOtelGrpcSender(chosen.newSender(settings, ObjectRegistry.of(objects)), config);
-    }
-
-    private static <T> @Nullable ObjectRef<T> named(Map<String, Object> objects, String name, Class<T> type, @Nullable T object) {
-        if (object == null) {
-            return null;
-        }
-        objects.put(name, object);
-        return ObjectRef.of(name, type);
     }
 }

@@ -146,10 +146,17 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
         return stream().filter(named(instanceId)).findFirst();
     }
 
-    Optional<T> find(ComponentDefinition definition) {
+    /**
+     * @throws IllegalArgumentException if there is none, naming those there are
+     */
+    T require(String instanceId) {
+        return find(instanceId).orElseThrow(() -> new IllegalArgumentException(
+                "The engine has no " + getKind() + " '" + instanceId + "' within: '" + instanceIds() + "'"));
+    }
+
+    Optional<RegisteredComponent<T, S>> find(ComponentDefinition definition) {
         return components.stream()
                 .filter(registered -> registered.getDefinition().isSameComponent(definition))
-                .map(RegisteredComponent::getComponent)
                 .findFirst();
     }
 
@@ -279,7 +286,7 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
 
     @Getter
     @RequiredArgsConstructor
-    private static class RegisteredComponent<T, S> {
+    static class RegisteredComponent<T, S> {
 
         private final T component;
         private final S settings;

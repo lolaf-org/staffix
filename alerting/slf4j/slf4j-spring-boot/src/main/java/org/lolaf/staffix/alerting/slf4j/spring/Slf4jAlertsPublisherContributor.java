@@ -19,6 +19,7 @@ import org.lolaf.staffix.alerting.slf4j.ScopeLoggerNaming;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixAlertsPublisherSettingsContributor;
 
 import java.util.Map;
@@ -37,12 +38,8 @@ public class Slf4jAlertsPublisherContributor implements FixAlertsPublisherSettin
 
     @Override
     public void contribute(Map<String, FixAlertsPublisherSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException("staffix.alerts-publishers-slf4j.instances." + key
-                        + " collides with another alerts publisher contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), "staffix.alerts-publishers-slf4j.instances." + key));
     }
 
     private FixAlertsPublisherSettings build(String mapKey, Slf4jAlertsPublisherEntryProps p) {

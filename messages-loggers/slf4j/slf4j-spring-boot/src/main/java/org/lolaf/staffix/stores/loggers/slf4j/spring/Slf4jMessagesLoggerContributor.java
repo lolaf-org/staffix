@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.loggers.slf4j.spring;
 
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesLoggerSettingsContributor;
 import org.lolaf.staffix.stores.loggers.slf4j.SessionLoggerNaming;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
@@ -37,12 +38,8 @@ public class Slf4jMessagesLoggerContributor implements FixMessagesLoggerSettings
 
     @Override
     public void contribute(Map<String, FixMessagesLoggerSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException("staffix.messages-loggers-slf4j.instances." + key
-                        + " collides with another logger contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), "staffix.messages-loggers-slf4j.instances." + key));
     }
 
     private FixMessagesLoggerSettings build(String mapKey, Slf4jLoggerEntryProps p) {

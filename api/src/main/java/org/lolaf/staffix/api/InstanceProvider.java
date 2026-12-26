@@ -17,7 +17,6 @@ package org.lolaf.staffix.api;
 
 import java.util.List;
 import java.util.ServiceLoader;
-import java.util.function.Consumer;
 
 /**
  * A named component that can also build itself - {@link InstanceIdSupplier} plus {@link #instance(ObjectRegistry)}.
@@ -47,15 +46,6 @@ public interface InstanceProvider<T> extends InstanceIdSupplier {
             }
         }
         throw new IllegalStateException("Unable to find any SPI instance for target settings class " + settings.getClass());
-    }
-
-    /**
-     * A consumer that does nothing, the default for an optional callback.
-     */
-    static <C> Consumer<C> emptyConsumer() {
-        return t -> {
-            // nothing to do
-        };
     }
 
     /**

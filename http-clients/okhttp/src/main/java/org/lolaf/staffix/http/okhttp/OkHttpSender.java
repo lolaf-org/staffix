@@ -20,12 +20,8 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.*;
 
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
-import java.security.GeneralSecurityException;
-import java.security.KeyStore;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -122,21 +118,13 @@ public class OkHttpSender implements HttpSender {
     public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects, X509TrustManager trustManager,
                         HttpVersion httpVersion) {
         HttpUrl url = HttpUrl.get(settings.getEndpointUrl());
-        OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .connectTimeout(settings.getConnectTimeout())
-                .callTimeout(settings.getRequestTimeout())
-                .socketFactory(new NoDelaySocketFactory())
+        OkHttpClient.Builder builder = OkHttpClients.newBuilder(settings.getConnectTimeout(), settings.getRequestTimeout(),
+                        objects.getOptional(settings.getSslContext()), trustManager, objects.getOptional(settings.getProxySelector()),
+                        objects.getOptional(settings.getAuthenticator()))
                 // The endpoint's scheme, not whether an SSLContext was supplied: a context set on a
                 // cleartext endpoint is simply unused, and reading TLS from it picks ALPN semantics for
                 // a connection where ALPN never runs.
                 .protocols(protocolsFor(httpVersion, url.isHttps()));
-        objects.getOptional(settings.getSslContext()).ifPresent(sslContext -> builder.sslSocketFactory(sslContext.getSocketFactory(),
-                trustManager != null ? trustManager : platformTrustManager()));
-        objects.getOptional(settings.getProxySelector()).ifPresent(builder::proxySelector);
-        objects.getOptional(settings.getAuthenticator()).ifPresent(authenticator -> {
-            builder.proxyAuthenticator(JdkAuthenticatorBridge.forProxy(authenticator));
-            builder.authenticator(JdkAuthenticatorBridge.forServer(authenticator));
-        });
         this.client = builder.build();
         this.endpoint = url;
         this.contentType = MediaType.get(settings.getContentType());
@@ -162,22 +150,6 @@ public class OkHttpSender implements HttpSender {
             return response.body().string();
         } catch (IOException e) {
             return null;
-        }
-    }
-
-    static X509TrustManager platformTrustManager() {
-        try {
-            TrustManagerFactory factory =
-                    TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            factory.init((KeyStore) null);
-            for (TrustManager trustManager : factory.getTrustManagers()) {
-                if (trustManager instanceof X509TrustManager) {
-                    return (X509TrustManager) trustManager;
-                }
-            }
-            throw new IllegalStateException("The platform's default trust managers hold no X509TrustManager");
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Failed to load the platform's default trust manager", e);
         }
     }
 

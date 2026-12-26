@@ -18,8 +18,6 @@ package org.lolaf.staffix.tracing.otlp.sender;
 import io.opentelemetry.sdk.common.export.HttpSender;
 import io.opentelemetry.sdk.common.export.HttpSenderConfig;
 import io.opentelemetry.sdk.common.export.HttpSenderProvider;
-import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
@@ -79,26 +77,7 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
     }
 
     private static HttpSenderFactory resolveFactory() {
-        String className = System.getProperty(FACTORY_PROPERTY);
-        if (className == null || className.trim().isEmpty()) {
-            return JdkHttpSender::new;
-        }
-        Object factory;
-        try {
-            ClassLoader loader = Thread.currentThread().getContextClassLoader();
-            Class<?> type = Class.forName(className.trim(), true,
-                    loader == null ? StaffixHttpSenderProvider.class.getClassLoader() : loader);
-            factory = type.getDeclaredConstructor().newInstance();
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            throw new IllegalStateException(FACTORY_PROPERTY + " names " + className
-                    + ", which could not be instantiated. It must be on the classpath and have a public"
-                    + " no-argument constructor.", e);
-        }
-        if (!(factory instanceof HttpSenderFactory)) {
-            throw new IllegalStateException(FACTORY_PROPERTY + " names " + className + ", which is a "
-                    + factory.getClass().getName() + " rather than a " + HttpSenderFactory.class.getName());
-        }
-        return (HttpSenderFactory) factory;
+        return SenderFactories.namedBy(FACTORY_PROPERTY, HttpSenderFactory.class).orElse(JdkHttpSender::new);
     }
 
     /**
@@ -119,19 +98,11 @@ public final class StaffixHttpSenderProvider implements HttpSenderProvider {
                 // OTel's timeout is per attempt, which is what ours means too; the retry loop is what
                 // turns several of them into one publish.
                 .requestTimeout(config.getTimeout())
-                .sslContext(named(objects, "sslContext", SSLContext.class, config.getSslContext()))
-                .proxySelector(named(objects, "proxySelector", ProxySelector.class,
+                .sslContext(SenderFactories.register(objects, "sslContext", SSLContext.class, config.getSslContext()))
+                .proxySelector(SenderFactories.register(objects, "proxySelector", ProxySelector.class,
                         config.getProxyOptions() == null ? null : config.getProxyOptions().getProxySelector()))
                 .build();
         HttpSenderFactory chosen = factory != null ? factory : resolveFactory();
         return new StaffixHttpSender(chosen.newSender(settings, ObjectRegistry.of(objects)), config);
-    }
-
-    private static <T> @Nullable ObjectRef<T> named(Map<String, Object> objects, String name, Class<T> type, @Nullable T object) {
-        if (object == null) {
-            return null;
-        }
-        objects.put(name, object);
-        return ObjectRef.of(name, type);
     }
 }

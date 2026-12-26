@@ -17,6 +17,7 @@ package org.lolaf.staffix.stores.sessions.memory.spring;
 
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsSettingsStoreSettingsContributor;
 import org.lolaf.staffix.stores.sessions.memory.FixSessionSettingsDefaults;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -53,10 +54,7 @@ public class MemorySessionsSettingsStoreContributor implements FixSessionsSettin
             for (FixSessionSettingsProps s : ip.getSessions()) {
                 builder.fixSessionSetting(FixSessionSettingsMapper.toSettings(s));
             }
-            if (registry.putIfAbsent(mapKey, builder.build()) != null) {
-                throw new IllegalStateException(PREFIX + mapKey
-                        + " collides with another sessions-settings-store contributor for the same key");
-            }
+            Contributions.add(registry, mapKey, builder.build(), PREFIX + mapKey);
         });
     }
 }

@@ -34,11 +34,16 @@ import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
+import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixApplVerID;
 import org.lolaf.staffix.api.version.FixRegularVersion;
@@ -53,6 +58,7 @@ import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -107,6 +113,7 @@ class TestFixEngineSessionsSettingsWrites {
                                 .instanceId("metrics")
                                 .mock(monitoring)
                                 .build())
+                        .fixSessionsPlugin(new OtherPluginSettings())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
@@ -140,10 +147,15 @@ class TestFixEngineSessionsSettingsWrites {
         assertThat(components.getMessagesLoggers()).isEmpty();
         assertThat(components.getMessagesPipelines()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
         assertThat(components.getAlertsPublishers()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
-        assertThat(components.getSessionsPlugins()).singleElement().satisfies(plugin -> {
-            assertThat(plugin.getInstanceId()).isEqualTo("metrics");
-            assertThat(plugin.getPluginTypes()).containsExactly(FixSessionsMonitoringManager.class);
-        });
+        assertThat(components.getSessionsPlugins()).satisfiesExactly(
+                plugin -> {
+                    assertThat(plugin.getInstanceId()).isEqualTo("metrics");
+                    assertThat(plugin.getPluginTypes()).containsExactly(FixSessionsMonitoringManager.class);
+                },
+                plugin -> {
+                    assertThat(plugin.getInstanceId()).isEqualTo("metrics");
+                    assertThat(plugin.getPluginTypes()).containsExactly(OtherPlugin.class);
+                });
     }
 
     @Test
@@ -199,7 +211,7 @@ class TestFixEngineSessionsSettingsWrites {
 
         assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, alpha.toBuilder().fixMessageStoreInstanceId("jdbc").build()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("message store for id jdbc within: default");
+                .hasMessageContaining("The engine has no messages-store 'jdbc' within: 'default'");
         assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, alpha.toBuilder().fixApplicationFactoryInstanceId("spring").build()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("application factory for id spring");
@@ -209,10 +221,11 @@ class TestFixEngineSessionsSettingsWrites {
         assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, alpha.toBuilder()
                 .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "otlp").build()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Unable to match all FIX sessions plugins");
+                .hasMessageContaining("FixSessionsMonitoringManager 'otlp'")
+                .hasMessageContaining("OtherPlugin 'metrics'");
         assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, alpha.toBuilder().fixAlertsPublisherInstanceId("pager").build()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("alerts publisher for id 'pager' within: 'default'");
+                .hasMessageContaining("The engine has no alerts-publisher 'pager' within: 'default'");
         assertThat(store.getSettings()).isEmpty();
     }
 
@@ -437,5 +450,36 @@ class TestFixEngineSessionsSettingsWrites {
                 .hasMessageContaining("No store holds");
         assertThatThrownBy(() -> adminApi.removeFixSessionSettings(alpha.getFixSessionId(), FixSession.FixSessionType.ACCEPTOR))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * Of another type than the monitoring manager, so it may have the same id.
+     */
+    private static class OtherPluginSettings implements FixSessionsPluginSettings<OtherPlugin> {
+
+        @Override
+        public String getInstanceId() {
+            return "metrics";
+        }
+
+        @Override
+        public OtherPlugin instance(ObjectRegistry objects) {
+            return new OtherPlugin();
+        }
+    }
+
+    private static class OtherPlugin implements FixSessionsPlugin<PluginContext> {
+
+        @Override
+        public String getInstanceId() {
+            return "metrics";
+        }
+
+        @Override
+        public Optional<FixSessionPlugin<PluginContext, ?>> onSessionCreated(
+                String fixEngineId, String fixInstanceId, FixSession fixSession, Collection<MessageType> incomingMessageTypes,
+                Collection<MessageType> outgoingMessageTypes) {
+            return Optional.empty();
+        }
     }
 }

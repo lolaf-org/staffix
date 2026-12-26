@@ -23,16 +23,14 @@ import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.ClientConnectionFactoryOverHTTP2;
 import org.eclipse.jetty.io.ClientConnector;
-import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.*;
 import org.lolaf.staffix.api.http.HttpResponseException;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
-import java.net.*;
+import java.net.URI;
 import java.nio.ByteBuffer;
-import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -137,28 +135,12 @@ public class JettyHttpSender implements HttpSender {
                 .map(header -> new Header(header.getKey(), header.getValue()))
                 .toArray(Header[]::new);
 
-        ClientConnector connector = new ClientConnector();
-        objects.getOptional(settings.getSslContext()).ifPresent(sslContext -> {
-            SslContextFactory.Client sslContextFactory = new SslContextFactory.Client();
-            sslContextFactory.setSslContext(sslContext);
-            connector.setSslContextFactory(sslContextFactory);
-        });
+        ClientConnector connector = JettyClients.newConnector(objects.getOptional(settings.getSslContext()));
         if (executor != null) {
             connector.setExecutor(executor);
         }
-        this.client = new HttpClient(transportFor(connector, httpVersion));
-        this.client.setConnectTimeout(settings.getConnectTimeout().toMillis());
-        HttpProxy proxy = proxyOf(objects.getOptional(settings.getProxySelector()).orElse(null), endpoint);
-        if (proxy != null) {
-            client.getProxyConfiguration().getProxies().add(proxy);
-        }
-        objects.getOptional(settings.getAuthenticator())
-                .ifPresent(authenticator -> JettyBasicAuthentication.add(client, endpoint, authenticator));
-        try {
-            this.client.start();
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to start the Jetty HTTP client", e);
-        }
+        this.client = JettyClients.start(transportFor(connector, httpVersion), endpoint, settings.getConnectTimeout(),
+                objects.getOptional(settings.getProxySelector()), objects.getOptional(settings.getAuthenticator()));
     }
 
     private static HttpClientTransportDynamic transportFor(ClientConnector connector,
@@ -169,25 +151,6 @@ public class JettyHttpSender implements HttpSender {
         return new HttpClientTransportDynamic(connector,
                 new ClientConnectionFactoryOverHTTP2.HTTP2(new HTTP2Client(connector)),
                 HttpClientConnectionFactory.HTTP11);
-    }
-
-    private static HttpProxy proxyOf(ProxySelector proxySelector, URI endpoint) {
-        if (proxySelector == null) {
-            return null;
-        }
-        List<Proxy> proxies = proxySelector.select(endpoint);
-        for (Proxy proxy : proxies) {
-            if (proxy.type() == Proxy.Type.DIRECT) {
-                return null;
-            }
-            if (proxy.type() == Proxy.Type.HTTP && proxy.address() instanceof InetSocketAddress) {
-                InetSocketAddress address = (InetSocketAddress) proxy.address();
-                return new HttpProxy(address.getHostString(), address.getPort());
-            }
-            log.warn("Ignoring the {} proxy selected for {}: this sender only supports an HTTP proxy.",
-                    proxy.type(), endpoint);
-        }
-        return null;
     }
 
     @Override
@@ -235,21 +198,5 @@ public class JettyHttpSender implements HttpSender {
         } catch (Exception e) {
             log.warn("Failed to stop the Jetty HTTP client", e);
         }
-    }
-
-    /**
-     * Asks the authenticator for the endpoint's credentials now, because Jetty's authentication store is
-     * populated up front rather than consulted on a challenge.
-     */
-    private void addBasicAuthentication(Authenticator authenticator) {
-        PasswordAuthentication credentials = authenticator.requestPasswordAuthenticationInstance(
-                endpoint.getHost(), null, endpoint.getPort(), endpoint.getScheme(), null, "Basic", null,
-                Authenticator.RequestorType.SERVER);
-        if (credentials == null) {
-            log.warn("The authenticator offered no credentials for {}; requests will be sent unauthenticated.", endpoint);
-            return;
-        }
-        client.getAuthenticationStore().addAuthentication(new BasicAuthentication(endpoint,
-                Authentication.ANY_REALM, credentials.getUserName(), new String(credentials.getPassword())));
     }
 }

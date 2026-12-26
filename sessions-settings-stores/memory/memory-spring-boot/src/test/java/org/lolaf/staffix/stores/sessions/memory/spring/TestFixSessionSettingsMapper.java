@@ -25,6 +25,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestFixSessionSettingsMapper {
 
@@ -56,6 +57,15 @@ class TestFixSessionSettingsMapper {
         props.setFixSessionId(sessionId);
         props.setType(FixSession.FixSessionType.INITIATOR);
         return props;
+    }
+
+    @Test
+    void aBlankAllowedAddressIsRefusedRatherThanReadAsTheLoopbackOne() {
+        FixSessionSettingsProps props = sessionProps();
+        props.setAllowedAddresses(List.of("localhost", ""));
+
+        assertThatThrownBy(() -> FixSessionSettingsMapper.toSettings(props)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid allowed-address ''");
     }
 
     /**

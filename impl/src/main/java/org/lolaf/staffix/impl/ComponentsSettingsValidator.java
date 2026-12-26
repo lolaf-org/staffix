@@ -19,6 +19,7 @@ import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.util.Collection;
@@ -47,13 +48,12 @@ class ComponentsSettingsValidator {
     }
 
     /**
-     * Only checks the objects named, for components that may hold sessions' settings: these are checked on their own, once
-     * they have their defaults.
+     * Only checks the objects named: the components a store holds are checked as the definitions it gives.
      *
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validateObjects(Collection<? extends InstanceProvider<?>> componentsSettings, ObjectRegistry objects) {
-        requireNone(componentsSettings.stream().flatMap(settings -> namingComponent(settings, SettingsConstraints.unusableObjects(settings, objects))));
+    static void validateStores(Collection<ComponentsStoreSettings> stores, ObjectRegistry objects) {
+        requireNone(stores.stream().flatMap(settings -> namingComponent(settings, SettingsConstraints.unusableObjects(settings, objects))));
     }
 
     private static Stream<String> refusals(InstanceProvider<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {

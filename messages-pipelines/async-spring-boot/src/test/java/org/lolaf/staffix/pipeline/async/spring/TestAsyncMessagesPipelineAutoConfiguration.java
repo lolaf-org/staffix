@@ -116,7 +116,7 @@ class TestAsyncMessagesPipelineAutoConfiguration {
                     registry.put("main", AsyncMessagesPipelineSettings.builder().instanceId("main").build());
 
                     assertThatThrownBy(() -> context.getBean(AsyncMessagesPipelineContributor.class).contribute(registry))
-                            .hasMessage("staffix.messages-pipelines-async.instances.main collides with another messages pipeline contributor for the same key");
+                            .hasMessage("staffix.messages-pipelines-async.instances.main collides with the component another contributor registered as 'main'");
                 });
     }
 
