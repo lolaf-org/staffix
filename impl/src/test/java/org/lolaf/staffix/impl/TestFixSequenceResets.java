@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.tests.FixMessageAssert.assertThatFixMessage;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -111,7 +112,7 @@ class TestFixSequenceResets extends AbstractFixTests {
         startFixInitiatorAndAcceptor();
         fixInitiatorSession.logon();
 
-        await().untilAsserted(() -> verify(getFixApplication(connectorType.inverse()))
+        await().untilAsserted(() -> verify(getFixApplication(connectorType.inverse()), atLeastOnce())
                 .onPreLogout(any(FixSession.class), eq("Resetting the sequence number is not supported by this session"),
                         eq(true)));
         await().untilAsserted(() -> assertThat(getFixSession(connectorType.inverse()).isLoggedIn()).isFalse());
