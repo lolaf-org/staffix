@@ -67,7 +67,7 @@ final class ComponentChanges {
         return registry.getKind() + " '" + definition.getSettings().getInstanceId() + "'";
     }
 
-    List<EngineComponent> getComponents() {
+    List<EngineComponent> getChangeableComponents() {
         return registries.stream().flatMap(registry -> registry.getDefinitions().stream()).collect(Collectors.toUnmodifiableList());
     }
 
@@ -84,15 +84,15 @@ final class ComponentChanges {
                 .collect(Collectors.toUnmodifiableList());
     }
 
-    boolean isUsedByEngine(ComponentDefinition definition) {
-        return isUsedByEngine(registryOf(definition), definition);
+    boolean isUsedByHighAvailability(ComponentDefinition definition) {
+        return isUsedByHighAvailability(registryOf(definition), definition);
     }
 
-    private static <T extends InstanceIdSupplier> boolean isUsedByEngine(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
-        return registry.find(definition).filter(registered -> !registry.engineChoicesOf(registered.getComponent()).isEmpty()).isPresent();
+    private static <T extends InstanceIdSupplier> boolean isUsedByHighAvailability(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
+        return registry.find(definition).filter(registered -> !registry.engineUsersOf(registered.getComponent()).isEmpty()).isPresent();
     }
 
-    ComponentsStore store(String instanceId) {
+    ComponentsStore componentsStore(String instanceId) {
         return stores.stream()
                 .filter(store -> store.getInstanceId().equals(instanceId))
                 .findFirst()
@@ -104,7 +104,7 @@ final class ComponentChanges {
      * @return the sessions to move to the new component: those naming it, which ran without one or on the engine's own
      */
     List<FixSessionSettings> add(String storeInstanceId, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
-        ComponentsStore store = store(storeInstanceId);
+        ComponentsStore store = componentsStore(storeInstanceId);
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
         if (registry.find(definition).isPresent()) {
@@ -165,7 +165,7 @@ final class ComponentChanges {
         RegisteredComponent<T, S> current = require(registry, definition);
         requireSameType(current.getDefinition(), definition, name);
         T old = current.getComponent();
-        List<String> engineParts = registry.engineChoicesOf(old);
+        List<String> engineParts = registry.engineUsersOf(old);
         if (!engineParts.isEmpty()) {
             throw new IllegalStateException("Cannot replace " + name + " while the engine runs, which these use until it stops: " + engineParts);
         }
@@ -286,7 +286,7 @@ final class ComponentChanges {
     }
 
     private ComponentsStore storeOf(RegisteredComponent<?, ?> component) {
-        return store(component.getDefinition().getComponentsStoreInstanceId());
+        return componentsStore(component.getDefinition().getComponentsStoreInstanceId());
     }
 
     private void stopRemoved(InstanceIdSupplier component, String name) {

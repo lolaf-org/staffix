@@ -105,7 +105,7 @@ class TestQueueReaderThreads {
 
     @Test
     void aRegisteredQueueIsDrainedIntoItsConsumer() {
-        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
+        persistentQueue.start(queueSettings, QueueCustomizer.NONE);
         readerThreads.start();
         AtomicInteger consumed = new AtomicInteger();
         readerThreads.register(persistentQueue.getReader(READER), event -> consumed.incrementAndGet(), serde);
@@ -148,8 +148,8 @@ class TestQueueReaderThreads {
         PersistentQueue other = new PersistentQueue(FixSessionId.of("other", FixRegularVersion.VERSION_44, "sender", "target"), List.of(READER));
         List<String> read = Collections.synchronizedList(new ArrayList<>());
         List<String> otherRead = Collections.synchronizedList(new ArrayList<>());
-        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
-        other.start(queueSettings, QueueConfigurer.NONE);
+        persistentQueue.start(queueSettings, QueueCustomizer.NONE);
+        other.start(queueSettings, QueueCustomizer.NONE);
         try {
             readerThreads.start();
             register(batching, persistentQueue, read, failingSerde);
@@ -207,7 +207,7 @@ class TestQueueReaderThreads {
      */
     @Test
     void stopDoesNotInterruptAReaderThread() {
-        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
+        persistentQueue.start(queueSettings, QueueCustomizer.NONE);
         readerThreads.start();
         AtomicBoolean consuming = new AtomicBoolean();
         AtomicBoolean interrupted = new AtomicBoolean();
@@ -242,7 +242,7 @@ class TestQueueReaderThreads {
     @Test
     void aReaderThreadParksOnAnEmptyQueue() {
         createReaderThreadsParkingForLong();
-        persistentQueue.start(queueSettings, QueueConfigurer.NONE);
+        persistentQueue.start(queueSettings, QueueCustomizer.NONE);
         readerThreads.register(persistentQueue.getReader(READER), event -> {
         }, serde);
 

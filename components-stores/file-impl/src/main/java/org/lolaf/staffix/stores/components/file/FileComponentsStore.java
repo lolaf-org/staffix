@@ -32,7 +32,7 @@ import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
-import org.lolaf.staffix.settings.placeholders.SettingsDocuments;
+import org.lolaf.staffix.settings.document.SettingsDocuments;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

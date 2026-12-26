@@ -163,7 +163,7 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     /**
      * @return the parts of the engine naming the component, for as long as the engine runs
      */
-    List<String> engineChoicesOf(T component) {
+    List<String> engineUsersOf(T component) {
         return namedBy(component, List.of());
     }
 

@@ -26,7 +26,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.components.document.SecretNames;
 import org.lolaf.staffix.sessions.settings.document.*;
-import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
+import org.lolaf.staffix.settings.document.DocumentPlaceholders;
 
 import java.io.IOException;
 import java.io.InputStream;

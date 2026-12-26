@@ -92,7 +92,7 @@ class ComponentsJsonTest {
         EngineComponent component = mock(EngineComponent.class);
         doReturn(held).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
-        when(adminApi.getComponents()).thenReturn(List.of(component));
+        when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
         when(adminApi.getComponentsStoresInstanceIds()).thenReturn(List.of("memory", "files"));
         when(adminApi.isComponentsStorePersistent("files")).thenReturn(true);
 
@@ -109,7 +109,7 @@ class ComponentsJsonTest {
         FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
         EngineComponent component = mock(EngineComponent.class);
         doReturn(held).when(component).getSettings();
-        when(adminApi.getComponents()).thenReturn(List.of(component));
+        when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
         when(adminApi.getSessionsUsing(component)).thenReturn(List.of(
                 FixSessionId.of("alpha", FixRegularVersion.VERSION_44, "SENDER", "TARGET")));
         when(adminApi.isUsedByHighAvailability(component)).thenReturn(true);
@@ -127,7 +127,7 @@ class ComponentsJsonTest {
         doReturn(settings).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(component.getDocument()).thenReturn(Optional.of(document));
-        when(adminApi.getComponents()).thenReturn(List.of(component));
+        when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
         return componentsJson(List.of(settings)).get("messagesLoggers").get(0);
     }
 
@@ -181,7 +181,7 @@ class ComponentsJsonTest {
                 + "type: AlphaSecretsSettings\n"
                 + "passphrase: ${env:PASSPHRASE}\n"
                 + "requestHeaders: { X-Scope: '${env:SCOPE:hunter2}' }\n"));
-        when(adminApi.getComponents()).thenReturn(List.of(component));
+        when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
 
         JsonNode plugin = componentsJson(List.of(settings)).get("sessionsPlugins").get(0);
 

@@ -26,7 +26,7 @@ import org.lolaf.staffix.api.alerting.ProbeScope;
  * answers 404.
  */
 @RequiredArgsConstructor
-public final class ComponentLookup {
+public final class ProbeScopeLookup {
 
     private final AdminApi adminApi;
 

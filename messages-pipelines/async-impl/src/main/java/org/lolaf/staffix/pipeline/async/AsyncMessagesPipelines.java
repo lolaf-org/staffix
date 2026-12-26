@@ -51,7 +51,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     private final AsyncMessagesPipelineSettings settings;
     private final ObjectRegistry objects;
     private final ThreadFactory threadFactory;
-    private final QueueConfigurer queueConfigurer;
+    private final QueueCustomizer queueCustomizer;
     private final QueueReaderThreads storeThreads;
     private final QueueReaderThreads loggerThreads;
     private final PretouchThread pretouchThread;
@@ -64,7 +64,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         this.settings = settings;
         this.objects = objects;
         this.threadFactory = objects.getOptional(settings.getThreadFactory()).orElse(FastThreadLocalThread::new);
-        this.queueConfigurer = objects.getOptional(settings.getQueue().getBuilderConfigurer()).orElse(QueueConfigurer.NONE);
+        this.queueCustomizer = objects.getOptional(settings.getQueue().getQueueCustomizer()).orElse(QueueCustomizer.NONE);
         this.storeThreads = threads(SessionQueue.STORE_READER, settings.getStoreReader());
         this.loggerThreads = threads(SessionQueue.LOGGER_READER, settings.getLoggerReader());
         this.pretouchThread = new PretouchThread(settings.getInstanceId(), threadFactory, settings.getQueue().getPretouchInterval());
@@ -138,7 +138,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     private QueueAndTargets newQueueAndTargets(FixSessionId fixSessionId, FixSessionMessagesStore store, FixMessagesStoreSettings storeSettings,
                                                FixMessagesLogger.Logger logger, @Nullable FixMessagesLoggerSettings loggerSettings,
                                                QueueEntrySerde loggerSerde, Probes probes) {
-        SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), queueConfigurer, storeSettings.getAlertClearDelay(), pretouchThread);
+        SessionQueue queue = new SessionQueue(fixSessionId, settings.getQueue(), queueCustomizer, storeSettings.getAlertClearDelay(), pretouchThread);
         QueueToStoreWriter storeWriter = new QueueToStoreWriter(fixSessionId, queue, storeThreads, settings.getStoreReader(), store, storeSettings);
         QueueToLoggerWriter loggerWriter = new QueueToLoggerWriter(fixSessionId, queue, loggerThreads, settings.getLoggerReader(),
                 logger, loggerSettings, loggerSerde);

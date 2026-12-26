@@ -23,10 +23,10 @@ import java.util.List;
 
 public final class ComponentRoute extends Route {
 
-    private final EngineComponentLookup components;
+    private final ChangeableComponentLookup components;
     private final EngineComponentDocuments documents;
 
-    public ComponentRoute(EngineComponentLookup components, EngineComponentDocuments documents) {
+    public ComponentRoute(ChangeableComponentLookup components, EngineComponentDocuments documents) {
         super("GET", "v1/components/{kind}/{id}");
         this.components = components;
         this.documents = documents;

@@ -34,7 +34,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 import org.lolaf.staffix.buildtools.schema.SettingsJavadoc;
 import org.lolaf.staffix.buildtools.schema.ValueSchemas;
-import org.lolaf.staffix.settings.placeholders.DocumentUpgrader;
+import org.lolaf.staffix.settings.document.DocumentUpgrader;
 
 import java.io.File;
 import java.io.IOException;

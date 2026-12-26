@@ -22,7 +22,7 @@ The directory decides what survives and what an append costs.
 The last column is the slowest append in a thousand, as a multiple of the typical call of the file store without
 sync, whose own p99.9 is about 3×. The full figures are under [Measured](#measured).
 
-A queue is never synced per write, whatever the file system: Chronicle's `syncMode`, which `builderConfigurer` can
+A queue is never synced per write, whatever the file system: Chronicle's `syncMode`, which `queueCustomizer` can
 set, only syncs a piece of the file when Chronicle stops using it. So a queue on disk is as durable as the
 unsynced file store, and no more.
 
@@ -76,7 +76,7 @@ of each queue's writer so they are ready when it gets there. It is on by default
 | `pretouchMinAheadBytes` | 1 MB    | the least distance ahead, which covers a burst after an idle spell, before the rate is measured        |
 
 The distance follows each queue's own rate, so an idle session keeps 1 MB ready and a busy one more. It is capped at
-half the queue file's chunk size, 32 MB by default; to go further, raise `blockSize` through `builderConfigurer`.
+half the queue file's chunk size, 32 MB by default; to go further, raise `blockSize` through `queueCustomizer`.
 
 **What it costs:** one thread waking every millisecond, and memory provided ahead of when the queue needs it. Touching
 a page never changes a byte of it, so it is safe while the writer fills the same page.
@@ -152,7 +152,7 @@ The other settings of `AsyncMessagesPipelineSettings`, beyond the tables above a
 | `instanceId`                | `default`                    | what sessions name it by; `default` also takes those naming none                       |
 | `queue.directory`           | none, required               | where each session's queue goes; see [Where to put the queue](#where-to-put-the-queue) |
 | `queue.rollCycle`           | `RollCycles.FAST_HOURLY`     | how long a queue file covers                                                           |
-| `queue.builderConfigurer`   | does nothing                 | names a `QueueConfigurer`, for any other Chronicle queue setting, such as `blockSize`, or a roll cycle per session |
+| `queue.queueCustomizer`     | does nothing                 | names a `QueueCustomizer`, for any other Chronicle queue setting, such as `blockSize`, or a roll cycle per session |
 | `threadFactory`             | `FastThreadLocalThread::new` | names the `ThreadFactory` creating the reader and pretouch threads                     |
 
 The directory must not be shared with another pipeline or engine. What a setting names is
@@ -176,7 +176,7 @@ staffix:
           events-batching: 100
 ```
 
-`builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholds` are set in Java
+`queueCustomizer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholds` are set in Java
 only:
 
 ```java

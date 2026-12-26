@@ -135,7 +135,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     private static EngineComponent component(AdminApi admin, String instanceId) {
-        return admin.getComponents().stream()
+        return admin.getChangeableComponents().stream()
                 .filter(component -> component.getSettings().getInstanceId().equals(instanceId)).findFirst().orElseThrow();
     }
 

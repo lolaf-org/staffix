@@ -28,9 +28,9 @@ import java.util.List;
 public final class RemoveComponentRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
-    private final EngineComponentLookup components;
+    private final ChangeableComponentLookup components;
 
-    public RemoveComponentRoute(AdminApi adminApi, EngineComponentLookup components) {
+    public RemoveComponentRoute(AdminApi adminApi, ChangeableComponentLookup components) {
         super("DELETE", "v1/components/{kind}/{id}");
         this.adminApi = adminApi;
         this.components = components;

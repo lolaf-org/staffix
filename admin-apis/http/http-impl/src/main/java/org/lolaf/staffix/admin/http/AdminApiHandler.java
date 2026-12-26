@@ -86,10 +86,10 @@ public class AdminApiHandler implements HttpHandler {
     private static Route[] routes(AdminApi adminApi, ObjectMapper mapper, ProbesDocuments probes, JsonResponseBuffer json,
                                   Runnable announceAgain) {
         SessionLookup sessions = new SessionLookup(adminApi);
-        ComponentLookup components = new ComponentLookup(adminApi);
+        ProbeScopeLookup components = new ProbeScopeLookup(adminApi);
         SessionsDocumentCache documents = new SessionsDocumentCache(adminApi, mapper);
         ComponentDocuments componentDocuments = new ComponentDocuments(List.of());
-        EngineComponentLookup engineComponents = new EngineComponentLookup(adminApi);
+        ChangeableComponentLookup engineComponents = new ChangeableComponentLookup(adminApi);
         EngineComponentDocuments engineComponentDocuments = new EngineComponentDocuments(componentDocuments);
         return new Route[]{
                 new EngineInfoRoute(adminApi, json),

@@ -480,7 +480,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public void reloadFixSessionsSettingsStore(String instanceId, boolean restartLiveSessions) {
-        fixEngineHa.requireSettingsStoreWritable(store(instanceId));
+        fixEngineHa.requireSettingsStoreWritable(sessionsSettingsStore(instanceId));
         List<FixSessionSettings> updated = reloadStore(instanceId);
         if (restartLiveSessions) {
             updated.forEach(this::restartOnPendingSettings);
@@ -488,7 +488,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     private List<FixSessionSettings> reloadStore(String instanceId) {
-        FixSessionsSettingsStore store = store(instanceId);
+        FixSessionsSettingsStore store = sessionsSettingsStore(instanceId);
         synchronized (settingsChangesLock) {
             return reconcile(store, store.load());
         }
@@ -526,12 +526,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public boolean isFixSessionsSettingsStorePersistent(String instanceId) {
-        return store(instanceId).isPersistent();
+        return sessionsSettingsStore(instanceId).isPersistent();
     }
 
     @Override
     public List<ConfigValueResolver> getFixSessionsSettingsStoreConfigValueResolvers(String instanceId) {
-        return store(instanceId).getConfigValueResolvers();
+        return sessionsSettingsStore(instanceId).getConfigValueResolvers();
     }
 
     @Override
@@ -541,7 +541,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public void addFixSessionSettings(String storeInstanceId, FixSessionSettings settings) {
-        FixSessionsSettingsStore store = store(storeInstanceId);
+        FixSessionsSettingsStore store = sessionsSettingsStore(storeInstanceId);
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
         synchronized (settingsChangesLock) {
@@ -614,7 +614,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 .orElseThrow(() -> new IllegalArgumentException("No initiator or acceptor manages session " + fixSessionId));
     }
 
-    private FixSessionsSettingsStore store(String instanceId) {
+    private FixSessionsSettingsStore sessionsSettingsStore(String instanceId) {
         return fixSessionsSettingsStores.stream()
                 .filter(s -> s.getInstanceId().equals(instanceId))
                 .findFirst()
@@ -698,7 +698,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public List<InstanceProvider<?>> getComponentsSettings() {
-        return componentsSettings(getComponents().stream().map(EngineComponent::getSettings).collect(Collectors.toList()));
+        return componentsSettings(getChangeableComponents().stream().map(EngineComponent::getSettings).collect(Collectors.toList()));
     }
 
     private List<InstanceProvider<?>> componentsSettings(List<InstanceProvider<?>> changeableComponents) {
@@ -715,8 +715,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public List<EngineComponent> getComponents() {
-        return componentChanges.getComponents();
+    public List<EngineComponent> getChangeableComponents() {
+        return componentChanges.getChangeableComponents();
     }
 
     @Override
@@ -726,7 +726,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public boolean isUsedByHighAvailability(ComponentDefinition component) {
-        return componentChanges.isUsedByEngine(component);
+        return componentChanges.isUsedByHighAvailability(component);
     }
 
     @Override
@@ -736,12 +736,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public boolean isComponentsStorePersistent(String instanceId) {
-        return componentChanges.store(instanceId).isPersistent();
+        return componentChanges.componentsStore(instanceId).isPersistent();
     }
 
     @Override
     public List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId) {
-        return componentChanges.store(instanceId).getConfigValueResolvers();
+        return componentChanges.componentsStore(instanceId).getConfigValueResolvers();
     }
 
     @Override
@@ -1120,7 +1120,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
         @Override
         public void applySessionSettings(String storeInstanceId, FixSessionSettings settings) {
-            FixSessionsSettingsStore store = store(storeInstanceId);
+            FixSessionsSettingsStore store = sessionsSettingsStore(storeInstanceId);
             validate(settings);
             synchronized (settingsChangesLock) {
                 requireResolvableComponents(settings);
@@ -1140,7 +1140,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
         @Override
         public void removeSessionSettings(String storeInstanceId, FixSessionSettings settings) {
-            removeFrom(store(storeInstanceId), settings.getFixSessionId(), settings.getFixSessionType());
+            removeFrom(sessionsSettingsStore(storeInstanceId), settings.getFixSessionId(), settings.getFixSessionType());
         }
 
         @Override

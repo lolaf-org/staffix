@@ -188,7 +188,7 @@ class TestFixEngineComponentsChanges {
 
         adminApi.addComponent(CHANGES, sent);
 
-        assertThat(adminApi.getComponents()).extracting(EngineComponent::getDocument).contains(saved.getDocument());
+        assertThat(adminApi.getChangeableComponents()).extracting(EngineComponent::getDocument).contains(saved.getDocument());
     }
 
     @Test
@@ -201,7 +201,7 @@ class TestFixEngineComponentsChanges {
 
         assertThat(lifecycle).containsExactly("start default", "start second");
         verify(changes).save(second);
-        assertThat(adminApi.getComponents())
+        assertThat(adminApi.getChangeableComponents())
                 .extracting(EngineComponent::getSettings, EngineComponent::getDocument, EngineComponent::getComponentsStoreInstanceId)
                 .containsExactly(tuple(firstStore.getSettings(), Optional.empty(), DECLARED),
                         tuple(second.getSettings(), second.getDocument(), CHANGES));
@@ -219,7 +219,7 @@ class TestFixEngineComponentsChanges {
 
         assertThat(lifecycle).containsExactly("start default", "start second", "stop second");
         verify(changes).remove(any());
-        assertThat(adminApi.getComponents()).extracting(EngineComponent::getSettings).containsExactly(firstStore.getSettings());
+        assertThat(adminApi.getChangeableComponents()).extracting(EngineComponent::getSettings).containsExactly(firstStore.getSettings());
         assertThatThrownBy(() -> adminApi.removeComponent(second)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("The engine has no messages-store 'second'");
     }
@@ -265,7 +265,7 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, broken)).hasMessage("no disk");
 
         verify(changes, never()).save(any());
-        assertThat(adminApi.getComponents()).hasSize(1);
+        assertThat(adminApi.getChangeableComponents()).hasSize(1);
     }
 
     @Test
@@ -275,7 +275,7 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(store("second")))).hasMessage("read only");
 
         assertThat(lifecycle).containsExactly("start default", "start second", "stop second");
-        assertThat(adminApi.getComponents()).hasSize(1);
+        assertThat(adminApi.getChangeableComponents()).hasSize(1);
     }
 
     @Test
@@ -287,7 +287,7 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.removeComponent(second)).hasMessage("read only");
 
         assertThat(lifecycle).containsExactly("start default", "start second");
-        assertThat(adminApi.getComponents()).hasSize(2);
+        assertThat(adminApi.getChangeableComponents()).hasSize(2);
         adminApi.addFixSessionSettings("sessions", session("alpha").toBuilder().fixMessageStoreInstanceId("second").build());
     }
 
@@ -300,7 +300,7 @@ class TestFixEngineComponentsChanges {
 
         adminApi.removeComponent(second);
 
-        assertThat(adminApi.getComponents()).hasSize(1);
+        assertThat(adminApi.getChangeableComponents()).hasSize(1);
     }
 
     /**
@@ -400,7 +400,7 @@ class TestFixEngineComponentsChanges {
 
         adminApi.replaceComponent(replacement, false, false);
 
-        assertThat(adminApi.getComponents())
+        assertThat(adminApi.getChangeableComponents())
                 .extracting(component -> component.getSettings().getInstanceId(), EngineComponent::getDocument, EngineComponent::getComponentsStoreInstanceId)
                 .containsExactly(tuple("default", Optional.of("as written"), DECLARED), tuple("second", Optional.empty(), CHANGES));
         await().untilAsserted(() -> assertThat(lifecycle).containsExactly("start default", "start second", "start new", "stop default"));
@@ -418,7 +418,7 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second").toBuilder()
                 .onStart(() -> lifecycle.add("start new")).onStop(() -> lifecycle.add("stop new")).build()), true, true)).hasMessage("read only");
 
-        assertThat(adminApi.getComponents()).last().extracting(EngineComponent::getSettings).isSameAs(second.getSettings());
+        assertThat(adminApi.getChangeableComponents()).last().extracting(EngineComponent::getSettings).isSameAs(second.getSettings());
         assertThat(lifecycle).containsExactly("start default", "start second", "start new", "stop new");
     }
 
@@ -456,10 +456,10 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("default")), false, false))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("may lose the stored messages").hasMessageContaining("[default.alpha]");
         assertThat(lifecycle).as("the new one is stopped").containsExactly("start default", "start default", "stop default");
-        assertThat(adminApi.getComponents()).first().extracting(EngineComponent::getSettings).isSameAs(firstStore.getSettings());
+        assertThat(adminApi.getChangeableComponents()).first().extracting(EngineComponent::getSettings).isSameAs(firstStore.getSettings());
 
         adminApi.replaceComponent(definition(store("default")), false, true);
-        assertThat(adminApi.getComponents()).first().extracting(EngineComponent::getSettings).isNotSameAs(firstStore.getSettings());
+        assertThat(adminApi.getChangeableComponents()).first().extracting(EngineComponent::getSettings).isNotSameAs(firstStore.getSettings());
     }
 
     @Test

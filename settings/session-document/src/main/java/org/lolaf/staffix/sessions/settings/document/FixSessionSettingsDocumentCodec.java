@@ -22,8 +22,8 @@ import lombok.Value;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
-import org.lolaf.staffix.settings.placeholders.DocumentUpgrader;
+import org.lolaf.staffix.settings.document.DocumentPlaceholders;
+import org.lolaf.staffix.settings.document.DocumentUpgrader;
 
 import java.util.HashMap;
 import java.util.List;

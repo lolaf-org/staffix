@@ -23,12 +23,12 @@ import org.lolaf.staffix.api.session.FixSessionId;
  * roll cycle of its own.
  */
 @FunctionalInterface
-public interface QueueConfigurer {
+public interface QueueCustomizer {
 
     /**
      * Leaves the queue as the settings describe it.
      */
-    QueueConfigurer NONE = (fixSessionId, queue) -> {
+    QueueCustomizer NONE = (fixSessionId, queue) -> {
         // nothing to change
     };
 
@@ -38,5 +38,5 @@ public interface QueueConfigurer {
      * @param fixSessionId the session
      * @param queue        its queue, with the settings already applied
      */
-    void configure(FixSessionId fixSessionId, SingleChronicleQueueBuilder queue);
+    void customize(FixSessionId fixSessionId, SingleChronicleQueueBuilder queue);
 }

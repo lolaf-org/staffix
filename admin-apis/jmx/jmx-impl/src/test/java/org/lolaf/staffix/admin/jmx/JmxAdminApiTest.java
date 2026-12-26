@@ -574,7 +574,7 @@ class JmxAdminApiTest {
         }
 
         @Override
-        public List<EngineComponent> getComponents() {
+        public List<EngineComponent> getChangeableComponents() {
             return List.of();
         }
 

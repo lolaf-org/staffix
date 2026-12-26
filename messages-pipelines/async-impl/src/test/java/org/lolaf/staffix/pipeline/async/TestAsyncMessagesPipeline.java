@@ -195,17 +195,17 @@ class TestAsyncMessagesPipeline {
             configured.add("thread");
             return threads.newThread(task);
         };
-        QueueConfigurer configurer = (sessionId, queue) -> configured.add("queue " + sessionId.getName());
+        QueueCustomizer customizer = (sessionId, queue) -> configured.add("queue " + sessionId.getName());
         IdleStrategyFactory idling = () -> {
             configured.add("idling");
             return new BackoffIdleStrategy();
         };
-        fixture.objects = ObjectRegistry.of(Map.of("threads", counting, "configurer", configurer, "idling", idling));
+        fixture.objects = ObjectRegistry.of(Map.of("threads", counting, "customizer", customizer, "idling", idling));
 
         fixture.start(fixture.settings()
                 .threadFactory(ObjectRef.of("threads", ThreadFactory.class))
                 .queue(AsyncQueueSettings.builder().directory(fixture.queueDirectory)
-                        .builderConfigurer(ObjectRef.of("configurer", QueueConfigurer.class)).build())
+                        .queueCustomizer(ObjectRef.of("customizer", QueueCustomizer.class)).build())
                 .storeReader(StoreReaderSettings.builder().readerThreadsIdleStrategy(ObjectRef.of("idling", IdleStrategyFactory.class)).build())
                 .build());
 

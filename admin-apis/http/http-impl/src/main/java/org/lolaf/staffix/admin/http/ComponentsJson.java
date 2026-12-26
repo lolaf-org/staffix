@@ -52,7 +52,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.components.document.SecretNames;
 import org.lolaf.staffix.components.document.SettingType;
-import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
+import org.lolaf.staffix.settings.document.DocumentPlaceholders;
 
 import java.io.File;
 import java.io.IOException;
@@ -106,7 +106,7 @@ public final class ComponentsJson {
         ObjectNode json = MAPPER.createObjectNode();
         List<InstanceProvider<?>> components = adminApi.getComponentsSettings();
         Map<InstanceProvider<?>, EngineComponent> stored = new IdentityHashMap<>();
-        adminApi.getComponents().forEach(component -> stored.put(component.getSettings(), component));
+        adminApi.getChangeableComponents().forEach(component -> stored.put(component.getSettings(), component));
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
             components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, stored.get(settings), adminApi)));

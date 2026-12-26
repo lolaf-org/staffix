@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
-import org.lolaf.staffix.settings.placeholders.SettingValuesModule;
+import org.lolaf.staffix.settings.document.SettingValuesModule;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;

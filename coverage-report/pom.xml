@@ -304,7 +304,7 @@
         </dependency>
         <dependency>
             <groupId>org.lolaf.staffix</groupId>
-            <artifactId>staffix-settings-placeholders</artifactId>
+            <artifactId>staffix-settings-document-core</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

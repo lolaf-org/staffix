@@ -30,7 +30,7 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
-import org.lolaf.staffix.pipeline.async.QueueConfigurer;
+import org.lolaf.staffix.pipeline.async.QueueCustomizer;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
@@ -131,9 +131,9 @@ class JvmWarmupTest {
      */
     @Test
     void sendsMessagesThroughAPipelineNotNamedDefault(@TempDir Path queues) throws Exception {
-        QueueConfigurer smallBlocks = (sessionId, queue) -> queue.blockSize(QUEUE_BLOCK_SIZE);
+        QueueCustomizer smallBlocks = (sessionId, queue) -> queue.blockSize(QUEUE_BLOCK_SIZE);
         FixEngineBuilder sourceBuilder = FixEngineBuilder.builder()
-                .registerObject(ObjectRef.of("small-blocks", QueueConfigurer.class), smallBlocks)
+                .registerObject(ObjectRef.of("small-blocks", QueueCustomizer.class), smallBlocks)
                 .componentsStore(MemoryComponentsStoreSettings.builder()
                         .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store").maxEntriesInMemory(16).build())
                         .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("logger")
@@ -142,7 +142,7 @@ class JvmWarmupTest {
                                 .instanceId("async")
                                 .queue(AsyncQueueSettings.builder()
                                         .directory(queues.toString())
-                                        .builderConfigurer(ObjectRef.of("small-blocks", QueueConfigurer.class))
+                                        .queueCustomizer(ObjectRef.of("small-blocks", QueueCustomizer.class))
                                         .build())
                                 .storeReader(StoreReaderSettings.builder().eventsBatching(10).build())
                                 .loggerReader(LoggerReaderSettings.builder().eventsBatching(10).build())

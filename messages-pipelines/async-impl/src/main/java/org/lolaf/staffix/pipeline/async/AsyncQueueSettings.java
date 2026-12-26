@@ -48,7 +48,7 @@ public class AsyncQueueSettings {
     /**
      * Tunes each session's Chronicle queue further, as its queue starts. Null, the default, changes nothing.
      */
-    private @Nullable ObjectRef<QueueConfigurer> builderConfigurer;
+    private @Nullable ObjectRef<QueueCustomizer> queueCustomizer;
     /**
      * How often a thread of its own touches the pages ahead of each queue's writer, so that an append does not take a
      * page fault. {@link Duration#ZERO} turns pretouching off and saves the thread; appends then fault on every new

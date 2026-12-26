@@ -30,10 +30,10 @@ import java.util.List;
 public final class ReplaceComponentRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
-    private final EngineComponentLookup components;
+    private final ChangeableComponentLookup components;
     private final EngineComponentDocuments documents;
 
-    public ReplaceComponentRoute(AdminApi adminApi, EngineComponentLookup components, EngineComponentDocuments documents) {
+    public ReplaceComponentRoute(AdminApi adminApi, ChangeableComponentLookup components, EngineComponentDocuments documents) {
         super("PUT", "v1/components/{kind}/{id}");
         this.adminApi = adminApi;
         this.components = components;

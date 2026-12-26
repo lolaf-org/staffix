@@ -514,7 +514,7 @@ class AdminApiEndpointsTest {
     void pluginsSharingAnInstanceIdAreToldApartByTheirType() throws Exception {
         EngineComponent first = plugin(new FirstPluginSettings());
         EngineComponent second = plugin(new SecondPluginSettings());
-        when(adminApi.getComponents()).thenReturn(List.of(first, second));
+        when(adminApi.getChangeableComponents()).thenReturn(List.of(first, second));
         String plugin = "/engines/alpha-engine/v1/components/session-plugin/default";
 
         assertThat(call("DELETE", plugin, null).statusCode()).isEqualTo(400);

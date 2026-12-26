@@ -33,9 +33,9 @@ import java.util.List;
 public final class ComponentClearAlertRoute extends Route {
 
     private final AdminApi adminApi;
-    private final ComponentLookup components;
+    private final ProbeScopeLookup components;
 
-    public ComponentClearAlertRoute(AdminApi adminApi, ComponentLookup components) {
+    public ComponentClearAlertRoute(AdminApi adminApi, ProbeScopeLookup components) {
         super("POST", "v1/engine/{component}/probes/{probe}/clear");
         this.adminApi = adminApi;
         this.components = components;

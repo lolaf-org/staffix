@@ -21,7 +21,7 @@ forced onto a management protocol you do not use.
 | `switchInitiatorSession(FixSessionId)` | move an initiator to another of its [targets](#switching-an-initiator-to-a-backup) |
 | `getInitiatorsTargets()` | each initiator's sessions, and the one it runs |
 | `getAcceptorsSessions()` | each acceptor's sessions |
-| `getComponents()`, `addComponent`, `replaceComponent`, `removeComponent` | see and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
+| `getChangeableComponents()`, `addComponent`, `replaceComponent`, `removeComponent` | see and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
 | `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | what uses a component |
 | `registerSessionLifecycleListener` / `unregister…` | be told as sessions come and go |
 

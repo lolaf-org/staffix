@@ -285,7 +285,7 @@ public interface AdminApi extends InstanceIdSupplier {
      *
      * @return the components as the engine runs them, each with its components store
      */
-    List<EngineComponent> getComponents();
+    List<EngineComponent> getChangeableComponents();
 
     /**
      * Lists the sessions whose settings choose a component, by naming it or by leaving it to the default. A connected

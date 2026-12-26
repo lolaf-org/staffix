@@ -6,16 +6,16 @@
         <artifactId>staffix-settings-parent</artifactId>
         <version>0.9.3-SNAPSHOT</version>
     </parent>
-    <artifactId>staffix-settings-placeholders</artifactId>
+    <artifactId>staffix-settings-document-core</artifactId>
 
-    <name>Staffix Settings Placeholders</name>
+    <name>Staffix Settings Document Core</name>
     <description>
         Reads and writes the settings documents of sessions and components, and keeps their ${...} placeholders when these
         are saved again.
     </description>
 
     <properties>
-        <automatic.module.name>org.lolaf.staffix.settings.placeholders</automatic.module.name>
+        <automatic.module.name>org.lolaf.staffix.settings.document</automatic.module.name>
     </properties>
 
     <dependencies>

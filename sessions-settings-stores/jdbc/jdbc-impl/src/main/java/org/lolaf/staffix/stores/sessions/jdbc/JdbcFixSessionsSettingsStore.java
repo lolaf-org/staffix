@@ -29,7 +29,7 @@ import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec.WrittenDocument;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentMapper;
-import org.lolaf.staffix.settings.placeholders.SettingsDocuments;
+import org.lolaf.staffix.settings.document.SettingsDocuments;
 
 import javax.sql.DataSource;
 import java.sql.*;

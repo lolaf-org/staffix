@@ -30,7 +30,7 @@ import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCo
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec.ReadDocument;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentMapper;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsJsonSchema;
-import org.lolaf.staffix.settings.placeholders.SettingsDocuments;
+import org.lolaf.staffix.settings.document.SettingsDocuments;
 
 import java.io.File;
 import java.io.IOException;

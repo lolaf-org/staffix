@@ -32,13 +32,13 @@ import java.util.stream.Collectors;
  * {@code type} query parameter then tells them apart.
  */
 @RequiredArgsConstructor
-public final class EngineComponentLookup {
+public final class ChangeableComponentLookup {
 
     private final AdminApi adminApi;
 
     EngineComponent component(HttpExchange exchange, String kind, String instanceId) {
         Optional<String> type = Route.queryParameter(exchange, "type");
-        List<EngineComponent> found = adminApi.getComponents().stream()
+        List<EngineComponent> found = adminApi.getChangeableComponents().stream()
                 .filter(component -> isNamed(component.getSettings(), kind, instanceId))
                 .filter(component -> type.isEmpty() || isOfType(component.getSettings(), type.get()))
                 .collect(Collectors.toList());

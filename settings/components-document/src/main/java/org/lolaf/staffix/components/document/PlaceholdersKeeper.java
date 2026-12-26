@@ -20,7 +20,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
-import org.lolaf.staffix.settings.placeholders.DocumentPlaceholders;
+import org.lolaf.staffix.settings.document.DocumentPlaceholders;
 
 import java.util.HashMap;
 import java.util.Map;

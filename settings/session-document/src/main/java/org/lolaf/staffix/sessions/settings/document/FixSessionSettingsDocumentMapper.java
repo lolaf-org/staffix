@@ -23,7 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.experimental.UtilityClass;
-import org.lolaf.staffix.settings.placeholders.SettingValuesModule;
+import org.lolaf.staffix.settings.document.SettingValuesModule;
 
 /**
  * How a {@link FixSessionSettingsDocument} is read and written, whatever the format: YAML for a file, JSON over HTTP.
