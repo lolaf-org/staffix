@@ -23,7 +23,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class RemoveSessionRoute extends Route {
+public final class RemoveSessionRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final SessionLookup sessions;

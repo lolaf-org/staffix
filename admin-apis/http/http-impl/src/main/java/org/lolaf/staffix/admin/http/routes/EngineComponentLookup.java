@@ -24,8 +24,6 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -40,7 +38,7 @@ public final class EngineComponentLookup {
     private final AdminApi adminApi;
 
     EngineComponent component(HttpExchange exchange, String kind, String instanceId) {
-        Optional<String> type = Route.queryParameter(exchange, "type").map(value -> URLDecoder.decode(value, StandardCharsets.UTF_8));
+        Optional<String> type = Route.queryParameter(exchange, "type");
         List<EngineComponent> found = adminApi.getComponents().stream()
                 .filter(component -> isNamed(component.getSettings(), kind, instanceId))
                 .filter(component -> type.isEmpty() || isOfType(component.getSettings(), type.get()))

@@ -17,7 +17,6 @@ package org.lolaf.staffix.admin.http.routes;
 
 import com.sun.net.httpserver.HttpExchange;
 import lombok.extern.slf4j.Slf4j;
-import org.lolaf.staffix.admin.http.AdminApiHandler;
 import org.lolaf.staffix.admin.http.HttpProblemException;
 import org.lolaf.staffix.admin.http.SessionSettingsDocuments;
 import org.lolaf.staffix.api.admin.AdminApi;
@@ -28,7 +27,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class AddSessionRoute extends Route {
+public final class AddSessionRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
 
@@ -48,8 +47,6 @@ public final class AddSessionRoute extends Route {
         FixSessionId fixSessionId = settings.getFixSessionId();
         log.info("Admin API: add session {} to session settings store {}", fixSessionId.getQualifiedName(), storeId);
         adminApi.addFixSessionSettings(storeId, settings);
-        exchange.getResponseHeaders().set("Location", exchange.getHttpContext().getPath() + AdminApiHandler.API_VERSION + "/sessions/"
-                + encode(fixSessionId.getGroup()) + "/" + encode(fixSessionId.getName()));
-        exchange.sendResponseHeaders(201, -1);
+        sendCreated(exchange, "sessions/" + encode(fixSessionId.getGroup()) + "/" + encode(fixSessionId.getName()));
     }
 }

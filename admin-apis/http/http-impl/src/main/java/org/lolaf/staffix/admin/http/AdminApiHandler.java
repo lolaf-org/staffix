@@ -26,11 +26,6 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.dto.Problem;
 import org.lolaf.staffix.admin.http.routes.*;
-import org.lolaf.staffix.admin.http.routes.AddComponentRoute;
-import org.lolaf.staffix.admin.http.routes.ComponentRoute;
-import org.lolaf.staffix.admin.http.routes.EngineComponentLookup;
-import org.lolaf.staffix.admin.http.routes.RemoveComponentRoute;
-import org.lolaf.staffix.admin.http.routes.ReplaceComponentRoute;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 

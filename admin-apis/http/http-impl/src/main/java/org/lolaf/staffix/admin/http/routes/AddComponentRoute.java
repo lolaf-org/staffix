@@ -17,7 +17,6 @@ package org.lolaf.staffix.admin.http.routes;
 
 import com.sun.net.httpserver.HttpExchange;
 import lombok.extern.slf4j.Slf4j;
-import org.lolaf.staffix.admin.http.AdminApiHandler;
 import org.lolaf.staffix.admin.http.EngineComponentDocuments;
 import org.lolaf.staffix.admin.http.HttpProblemException;
 import org.lolaf.staffix.api.InstanceProvider;
@@ -30,7 +29,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class AddComponentRoute extends Route {
+public final class AddComponentRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final EngineComponentDocuments documents;
@@ -39,14 +38,6 @@ public final class AddComponentRoute extends Route {
         super("POST", "v1/components-stores/{storeId}/components");
         this.adminApi = adminApi;
         this.documents = documents;
-    }
-
-    /**
-     * Starting a component can wait, for a database for example.
-     */
-    @Override
-    public boolean isBlocking() {
-        return true;
     }
 
     @Override
@@ -58,13 +49,11 @@ public final class AddComponentRoute extends Route {
         ComponentDefinition component = documents.readNew(exchange.getRequestBody(), adminApi.getComponentsStoreConfigValueResolvers(storeId));
         log.info("Admin API: add {} to components store {}", EngineComponentDocuments.describe(component), storeId);
         adminApi.addComponent(storeId, component);
-        exchange.getResponseHeaders().set("Location", exchange.getHttpContext().getPath() + AdminApiHandler.API_VERSION + "/components/"
-                + resourceOf(component.getSettings()));
-        exchange.sendResponseHeaders(201, -1);
+        sendCreated(exchange, resourceOf(component.getSettings()));
     }
 
     private static String resourceOf(InstanceProvider<?> settings) {
-        return encode(ComponentDocuments.getKind(settings)) + "/" + encode(settings.getInstanceId())
+        return "components/" + encode(ComponentDocuments.getKind(settings)) + "/" + encode(settings.getInstanceId())
                 + (settings instanceof FixSessionsPluginSettings ? "?type=" + encode(settings.getClass().getSimpleName()) : "");
     }
 }

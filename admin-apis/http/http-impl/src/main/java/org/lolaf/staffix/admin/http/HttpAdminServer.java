@@ -65,7 +65,7 @@ class HttpAdminServer {
     private final HttpServer server;
     private final ExecutorService executor;
     /**
-     * One thread too, so high availability actions still run one at a time, in the order received.
+     * One thread too, so changes to an engine still run one at a time, in the order received.
      */
     private final ExecutorService blockingExecutor;
     private final JsonResponseBuffer json;

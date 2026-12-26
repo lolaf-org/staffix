@@ -26,7 +26,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class UpdateSessionSettingsRoute extends Route {
+public final class UpdateSessionSettingsRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final SessionLookup sessions;

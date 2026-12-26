@@ -26,7 +26,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class ReplaceComponentRoute extends Route {
+public final class ReplaceComponentRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final EngineComponentLookup components;
@@ -37,14 +37,6 @@ public final class ReplaceComponentRoute extends Route {
         this.adminApi = adminApi;
         this.components = components;
         this.documents = documents;
-    }
-
-    /**
-     * Starting a component can wait, for a database for example.
-     */
-    @Override
-    public boolean isBlocking() {
-        return true;
     }
 
     @Override

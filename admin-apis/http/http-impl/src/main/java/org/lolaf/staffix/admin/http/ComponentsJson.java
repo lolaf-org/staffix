@@ -61,6 +61,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.Temporal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -78,8 +79,9 @@ import java.util.stream.Stream;
  * is masked, and so is a setting named like one, for a component that does not declare its secrets.
  *
  * <p>A component that can change while the engine runs names the {@code componentsStore} holding it and the sessions using
- * it ({@code usedBy}), and shows its {@code ${...}} placeholders rather than what they resolve to. Those saying where and how
- * telemetry is sent are also given resolved, as {@code resolvedTelemetry}, for a tool to find that telemetry.
+ * it ({@code usedBy}), and shows its {@code ${...}} placeholders rather than what they resolve to, except for its instance id,
+ * which the other requests name it by. Those saying where and how telemetry is sent are also given resolved, as
+ * {@code resolvedTelemetry}, for a tool to find that telemetry.
  */
 public final class ComponentsJson {
 
@@ -151,9 +153,10 @@ public final class ComponentsJson {
     }
 
     private static ObjectNode withPlaceholders(ObjectNode masked, EngineComponent stored) {
-        Map<String, String> placeholders = stored.getDocument()
+        Map<String, String> placeholders = new HashMap<>(stored.getDocument()
                 .map(document -> ComponentDocuments.getPlaceholders(EngineComponentDocuments.parse(document, stored)))
-                .orElse(Map.of());
+                .orElse(Map.of()));
+        placeholders.remove("/instanceId");
         ObjectNode json = (ObjectNode) DocumentPlaceholders.overlayMasked(masked, placeholders, SessionSettingsDocuments.MASK);
         placeholders.keySet().stream().map(JsonPointer::compile)
                 .filter(pointer -> TELEMETRY_SETTINGS.contains(pointer.last().getMatchingProperty()) && masked.at(pointer).isValueNode())

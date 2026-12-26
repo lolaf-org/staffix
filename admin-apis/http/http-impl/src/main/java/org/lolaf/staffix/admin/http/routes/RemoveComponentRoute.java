@@ -25,7 +25,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class RemoveComponentRoute extends Route {
+public final class RemoveComponentRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final EngineComponentLookup components;
@@ -34,14 +34,6 @@ public final class RemoveComponentRoute extends Route {
         super("DELETE", "v1/components/{kind}/{id}");
         this.adminApi = adminApi;
         this.components = components;
-    }
-
-    /**
-     * Stopping a component can wait, for what it still has to write.
-     */
-    @Override
-    public boolean isBlocking() {
-        return true;
     }
 
     @Override

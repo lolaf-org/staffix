@@ -148,6 +148,18 @@ class ComponentsJsonTest {
         assertThat(wrapped.get("resolvedTelemetry").toString()).isEqualTo("{\"otlpEndpointUrl\":\"http://collector:4318\"}");
     }
 
+    /**
+     * The other requests name the component by it.
+     */
+    @Test
+    void showsTheInstanceIdAPlaceholderResolvesTo() {
+        JsonNode logger = loggerWithDocument(new AlphaOtlpLoggerSettings("clients", "http://collector:4318"),
+                "schemaVersion: 1\ntype: AlphaOtlpLoggerSettings\ninstanceId: ${env:LOGGER_ID}\notlpEndpointUrl: ${env:COLLECTOR}\n");
+
+        assertThat(logger.get("instanceId").asText()).isEqualTo("clients");
+        assertThat(logger.get("otlpEndpointUrl").asText()).isEqualTo("${env:COLLECTOR}");
+    }
+
     @Test
     void doesNotRepeatATelemetrySettingThatIsNoPlaceholder() {
         JsonNode logger = loggerWithDocument(new AlphaOtlpLoggerSettings("default", "http://collector:4318"),

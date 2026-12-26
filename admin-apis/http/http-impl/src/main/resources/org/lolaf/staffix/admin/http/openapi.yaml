@@ -80,8 +80,8 @@ paths:
       description: >
         Introspection, not a stable contract: each settings object has its simple class name as type and the plain
         values of that class, which change with it. Values that look secret, and every headers value, are masked. A value
-        its components store holds as a ${...} placeholder is that placeholder, not what it resolves to; a secret's is only
-        shown when it has no default, which may be the secret.
+        its components store holds as a ${...} placeholder is that placeholder, not what it resolves to, except for the
+        instanceId, which the other requests take; a secret's is only shown when it has no default, which may be the secret.
       operationId: getComponents
       responses:
         '200':
@@ -263,7 +263,9 @@ paths:
         - name: type
           in: path
           required: true
-          description: As GET /v1/schemas/components names it.
+          description: >
+            As GET /v1/schemas/components names it, or the type of a component of GET /v1/components: one the engine only takes
+            when it is built has a schema too.
           schema:
             type: string
       responses:
@@ -1101,13 +1103,14 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: No such session, config, dictionary or API version, or no high availability.
+      description: >
+        No such session, config, component, component type, store, probe, dictionary or API version, or no high availability.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: Refused in the session's current state.
+      description: Refused in the current state of the engine, the session or the component, as the detail says.
       content:
         application/problem+json:
           schema:

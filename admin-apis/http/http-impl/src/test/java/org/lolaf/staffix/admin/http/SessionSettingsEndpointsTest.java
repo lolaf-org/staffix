@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixInitiatorTarget;
@@ -43,11 +44,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -113,11 +118,15 @@ class SessionSettingsEndpointsTest {
     }
 
     private HttpResponse<String> call(String method, String path, String body) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + ENGINE + path))
+        return client.send(request(method, path, body), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest request(String method, String path, String body) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + exporter.getAddress().getPort() + ENGINE + path))
                 .timeout(Duration.ofSeconds(5))
                 .header("Authorization", "Bearer " + TOKEN)
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
-                .build(), HttpResponse.BodyHandlers.ofString());
+                .build();
     }
 
     private JsonNode settingsOf(String session) throws Exception {
@@ -201,6 +210,49 @@ class SessionSettingsEndpointsTest {
         assertThat(call("PUT", "sessions/alpha/drop-copy/settings?restart=false", settings).statusCode()).isEqualTo(204);
 
         verify(adminApi).updateFixSessionSettings(eq(DROP_COPY), any(), eq(false));
+    }
+
+    /**
+     * The engine makes one change at a time, so one can wait for a component to start or a session to log out.
+     */
+    @ParameterizedTest
+    @CsvSource({"PUT, sessions/alpha/drop-copy/settings?restart=false, 204",
+            "DELETE, sessions/alpha/drop-copy/settings, 204",
+            "POST, session-settings-stores/main-store/sessions, 201",
+            "POST, session-settings-stores/main-store/reload?restart=false, 204",
+            "POST, sessions/alpha/trading/activate, 204"})
+    void theOtherRequestsAreAnsweredWhileAChangeToTheSessionsWaits(String method, String path, int expectedStatus) throws Exception {
+        String body = path.endsWith("activate") ? "{\"config\":\"trading-drp\"}"
+                : settingsOf("drop-copy").toString().replace("******", "s3cret");
+        CountDownLatch changing = new CountDownLatch(1);
+        CountDownLatch changed = new CountDownLatch(1);
+        AdminApi waiting = doAnswer(invocation -> {
+            changing.countDown();
+            changed.await();
+            return null;
+        }).when(adminApi);
+        if (method.equals("PUT")) {
+            waiting.updateFixSessionSettings(any(), any(), anyBoolean());
+        } else if (method.equals("DELETE")) {
+            waiting.removeFixSessionSettings(any(), any());
+        } else if (path.contains("reload")) {
+            waiting.reloadFixSessionsSettingsStore(any(), anyBoolean());
+        } else if (path.endsWith("activate")) {
+            waiting.switchInitiatorSession(any());
+        } else {
+            waiting.addFixSessionSettings(any(), any());
+        }
+
+        CompletableFuture<HttpResponse<String>> change = client.sendAsync(request(method, path, body), HttpResponse.BodyHandlers.ofString());
+        try {
+            assertThat(changing.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(call("GET", "session-settings-stores", null).statusCode()).isEqualTo(200);
+            assertThat(change).isNotDone();
+        } finally {
+            changed.countDown();
+        }
+        assertThat(change.get(5, TimeUnit.SECONDS).statusCode()).isEqualTo(expectedStatus);
     }
 
     @Test
