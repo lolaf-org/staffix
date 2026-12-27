@@ -10,6 +10,6 @@ failures:
     fix: >-
       Set urls[0].
   - symptom: >-
-      The start fails: <key>.ssl-bundle is set but no SSL bundles are configured.
+      The start fails: No object is registered as 'ssl-bundle:<name>'.
     fix: >-
-      Declare the bundle under spring.ssl.bundle.
+      Declare the bundle named by ssl-bundle under spring.ssl.bundle.

@@ -251,6 +251,7 @@ wired separately. `staffix-spring-boot-spi` defines the contribution points:
 |-------------|-------------|
 | `FixMessagesStoreSettingsContributor` | a message store |
 | `FixMessagesLoggerSettingsContributor` | a message logger |
+| `MessagesPipelineSettingsContributor` | a messages pipeline |
 | `FixAlertsPublisherSettingsContributor` | an alerts publisher |
 | `FixSessionsSettingsStoreSettingsContributor` | a session settings store |
 | `FixSessionsPluginSettingsContributor` | a session plugin |

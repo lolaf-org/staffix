@@ -86,6 +86,8 @@ components of a running engine and saves the change to their store. The
   which each replacement reports its session again.
 - **A message store is only replaced by one that stores in the same place**, since its sessions would lose their stored
   messages and sequence numbers. `acceptMessagesLoss` accepts that loss. A memory store always needs it.
+- **The first component of its kind is refused while sessions name another one of that kind.** Until then the name was
+  ignored; with it, those sessions could no longer be built. The error lists them.
 - **What is in use is not removed**: a component that session settings name, or that a connected session still runs on.
   Neither is the last message store.
 - **What [high availability](high-availability.md) itself uses is neither replaced nor removed**: its monitoring plugin

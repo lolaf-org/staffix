@@ -7,6 +7,6 @@ production:
     A name in a component's file, such as the dataSource of a JDBC store, is the name of a Spring bean.
 failures:
   - symptom: >-
-      The start fails: multiple instance with the same id.
+      The start fails: Two components are <kind> '<id>', held by the components stores [...].
     fix: >-
       A file and a property declare a component of the same kind under the same instance id. Keep one of them.

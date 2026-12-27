@@ -325,7 +325,7 @@ public class DbSessionsSettingsStoreSettings implements FixSessionsSettingsStore
 
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
-    private final DataSource dataSource;
+    private final ObjectRef<DataSource> dataSource;
 }
 ```
 

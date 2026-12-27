@@ -339,7 +339,8 @@ public interface AdminApi extends InstanceIdSupplier {
      * @throws IllegalArgumentException if no store has that instance id, or the settings are invalid or name an object that
      *                                  is not registered
      * @throws IllegalStateException    if the engine is not started, already has that component, or has none of its kind
-     *                                  while sessions name another one, which adding this one would stop from being built
+     *                                  while sessions name another one, which adding this one would stop from being built.
+     *                                  Also if a session failed to move to the component, which is then added all the same
      */
     void addComponent(String componentsStoreInstanceId, ComponentDefinition component);
 

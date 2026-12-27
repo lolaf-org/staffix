@@ -8,7 +8,7 @@ Adds OTLP/**gRPC** to [`tracing-otlp-sender`](../tracing-otlp-sender): one class
 
 OpenTelemetry resolves its gRPC transport through the `io.opentelemetry.sdk.common.export.GrpcSenderProvider` SPI,
 the same way it resolves the HTTP one. This module registers
-[`StaffixGrpcSenderProvider`](src/main/java/org/lolaf/staffix/monitoring/tracing/otlp/sender/grpc/StaffixGrpcSenderProvider.java)
+[`StaffixGrpcSenderProvider`](src/main/java/org/lolaf/staffix/tracing/otlp/sender/grpc/StaffixGrpcSenderProvider.java)
 against it, so `OtlpGrpcSpanExporter` calls through this library's `GrpcSender` instead of a client of its own.
 
 **Why it is a module and not two more files next door.** A `META-INF/services` file is classpath-global. Registering

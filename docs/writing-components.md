@@ -9,6 +9,7 @@ builds the component. Sessions then select it by its instance id.
 |---|---|---|---|---|
 | message store | `FixMessagesStoreSettings` | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
 | message logger | `FixMessagesLoggerSettings` | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
+| messages pipeline | `MessagesPipelineSettings` | `org.lolaf.staffix.api.pipeline.MessagesPipelines$MessagesPipelinesFactory` | `MessagesPipelineSettingsContributor` | `AsyncMessagesPipelines` |
 | session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
 | components store | `ComponentsStoreSettings` | `org.lolaf.staffix.api.components.ComponentsStoreSettings$ComponentsStoreFactory` | `ComponentsStoreSettingsContributor` | `MemoryComponentsStore` |
 | session plugin | `FixSessionsPluginSettings` | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |

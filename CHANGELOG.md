@@ -76,6 +76,12 @@ could mean.
   leader hold their writes for that long, to send more of them at once; none are held by default, since a failover may
   lose up to the delay more of them. `asyncAckInterval`, 1 ms by default, is how often a follower acknowledges them. See
   [High availability settings](docs/high-availability-settings.md).
+- **Busy polling of the network card**, for the lowest latency between two hosts: `BusyPollSelectStrategy`, or in Spring Boot
+  `BUSY_POLL` as the `select-strategy` of an I/O thread group and `busy-poll` as that of the high availability replication. It
+  needs Linux 6.9 and a JVM flag. See [Tuning for latency](docs/tuning-for-latency.md#2-choose-where-the-cpu-goes).
+- **Spring Boot: the round trip time and clock offset metrics have properties**, `rtt-latency-enabled`, `rtt-timer` and
+  `clock-offset-enabled`, on an instance of `staffix.monitoring` or `staffix.monitoring.otlp`. They were only available in
+  Java. See [The line's meters](docs/monitoring.md#the-lines-meters).
 - **The admin API lists the messages pipelines a session can name**, as `messagesPipelines` in `v1/session-components`.
 - **An engine too old for its staffix admin console stops announcing itself.** It logs once which version the console
   needs, where it would retry for ever. `POST v1/announce` on the HTTP admin API, with the API's token, makes it announce
@@ -104,7 +110,10 @@ could mean.
     `producerIdleStrategySupplier` are `consumerIdleStrategy` and `producerIdleStrategy`;
   - the file logger's `lineFormat` is `PLAIN` or `LOGFMT`, set up by `plain` and `logfmt`; a format of your own is named by
     `customLineFormat`;
-  - the demux logger takes the settings of the loggers it wraps, not the loggers.
+  - the demux logger takes the settings of the loggers it wraps, not the loggers;
+  - a class named by the system properties `org.lolaf.staffix.otlp.httpSenderFactory` and
+    `org.lolaf.staffix.otlp.grpcSenderFactory`, which choose the client that exports the traces, must implement
+    `HttpSenderFactory` or `GrpcSenderFactory`, where it was a `Function`.
 - **Spring Boot: three properties are renamed**, and a bean named by a property must be of the new interface where it was a
   `java.util.function` one. `otle-sampler-supplier-bean` is `sampler-bean`, `consumer-idle-strategy-supplier-bean` is
   `consumer-idle-strategy-bean` and `producer-idle-strategy-supplier-bean` is `producer-idle-strategy-bean`. **Breaking**:
