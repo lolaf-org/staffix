@@ -16,11 +16,11 @@
 package org.lolaf.staffix.monitoring.micrometer;
 
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
-import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.monitoring.FixMessageDirection;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
@@ -76,8 +76,6 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
     private final Timer rttTimer;
     private final AtomicLong clockOffsetNanos;
     private final Gauge clockOffsetGauge;
-    @Getter
-    private final Gauge sessionStatus;
     private final BiConsumer<String, FixSessionId> onSessionDestroyed;
     private final MicrometerMeters customMeters;
     private final Optional<FixSessionsMonitoringContext> pluginContext;
@@ -97,8 +95,10 @@ final class SessionMeters implements FixSessionPlugin<FixSessionsMonitoringConte
                 Tag.of(FixMonitoringAttributes.FIX_SESSION_NAME.getKey(), fixSessionId.getName()),
                 Tag.of(FixMonitoringAttributes.FIX_SESSION_GROUP.getKey(), fixSessionId.getGroup()));
         this.customMeters = new MicrometerMeters(meterRegistry, micrometerMonitoringManagerSettings, tags, true);
+        // registering its id again would give back the gauge an earlier run of the session left, frozen at logged out
+        meterRegistry.removeByPreFilterId(new Meter.Id(SESSION_LOGON_STATUS, tags, null, null, Meter.Type.GAUGE));
         // pulled at each export: the schedule changes the status with no event to push it on
-        this.sessionStatus = Gauge.builder(SESSION_LOGON_STATUS, fixSession, this::statusCode)
+        Gauge.builder(SESSION_LOGON_STATUS, fixSession, this::statusCode)
                 .strongReference(true)
                 .description(LOGON_STATUS_DESCRIPTION)
                 .tags(tags).register(meterRegistry);

@@ -315,6 +315,25 @@ class MicrometerMonitoringManagerTest {
                 .isEqualTo((double) FixSessionStatus.LOGGED_IN.getCode());
     }
 
+    @Test
+    void aSessionMovedToAReplacementOnTheSameRegistryReportsItsLiveStatus() {
+        monitoringManager.start();
+        FixSessionPlugin<?, ?> listener =
+                monitoringManager.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(), List.of()).orElseThrow();
+        MicrometerMonitoringManager replacement = createManager(settings);
+        replacement.start();
+        listener.onSessionDestroyed("fix-instance-1", fixSessionId);
+        when(fixSession.getStatus()).thenReturn(FixSessionStatus.LOGGED_IN);
+
+        replacement.onSessionCreated("engine-1", "fix-instance-1", fixSession, List.of(), List.of()).orElseThrow();
+        monitoringManager.stop(Deadline.unlimited());
+
+        assertThat(meterRegistry.find(SESSION_LOGON_STATUS).gauges())
+                .singleElement()
+                .extracting(Gauge::value)
+                .isEqualTo((double) FixSessionStatus.LOGGED_IN.getCode());
+    }
+
     private static final class RecordingStepMeterRegistry extends StepMeterRegistry {
 
         private final List<Double> publishedStatuses;

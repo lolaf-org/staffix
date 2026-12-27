@@ -16,7 +16,6 @@
 package org.lolaf.staffix.monitoring.micrometer;
 
 import io.micrometer.core.instrument.*;
-import io.micrometer.core.instrument.Gauge;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
@@ -68,7 +67,6 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
 
     private final MicrometerMonitoringManagerSettings settings;
     private final Map<FixSessionId, SessionMeters> sessionMeters;
-    private final Map<FixSessionId, Gauge> destroyedSessionsStatus;
     private final List<FixMeterDescriptor> builtInMeters;
     private final Map<String, MicrometerMeters> engineMeters = new ConcurrentHashMap<>();
     private final Optional<MeterRegistry> namedRegistry;
@@ -82,7 +80,6 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
         this.startedConsumer = objects.getOptional(settings.getStartedMeterRegistryConsumer()).orElse(MeterRegistryConsumer.NONE);
         this.stoppingConsumer = objects.getOptional(settings.getStoppingMeterRegistryConsumer()).orElse(MeterRegistryConsumer.NONE);
         this.sessionMeters = new ConcurrentHashMap<>();
-        this.destroyedSessionsStatus = new ConcurrentHashMap<>();
         this.builtInMeters = builtInMeters(settings);
     }
 
@@ -133,7 +130,6 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
         } finally {
             closeMeterRegistry(meterRegistry);
         }
-        destroyedSessionsStatus.clear();
         engineMeters.values().forEach(MicrometerMeters::remove);
         engineMeters.clear();
     }
@@ -183,19 +179,8 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
     @Override
     public Optional<FixSessionPlugin<FixSessionsMonitoringContext, Void>> onSessionCreated(String fixEngineId, String fixInstanceId, FixSession fixSession, Collection<MessageType> incomingMessageTypes, Collection<MessageType> outgoingMessageTypes) {
         return Optional.of(sessionMeters.computeIfAbsent(fixSession.getFixSessionId(),
-                fid -> {
-                    removeDestroyedSessionStatus(fid);
-                    return new SessionMeters(fixEngineId, fixInstanceId, fixSession, incomingMessageTypes, outgoingMessageTypes, meterRegistry, settings,
-                            builtInMeters, this::onSessionDestroyed);
-                }));
-    }
-
-    // registering the same meter id again would hand back the frozen gauge instead of a live one
-    private void removeDestroyedSessionStatus(FixSessionId fixSessionId) {
-        Gauge sessionStatus = destroyedSessionsStatus.remove(fixSessionId);
-        if (sessionStatus != null) {
-            meterRegistry.remove(sessionStatus);
-        }
+                fid -> new SessionMeters(fixEngineId, fixInstanceId, fixSession, incomingMessageTypes, outgoingMessageTypes, meterRegistry, settings,
+                        builtInMeters, this::onSessionDestroyed)));
     }
 
     @Override
@@ -212,7 +197,6 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
         SessionMeters meters = sessionMeters.remove(fixSession);
         if (meters != null) {
             meters.destroy(meterRegistry);
-            destroyedSessionsStatus.put(fixSession, meters.getSessionStatus());
         }
     }
 
