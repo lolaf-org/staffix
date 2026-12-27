@@ -145,7 +145,7 @@ public class GenerateComponentMetadataMojo extends AbstractMojo {
     }
 
     private static void requireOnlyData(Component component, ObjectNode schema) throws MojoFailureException {
-        List<String> problems = MetadataChecks.codeSettings(component, schema);
+        List<String> problems = MetadataChecks.settingsNoDocumentHolds(component, schema);
         if (!problems.isEmpty()) {
             throw new MojoFailureException("A document cannot hold these settings:\n- " + String.join("\n- ", problems));
         }

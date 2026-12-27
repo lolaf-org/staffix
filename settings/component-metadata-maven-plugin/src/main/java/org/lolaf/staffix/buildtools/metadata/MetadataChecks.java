@@ -36,6 +36,8 @@ import java.util.stream.Stream;
 @UtilityClass
 public class MetadataChecks {
 
+    private static final List<String> RESERVED_BY_DOCUMENTS = List.of("type", "schemaVersion");
+
     /**
      * @param classes the module's public concrete classes
      * @param strict  whether each component needs a guide, and each {@code @ConfigurationProperties} class a component
@@ -78,13 +80,16 @@ public class MetadataChecks {
      * Settings of a component the engine can change while it runs are kept in documents, so they hold data only.
      *
      * @param schema what {@link ComponentSchemaGenerator} makes of the component
-     * @return each setting that is neither data nor an {@code ObjectRef}, empty when a document can hold them all
+     * @return each setting that is neither data nor an {@code ObjectRef}, or has a name the document uses itself, empty when a
+     * document can hold them all
      */
-    public static List<String> codeSettings(Component component, ObjectNode schema) {
+    public static List<String> settingsNoDocumentHolds(Component component, ObjectNode schema) {
         if (!ComponentScanner.isChangeableAtRuntime(component.getSettingsClass())) {
             return List.of();
         }
         List<String> problems = new ArrayList<>();
+        RESERVED_BY_DOCUMENTS.stream().filter(schema.path("properties")::has).forEach(name -> problems.add(
+                component.getSettingsClass().getSimpleName() + "." + name + " has a name that component documents use themselves: rename it"));
         addCodeSettings(component.getSettingsClass().getSimpleName(), schema, problems);
         schema.path("$defs").properties().forEach(nested -> addCodeSettings(nested.getKey(), nested.getValue(), problems));
         return problems;

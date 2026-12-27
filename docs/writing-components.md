@@ -207,7 +207,8 @@ offer a form for it. A component without this description works the same, but no
 ```
 
 Building with it needs Java 17 or later; the component can still target Java 11. The build fails if a setting holds code,
-which no form can edit, or if a default breaks its own limits. A setting is required when it has no default and is
+which no form can edit, is named `type` or `schemaVersion`, which a component's document uses itself, or if a default breaks
+its own limits. A setting is required when it has no default and is
 `@NotNull`, `@NotBlank` or `@NotEmpty`, or when its package is `@NullMarked` (JSpecify) and it is not `@Nullable`.
 
 To say more, such as what the component is for, add a `RedisMessageStoreSettings.guide.yaml` under

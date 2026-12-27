@@ -16,6 +16,8 @@
 package org.lolaf.staffix.buildtools.metadata;
 
 import com.example.metadata.UserStoreSettings;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.Builder;
 import lombok.Getter;
 import org.junit.jupiter.api.Test;
@@ -83,11 +85,21 @@ class TestMetadataChecks {
         Component references = new Component(ReferencingSettings.class, "messages-store");
         Component factory = new Component(FixedSettings.class, "fixture-fixed");
 
-        assertThat(MetadataChecks.codeSettings(WRAPPER, generator.generate(WRAPPER, "group", "artifact"))).containsExactly(
+        assertThat(MetadataChecks.settingsNoDocumentHolds(WRAPPER, generator.generate(WRAPPER, "group", "artifact"))).containsExactly(
                 "WrapperSettings.idleStrategy is a java.util.function.Supplier<java.lang.Object>: make it data, or name the object with an ObjectRef",
                 "WrapperSettings.executor is a java.util.concurrent.ScheduledExecutorService: make it data, or name the object with an ObjectRef");
-        assertThat(MetadataChecks.codeSettings(references, generator.generate(references, "group", "artifact"))).isEmpty();
-        assertThat(MetadataChecks.codeSettings(factory, generator.generate(factory, "group", "artifact"))).isEmpty();
+        assertThat(MetadataChecks.settingsNoDocumentHolds(references, generator.generate(references, "group", "artifact"))).isEmpty();
+        assertThat(MetadataChecks.settingsNoDocumentHolds(factory, generator.generate(factory, "group", "artifact"))).isEmpty();
+    }
+
+    @Test
+    void reportsTheSettingsNamedAsADocumentsOwnProperties() {
+        ObjectNode schema = JsonNodeFactory.instance.objectNode();
+        schema.putObject("properties").put("type", "").put("schemaVersion", "").put("name", "");
+
+        assertThat(MetadataChecks.settingsNoDocumentHolds(WRAPPER, schema)).containsExactly(
+                "WrapperSettings.type has a name that component documents use themselves: rename it",
+                "WrapperSettings.schemaVersion has a name that component documents use themselves: rename it");
     }
 
     @Test
@@ -95,7 +107,7 @@ class TestMetadataChecks {
         ComponentSchemaGenerator generator = new ComponentSchemaGenerator(new SourceIndex(List.of(Path.of("src/test/java")), true));
         Component store = new Component(UserStoreSettings.class, "fixture-store");
 
-        assertThat(MetadataChecks.codeSettings(store, generator.generate(store, "com.example", "store"))).isEmpty();
+        assertThat(MetadataChecks.settingsNoDocumentHolds(store, generator.generate(store, "com.example", "store"))).isEmpty();
     }
 
     private void writeGuideBeside(Class<?> type) throws IOException {
