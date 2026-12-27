@@ -100,14 +100,42 @@ public abstract class AbstractPersistentSettingsStorePlaceholdersTest extends Ab
     }
 
     @Test
-    void aValueChangedInCodeDoesNotReplaceAPlaceholder() throws Exception {
+    void aPlainValueThatReplacesAPlaceholderIsSaved() throws Exception {
+        FixSessionsSettingsStore store = openStoreWithASession();
+        set(store, "/fixApplicationSessionSettings/account", OTHER);
+
+        set(store, "/fixApplicationSessionSettings/account", "ACC-3");
+
+        assertThat(savedSessions()).contains(HELD, "ACC-3").doesNotContain(OTHER, "held-value");
+    }
+
+    /**
+     * The store cannot tell such settings from those of a placeholder whose source changed, whose value must not be saved.
+     */
+    @Test
+    void aValueChangedInCodeReplacesAPlaceholderTheSettingsNoLongerHave() throws Exception {
+        FixSessionsSettingsStore store = openStoreWithASession();
+        set(store, "/fixApplicationSessionSettings/account", OTHER);
+        FixSessionSettings changed = held(store).toBuilder()
+                .fixApplicationSessionSetting(FixApplicationSessionSettingDescriptor.of("account"), "ACC-3").build();
+
+        assertThatThrownBy(() -> store.update(changed)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("account is configured as " + OTHER).hasMessageNotContaining("ACC-3");
+        assertThat(savedSessions()).contains(OTHER);
+
+        store.update(changed.toBuilder().placeholders(Map.of()).build());
+        assertThat(savedSessions()).contains(HELD, "ACC-3").doesNotContain(OTHER, "held-value");
+    }
+
+    @Test
+    void aValueChangedInCodeDoesNotReplaceThePlaceholderOfASecret() throws Exception {
         FixSessionsSettingsStore store = openStoreWithASession();
         String before = savedSessions();
         FixSessionSettings changed = withPassword(held(store), "plain-secret");
 
         assertThatThrownBy(() -> store.update(changed))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("cannot be changed through the store")
+                .hasMessageContaining("a plain value is refused for a secret")
                 .hasMessageNotContaining("held-value")
                 .hasMessageNotContaining("plain-secret");
         assertThatThrownBy(() -> store.update(changed.toBuilder().placeholders(Map.of()).build()))

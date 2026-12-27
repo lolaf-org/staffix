@@ -215,8 +215,11 @@ could mean.
 - **Changing a session's id through the HTTP admin API no longer writes its secrets in clear.** The session was saved with the
   values its `${...}` placeholders resolved to, passwords included.
 - **A `${...}` placeholder sent through the HTTP admin API is resolved.** It was taken as the value itself. The session now runs
-  on what it resolves to, and the store saves the placeholder. A plain value still cannot replace a placeholder, but another
-  placeholder can.
+  on what it resolves to, and the store saves the placeholder.
+- **A plain value, or the default, can replace a `${...}` placeholder** when a session's settings are changed, which was refused.
+  The setting then no longer follows the environment variable or property. A secret's placeholder is still only replaced by
+  another, so that no secret is saved in clear. See [Values from system properties and environment
+  variables](docs/session-settings-stores.md#values-from-system-properties-and-environment-variables).
 - **Changing a session's id in its file or table row, then reloading, no longer deletes the file or row.** The session ran on its
   new id until the engine restarted, then was gone. The old session is now also stopped before the new one starts. See
   [Reloading settings](docs/runtime-administration.md#reloading-settings).

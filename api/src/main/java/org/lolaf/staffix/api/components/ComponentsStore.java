@@ -44,7 +44,7 @@ public interface ComponentsStore extends InstanceIdSupplier {
      *
      * @param component what to keep
      * @return the component as saved, its document with the placeholders kept
-     * @throws IllegalStateException if a plain value replaces a placeholder, which only another placeholder may
+     * @throws IllegalStateException if a plain value replaces the placeholder of a secret, which only another may
      */
     ComponentDefinition save(ComponentDefinition component);
 

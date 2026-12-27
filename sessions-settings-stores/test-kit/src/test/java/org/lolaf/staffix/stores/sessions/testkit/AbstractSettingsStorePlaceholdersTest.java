@@ -162,7 +162,32 @@ public abstract class AbstractSettingsStorePlaceholdersTest {
     }
 
     @Test
-    void aPlaceholderDoesNotGiveWayToAPlainValue() throws Exception {
+    void aPlainValueReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
+        FixSessionsSettingsStore store = openStoreWithASession();
+        set(store, ACCOUNT, OTHER);
+
+        set(store, ACCOUNT, "ACC-3");
+
+        assertThat(accountOf(held(store))).isEqualTo("ACC-3");
+        assertThat(held(store).getPlaceholders()).containsOnlyKeys(PASSWORD).containsValue(HELD);
+    }
+
+    @Test
+    void aSettingLeftOutGoesBackToItsDefault() throws Exception {
+        System.setProperty(OTHER_PROPERTY, "PT45S");
+        FixSessionsSettingsStore store = openStoreWithASession();
+        set(store, "/" + TIMEOUT, OTHER);
+        ObjectNode document = served(store);
+        document.remove(TIMEOUT);
+
+        store.update(read(store, document, Optional.of(held(store))));
+
+        assertThat(held(store).getLogInOrOutResponseTimeout()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(held(store).getPlaceholders()).containsOnlyKeys(PASSWORD);
+    }
+
+    @Test
+    void aPlainValueDoesNotReplaceThePlaceholderOfASecret() throws Exception {
         FixSessionsSettingsStore store = openStoreWithASession();
 
         assertThatThrownBy(() -> set(store, PASSWORD, "plain-secret"))

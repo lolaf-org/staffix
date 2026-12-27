@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.settings.document.SecretNames;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -145,7 +146,7 @@ class ComponentSchemas {
     }
 
     /**
-     * As {@link Setting#isSecret} tells for a setting without {@code @Secret}, which the metadata does not mark.
+     * As {@link Setting#isSecret()} tells for a setting without {@code @Secret}, which the metadata does not mark.
      */
     private static void markSecretByName(String name, ObjectNode setting) {
         JsonNode values = setting.path("additionalProperties");

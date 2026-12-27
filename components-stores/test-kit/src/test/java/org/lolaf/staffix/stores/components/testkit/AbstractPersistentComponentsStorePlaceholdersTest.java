@@ -86,7 +86,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
     }
 
     @Test
-    void theStoreItselfRefusesADocumentWithAPlainValueForAPlaceholder() throws Exception {
+    void theStoreItselfRefusesADocumentWithAPlainValueForTheSecretInAPlaceholder() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
         ComponentDefinition held = held(store);
         String before = savedComponents();
@@ -104,7 +104,17 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
     }
 
     @Test
-    void aValueChangedInCodeDoesNotReplaceAPlaceholder() throws Exception {
+    void aValueChangedInCodeReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
+        ComponentsStore store = openStoreWithAComponent();
+        ComponentDefinition withPlaceholder = set(store, held(store), URL, OTHER);
+
+        store.save(withoutDocument(settingsOf(withPlaceholder).toBuilder().otlpEndpointUrl("http://plain:4318").build()));
+
+        assertThat(savedComponents()).contains(HELD, "http://plain:4318").doesNotContain(OTHER, "held-value");
+    }
+
+    @Test
+    void aValueChangedInCodeDoesNotReplaceThePlaceholderOfASecret() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
         String before = savedComponents();
         OtelTracingSettings changed = settingsOf(held(store)).toBuilder().header("token", "plain-secret").build();

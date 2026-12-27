@@ -198,7 +198,24 @@ class ComponentsEndpointsTest {
     }
 
     @Test
-    void aPlaceholderIsReplacedByAnotherButNotByAPlainValue() throws Exception {
+    void aPlainValueOrTheDefaultReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "PT7S");
+        assertStatus(replace(PUBLISHER, read(PUBLISHER).put("timeout", TYPED)), 204);
+        ObjectNode withoutTimeout = read(PUBLISHER);
+        withoutTimeout.remove("timeout");
+
+        assertStatus(replace(PUBLISHER, read(PUBLISHER).put("timeout", "PT8S")), 204);
+        assertThat(running("publisher").getTimeout()).isEqualTo(Duration.ofSeconds(8));
+        assertThat(saved()).contains("PT8S", HELD).doesNotContain(TYPED);
+
+        assertStatus(replace(PUBLISHER, read(PUBLISHER).put("timeout", TYPED)), 204);
+        assertStatus(replace(PUBLISHER, withoutTimeout), 204);
+        assertThat(running("publisher").getTimeout()).isEqualTo(TestingAlertsPublisherSettings.builder().build().getTimeout());
+        assertThat(saved()).contains(HELD).doesNotContain(TYPED);
+    }
+
+    @Test
+    void thePlaceholderOfASecretIsReplacedByAnotherButNotByAPlainValue() throws Exception {
         String before = saved();
         assertStatus(replace(PUBLISHER, read(PUBLISHER).put("signature", "plain")), 409);
         assertThat(running("publisher").getSignature()).isEqualTo("held-value");

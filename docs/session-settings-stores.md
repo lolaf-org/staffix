@@ -213,11 +213,18 @@ bound, so `"${env:LOGON_TIMEOUT:PT30S}"` above is a valid `Duration`. They work 
 **A saved session keeps its placeholders**, and what one resolves to is never saved in its place. When a session's
 settings change, through the [HTTP API](runtime-administration.md) for example:
 
-- a placeholder whose value is unchanged stays, including one that comes from `default.yaml`;
+- a placeholder whose value is unchanged stays, including one that comes from `default.yaml`. Giving as a plain value what it
+  resolves to now is no change;
 - a placeholder can be given for any setting, in an added session too. The store's resolvers resolve it, the session runs
   on the value and the store saves the placeholder. One that nothing resolves and that has no default is refused;
-- another placeholder can replace it, but **a plain value cannot**: the value belongs to the placeholder's source, so
-  change it there.
+- another placeholder or a plain value can replace it, and a setting left out goes back to its default. The setting then no
+  longer follows the environment variable or property the placeholder named;
+- **a plain value cannot replace the placeholder of a secret**, which would be saved in clear: an application setting that is
+  declared secret, or whose name looks like one, such as a password or a token. Change the value at its source, or give
+  another placeholder.
+
+Settings built in code from those of a session hold its placeholders, in `placeholders`. To save a new value for one of
+these settings, remove its placeholder from them: the store refuses the value otherwise.
 
 [Components stores](components-stores.md#changing-components-while-the-engine-runs) follow the same rules. Whoever may
 change settings through the admin API can therefore make the engine read its environment variables and system properties:

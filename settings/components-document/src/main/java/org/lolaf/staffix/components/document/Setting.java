@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.settings.document.SecretNames;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;

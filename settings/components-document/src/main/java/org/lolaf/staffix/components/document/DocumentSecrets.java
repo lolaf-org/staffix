@@ -24,12 +24,15 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
+import org.lolaf.staffix.settings.document.SecretNames;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Finds the secrets of a document, nested ones included, to hide them or to put them back: the values of {@link Secret}
@@ -39,6 +42,18 @@ import java.util.Optional;
 final class DocumentSecrets {
 
     private final ComponentTypes types;
+
+    /**
+     * @return the path of each secret, such as {@code list[0].name}
+     */
+    Set<String> find(JsonNode document) {
+        Set<String> paths = new HashSet<>();
+        visitComponent(document.deepCopy(), MissingNode.getInstance(), null, "", (value, stored, path) -> {
+            paths.add(path);
+            return value;
+        });
+        return paths;
+    }
 
     ObjectNode mask(JsonNode document) {
         ObjectNode masked = document.deepCopy();
@@ -122,7 +137,7 @@ final class DocumentSecrets {
     private void visitValue(JsonNode value, JsonNode stored, Type type, String path, SecretVisitor visitor) {
         Class<?> raw = SettingType.raw(type);
         Optional<String> kind = ComponentTypes.kindOf(raw);
-        if (SettingType.isScalar(raw)) {
+        if (SettingType.isScalar(raw) || value.isNull()) {
             return;
         }
         if (SettingType.isCollection(type)) {

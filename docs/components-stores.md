@@ -99,8 +99,8 @@ built in code, the file store writes them with their secrets in clear. The HTTP 
 replacing a component through it loses the comments of its file.
 
 The file store follows the [rules of the session settings stores](session-settings-stores.md#values-from-system-properties-and-environment-variables)
-for placeholders: a replacement keeps those whose value is unchanged, may bring new ones, and is refused if it gives a plain
-value where there was one. `AbstractPersistentComponentsStorePlaceholdersTest`, in the `tests` jar of
+for placeholders: a replacement keeps those whose value is unchanged, may bring new ones or plain values, and is refused if it
+gives a plain value for a secret that had one. `AbstractPersistentComponentsStorePlaceholdersTest`, in the `tests` jar of
 `staffix-components-store-test-kit`, checks that a store of your own does the same.
 
 ## In Spring Boot

@@ -89,7 +89,7 @@ public final class EngineComponentDocuments {
      * @param resolvers those of the store the component is in
      * @throws HttpProblemException     400 when a placeholder resolves to nothing, or the document is another component's
      * @throws IllegalArgumentException when the document is invalid, or holds a masked secret the component has not
-     * @throws IllegalStateException    when a plain value replaces a placeholder
+     * @throws IllegalStateException    when a plain value replaces the placeholder of a secret
      */
     public ComponentDefinition readReplacement(InputStream body, ComponentDefinition current, List<ConfigValueResolver> resolvers)
             throws IOException {

@@ -20,11 +20,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Value;
+import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.settings.document.DocumentPlaceholders;
 import org.lolaf.staffix.settings.document.DocumentUpgrader;
+import org.lolaf.staffix.settings.document.SecretNames;
 
 import java.util.HashMap;
 import java.util.List;
@@ -38,6 +40,7 @@ import java.util.Optional;
 public final class FixSessionSettingsDocumentCodec {
 
     private static final DocumentUpgrader UPGRADER = new DocumentUpgrader(FixSessionSettingsDocument.CURRENT_SCHEMA_VERSION, List.of());
+    private static final JsonPointer APPLICATION_SETTINGS = JsonPointer.compile("/fixApplicationSessionSettings");
     private static final ObjectMapper JSON = FixSessionSettingsDocumentMapper.configure(new ObjectMapper());
 
     private final ObjectMapper mapper;
@@ -103,12 +106,12 @@ public final class FixSessionSettingsDocumentCodec {
     }
 
     /**
-     * An expression the settings bring is written as it is; one the session already has stays only while its value does,
-     * as the value belongs to the placeholder's source.
+     * An expression the settings bring is written as it is; one the session already has stays only while its value does. A
+     * plain value does not replace a secret's, nor one the settings still hold: its source may have changed since.
      *
      * @param current the session as the store holds it, if it does
      * @param where   named in a failure
-     * @throws IllegalStateException if the value of a placeholder the session has was changed
+     * @throws IllegalStateException if a plain value is refused
      */
     public WrittenDocument write(FixSessionSettings settings, Optional<FixSessionSettings> current, String where) {
         FixSessionSettingsDocument document = ToFixSessionSettingsDocumentTransformer.toDocument(settings);
@@ -118,9 +121,22 @@ public final class FixSessionSettingsDocumentCodec {
         Map<String, String> given = new HashMap<>(settings.getPlaceholders());
         given.entrySet().removeAll(held.entrySet());
         Map<String, String> placeholders = DocumentPlaceholders.keep(held, given, current.map(ToFixSessionSettingsDocumentTransformer::toDocument)
-                .<JsonNode>map(mapper::valueToTree).orElse(resolved), resolved, where);
+                .<JsonNode>map(mapper::valueToTree).orElse(resolved), resolved,
+                place -> isSecret(place) || settings.getPlaceholders().containsKey(place.toString()), where);
         JsonNode tree = DocumentPlaceholders.overlay(resolved, placeholders);
         return new WrittenDocument(tree, settings.toBuilder().placeholders(DocumentPlaceholders.find(tree)).build());
+    }
+
+    /**
+     * @param applicationSettingId the id of one of {@link FixSessionSettings#getFixApplicationSessionSettings}
+     * @return whether the application declared it secret, or its name looks like one
+     */
+    public static boolean isSecret(String applicationSettingId) {
+        return FixApplicationSessionSettingDescriptor.of(applicationSettingId).isSecret() || SecretNames.looksSecret(applicationSettingId);
+    }
+
+    private static boolean isSecret(JsonPointer place) {
+        return APPLICATION_SETTINGS.equals(place.head()) && isSecret(place.last().getMatchingProperty());
     }
 
     private static Map<String, String> placeholders(ReadDocument document, Optional<ReadDocument> defaults) {

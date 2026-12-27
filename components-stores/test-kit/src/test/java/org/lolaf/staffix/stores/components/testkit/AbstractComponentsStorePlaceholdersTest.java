@@ -88,14 +88,19 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     }
 
     /**
-     * Sends the component's document with one value changed, and the others as they resolved.
+     * Sends the component's document with one value changed, or left out if null, and the others as they resolved.
      */
     protected static ComponentDefinition set(ComponentsStore store, ComponentDefinition current, String pointer, Object value)
             throws JsonProcessingException {
         ComponentDocuments documents = new ComponentDocuments(store.getConfigValueResolvers());
         ObjectNode document = documents.toDocument(current.getSettings());
         int name = pointer.lastIndexOf('/');
-        ((ObjectNode) document.at(pointer.substring(0, name))).putPOJO(pointer.substring(name + 1), value);
+        ObjectNode parent = (ObjectNode) document.at(pointer.substring(0, name));
+        if (value == null) {
+            parent.remove(pointer.substring(name + 1));
+        } else {
+            parent.putPOJO(pointer.substring(name + 1), value);
+        }
         JsonNode sent = YAML.readTree(YAML.writeValueAsString(document));
         InstanceProvider<?> settings = documents.toSettings(sent, "the test");
         JsonNode kept = documents.keepPlaceholders(sent, settings, documentOf(current), current.getSettings(), "the test");
@@ -171,7 +176,31 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     }
 
     @Test
-    void aPlaceholderDoesNotGiveWayToAPlainValue() throws Exception {
+    void aPlainValueReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
+        ComponentsStore store = openStoreWithAComponent();
+        ComponentDefinition withPlaceholder = set(store, held(store), URL, OTHER);
+
+        ComponentDefinition saved = set(store, withPlaceholder, URL, "http://plain:4318");
+
+        assertThat(settingsOf(saved).getOtlpEndpointUrl()).isEqualTo("http://plain:4318");
+        assertThat(documentOf(held(store)).at(URL).asText()).isEqualTo("http://plain:4318");
+        assertThat(documentOf(held(store)).at(TOKEN).asText()).isEqualTo(HELD);
+    }
+
+    @Test
+    void aSettingLeftOutGoesBackToItsDefault() throws Exception {
+        System.setProperty(OTHER_PROPERTY, "8888");
+        ComponentsStore store = openStoreWithAComponent();
+        ComponentDefinition withPlaceholder = set(store, held(store), FIELD_CODE, OTHER);
+
+        ComponentDefinition saved = set(store, withPlaceholder, FIELD_CODE, null);
+
+        assertThat(settingsOf(saved).getW3cTraceFieldCode()).isNotEqualTo(8888);
+        assertThat(documentOf(held(store)).at(FIELD_CODE).isMissingNode()).isTrue();
+    }
+
+    @Test
+    void aPlainValueDoesNotReplaceThePlaceholderOfASecret() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
 
         assertThatThrownBy(() -> set(store, held(store), TOKEN, "plain-secret"))

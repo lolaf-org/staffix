@@ -92,7 +92,7 @@ class TestDocumentPlaceholders {
         Map<String, String> held = Map.of("/timeout", "${a}", "/list/1/b", "${b}", "/gone", "${c}");
 
         assertThat(DocumentPlaceholders.keep(held, Map.of(), json("{\"timeout\":5,\"list\":[1,{\"b\":\"x\"}],\"gone\":1}"),
-                json("{\"timeout\":\"5\",\"list\":[2,{\"b\":\"x\"}],\"other\":1}"), "the test"))
+                json("{\"timeout\":\"5\",\"list\":[2,{\"b\":\"x\"}],\"other\":1}"), place -> true, "the test"))
                 .containsOnly(Map.entry("/timeout", "${a}"), Map.entry("/list/1/b", "${b}"));
     }
 
@@ -102,7 +102,7 @@ class TestDocumentPlaceholders {
         JsonNode written = json("{\"list\":[1,{\"a/b\":\"new-value\"}]}");
         Map<String, String> held = Map.of("/list/1/a~1b", "${a}");
 
-        assertThatThrownBy(() -> DocumentPlaceholders.keep(held, Map.of(), current, written, "the test"))
+        assertThatThrownBy(() -> DocumentPlaceholders.keep(held, Map.of(), current, written, place -> true, "the test"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("the test: list[1].a/b is configured as ${a}")
                 .hasMessageNotContaining("old-value")
@@ -113,16 +113,16 @@ class TestDocumentPlaceholders {
     void anElementOfAResizedListIsFoundByItsValue() throws JsonProcessingException {
         Map<String, String> held = Map.of("/list/0", "${a}", "/list/1", "${b}");
 
-        assertThat(DocumentPlaceholders.keep(held, Map.of(), json("{\"list\":[\"x\",\"y\"]}"), json("{\"list\":[\"new\",\"y\",\"x\"]}"), "the test"))
+        assertThat(DocumentPlaceholders.keep(held, Map.of(), json("{\"list\":[\"x\",\"y\"]}"), json("{\"list\":[\"new\",\"y\",\"x\"]}"), place -> true, "the test"))
                 .containsOnly(Map.entry("/list/2", "${a}"), Map.entry("/list/1", "${b}"));
-        assertThat(DocumentPlaceholders.keep(held, Map.of(), json("{\"list\":[\"x\",\"y\"]}"), json("{\"list\":[\"y\"]}"), "the test"))
+        assertThat(DocumentPlaceholders.keep(held, Map.of(), json("{\"list\":[\"x\",\"y\"]}"), json("{\"list\":[\"y\"]}"), place -> true, "the test"))
                 .containsOnly(Map.entry("/list/0", "${b}"));
     }
 
     @Test
     void aPlaceholderGivenInPlaceOfAnotherIsKeptInstead() throws JsonProcessingException {
         assertThat(DocumentPlaceholders.keep(Map.of("/a", "${a}"), Map.of("/a", "${b}", "/c", "${c}"), json("{\"a\":\"x\",\"c\":\"z\"}"),
-                json("{\"a\":\"y\",\"c\":\"z\"}"), "the test")).containsOnly(Map.entry("/a", "${b}"), Map.entry("/c", "${c}"));
+                json("{\"a\":\"y\",\"c\":\"z\"}"), place -> true, "the test")).containsOnly(Map.entry("/a", "${b}"), Map.entry("/c", "${c}"));
     }
 
     @Test
@@ -131,10 +131,10 @@ class TestDocumentPlaceholders {
         JsonNode current = json("{\"list\":[\"x\",\"y\"]}");
         JsonNode reordered = json("{\"list\":[\"y\",\"x\"]}");
 
-        assertThat(DocumentPlaceholders.keep(held, Map.of(), current, reordered, "the test")).containsOnly(Map.entry("/list/1", "${a}"));
-        assertThat(DocumentPlaceholders.keep(held, Map.of("/list/1", "${a}"), current, reordered, "the test"))
+        assertThat(DocumentPlaceholders.keep(held, Map.of(), current, reordered, place -> true, "the test")).containsOnly(Map.entry("/list/1", "${a}"));
+        assertThat(DocumentPlaceholders.keep(held, Map.of("/list/1", "${a}"), current, reordered, place -> true, "the test"))
                 .containsOnly(Map.entry("/list/1", "${a}"));
-        assertThat(DocumentPlaceholders.keep(held, Map.of("/list/0", "${b}"), current, json("{\"list\":[\"new\",\"y\",\"x\"]}"), "the test"))
+        assertThat(DocumentPlaceholders.keep(held, Map.of("/list/0", "${b}"), current, json("{\"list\":[\"new\",\"y\",\"x\"]}"), place -> true, "the test"))
                 .containsOnly(Map.entry("/list/0", "${b}"), Map.entry("/list/2", "${a}"));
     }
 
@@ -143,9 +143,18 @@ class TestDocumentPlaceholders {
         JsonNode current = json("{\"list\":[\"x\",\"y\"]}");
         JsonNode written = json("{\"list\":[\"new\",\"y\"]}");
 
-        assertThatThrownBy(() -> DocumentPlaceholders.keep(Map.of("/list/0", "${a}"), Map.of(), current, written, "the test"))
+        assertThatThrownBy(() -> DocumentPlaceholders.keep(Map.of("/list/0", "${a}"), Map.of(), current, written, place -> true, "the test"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("list[0]");
+    }
+
+    @Test
+    void aPlainValueReplacesAPlaceholderThatIsNotToBeKept() throws JsonProcessingException {
+        JsonNode current = json("{\"plain\":\"x\",\"same\":\"x\",\"list\":[\"x\",\"y\"]}");
+        JsonNode written = json("{\"plain\":\"new\",\"same\":\"x\",\"list\":[\"new\",\"y\"]}");
+        Map<String, String> held = Map.of("/plain", "${a}", "/same", "${b}", "/list/0", "${c}");
+
+        assertThat(DocumentPlaceholders.keep(held, Map.of(), current, written, place -> false, "the test")).containsOnly(Map.entry("/same", "${b}"));
     }
 
     @Test
@@ -163,7 +172,7 @@ class TestDocumentPlaceholders {
         JsonNode current = json("{\"a\":\"x\"}");
         JsonNode written = json("{\"a\":\"y\"}");
 
-        assertThatThrownBy(() -> DocumentPlaceholders.keep(Map.of("/a", "${A:hunter2}"), Map.of(), current, written, "the test"))
+        assertThatThrownBy(() -> DocumentPlaceholders.keep(Map.of("/a", "${A:hunter2}"), Map.of(), current, written, place -> true, "the test"))
                 .hasMessageContaining("a is configured as a placeholder and")
                 .hasMessageNotContaining("hunter2");
     }

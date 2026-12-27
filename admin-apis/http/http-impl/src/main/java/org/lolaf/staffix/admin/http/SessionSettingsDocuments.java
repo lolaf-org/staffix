@@ -24,7 +24,6 @@ import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
-import org.lolaf.staffix.components.document.SecretNames;
 import org.lolaf.staffix.sessions.settings.document.*;
 import org.lolaf.staffix.settings.document.DocumentPlaceholders;
 
@@ -54,7 +53,7 @@ public final class SessionSettingsDocuments {
         Map<String, String> applicationSettings = document.getFixApplicationSessionSettings();
         if (applicationSettings != null) {
             Map<String, String> masked = new HashMap<>(applicationSettings);
-            masked.replaceAll((id, value) -> isSecret(id) ? ComponentDocuments.MASK : value);
+            masked.replaceAll((id, value) -> FixSessionSettingsDocumentCodec.isSecret(id) ? ComponentDocuments.MASK : value);
             document.setFixApplicationSessionSettings(masked);
         }
         try {
@@ -72,7 +71,7 @@ public final class SessionSettingsDocuments {
      *                  masked, absent or unchanged; null for a new session
      * @param resolvers those of the store the session is in
      * @throws HttpProblemException  400 when the document is invalid or a placeholder resolves to nothing
-     * @throws IllegalStateException when a plain value replaces a placeholder
+     * @throws IllegalStateException when a plain value replaces the placeholder of a secret
      */
     public static FixSessionSettings read(InputStream body, FixSessionSettings current, List<ConfigValueResolver> resolvers) throws IOException {
         FixSessionSettingsDocumentCodec codec = new FixSessionSettingsDocumentCodec(MAPPER, resolvers);
@@ -114,11 +113,6 @@ public final class SessionSettingsDocuments {
         return value.isTextual() && ConfigValueResolverChain.holdsPlaceholder(value.textValue())
                 ? value.textValue() + " resolves to a value its setting cannot have"
                 : notBound.getOriginalMessage();
-    }
-
-    public static boolean isSecret(String applicationSettingId) {
-        return FixApplicationSessionSettingDescriptor.of(applicationSettingId).isSecret()
-                || SecretNames.looksSecret(applicationSettingId);
     }
 
     private static void restoreMaskedSecrets(FixSessionSettingsDocument document, FixSessionSettings current) {

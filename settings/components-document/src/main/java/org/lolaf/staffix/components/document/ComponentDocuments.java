@@ -143,7 +143,7 @@ public final class ComponentDocuments {
 
     /**
      * Puts back the placeholders of the document a component was read from into the one about to replace it, where the
-     * value did not change. A placeholder it has instead is accepted, a plain value is not.
+     * value did not change. What it has instead is accepted, save a plain value for a secret, which would be saved in clear.
      *
      * @param document       the document about to be saved, which is not modified
      * @param settings       what it was read as, or was written from
@@ -151,7 +151,7 @@ public final class ComponentDocuments {
      * @param storedSettings what that one was read as, so a source that changed since is not taken for a change
      * @param source         named in the errors
      * @return the document to save
-     * @throws IllegalStateException if a plain value replaces a placeholder
+     * @throws IllegalStateException if a plain value replaces the placeholder of a secret
      */
     public JsonNode keepPlaceholders(JsonNode document, InstanceProvider<?> settings, JsonNode stored,
                                      InstanceProvider<?> storedSettings, String source) {

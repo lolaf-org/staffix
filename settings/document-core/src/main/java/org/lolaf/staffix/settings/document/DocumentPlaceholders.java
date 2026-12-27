@@ -29,11 +29,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 /**
  * The {@code ${...}} placeholders of a settings document, each by the JSON pointer of its place, and the rule every store
- * follows when it saves one again: a placeholder stays, or gives way to another, never to a plain value.
+ * follows when it saves one again: a placeholder stays while its value does, and a secret's never gives way to a plain value.
  */
 @UtilityClass
 public class DocumentPlaceholders {
@@ -129,21 +130,22 @@ public class DocumentPlaceholders {
      * @param current the document it replaces, with the values they resolved to when it was read: a source that changed
      *                since is not an edit
      * @param written the document about to be saved, with its values
+     * @param isKept  tells a place whose placeholder no plain value may replace, such as a secret's
      * @param where   named in the failure
      * @return those to {@link #overlay} on what is saved
-     * @throws IllegalStateException if a plain value replaces one
+     * @throws IllegalStateException if a plain value replaces one that is kept
      */
     public static Map<String, String> keep(Map<String, String> held, Map<String, String> given, JsonNode current, JsonNode written,
-                                           String where) {
+                                           Predicate<JsonPointer> isKept, String where) {
         Map<String, String> kept = new HashMap<>(given);
         held.forEach((pointer, expression) ->
-                placeToKeep(JsonPointer.compile(pointer), expression, given, kept.keySet(), current, written, where)
+                placeToKeep(JsonPointer.compile(pointer), expression, given, kept.keySet(), current, written, isKept, where)
                         .ifPresent(place -> kept.put(place, expression)));
         return kept;
     }
 
     private static Optional<String> placeToKeep(JsonPointer place, String expression, Map<String, String> given, Set<String> taken,
-                                                JsonNode current, JsonNode written, String where) {
+                                                JsonNode current, JsonNode written, Predicate<JsonPointer> isKept, String where) {
         JsonNode value = current.at(place);
         if (written.at(place.head()).isArray() && value.isValueNode()) {
             if (holdsInTheSameList(given, place, expression)) {
@@ -157,17 +159,20 @@ public class DocumentPlaceholders {
         if (given.containsKey(place.toString()) || isInAResizedList(place, current, written) || written.at(place).isMissingNode()) {
             return Optional.empty();
         }
-        requireSameValue(place, expression, value, written, where);
-        return Optional.of(place.toString());
+        if (value.asText().equals(written.at(place).asText())) {
+            return Optional.of(place.toString());
+        }
+        if (isKept.test(place)) {
+            throw refused(place, expression, written, where);
+        }
+        return Optional.empty();
     }
 
-    private static void requireSameValue(JsonPointer place, String expression, JsonNode value, JsonNode written, String where) {
-        if (!value.asText().equals(written.at(place).asText())) {
-            // neither value is named, as it may be a secret and this message reaches logs and admin clients
-            throw new IllegalStateException("Refusing to write " + where + ": " + pathOf(place, written) + " is configured as "
-                    + ConfigValueResolverChain.describe(expression) + " and the value to write differs from what it resolved to. A value backed by a placeholder is"
-                    + " owned by its source and cannot be changed through the store, other than by giving another placeholder.");
-        }
+    private static IllegalStateException refused(JsonPointer place, String expression, JsonNode written, String where) {
+        // neither value is named, as it may be a secret and this message reaches logs and admin clients
+        return new IllegalStateException("Refusing to write " + where + ": " + pathOf(place, written) + " is configured as "
+                + ConfigValueResolverChain.describe(expression) + " and the value to write differs from what it resolved to. Give another"
+                + " placeholder: a plain value is refused for a secret, and in settings that still hold the placeholder.");
     }
 
     private static boolean holdsInTheSameList(Map<String, String> given, JsonPointer place, String expression) {
@@ -192,7 +197,12 @@ public class DocumentPlaceholders {
                 || isInAResizedList(place.tail(), child(current, place), child(written, place));
     }
 
-    private static String pathOf(JsonPointer place, JsonNode document) {
+    /**
+     * @param place    a JSON pointer
+     * @param document the document it is in
+     * @return the same place as a path, such as {@code list[0].name}
+     */
+    public static String pathOf(JsonPointer place, JsonNode document) {
         StringBuilder path = new StringBuilder();
         JsonNode parent = document;
         for (JsonPointer rest = place; !rest.matches(); rest = rest.tail()) {

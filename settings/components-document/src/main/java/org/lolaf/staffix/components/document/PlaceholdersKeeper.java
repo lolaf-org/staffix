@@ -24,6 +24,7 @@ import org.lolaf.staffix.settings.document.DocumentPlaceholders;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Applies {@link DocumentPlaceholders#keep} to component documents. These leave out the defaults, so values are compared
@@ -40,7 +41,9 @@ final class PlaceholdersKeeper {
         ObjectNode current = writeWhole(storedSettings);
         Map<String, String> held = new HashMap<>(DocumentPlaceholders.find(stored));
         held.keySet().removeIf(pointer -> isInAComponentOfAnotherType(JsonPointer.compile(pointer), current, written));
-        Map<String, String> kept = DocumentPlaceholders.keep(held, DocumentPlaceholders.find(document), current, written, source);
+        Set<String> secrets = new DocumentSecrets(types).find(current);
+        Map<String, String> kept = DocumentPlaceholders.keep(held, DocumentPlaceholders.find(document), current, written,
+                place -> secrets.contains(DocumentPlaceholders.pathOf(place, current)), source);
         JsonNode completed = document.deepCopy();
         kept.keySet().forEach(pointer -> addIfLeftOut(JsonPointer.compile(pointer), completed, written));
         return DocumentPlaceholders.overlay(completed, kept);

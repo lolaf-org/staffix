@@ -43,6 +43,7 @@ import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -255,7 +256,55 @@ class SessionSettingsPlaceholdersTest {
     }
 
     @Test
-    void aPlaceholderIsNotReplacedByAPlainValue() throws Exception {
+    void aPlainValueReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "PT45S");
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha().put(TIMEOUT, TYPED), ACCOUNT, TYPED)));
+
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha().put(TIMEOUT, "PT12S"), ACCOUNT, "ACC-3")));
+
+        assertThat(running("alpha").getLogInOrOutResponseTimeout()).isEqualTo(Duration.ofSeconds(12));
+        assertThat(applicationSettingOf("alpha", ACCOUNT)).isEqualTo("ACC-3");
+        assertThat(savedSessions()).contains(HELD, "PT12S", "ACC-3").doesNotContain(TYPED, "held-value");
+    }
+
+    @Test
+    void aSettingLeftOutGoesBackToItsDefault() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "PT45S");
+        assertAccepted(updateAlpha(readAlpha().put(TIMEOUT, TYPED)));
+        ObjectNode alpha = readAlpha();
+        alpha.remove(TIMEOUT);
+
+        assertAccepted(updateAlpha(alpha));
+
+        assertThat(running("alpha").getLogInOrOutResponseTimeout()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(savedSessions()).doesNotContain(TYPED);
+    }
+
+    @Test
+    void aPlainValueReplacesAPlaceholderWhenTheIdChanges() throws Exception {
+        assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), ACCOUNT, TYPED)));
+
+        assertAccepted(updateAlpha(withApplicationSetting(withFixSessionId(readAlpha(), "targetCompID", "ALPHA2"), ACCOUNT, "ACC-3")));
+
+        assertThat(savedSessions()).contains("ALPHA2", HELD, "ACC-3").doesNotContain(TYPED, "held-value");
+    }
+
+    @Test
+    void aPlainValueReplacesAPlaceholderInAList() throws Exception {
+        System.setProperty(TYPED_PROPERTY, "10.0.0.1");
+        ObjectNode alpha = readAlpha();
+        alpha.putArray("allowedAddresses").add(TYPED).add("10.0.0.2");
+        assertAccepted(updateAlpha(alpha));
+        alpha.putArray("allowedAddresses").add("10.0.0.3").add("10.0.0.2");
+
+        assertAccepted(updateAlpha(alpha));
+
+        assertThat(running("alpha").getAllowedAddresses()).extracting(InetAddress::getHostAddress).containsExactly("10.0.0.3", "10.0.0.2");
+        assertThat(savedSessions()).contains("10.0.0.3").doesNotContain(TYPED);
+    }
+
+    @Test
+    void thePlaceholderOfASecretIsNotReplacedByAPlainValue() throws Exception {
         String before = savedSessions();
 
         assertThat(updateAlpha(withApplicationSetting(readAlpha(), PASSWORD, "plain")).statusCode()).isEqualTo(409);
@@ -328,7 +377,7 @@ class SessionSettingsPlaceholdersTest {
     }
 
     @Test
-    void aChangeOfIdDoesNotReplaceAPlaceholderByAPlainValue() throws Exception {
+    void aChangeOfIdDoesNotReplaceThePlaceholderOfASecretByAPlainValue() throws Exception {
         String before = savedSessions();
         FixSessionId id = running("alpha").getFixSessionId();
 
