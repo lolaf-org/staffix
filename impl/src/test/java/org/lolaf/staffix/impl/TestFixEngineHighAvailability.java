@@ -65,6 +65,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -702,6 +703,28 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         replica.stop(Deadline.unlimited());
         admin.replaceComponent(elsewhere, false, true);
         assertThat(component(admin, "replicated").getSettings()).isSameAs(elsewhere.getSettings());
+    }
+
+    @Test
+    void anEngineThatStopsLeadingWhileItsNewMessageStoreStartsKeepsTheOldOne() {
+        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("replicated").fixMessagesStore(storeOn("here")).build())
+                .build();
+        withHighAvailability();
+        setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        InstanceProvider<?> old = component(admin, "replicated").getSettings();
+        List<FixSessionMessagesStore> replicas = new ArrayList<>();
+        ComponentDefinition elsewhere = definition(storeOn("elsewhere").toBuilder().onStart(() -> {
+            engine.deactivate();
+            replicas.add(engine.openStore(engine.getFixSessionsSettings().get(0)).start());
+        }).build());
+
+        assertThatThrownBy(() -> admin.replaceComponent(elsewhere, false, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("this node follows");
+
+        assertThat(component(admin, "replicated").getSettings()).isSameAs(old);
+        replicas.forEach(replica -> replica.stop(Deadline.unlimited()));
     }
 
     private static TestingFixMessagesStoreSettings storeOn(String storageIdentity) {

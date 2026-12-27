@@ -41,6 +41,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -58,14 +59,19 @@ final class ComponentChanges {
     private final ComponentUsageTracker usageTracker;
     private final ObjectRegistry objects;
     private final ProbesManager probesManager;
+    /**
+     * Throws once the engine stops.
+     */
+    private final Runnable requireEngineStarted;
 
     ComponentChanges(List<ComponentsStore> stores, List<ComponentRegistry<?, ?>> registries, ComponentUsageTracker usageTracker,
-                     ObjectRegistry objects, ProbesManager probesManager) {
+                     ObjectRegistry objects, ProbesManager probesManager, Runnable requireEngineStarted) {
         this.stores = stores;
         this.registries = registries;
         this.usageTracker = usageTracker;
         this.objects = objects;
         this.probesManager = probesManager;
+        this.requireEngineStarted = requireEngineStarted;
     }
 
     private static String describe(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
@@ -151,10 +157,11 @@ final class ComponentChanges {
     /**
      * Started before it is saved, so one that does not work is neither in the engine nor in its store.
      */
-    private static ComponentDefinition startAndSave(String name, InstanceIdSupplier component, ComponentsStore store,
-                                                    ComponentDefinition definition, Runnable checkOnceStarted) {
+    private ComponentDefinition startAndSave(String name, InstanceIdSupplier component, ComponentsStore store,
+                                             ComponentDefinition definition, Runnable checkOnceStarted) {
         starting(name, () -> ComponentRegistry.start(component));
         try {
+            requireEngineStarted.run();
             starting(name, checkOnceStarted);
             return storing(() -> store.save(definition));
         } catch (RuntimeException | Error notSaved) {
@@ -202,16 +209,17 @@ final class ComponentChanges {
      * Swaps a component for a new one of the same type and id. The sessions keep the old one until they are moved.
      *
      * @param acceptMessagesLoss whether a message store may be replaced by one storing elsewhere
-     * @param runsSessions       false on a follower, whose replicas would go on in the old store until opened again
+     * @param runsSessions       false on a follower, whose replicas would go on in the old store until opened again; asked once
+     *                           the new component has started, as the engine may stop leading meanwhile
      */
-    Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, boolean runsSessions, Collection<FixSessionSettings> sessions) {
+    Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions, Collection<FixSessionSettings> sessions) {
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
         return replace(registry, definition, acceptMessagesLoss, runsSessions, sessions);
     }
 
     private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> Replacement replace(
-            ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, boolean runsSessions,
+            ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions,
             Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
         RegisteredComponent<T, S> current = require(registry, definition);
@@ -226,7 +234,7 @@ final class ComponentChanges {
         T component = starting(name, () -> registry.create(definition, objects));
         ComponentDefinition saved = startAndSave(name, component, store, definition, () -> {
             if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
-                List<String> replicas = runsSessions ? List.of() : usageTracker.usersOf(old);
+                List<String> replicas = runsSessions.getAsBoolean() ? List.of() : usageTracker.usersOf(old);
                 requireMessagesKept((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
             }
         });

@@ -78,7 +78,8 @@ components of a running engine and saves the change to their store. The
 | `replaceComponent(component, restartLiveSessions, acceptMessagesLoss)` | replaces the one of the same type and id; for another type, add one under another id |
 | `removeComponent(component)` | removes one that nothing uses |
 
-- **A component is started before it is saved.** If it fails to start, the engine and the store are left as they were.
+- **A component is started before it is saved.** If it fails to start, or if the engine stops meanwhile, the engine and the
+  store are left as they were.
 - **A connected session keeps the replaced component until it next connects**, or until `restartLiveSessions` restarts
   it. The old component stops once no session uses it.
 - **A session that fails to start on the new component is reported, and the component stays.** An acceptor's session

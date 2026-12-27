@@ -61,6 +61,7 @@ import java.time.Clock;
 import java.util.*;
 import java.util.Set;
 import java.util.concurrent.*;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -106,9 +107,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private final Set<SessionLifecycleListener> sessionLifecycleListeners;
     @Getter
     private final FixSessionRegistryImpl fixSessionRegistry;
-    private final Object settingsChangesLock;
+    private final ReentrantLock settingsChangesLock;
     private final ObjectRegistry objects;
-    private boolean componentChangesAllowed;
     private volatile boolean active;
     private volatile FixSessionAdminControl[] sessionAdminControls;
     private volatile List<FixInitiatorTargets> initiatorsTargets;
@@ -126,7 +126,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixEngineBuilder = fixEngineBuilder;
         this.sessionLifecycleListeners = new CopyOnWriteArraySet<>();
         this.fixSessionRegistry = new FixSessionRegistryImpl();
-        this.settingsChangesLock = new Object();
+        this.settingsChangesLock = new ReentrantLock();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getComponentsStores(), "ComponentsStores");
         if (fixEngineBuilder.getComponentsStores().isEmpty()) {
             throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + ComponentsStoreSettings.class.getSimpleName());
@@ -168,7 +168,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.probesListeners = new ProbesListeners();
         this.probesManager = new ProbesManager(fixEngineBuilder.getInstanceId(), Clock.systemUTC(), probesListeners);
         this.componentChanges = new ComponentChanges(componentsStores, List.of(fixMessagesStores, fixMessagesLoggers,
-                messagesPipelines, fixAlertsPublishers, fixSessionsPlugins), componentUsageTracker, objects, probesManager);
+                messagesPipelines, fixAlertsPublishers, fixSessionsPlugins), componentUsageTracker, objects, probesManager,
+                this::requireStartedToChangeComponents);
         this.adminApiExporter = fixEngineBuilder.getAdminApiExporter() != null ? fixEngineBuilder.getAdminApiExporter().instance(objects) : null;
         this.fixEngineHa = fixEngineBuilder.getHighAvailability() != null ? fixEngineBuilder.getHighAvailability().instance(objects) : NoHighAvailability.INSTANCE;
         this.active = fixEngineBuilder.getHighAvailability() == null;
@@ -251,7 +252,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         fixEngineHa.stop(stopDeadline);
         stopSelfManagedDisconnectedSessionsExecutor(stopDeadline);
         underlyingResourceChecker.stop();
-        allowComponentChanges(false);
+        awaitChangeUnderWay(stopDeadline);
         messagesPipelines.stop(stopDeadline);
         fixSessionsSettingsStores.forEach(s -> s.stop(stopDeadline));
         fixApplicationFactories.forEach(s -> s.stop(stopDeadline));
@@ -314,15 +315,21 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         if (adminApiExporter != null) {
             adminApiExporter.export(this);
         }
-        allowComponentChanges(true);
     }
 
     /**
-     * Waits for a change under way, so that the engine stops every component it started.
+     * So that the engine stops every component it has. One that starts later is stopped by the change itself, as it finds
+     * the engine stopping.
      */
-    private void allowComponentChanges(boolean allowed) {
-        synchronized (settingsChangesLock) {
-            componentChangesAllowed = allowed;
+    private void awaitChangeUnderWay(Deadline stopDeadline) {
+        try {
+            if (settingsChangesLock.tryLock(Math.max(1L, stopDeadline.getRemainingTime().toMillis()), TimeUnit.MILLISECONDS)) {
+                settingsChangesLock.unlock();
+            } else {
+                log.warn("A change to the components or sessions of engine {} is still under way at the stop deadline", getInstanceId());
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -490,8 +497,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     private List<FixSessionSettings> reloadStore(String instanceId) {
         FixSessionsSettingsStore store = sessionsSettingsStore(instanceId);
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             return reconcile(store, store.load());
+        } finally {
+            settingsChangesLock.unlock();
         }
     }
 
@@ -545,10 +555,13 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         FixSessionsSettingsStore store = sessionsSettingsStore(storeInstanceId);
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             requireResolvableComponents(settings);
             requireUnusedName(settings.getFixSessionId(), null);
             store.add(settings);
+        } finally {
+            settingsChangesLock.unlock();
         }
     }
 
@@ -567,7 +580,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         FixSessionsSettingsStore store = storeHolding(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
         fixEngineHa.requireSettingsStoreWritable(store);
         validate(settings);
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             requireResolvableComponents(settings);
             FixSessionSettings current = store.find(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
             if (!idChanges) {
@@ -578,6 +592,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 store.remove(current);
                 store.add(settings);
             }
+        } finally {
+            settingsChangesLock.unlock();
         }
         if (restartLiveSession) {
             restartOnPendingSettings(settings);
@@ -593,8 +609,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     private void removeFrom(FixSessionsSettingsStore store, FixSessionId fixSessionId, FixSession.FixSessionType fixSessionType) {
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             store.find(fixSessionId, fixSessionType).ifPresent(store::remove);
+        } finally {
+            settingsChangesLock.unlock();
         }
     }
 
@@ -748,10 +767,13 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
         List<FixSessionSettings> toMove;
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             requireStartedToChangeComponents();
             toMove = componentChanges.add(componentsStoreInstanceId, component, allFixSessionsSettings());
             componentProbes.values().stream().filter(probes -> probes.isPublishedTo(component)).forEach(this::republish);
+        } finally {
+            settingsChangesLock.unlock();
         }
         Set<String> failed = sessionsFailing(toMove, this::refreshSessionComponents);
         fixEngineHa.onComponentAdded();
@@ -761,9 +783,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
         ComponentChanges.Replacement replacement;
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             requireStartedToChangeComponents();
-            replacement = componentChanges.replace(component, acceptMessagesLoss, active, allFixSessionsSettings());
+            replacement = componentChanges.replace(component, acceptMessagesLoss, () -> active, allFixSessionsSettings());
+        } finally {
+            settingsChangesLock.unlock();
         }
         Set<String> failed = sessionsFailing(replacement.getSessions(), this::refreshSessionComponents);
         replacement.getStopOldOnceUnused().run();
@@ -818,14 +843,17 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public void removeComponent(ComponentDefinition component) {
-        synchronized (settingsChangesLock) {
+        settingsChangesLock.lock();
+        try {
             requireStartedToChangeComponents();
             componentChanges.remove(component, allFixSessionsSettings());
+        } finally {
+            settingsChangesLock.unlock();
         }
     }
 
     private void requireStartedToChangeComponents() {
-        if (!componentChangesAllowed) {
+        if (!isStarted()) {
             throw new IllegalStateException("Engine " + getInstanceId() + " is not started: its components cannot change");
         }
     }
@@ -1151,7 +1179,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         public void applySessionSettings(String storeInstanceId, FixSessionSettings settings) {
             FixSessionsSettingsStore store = sessionsSettingsStore(storeInstanceId);
             validate(settings);
-            synchronized (settingsChangesLock) {
+            settingsChangesLock.lock();
+            try {
                 requireResolvableComponents(settings);
                 Optional<FixSessionSettings> current = store.find(settings.getFixSessionId(), settings.getFixSessionType());
                 if (current.isEmpty()) {
@@ -1164,6 +1193,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                     store.remove(current.get());
                     store.add(settings);
                 }
+            } finally {
+                settingsChangesLock.unlock();
             }
         }
 

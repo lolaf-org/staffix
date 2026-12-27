@@ -62,10 +62,15 @@ import org.lolaf.staffix.tests.TestingLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -581,6 +586,58 @@ class TestFixEngineComponentsChanges {
                 return Optional.of(storageIdentity);
             }
         }).build();
+    }
+
+    /**
+     * @param release lets the component start
+     * @return the change, under way until then
+     */
+    private CompletableFuture<Void> addAComponentThatHangsAsItStarts(CountDownLatch release) throws InterruptedException {
+        CountDownLatch starting = new CountDownLatch(1);
+        TestingFixMessagesStoreSettings stuck = store("stuck").toBuilder().onStart(() -> {
+            starting.countDown();
+            await().until(() -> release.getCount() == 0);
+            lifecycle.add("start stuck");
+        }).build();
+        CompletableFuture<Void> change = CompletableFuture.runAsync(() -> adminApi.addComponent(CHANGES, definition(stuck)));
+        assertThat(starting.await(5, TimeUnit.SECONDS)).isTrue();
+        return change;
+    }
+
+    private void assertUndone(CompletableFuture<Void> change) {
+        assertThat(change).failsWithin(Duration.ofSeconds(5)).withThrowableOfType(ExecutionException.class)
+                .withCauseInstanceOf(IllegalStateException.class).withMessageContaining("Engine engine is not started");
+        verify(changes, never()).save(any());
+        assertThat(adminApi.getChangeableComponents()).hasSize(1);
+    }
+
+    @Test
+    void theEngineStopsByItsDeadlineWhileAComponentHangsAsItStarts() throws InterruptedException {
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> change = addAComponentThatHangsAsItStarts(release);
+        try {
+            assertThat(CompletableFuture.runAsync(() -> fixEngine.stop(Deadline.of(Duration.ofMillis(200))))).succeedsWithin(Duration.ofSeconds(5));
+            assertThat(lifecycle).containsExactly("start default", "stop default");
+        } finally {
+            release.countDown();
+        }
+
+        assertUndone(change);
+        assertThat(lifecycle).containsExactly("start default", "stop default", "start stuck", "stop stuck");
+    }
+
+    @Test
+    void aComponentThatStartsWhileTheEngineStopsIsStoppedBeforeTheOthers() throws InterruptedException {
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> change = addAComponentThatHangsAsItStarts(release);
+        CompletableFuture<Void> stop = CompletableFuture.runAsync(() -> fixEngine.stop(Deadline.unlimited()));
+        await().until(() -> fixEngine.getState() == Startable.State.STOPPING);
+
+        release.countDown();
+
+        assertThat(stop).succeedsWithin(Duration.ofSeconds(5));
+        assertUndone(change);
+        assertThat(lifecycle).containsExactly("start default", "start stuck", "stop stuck", "stop default");
     }
 
     @Test
