@@ -190,7 +190,8 @@ could mean.
 
 - **Spring Boot: a session's own settings win over the `defaults` of its memory store.** The defaults replaced what the session
   set, and declaring any turned off its `advertise-...-on-logon` options. Groups such as `validation` are now merged property
-  by property. See [The memory store](docs/session-settings-stores.md#the-memory-store).
+  by property, and `defaults.fix-session-id.group` is no longer ignored. See [The memory
+  store](docs/session-settings-stores.md#the-memory-store).
 - **A session file can set a time zone when `default.yaml` does too.** The session settings store failed to load.
 - **Changing a session's id through the HTTP admin API no longer writes its secrets in clear.** The session was saved with the
   values its `${...}` placeholders resolved to, passwords included.

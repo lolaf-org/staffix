@@ -78,7 +78,8 @@ Boot](spring-boot.md#sessions)).
 
 In Spring Boot, what the sessions have in common goes under `defaults`, beside `sessions`, and is merged as a file store's
 [`default.yaml`](#sharing-settings-with-defaultyaml) is: a session's own value wins. A session added at runtime takes the
-defaults for each setting or group equal to the engine's own default, even when it was set to that value on purpose.
+defaults for each setting or group equal to the engine's own default, even when it was set to that value on purpose. Its
+plugins and application settings are completed entry by entry.
 
 ## The file store
 

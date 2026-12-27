@@ -168,6 +168,33 @@ class TestMemorySessionsSettingsStoreAutoConfiguration {
         });
     }
 
+    @Test
+    void theMapsOfASessionAddedAtRuntimeAreCompletedByTheDefaults() {
+        runner.withPropertyValues(
+                STORE + "defaults.application-session-settings.desk=shared",
+                STORE + "defaults.application-session-settings.region=EMEA").run(context -> {
+            FixSessionsSettingsStore store = store(context);
+
+            store.add(FixSessionSettings.builder().fixSessionType(FixSessionType.ACCEPTOR)
+                    .fixSessionId(FixSessionId.of("added", FixRegularVersion.VERSION_44, "US", "ALPHA"))
+                    .fixApplicationSessionSetting(FixApplicationSessionSettingDescriptor.of("desk"), "own").build());
+
+            assertThat(onlySession(store).getFixApplicationSessionSettings()).containsOnly(
+                    entry(FixApplicationSessionSettingDescriptor.of("desk"), "own"), entry(FixApplicationSessionSettingDescriptor.of("region"), "EMEA"));
+        });
+    }
+
+    @Test
+    void theGroupOfASessionIsTheOneOfTheDefaultsUnlessItSetsItsOwn() {
+        ApplicationContextRunner withGroup = runner.withPropertyValues(DECLARED_SESSION).withPropertyValues(STORE + "defaults.fix-session-id.group=partners");
+
+        withGroup.run(context -> assertThat(onlySession(store(context)).getFixSessionId().getGroup()).isEqualTo("partners"));
+        withGroup.withPropertyValues(STORE + "sessions[0].fix-session-id.group=own")
+                .run(context -> assertThat(onlySession(store(context)).getFixSessionId().getGroup()).isEqualTo("own"));
+        runner.withPropertyValues(DECLARED_SESSION)
+                .run(context -> assertThat(onlySession(store(context)).getFixSessionId().getGroup()).isEqualTo(FixSessionId.DEFAULT_GROUP));
+    }
+
     private static FixSessionsSettingsStore store(AssertableApplicationContext context) {
         FixSessionsSettingsStore store = contribute(context.getBean(MemorySessionsSettingsStoreContributor.class))
                 .instance(ObjectRegistry.of(new HashMap<>(context.getBeansOfType(FixSessionSettingsDefaults.class))));
