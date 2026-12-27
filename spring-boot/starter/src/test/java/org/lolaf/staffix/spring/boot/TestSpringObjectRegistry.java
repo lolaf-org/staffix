@@ -31,6 +31,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Description;
 
 import javax.net.ssl.SSLContext;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -107,6 +108,20 @@ class TestSpringObjectRegistry {
             assertThat(new SpringObjectRegistry(child, null).describe(ObjectRef.of("orders", ExecutorService.class)).getDescription())
                     .isEqualTo("Runs the orders");
         }
+    }
+
+    @Test
+    void aBeanNamedWhileTheEngineRunsIsClosedAfterIt() {
+        List<String> closed = new ArrayList<>();
+        AnnotationConfigApplicationContext application = new AnnotationConfigApplicationContext();
+        application.registerBean(StaffixEngineConfiguration.MANAGED_FIX_ENGINE_BEAN, AutoCloseable.class, () -> () -> closed.add("engine"));
+        application.registerBean("database", AutoCloseable.class, () -> () -> closed.add("database"));
+        application.refresh();
+
+        new SpringObjectRegistry(application, null).get(ObjectRef.of("database", AutoCloseable.class));
+        application.close();
+
+        assertThat(closed).containsExactly("engine", "database");
     }
 
     @Test

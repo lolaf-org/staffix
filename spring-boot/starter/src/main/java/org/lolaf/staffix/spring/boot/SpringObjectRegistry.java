@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.ForComponents;
 import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.ApplicationContext;
@@ -48,7 +49,18 @@ class SpringObjectRegistry implements ObjectRegistry {
         if (name.startsWith(BeanRef.SSL_BUNDLE_PREFIX)) {
             return sslContext(name.substring(BeanRef.SSL_BUNDLE_PREFIX.length()));
         }
-        return context.containsBean(name) ? Optional.of(context.getBean(name)) : Optional.empty();
+        if (!context.containsBean(name)) {
+            return Optional.empty();
+        }
+        Object bean = context.getBean(name);
+        closeAfterTheEngine(name);
+        return Optional.of(bean);
+    }
+
+    private void closeAfterTheEngine(String beanName) {
+        if (context.containsLocalBean(beanName) && context.getAutowireCapableBeanFactory() instanceof ConfigurableBeanFactory beans) {
+            beans.registerDependentBean(beanName, StaffixEngineConfiguration.MANAGED_FIX_ENGINE_BEAN);
+        }
     }
 
     private Optional<Object> sslContext(String bundle) {

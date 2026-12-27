@@ -45,21 +45,26 @@ import java.util.stream.Stream;
 @Configuration(proxyBeanMethods = false)
 public class StaffixEngineConfiguration {
 
-    @Bean
-    public ManagedFixEngine staffixManagedFixEngine(StaffixProperties props,
-                                                    ApplicationContext ctx,
-                                                    SpringApplicationFactorySettings springApplicationFactorySettings,
-                                                    ObjectProvider<FixSessionsSettingsStoreSettingsContributor> sessionsSettingsStoreContributors,
-                                                    ObjectProvider<ComponentsStoreSettingsContributor> componentsStoreContributors,
-                                                    ObjectProvider<FixMessagesLoggerSettingsContributor> loggerContributors,
-                                                    ObjectProvider<FixMessagesStoreSettingsContributor> storeContributors,
-                                                    ObjectProvider<MessagesPipelineSettingsContributor> pipelineContributors,
-                                                    ObjectProvider<FixAlertsPublisherSettingsContributor> alertsPublisherContributors,
-                                                    ObjectProvider<FixSessionsPluginSettingsContributor> pluginContributors,
-                                                    ObjectProvider<AdminApiExporterSettingsContributor> adminContributors,
-                                                    ObjectProvider<HaSettingsContributor> haContributors,
-                                                    ObjectProvider<FixSessionSettingsPostProcessor> sessionSettingsPostProcessors,
-                                                    ObjectProvider<SslBundles> sslBundles) {
+    /**
+     * Names the bean that stops the engine as the context closes.
+     */
+    static final String MANAGED_FIX_ENGINE_BEAN = "staffixManagedFixEngine";
+
+    @Bean(MANAGED_FIX_ENGINE_BEAN)
+    public ManagedFixEngine managedFixEngine(StaffixProperties props,
+                                             ApplicationContext ctx,
+                                             SpringApplicationFactorySettings springApplicationFactorySettings,
+                                             ObjectProvider<FixSessionsSettingsStoreSettingsContributor> sessionsSettingsStoreContributors,
+                                             ObjectProvider<ComponentsStoreSettingsContributor> componentsStoreContributors,
+                                             ObjectProvider<FixMessagesLoggerSettingsContributor> loggerContributors,
+                                             ObjectProvider<FixMessagesStoreSettingsContributor> storeContributors,
+                                             ObjectProvider<MessagesPipelineSettingsContributor> pipelineContributors,
+                                             ObjectProvider<FixAlertsPublisherSettingsContributor> alertsPublisherContributors,
+                                             ObjectProvider<FixSessionsPluginSettingsContributor> pluginContributors,
+                                             ObjectProvider<AdminApiExporterSettingsContributor> adminContributors,
+                                             ObjectProvider<HaSettingsContributor> haContributors,
+                                             ObjectProvider<FixSessionSettingsPostProcessor> sessionSettingsPostProcessors,
+                                             ObjectProvider<SslBundles> sslBundles) {
 
         FixEngineBuilder.FixEngineBuilderBuilder<?, ?> b = FixEngineBuilder.builder()
                 .instanceId(props.getEngine().getInstanceId())
