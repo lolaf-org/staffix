@@ -16,14 +16,18 @@
 package org.lolaf.staffix.stores.sessions.memory.spring;
 
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
+import org.lolaf.staffix.settings.constraints.ObjectMerger;
 import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsSettingsStoreSettingsContributor;
 import org.lolaf.staffix.stores.sessions.memory.FixSessionSettingsDefaults;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Contributes the in-memory session settings store's settings to the engine being built, so a session can name it in
@@ -46,15 +50,18 @@ public class MemorySessionsSettingsStoreContributor implements FixSessionsSettin
         props.getInstances().forEach((mapKey, ip) -> {
             MemorySessionsSettingsStoreSettings.MemorySessionsSettingsStoreSettingsBuilder builder =
                     MemorySessionsSettingsStoreSettings.builder().instanceId(mapKey);
+            List<FixSessionSettings> sessions = ip.getSessions().stream().map(session -> toSettings(session, ip.getDefaults())).collect(Collectors.toList());
+            builder.fixSessionSettings(sessions);
             if (ip.getDefaults() != null) {
                 String beanName = PREFIX + mapKey + ".defaults";
-                beans.registerSingleton(beanName, new DeclaredSessionDefaults(ip.getDefaults()));
+                beans.registerSingleton(beanName, new DeclaredSessionDefaults(ip.getDefaults(), sessions));
                 builder.defaultFixSessionSettings(ObjectRef.of(beanName, FixSessionSettingsDefaults.class));
-            }
-            for (FixSessionSettingsProps s : ip.getSessions()) {
-                builder.fixSessionSetting(FixSessionSettingsMapper.toSettings(s));
             }
             Contributions.add(registry, mapKey, builder.build(), PREFIX + mapKey);
         });
+    }
+
+    private static FixSessionSettings toSettings(FixSessionSettingsProps session, FixSessionSettingsProps defaults) {
+        return FixSessionSettingsMapper.toSettings(defaults == null ? session : ObjectMerger.merge(defaults, session));
     }
 }

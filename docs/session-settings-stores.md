@@ -76,6 +76,10 @@ for tests, for sessions built from your own configuration system, and for Spring
 `staffix.sessions-settings-stores-memory.instances.<name>.sessions[n]` declares its sessions (see [Spring
 Boot](spring-boot.md#sessions)).
 
+In Spring Boot, what the sessions have in common goes under `defaults`, beside `sessions`, and is merged as a file store's
+[`default.yaml`](#sharing-settings-with-defaultyaml) is: a session's own value wins. A session added at runtime takes the
+defaults for each setting or group equal to the engine's own default, even when it was set to that value on purpose.
+
 ## The file store
 
 The sessions are YAML files, one session per file:

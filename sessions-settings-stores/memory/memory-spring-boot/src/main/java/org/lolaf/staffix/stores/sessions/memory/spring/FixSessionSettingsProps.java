@@ -70,16 +70,16 @@ public class FixSessionSettingsProps {
      * Whether the Logon lists the message types this session sends and accepts, in MsgTypeGrp(384). Off by
      * default: it makes the Logon considerably larger and few counterparties read it.
      */
-    private boolean advertiseMsgTypeGrpOnLogon;
+    private Boolean advertiseMsgTypeGrpOnLogon;
     /**
      * Whether the Logon names this engine and its version. Off by default: some venues record it, most ignore
      * it.
      */
-    private boolean advertiseEngineOnLogon;
+    private Boolean advertiseEngineOnLogon;
     /**
-     * Whether the Logon names the application and its version, as distinct from the engine's.
+     * Whether the Logon names the application and its version, as distinct from the engine's. Off by default.
      */
-    private boolean advertiseApplicationOnLogon;
+    private Boolean advertiseApplicationOnLogon;
     /**
      * Whether the Logon carries NextExpectedMsgSeqNum(789), so a sequence gap is settled by the Logon exchange itself
      * rather than by a ResendRequest afterwards (section 4.4.1). On by default; turn it off for a counterparty that
@@ -466,9 +466,9 @@ public class FixSessionSettingsProps {
     @Data
     public static class CodProps {
         /**
-         * Whether cancel-on-disconnect is advertised at all.
+         * Whether cancel-on-disconnect is advertised at all. Off by default.
          */
-        private boolean enabled;
+        private Boolean enabled;
         /**
          * What the counterparty should cancel on: a disconnect, a logout, or both.
          */

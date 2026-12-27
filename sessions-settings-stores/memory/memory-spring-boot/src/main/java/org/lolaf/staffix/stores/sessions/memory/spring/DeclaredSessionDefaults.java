@@ -15,25 +15,64 @@
  */
 package org.lolaf.staffix.stores.sessions.memory.spring;
 
-import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.session.FixSessionSettings.FixSessionSettingsBuilder;
 import org.lolaf.staffix.spring.boot.spi.ForComponents;
 import org.lolaf.staffix.stores.sessions.memory.FixSessionSettingsDefaults;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.context.annotation.Description;
+import org.springframework.util.ReflectionUtils;
+
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * The {@code defaults} properties of one store, registered as a bean for the store's settings to name.
+ *
+ * <p>The sessions declared in properties are left as they are: they were given the defaults before their settings were built.
+ * Built settings no longer tell what was set from what was not, so any other session gets a default wherever it holds the
+ * engine's own.
  */
-@RequiredArgsConstructor
 @Description("The defaults declared in the application's properties")
 @ForComponents(MemorySessionsSettingsStoreSettings.class)
 class DeclaredSessionDefaults implements FixSessionSettingsDefaults {
 
     private final FixSessionSettingsProps defaults;
+    private final List<FixSessionSettings> declaredInProperties;
+
+    DeclaredSessionDefaults(FixSessionSettingsProps defaults, List<FixSessionSettings> declaredInProperties) {
+        this.defaults = defaults;
+        this.declaredInProperties = declaredInProperties;
+    }
 
     @Override
-    public FixSessionSettings.FixSessionSettingsBuilder<?, ?> apply(FixSessionSettings declared, FixSessionSettings.FixSessionSettingsBuilder<?, ?> builder) {
-        return FixSessionSettingsMapper.applyTo(defaults, builder);
+    public FixSessionSettingsBuilder<?, ?> apply(FixSessionSettings declared, FixSessionSettingsBuilder<?, ?> builder) {
+        if (declaredInProperties.stream().anyMatch(session -> isSameSession(session, declared))) {
+            return builder;
+        }
+        BeanWrapper own = PropertyAccessorFactory.forBeanPropertyAccess(declared);
+        BeanWrapper engineDefaults = PropertyAccessorFactory.forBeanPropertyAccess(unsetSession(declared).build());
+        BeanWrapper storeDefaults = PropertyAccessorFactory.forBeanPropertyAccess(FixSessionSettingsMapper.applyTo(defaults, unsetSession(declared)).build());
+        Arrays.stream(FixSessionSettingsBuilder.class.getMethods())
+                .filter(setter -> setter.getParameterCount() == 1 && own.isReadableProperty(setter.getName()))
+                .filter(setter -> isSameValue(setter, own, engineDefaults) && !isSameValue(setter, storeDefaults, engineDefaults))
+                .forEach(setter -> ReflectionUtils.invokeMethod(setter, builder, storeDefaults.getPropertyValue(setter.getName())));
+        return builder;
+    }
+
+    private static boolean isSameSession(FixSessionSettings one, FixSessionSettings other) {
+        return one.getFixSessionId().equals(other.getFixSessionId()) && one.getFixSessionType() == other.getFixSessionType();
+    }
+
+    private static FixSessionSettingsBuilder<?, ?> unsetSession(FixSessionSettings session) {
+        return FixSessionSettings.builder().fixSessionId(session.getFixSessionId()).fixSessionType(session.getFixSessionType());
+    }
+
+    private static boolean isSameValue(Method setter, BeanWrapper one, BeanWrapper other) {
+        return Objects.equals(one.getPropertyValue(setter.getName()), other.getPropertyValue(setter.getName()));
     }
 }

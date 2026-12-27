@@ -69,9 +69,15 @@ public class FixSessionSettingsMapper {
         if (p.getApplicationSessionSettings() != null) {
             p.getApplicationSessionSettings().forEach((k, v) -> b.fixApplicationSessionSetting(FixApplicationSessionSettingDescriptor.of(k), v));
         }
-        b.advertiseMsgTypeGrpOnLogon(p.isAdvertiseMsgTypeGrpOnLogon());
-        b.advertiseEngineOnLogon(p.isAdvertiseEngineOnLogon());
-        b.advertiseApplicationOnLogon(p.isAdvertiseApplicationOnLogon());
+        if (p.getAdvertiseMsgTypeGrpOnLogon() != null) {
+            b.advertiseMsgTypeGrpOnLogon(p.getAdvertiseMsgTypeGrpOnLogon());
+        }
+        if (p.getAdvertiseEngineOnLogon() != null) {
+            b.advertiseEngineOnLogon(p.getAdvertiseEngineOnLogon());
+        }
+        if (p.getAdvertiseApplicationOnLogon() != null) {
+            b.advertiseApplicationOnLogon(p.getAdvertiseApplicationOnLogon());
+        }
         if (p.getEnabledLogonNextExpectedMsgSeqNum() != null) {
             b.enabledLogonNextExpectedMsgSeqNum(p.getEnabledLogonNextExpectedMsgSeqNum());
         }
@@ -178,7 +184,7 @@ public class FixSessionSettingsMapper {
         if (p.getCancelOnDisconnect() != null) {
             FixSessionSettings.CancelOnDisconnectSettings.CancelOnDisconnectSettingsBuilder<?, ?> cb = FixSessionSettings.CancelOnDisconnectSettings.builder();
             FixSessionSettingsProps.CodProps c = p.getCancelOnDisconnect();
-            cb.enabled(c.isEnabled());
+            if (c.getEnabled() != null) cb.enabled(c.getEnabled());
             if (c.getCancelOnDisconnectType() != null) cb.cancelOnDisconnectType(c.getCancelOnDisconnectType());
             if (c.getCancelOnDisconnectTypeFieldCodes() != null)
                 cb.cancelOnDisconnectTypeFieldCodes(c.getCancelOnDisconnectTypeFieldCodes());
