@@ -207,6 +207,8 @@ could mean.
   obfuscators, `logIncoming` and `logOutgoing` had no effect.
 - **The OTLP messages logger logs again after a stop and a start**, which stopped its publishing thread for good.
 - **The Jetty gRPC sender uses its `authenticator`**, which it ignored.
+- **A session whose store or logger fails to close is not lost.** After a change to its settings, the session was gone until the
+  engine restarted. The failure is now logged and the session runs on its new settings.
 - **A tracing or metrics plugin that fails to start leaves nothing running.** Its exporter or registry stayed open, and the
   tracing one could then say it was started.
 - **A session naming a plugin that is missing is told so.** The error was "Duplicate key" when two plugins of the engine had the

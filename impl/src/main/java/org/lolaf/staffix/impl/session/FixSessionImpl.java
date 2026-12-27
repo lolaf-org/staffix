@@ -769,7 +769,8 @@ public class FixSessionImpl implements FixSession {
     /**
      * Stops the store and the logger and frees the encoders, first waiting within the deadline for the callbacks of the
      * last connection to be over: an IO thread shared with other connections can still be in one after the stop of
-     * that connection returned. Past the deadline, releases anyway.
+     * that connection returned. Past the deadline, releases anyway. A store or a logger that fails to stop is logged, not
+     * thrown, for the session to be rebuilt on another.
      */
     @ExternalThread
     public void releaseResources(Deadline stopDeadline) {
@@ -780,6 +781,10 @@ public class FixSessionImpl implements FixSession {
         awaitTheOfflineOwner(stopDeadline);
         try {
             sessionPipeline.stop(stopDeadline);
+        } catch (RuntimeException | Error failure) {
+            log.error("FIX session {} failed to stop its store or its logger", fixSessionId, failure);
+        }
+        try {
             codecs.destroyEncodersPools();
         } finally {
             componentsHold.release();

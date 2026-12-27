@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.fields.CoreFields;
+import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
@@ -53,12 +54,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Settings updated or removed through the admin API, as an operator does from the console.
@@ -388,6 +391,35 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("failed to restart on it").hasMessageContaining(id.getQualifiedName());
 
         assertThat(admin.getManagedFixSessions()).noneMatch(FixSession::isLoggedIn);
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void aSessionWhoseOldComponentFailsToCloseRunsOnTheReplacement(ConnectorType connectorType) {
+        AdminApi admin = adminApi(connectorType);
+        admin.replaceComponent(loggerFailingAsItsSessionsEnd(), false, false);
+        logonClient();
+        FixSessionImpl liveSession = getFixSessionImpl(connectorType);
+        TestingLogger replacement = new TestingLogger("REPLACEMENT");
+
+        admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder().testingLogger(replacement).build()), true, false);
+
+        await().ignoreException(NoSuchElementException.class)
+                .untilAsserted(() -> assertThat(currentSession(connectorType, liveSession.getFixSessionId()).isLoggedIn()).isTrue());
+        assertThat(currentSession(connectorType, liveSession.getFixSessionId())).isNotSameAs(liveSession);
+        assertThat(replacement.getOutgoingMessages()).isNotEmpty();
+    }
+
+    private static ComponentDefinition loggerFailingAsItsSessionsEnd() {
+        FixMessagesLogger.Logger logger = mock(FixMessagesLogger.Logger.class);
+        when(logger.isLoggingEvents()).thenReturn(true);
+        try {
+            doThrow(new IllegalStateException("no disk")).when(logger).logEvent(any(), eq("FIX Session destroyed"));
+        } catch (FixMessagesLogger.LoggingException neverThrown) {
+            throw new AssertionError(neverThrown);
+        }
+        when(logger.stop(any())).thenThrow(new IllegalStateException("cannot flush"));
+        return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build());
     }
 
     private ComponentDefinition workingLogger(ConnectorType connectorType) {
