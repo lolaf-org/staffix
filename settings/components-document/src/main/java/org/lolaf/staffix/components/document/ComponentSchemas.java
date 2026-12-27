@@ -50,6 +50,7 @@ class ComponentSchemas {
     private static final String PROPERTIES = "properties";
     private static final String REQUIRED = "required";
     private static final String TYPE = "type";
+    private static final String WRITE_ONLY = "writeOnly";
     private static final String STRING = "string";
 
     /**
@@ -136,10 +137,27 @@ class ComponentSchemas {
             if (setting.has(JAVA_TYPE) && !setting.has(KIND)) {
                 properties.remove(name);
             } else {
+                markSecretByName(name, setting);
                 properties.set(name, setting(setting, types, placeholders));
             }
         }
         object.put("additionalProperties", false);
+    }
+
+    /**
+     * As {@link Setting#isSecret} tells for a setting without {@code @Secret}, which the metadata does not mark.
+     */
+    private static void markSecretByName(String name, ObjectNode setting) {
+        JsonNode values = setting.path("additionalProperties");
+        if (SecretNames.looksSecret(name) && isText(setting)) {
+            setting.put(WRITE_ONLY, true);
+        } else if (SecretNames.holdsSecrets(name) && isText(values)) {
+            ((ObjectNode) values).put(WRITE_ONLY, true);
+        }
+    }
+
+    private static boolean isText(JsonNode setting) {
+        return setting.path(TYPE).asText().equals(STRING) && !setting.has("format") && !setting.has("enum") && !setting.has(REF);
     }
 
     private static ObjectNode setting(ObjectNode setting, ComponentTypes types, boolean placeholders) {
@@ -182,7 +200,7 @@ class ComponentSchemas {
 
     private static ObjectNode withAlternatives(ObjectNode setting, List<ObjectNode> alternatives) {
         ObjectNode widened = JsonNodeFactory.instance.objectNode();
-        for (String annotation : List.of("description", "default", "writeOnly", NULLABLE)) {
+        for (String annotation : List.of("description", "default", WRITE_ONLY, NULLABLE)) {
             if (setting.has(annotation)) {
                 widened.set(annotation, setting.remove(annotation));
             }
