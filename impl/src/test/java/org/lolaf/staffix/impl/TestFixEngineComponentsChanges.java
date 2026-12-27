@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.components.ComponentDefinition;
@@ -58,6 +59,8 @@ import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingLogger;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +278,50 @@ class TestFixEngineComponentsChanges {
 
         verify(changes, never()).save(any());
         assertThat(adminApi.getChangeableComponents()).hasSize(1);
+    }
+
+    private static Stream<Throwable> startFailures() {
+        return Stream.of(new Startable.StartStopException("no disk"), new UncheckedIOException("no disk", new IOException()),
+                new NoClassDefFoundError("no disk"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("startFailures")
+    void whyAComponentDoesNotStartIsToldAndTheEngineKeepsWhatItHad(Throwable failure) {
+        ComponentDefinition second = definition(store("second"));
+        adminApi.addComponent(CHANGES, second);
+        TestingFixMessagesStoreSettings broken = store("broken").toBuilder().onStart(() -> sneakyThrow(failure)).build();
+
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(broken))).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("messages-store 'broken' failed to start, so the engine keeps what it had")
+                .hasMessageContaining("no disk").hasCause(failure);
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(broken.toBuilder().instanceId("second").build()), false, false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("messages-store 'second' failed to start, so the engine keeps what it had");
+
+        assertThat(adminApi.getChangeableComponents()).extracting(EngineComponent::getSettings)
+                .containsExactly(firstStore.getSettings(), second.getSettings());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void sneakyThrow(Throwable failure) throws T {
+        throw (T) failure;
+    }
+
+    @Test
+    void whyAChangeIsNotSavedIsTold() {
+        ComponentDefinition second = definition(store("second"));
+        adminApi.addComponent(CHANGES, second);
+        UncheckedIOException readOnly = new UncheckedIOException("Unable to save it", new IOException("read-only file system"));
+        doThrow(readOnly).when(changes).save(any());
+        doThrow(readOnly).when(changes).remove(any());
+
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(store("third")))).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Unable to save it").hasMessageContaining("read-only file system");
+        assertThatThrownBy(() -> adminApi.removeComponent(second)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("read-only file system");
+
+        assertThat(adminApi.getChangeableComponents()).hasSize(2);
     }
 
     @ParameterizedTest

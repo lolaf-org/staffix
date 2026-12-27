@@ -61,7 +61,6 @@ import java.nio.file.Path;
 import java.time.temporal.Temporal;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,18 +97,25 @@ public final class ComponentsJson {
 
     private static final Set<String> TELEMETRY_SETTINGS = Set.of("otlpEndpointUrl", "baseTimeUnit", "step");
     private static final Map<String, Class<?>> KINDS = kinds();
+    private static final Set<String> CHANGEABLE_KINDS =
+            Set.of("messagesStores", "messagesLoggers", "messagesPipelines", "alertsPublishers", "sessionsPlugins");
 
     private ComponentsJson() {
     }
 
     public static ObjectNode of(AdminApi adminApi) {
         ObjectNode json = MAPPER.createObjectNode();
+        // read once: a component replaced between two reads would show as one that cannot change, with its placeholders resolved
+        List<EngineComponent> changeable = adminApi.getChangeableComponents();
         List<InstanceProvider<?>> components = adminApi.getComponentsSettings();
-        Map<InstanceProvider<?>, EngineComponent> stored = new IdentityHashMap<>();
-        adminApi.getChangeableComponents().forEach(component -> stored.put(component.getSettings(), component));
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
-            components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, stored.get(settings), adminApi)));
+            if (CHANGEABLE_KINDS.contains(name)) {
+                changeable.stream().filter(component -> kind.isInstance(component.getSettings()))
+                        .forEach(component -> ofKind.add(settings(component.getSettings(), component, adminApi)));
+            } else {
+                components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, null, adminApi)));
+            }
         });
         ArrayNode stores = json.putArray("componentsStores");
         adminApi.getComponentsStoresInstanceIds().forEach(id -> stores.addObject()

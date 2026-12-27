@@ -230,6 +230,29 @@ class SessionSettingsPlaceholdersTest {
     }
 
     @Test
+    void aComponentTheEngineDoesNotHaveIsNamedByItsPlaceholder() throws Exception {
+        for (String setting : List.of("fixMessageStoreInstanceId", "fixApplicationInstanceId")) {
+            HttpResponse<String> response = updateAlpha(readAlpha().put(setting, TYPED));
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+            assertThat(response.body()).contains("what " + TYPED + " resolves to").doesNotContain("typed-value");
+        }
+    }
+
+    @Test
+    void aCertificateThatCannotBeReadIsNamedWithoutWhatItsPlaceholdersResolveTo() throws Exception {
+        for (String field : List.of("type", "filePath")) {
+            ObjectNode alpha = readAlpha();
+            alpha.putArray("allowedCertificates").addObject().put("type", "X.509").put("filePath", "missing.pem").put(field, TYPED);
+
+            HttpResponse<String> response = updateAlpha(alpha);
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+            assertThat(response.body()).contains("allowedCertificates[0]").doesNotContain("typed-value");
+        }
+    }
+
+    @Test
     void aPlaceholderTypedOverAPlainValueIsResolvedAndSavedAsTyped() throws Exception {
         assertAccepted(updateAlpha(withApplicationSetting(readAlpha(), ACCOUNT, TYPED)));
 

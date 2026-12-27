@@ -1110,7 +1110,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: Refused in the current state of the engine, the session or the component, as the detail says.
+      description: >
+        Refused in the current state of the engine, the session or the component, or a component failed to start or to be saved,
+        as the detail says.
       content:
         application/problem+json:
           schema:

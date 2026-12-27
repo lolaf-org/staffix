@@ -21,6 +21,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.Startable.StartStopException;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.EngineComponent;
@@ -33,12 +34,14 @@ import org.lolaf.staffix.impl.ComponentRegistry.RegisteredComponent;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.alerting.ProbesManager;
 
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -134,11 +137,12 @@ final class ComponentChanges {
 
     private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> List<FixSessionSettings> add(
             ComponentRegistry<T, S> registry, ComponentsStore store, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
-        T component = registry.create(definition, objects);
+        String name = describe(registry, definition);
+        T component = starting(name, () -> registry.create(definition, objects));
         if (registry.isEmpty()) {
             requireEveryChoiceIs(component, registry, definition, sessions);
         }
-        ComponentDefinition saved = startAndSave(component, store, definition, () -> {
+        ComponentDefinition saved = startAndSave(name, component, store, definition, () -> {
         });
         registry.add(component, new StoredComponent(saved, store.getInstanceId()));
         return registry.sessionsNaming(component, sessions);
@@ -147,12 +151,12 @@ final class ComponentChanges {
     /**
      * Started before it is saved, so one that does not work is neither in the engine nor in its store.
      */
-    private static ComponentDefinition startAndSave(InstanceIdSupplier component, ComponentsStore store, ComponentDefinition definition,
-                                                    Runnable checkOnceStarted) {
-        ComponentRegistry.start(component);
+    private static ComponentDefinition startAndSave(String name, InstanceIdSupplier component, ComponentsStore store,
+                                                    ComponentDefinition definition, Runnable checkOnceStarted) {
+        starting(name, () -> ComponentRegistry.start(component));
         try {
-            checkOnceStarted.run();
-            return store.save(definition);
+            starting(name, checkOnceStarted);
+            return storing(() -> store.save(definition));
         } catch (RuntimeException | Error notSaved) {
             try {
                 ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
@@ -160,6 +164,37 @@ final class ComponentChanges {
                 notSaved.addSuppressed(notStopped);
             }
             throw notSaved;
+        }
+    }
+
+    private static void starting(String name, Runnable step) {
+        starting(name, () -> {
+            step.run();
+            return name;
+        });
+    }
+
+    /**
+     * Whoever asked for the change is only told why it is refused by these two types.
+     */
+    private static <V> V starting(String name, Supplier<V> step) {
+        try {
+            return step.get();
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            throw refused;
+        } catch (RuntimeException | Error failure) {
+            log.error("The {} failed to start", name, failure);
+            throw new IllegalStateException("The " + name + " failed to start, so the engine keeps what it had: "
+                    + (failure instanceof StartStopException ? failure.getMessage() : failure), failure);
+        }
+    }
+
+    private static <V> V storing(Supplier<V> step) {
+        try {
+            return step.get();
+        } catch (UncheckedIOException failure) {
+            log.error("The components store failed to keep a change", failure);
+            throw new IllegalStateException(failure.getMessage() + ", so the engine keeps what it had: " + failure.getCause().getMessage(), failure);
         }
     }
 
@@ -188,8 +223,8 @@ final class ComponentChanges {
         }
         List<FixSessionSettings> toMove = registry.sessionsNaming(old, sessions);
         ComponentsStore store = storeOf(current);
-        T component = registry.create(definition, objects);
-        ComponentDefinition saved = startAndSave(component, store, definition, () -> {
+        T component = starting(name, () -> registry.create(definition, objects));
+        ComponentDefinition saved = startAndSave(name, component, store, definition, () -> {
             if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
                 List<String> replicas = runsSessions ? List.of() : usageTracker.usersOf(old);
                 requireMessagesKept((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
@@ -293,7 +328,10 @@ final class ComponentChanges {
                     + " settings no longer name it: " + users);
         }
         try {
-            storeOf(current).remove(definition);
+            storing(() -> {
+                storeOf(current).remove(definition);
+                return name;
+            });
         } catch (RuntimeException | Error notRemoved) {
             usageTracker.cancelRetirement(component);
             throw notRemoved;

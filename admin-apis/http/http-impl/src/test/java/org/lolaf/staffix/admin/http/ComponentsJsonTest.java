@@ -49,6 +49,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
@@ -62,7 +63,15 @@ class ComponentsJsonTest {
     private JsonNode emitters(List<FixMessagesLoggerSettings> loggers, List<FixSessionsPluginSettings<?>> plugins) {
         List<InstanceProvider<?>> components = new ArrayList<>(loggers);
         components.addAll(plugins);
+        List<EngineComponent> changeable = components.stream().map(ComponentsJsonTest::component).collect(Collectors.toList());
+        when(adminApi.getChangeableComponents()).thenReturn(changeable);
         return componentsJson(components);
+    }
+
+    private static EngineComponent component(InstanceProvider<?> settings) {
+        EngineComponent component = mock(EngineComponent.class);
+        doReturn(settings).when(component).getSettings();
+        return component;
     }
 
     private JsonNode componentsJson(List<InstanceProvider<?>> components) {
@@ -120,6 +129,24 @@ class ComponentsJsonTest {
         assertThat(logger.get("usedBy").toString()).isEqualTo("[{\"group\":\"default\",\"name\":\"alpha\"}]");
         assertThat(logger.get("usedByHighAvailability").booleanValue()).isTrue();
         assertThat(json.get("adminApiExporters").get(0).has("usedBy")).isFalse();
+    }
+
+    /**
+     * The request is served on another thread than the one changing components.
+     */
+    @Test
+    void aComponentReplacedMeanwhileIsStillShownAsOneThatCanChange() {
+        EngineComponent component = mock(EngineComponent.class);
+        doReturn(new AlphaOtlpLoggerSettings("held", "http://collector:4318")).when(component).getSettings();
+        when(component.getComponentsStoreInstanceId()).thenReturn("files");
+        when(component.getDocument()).thenReturn(Optional.of("schemaVersion: 1\ntype: AlphaOtlpLoggerSettings\notlpEndpointUrl: ${env:COLLECTOR}\n"));
+        when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
+
+        JsonNode loggers = componentsJson(List.of(new AlphaOtlpLoggerSettings("held", "http://replaced:4318"))).get("messagesLoggers");
+
+        assertThat(loggers).hasSize(1);
+        assertThat(loggers.get(0).get("componentsStore").asText()).isEqualTo("files");
+        assertThat(loggers.get(0).get("otlpEndpointUrl").asText()).isEqualTo("${env:COLLECTOR}");
     }
 
     private JsonNode loggerWithDocument(FixMessagesLoggerSettings settings, String document) {

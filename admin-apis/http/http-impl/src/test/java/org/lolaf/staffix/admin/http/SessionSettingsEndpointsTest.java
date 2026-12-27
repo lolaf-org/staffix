@@ -282,6 +282,26 @@ class SessionSettingsEndpointsTest {
     }
 
     @Test
+    void theLocationOfASessionEncodesTheIdOfItsEngine() throws Exception {
+        ObjectNode settings = (ObjectNode) settingsOf("drop-copy");
+        ((ObjectNode) settings.get("fixApplicationSessionSettings")).put("endpoints.logon", "s3cret");
+        when(adminApi.getInstanceId()).thenReturn("alpha engine/1");
+        HttpAdminApi other = new HttpAdminApi(HttpAdminApiSettings.builder().bindAddress("127.0.0.1").port(0).apiToken(TOKEN).build());
+        other.export(adminApi);
+        try {
+            TestingAdminClient otherClient = new TestingAdminClient(other, "", TOKEN);
+
+            String location = otherClient.call("POST", "/engines/alpha%20engine%2F1/v1/session-settings-stores/main-store/sessions", settings.toString())
+                    .headers().firstValue("Location").orElseThrow();
+
+            assertThat(location).isEqualTo("/engines/alpha%20engine%2F1/v1/sessions/alpha/drop-copy");
+            assertThat(otherClient.call("GET", location + "/settings", null).statusCode()).isEqualTo(200);
+        } finally {
+            other.shutdown(Deadline.of(Duration.ofSeconds(1)));
+        }
+    }
+
+    @Test
     void aMaskedSecretCannotStartANewSession() throws Exception {
         ObjectNode settings = (ObjectNode) settingsOf("drop-copy");
         ((ObjectNode) settings.get("fixSessionId")).put("name", "drop-copy-2");

@@ -184,14 +184,17 @@ public class FromFixSessionSettingsDocumentTransformer {
 
     private static void mergeAllowedCertificates(FixSessionSettingsDocument settings, FixSessionSettings.FixSessionSettingsBuilder<?, ?> builder) {
         if (settings.getAllowedCertificates() != null) {
-            settings.getAllowedCertificates().forEach(cert -> {
+            for (int i = 0; i < settings.getAllowedCertificates().size(); i++) {
+                FixSessionSettingsDocument.Certificate cert = settings.getAllowedCertificates().get(i);
                 try (InputStream certStream = new FileInputStream(cert.getFilePath())) {
                     CertificateFactory certFactory = CertificateFactory.getInstance(cert.getType());
                     builder.allowedCertificate(certFactory.generateCertificate(certStream));
                 } catch (Exception ex) {
-                    throw new IllegalArgumentException("Unable to create " + cert.getType() + " certificate with file " + cert.getFilePath(), ex);
+                    // neither the type nor the path is shown, as a placeholder's resolved value may be a secret
+                    throw new IllegalArgumentException("Unable to read the certificate of allowedCertificates[" + i + "]: "
+                            + ex.getClass().getSimpleName(), ex);
                 }
-            });
+            }
         }
     }
 

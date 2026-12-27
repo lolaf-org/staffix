@@ -172,7 +172,8 @@ A document is what a [component file](components-stores.md#writing-the-settings)
 
 [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) has the rules
 for what can be replaced or removed, and for placeholders, which this API applies whatever the store. A change that breaks
-them answers 409, an invalid document 400, and the engine keeps what it had. One 409 differs, and its `detail` says so: the
+them answers 409, as does a component that fails to start or cannot be saved, with the reason in its `detail`; an invalid
+document answers 400. The engine then keeps what it had. One 409 differs, and its `detail` says so: the
 component has changed, but the sessions it names failed to restart on it. With high availability, change the components
 [on every node](high-availability.md#components-on-every-node): they are not replicated.
 

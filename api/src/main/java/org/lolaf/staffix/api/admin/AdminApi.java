@@ -338,7 +338,8 @@ public interface AdminApi extends InstanceIdSupplier {
      *                                  without one the settings are, with their secrets in clear
      * @throws IllegalArgumentException if no store has that instance id, or the settings are invalid or name an object that
      *                                  is not registered
-     * @throws IllegalStateException    if the engine is not started, already has that component, or has none of its kind
+     * @throws IllegalStateException    if the component fails to start or to be saved, which leaves the engine as it was,
+     *                                  if the engine is not started, already has that component, or has none of its kind
      *                                  while sessions name another one, which adding this one would stop from being built.
      *                                  Also if a session failed to move to the component, which is then added all the same
      */
@@ -356,7 +357,8 @@ public interface AdminApi extends InstanceIdSupplier {
      *                            then start without their stored messages and sequence numbers
      * @throws IllegalArgumentException if the engine has no such component, or one of another type, or the settings are
      *                                  invalid or name an object that is not registered
-     * @throws IllegalStateException    if the engine is not started, if its high availability uses the component, or if
+     * @throws IllegalStateException    if the new component fails to start or to be saved, which leaves the old one in place,
+     *                                  if the engine is not started, if its high availability uses the component, or if
      *                                  messages would be lost without {@code acceptMessagesLoss}, or with it on a follower
      *                                  replicating into the old store. Also if a session failed to restart on the new
      *                                  component, which is then in place all the same
@@ -369,7 +371,8 @@ public interface AdminApi extends InstanceIdSupplier {
      * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
      * @throws IllegalArgumentException if the engine has no such component
      * @throws IllegalStateException    if the engine is not started or cannot do without the component, or if a session
-     *                                  names it or still uses it, as one whose changed settings are pending does
+     *                                  names it or still uses it, as one whose changed settings are pending does. Also if
+     *                                  its store cannot remove it, which leaves the engine as it was
      */
     void removeComponent(ComponentDefinition component);
 

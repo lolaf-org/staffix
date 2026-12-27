@@ -18,6 +18,9 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi;
@@ -60,8 +63,10 @@ import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -73,6 +78,7 @@ import static org.mockito.Mockito.when;
 class TestFixEngineSessionsSettingsWrites {
 
     private static final String STORE_ID = "test-store";
+    private static final String RESOLVED = "resolved-value";
     private static final Probe STORE_PROBE = Probe.builder().name("store-probe").description("Contributed by the store")
             .evaluator(Optional::empty).build();
     private static final FixApplicationSessionSettingDescriptor ACCOUNT =
@@ -227,6 +233,30 @@ class TestFixEngineSessionsSettingsWrites {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("The engine has no alerts-publisher 'pager' within: 'default'");
         assertThat(store.getSettings()).isEmpty();
+    }
+
+    private static Stream<Arguments> placesNamingAComponent() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        return Stream.of(
+                Arguments.of("/fixMessageStoreInstanceId", alpha.toBuilder().fixMessageStoreInstanceId(RESOLVED)),
+                Arguments.of("/fixMessagesPipelineInstanceId", alpha.toBuilder().fixMessagesPipelineInstanceId(RESOLVED)),
+                Arguments.of("/fixAlertsPublisherInstanceId", alpha.toBuilder().fixAlertsPublisherInstanceId(RESOLVED)),
+                Arguments.of("/fixApplicationFactoryInstanceId", alpha.toBuilder().fixApplicationFactoryInstanceId(RESOLVED)),
+                Arguments.of("/fixApplicationInstanceId", alpha.toBuilder().fixApplicationInstanceId(RESOLVED)),
+                Arguments.of("/fixSessionPluginsInstanceIds/" + FixSessionsMonitoringManager.class.getName(),
+                        alpha.toBuilder().fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, RESOLVED)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("placesNamingAComponent")
+    void aComponentTheEngineDoesNotHaveIsNamedByItsPlaceholder(String place, FixSessionSettings.FixSessionSettingsBuilder<?, ?> naming) {
+        assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, naming.placeholders(Map.of(place, "${env:NAME}")).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("what ${env:NAME} resolves to")
+                .hasMessageNotContaining(RESOLVED);
+        assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, naming.placeholders(Map.of(place, "${env:NAME:hunter2}")).build()))
+                .hasMessageContaining("what a placeholder resolves to")
+                .hasMessageNotContaining("hunter2");
     }
 
     @Test

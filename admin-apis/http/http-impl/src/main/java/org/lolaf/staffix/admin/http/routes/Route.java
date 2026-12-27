@@ -135,7 +135,9 @@ public abstract class Route {
      * @param resource what was created, as its path under the API version
      */
     protected static void sendCreated(HttpExchange exchange, String resource) throws IOException {
-        exchange.getResponseHeaders().set("Location", exchange.getHttpContext().getPath() + AdminApiHandler.API_VERSION + "/" + resource);
+        String path = exchange.getRequestURI().getRawPath();
+        String engine = path.substring(0, path.indexOf('/', "/engines/".length()));
+        exchange.getResponseHeaders().set("Location", engine + "/" + AdminApiHandler.API_VERSION + "/" + resource);
         exchange.sendResponseHeaders(201, -1);
     }
 

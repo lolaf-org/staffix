@@ -251,6 +251,10 @@ could mean.
   engine restarted. The failure is now logged and the session runs on its new settings.
 - **An acceptor that fails to start leaves nothing behind.** When its port was taken, for instance, its sessions stayed open, and
   starting it again failed until the engine restarted. It now releases them and can start again.
+- **Session settings refused by the HTTP admin API no longer show what a `${...}` placeholder resolves to**, when it names a
+  component the engine does not have or a certificate that cannot be read. The error names the placeholder or the setting.
+- **The HTTP admin API gives an added session a valid `Location` whatever the engine's instance id**, such as one with a space
+  or a `/`.
 - **The HTTP admin API answers 500 when the engine fails on a missing class or another Java error**, where it closed the
   connection without an answer.
 - **`session.logon.status` is right after a metrics plugin is stopped and started on the same registry.** It stayed at logged out by

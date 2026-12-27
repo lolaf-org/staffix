@@ -150,8 +150,16 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
      * @throws IllegalArgumentException if there is none, naming those there are
      */
     T require(String instanceId) {
+        return require(instanceId, "'" + instanceId + "'");
+    }
+
+    /**
+     * @param described the instance id as the error is to show it
+     * @throws IllegalArgumentException if there is none, naming those there are
+     */
+    T require(String instanceId, String described) {
         return find(instanceId).orElseThrow(() -> new IllegalArgumentException(
-                "The engine has no " + getKind() + " '" + instanceId + "' within: '" + instanceIds() + "'"));
+                "The engine has no " + getKind() + " " + described + " within: '" + instanceIds() + "'"));
     }
 
     Optional<RegisteredComponent<T, S>> find(ComponentDefinition definition) {
