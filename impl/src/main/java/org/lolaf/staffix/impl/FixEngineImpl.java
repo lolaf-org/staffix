@@ -801,7 +801,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         for (FixSessionSettings session : sessions) {
             try {
                 action.accept(session);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 log.error("FIX session {} failed to restart on a changed component", session.getFixSessionId(), e);
                 failed.add(session.getFixSessionId().getQualifiedName());
             }

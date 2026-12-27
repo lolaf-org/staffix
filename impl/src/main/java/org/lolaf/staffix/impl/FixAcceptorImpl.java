@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl;
 import lombok.Builder;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.betty.api.Server;
 import org.lolaf.betty.api.ServerBuilder;
 import org.lolaf.betty.api.io.IOEventsListener;
@@ -98,9 +99,9 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
      */
     private final Map<FixSessionId, FixSessionSettings> pendingSettings;
     /**
-     * By session that failed to start while the acceptor runs, what starts it again.
+     * The sessions that failed to start while the acceptor runs.
      */
-    private final Map<FixSessionId, Runnable> failedStarts;
+    private final Map<FixSessionId, FailedStart> failedStarts;
     /**
      * Held while a session is replaced, so a store change and a logon applying pending settings cannot interleave.
      */
@@ -227,7 +228,12 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         synchronized (lifecycleLock) {
             if (startedUnderLock && !running) {
                 log.info("Engine leads, starting FIX server {}", fixAcceptorBuilder.getInstanceId());
-                startAcceptor();
+                try {
+                    startAcceptor();
+                } catch (RuntimeException | Error failure) {
+                    listSessionsWithoutBuilding();
+                    throw failure;
+                }
             }
         }
     }
@@ -265,6 +271,32 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
     }
 
     private void startAcceptor() {
+        try {
+            startSessionsThenListen();
+        } catch (RuntimeException | Error failure) {
+            releaseFailedStart(failure);
+            throw failure;
+        }
+        running = true;
+    }
+
+    /**
+     * A failed start never reaches {@link #stopMe}.
+     */
+    private void releaseFailedStart(Throwable failure) {
+        Deadline deadline = dropDeadline();
+        if (ioServer != null) {
+            ioServer.stopListening();
+        }
+        fixSessionsSettingsStores.forEach(store -> store.unregister(this));
+        configuredSessions.values().forEach(session -> {
+            fixSessionsObserver.onSessionUnregistered(session);
+            release(session, failure);
+        });
+        releaseThreadsAndSessions(deadline);
+    }
+
+    private void startSessionsThenListen() {
         fixSessionsSettingsStores.forEach(store -> store.unregister(managedSettingsTracker));
         if (fixAcceptorBuilder.getScheduledExecutorService() == null) {
             scheduledExecutorService = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -316,7 +348,6 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
                 .build().newInstance();
         shuttingDown = false;
         ioServer.start();
-        running = true;
     }
 
     private IOStats.IOStatsProvider getIoStatsProvider(boolean monitoringEnabled) {
@@ -361,7 +392,7 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
                 runtimeDependencies, getScheduler(), fixAcceptorBuilder.getIoSettings(), messageExecutorsRuntime, fixAcceptorBuilder.getClock());
         try {
             fixSessionImpl.start(runtimeDependencies);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             release(fixSessionImpl, failure);
             throw failure;
         }
@@ -369,10 +400,10 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         fixSessionsObserver.onSessionRegistered(fixSessionImpl);
     }
 
-    private static void release(FixSessionImpl failedSession, RuntimeException failure) {
+    private static void release(FixSessionImpl session, Throwable failure) {
         try {
-            failedSession.onSessionRemoved();
-        } catch (RuntimeException releaseFailure) {
+            session.onSessionRemoved();
+        } catch (RuntimeException | Error releaseFailure) {
             failure.addSuppressed(releaseFailure);
         }
     }
@@ -398,6 +429,11 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         stopSessionsProtocol(stopDeadline, logout);
         ioServer.stop(stopDeadline.fromRemainingTime(0.8));
         configuredSessions.values().forEach(fixSession -> fixSession.releaseResources(stopDeadline));
+        releaseThreadsAndSessions(stopDeadline);
+        log.info("FIX server {} is stopped", fixAcceptorBuilder.getInstanceId());
+    }
+
+    private void releaseThreadsAndSessions(Deadline stopDeadline) {
         stopOwnSchedulerIfNeeded(scheduledExecutorService, fixAcceptorBuilder.getInstanceId(),
                 stopDeadline.fromRemainingTime(0.3));
         scheduledExecutorService = null;
@@ -413,7 +449,6 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         failedStarts.clear();
         configuredSessionsSettings.clear();
         refreshFixAcceptorSessions();
-        log.info("FIX server {} is stopped", fixAcceptorBuilder.getInstanceId());
     }
 
     /**
@@ -521,8 +556,8 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
             failedStarts.remove(settings.getFixSessionId());
             try {
                 setupNewFixSession(settings, desiredState);
-            } catch (RuntimeException failure) {
-                failedStarts.put(settings.getFixSessionId(), () -> addSession(settings, desiredState));
+            } catch (RuntimeException | Error failure) {
+                failedStarts.put(settings.getFixSessionId(), new FailedStart(settings, desiredState));
                 throw failure;
             }
         }
@@ -546,9 +581,9 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         synchronized (sessionsLock) {
             FixSessionImpl oldSession = configuredSessions.get(oldSettings.getFixSessionId());
             if (oldSession == null || !oldSession.isConnected()) {
+                FailedStart failedStart = failedStarts.get(oldSettings.getFixSessionId());
                 stopManaging(oldSettings);
-                addSession(newSettings, oldSession == null ? newSettings.getDesiredSessionState()
-                        : oldSession.desiredStateAfterUpdateTo(newSettings));
+                addSession(newSettings, desiredStateAfterUpdate(oldSession, failedStart, newSettings));
                 FixSessionImpl rebuilt = configuredSessions.get(newSettings.getFixSessionId());
                 if (oldSession != null && rebuilt != null) {
                     rebuilt.logEvent("Rebuilt on updated settings");
@@ -563,6 +598,15 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
             }
             refreshFixAcceptorSessions();
         }
+    }
+
+    private static FixSessionDesiredState desiredStateAfterUpdate(@Nullable FixSessionImpl oldSession, @Nullable FailedStart failedStart,
+                                                                  FixSessionSettings newSettings) {
+        if (oldSession != null) {
+            return oldSession.desiredStateAfterUpdateTo(newSettings);
+        }
+        return failedStart == null ? newSettings.getDesiredSessionState()
+                : FixSessionImpl.desiredStateAfterUpdate(failedStart.getSettings(), failedStart.getDesiredState(), newSettings);
     }
 
     @Override
@@ -586,12 +630,12 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
         synchronized (lifecycleLock) {
             synchronized (sessionsLock) {
                 FixSessionImpl session = configuredSessions.get(fixSessionId);
-                Runnable failedStart = failedStarts.get(fixSessionId);
+                FailedStart failedStart = failedStarts.get(fixSessionId);
                 if (session != null) {
                     FixSessionSettings settings = pendingSettings.getOrDefault(fixSessionId, session.getFixSessionSettings());
                     onUpdatedSession(settings, settings);
                 } else if (failedStart != null) {
-                    failedStart.run();
+                    addSession(failedStart.getSettings(), failedStart.getDesiredState());
                 }
             }
         }
@@ -740,6 +784,13 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
     @Override
     public boolean isInitiator() {
         return false;
+    }
+
+    @Value
+    private static class FailedStart {
+
+        FixSessionSettings settings;
+        FixSessionDesiredState desiredState;
     }
 
     @Slf4j

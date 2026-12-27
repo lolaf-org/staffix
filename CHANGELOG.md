@@ -213,6 +213,10 @@ could mean.
   it once on 0.9.3 before changing them. See [On file](docs/stores-and-loggers.md#on-file).
 - **A session whose store or logger fails to close is not lost.** After a change to its settings, the session was gone until the
   engine restarted. The failure is now logged and the session runs on its new settings.
+- **An acceptor that fails to start leaves nothing behind.** When its port was taken, for instance, its sessions stayed open, and
+  starting it again failed until the engine restarted. It now releases them and can start again.
+- **The HTTP admin API answers 500 when the engine fails on a missing class or another Java error**, where it closed the
+  connection without an answer.
 - **`session.logon.status` is right after a metrics plugin is stopped and started on the same registry.** It stayed at logged out by
   operator for each session, logged on or not.
 - **A tracing or metrics plugin that fails to start leaves nothing running.** Its exporter or registry stayed open, and the

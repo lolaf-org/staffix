@@ -346,6 +346,23 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     }
 
     @Test
+    void anAcceptorSessionThatFailedToStartKeepsTheOperatorsLogoutOnceItsSettingsRepairIt() {
+        logonClient();
+        FixSessionSettings settings = logoutThroughTheAdminApi(ConnectorType.ACCEPTOR);
+        fixInitiator.stop();
+        await().untilAsserted(() -> assertThat(currentSession(ConnectorType.ACCEPTOR, settings.getFixSessionId()).isConnected()).isFalse());
+        AdminApi admin = adminApi(ConnectorType.ACCEPTOR);
+        doThrow(new IllegalStateException("application down")).when(fixAcceptorApplication).setup(any(), any(), any());
+        assertThatThrownBy(() -> admin.replaceComponent(workingLogger(ConnectorType.ACCEPTOR), false, false))
+                .isInstanceOf(IllegalStateException.class);
+        setupOrResetFixAcceptorApplication();
+
+        admin.updateFixSessionSettings(settings.getFixSessionId(), settings.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build(), false);
+
+        assertThat(currentSession(ConnectorType.ACCEPTOR, settings.getFixSessionId()).getStatus()).isEqualTo(FixSessionStatus.LOGGED_OUT_BY_OPERATOR);
+    }
+
+    @Test
     void anAcceptorSessionThatFailsToStartReleasesItsComponents() {
         AtomicBoolean stopped = new AtomicBoolean();
         fixAcceptor.start();

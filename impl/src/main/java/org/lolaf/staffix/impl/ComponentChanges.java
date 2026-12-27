@@ -136,10 +136,10 @@ final class ComponentChanges {
         try {
             checkOnceStarted.run();
             return store.save(definition);
-        } catch (RuntimeException notSaved) {
+        } catch (RuntimeException | Error notSaved) {
             try {
                 ComponentRegistry.stop(component, Deadline.of(STOP_TIMEOUT));
-            } catch (RuntimeException notStopped) {
+            } catch (RuntimeException | Error notStopped) {
                 notSaved.addSuppressed(notStopped);
             }
             throw notSaved;
@@ -228,7 +228,7 @@ final class ComponentChanges {
             try {
                 registry.stopReplaced(old, deadline);
                 log.info("Stopped the {} that was replaced, as no session uses it any more", name);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 log.error("The {} that was replaced failed to stop", name, e);
             }
         }, "staffix-stop-replaced-" + old.getInstanceId());
@@ -277,7 +277,7 @@ final class ComponentChanges {
         }
         try {
             storeOf(current).remove(definition);
-        } catch (RuntimeException notRemoved) {
+        } catch (RuntimeException | Error notRemoved) {
             usageTracker.cancelRetirement(component);
             throw notRemoved;
         }
@@ -295,7 +295,7 @@ final class ComponentChanges {
         try {
             ComponentRegistry.stop(component, deadline);
             log.info("Removed {}", name);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             log.error("Removed {}, which failed to stop", name, e);
         }
     }

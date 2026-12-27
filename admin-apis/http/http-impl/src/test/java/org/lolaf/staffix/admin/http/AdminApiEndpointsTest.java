@@ -18,6 +18,8 @@ package org.lolaf.staffix.admin.http;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
 import org.lolaf.staffix.api.FixDictionaryId;
@@ -69,6 +71,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -422,14 +425,19 @@ class AdminApiEndpointsTest {
         assertThat(client.call("POST", "/engines/beta-engine/v1/sessions/alpha/trading/logon", null).statusCode()).isEqualTo(204);
     }
 
-    @Test
-    void anUnexpectedFailureDoesNotExposeItsCause() throws Exception {
-        doThrow(new NullPointerException("internal detail")).when(adminApi).logonSession(TRADING);
+    private static Stream<Throwable> unexpectedFailures() {
+        return Stream.of(new NullPointerException("internal detail"), new NoClassDefFoundError("internal detail"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unexpectedFailures")
+    void anUnexpectedFailureIsAnsweredWithoutItsCause(Throwable failure) throws Exception {
+        doThrow(failure).when(adminApi).logonSession(TRADING);
 
         HttpResponse<String> response = client.call("POST", "/engines/alpha-engine/v1/sessions/alpha/trading/logon", null);
 
         assertThat(response.statusCode()).isEqualTo(500);
-        assertThat(response.body()).doesNotContain("internal detail", "NullPointerException");
+        assertThat(response.body()).doesNotContain("internal detail", failure.getClass().getSimpleName());
     }
 
     @Test

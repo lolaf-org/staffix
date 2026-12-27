@@ -40,7 +40,10 @@ import org.lolaf.staffix.tests.RawFixSocketClient;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 
 import java.io.IOException;
+import java.net.BindException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.net.UnknownHostException;
 import java.time.Duration;
@@ -88,6 +91,21 @@ class TestFixAcceptor extends AbstractFixTests {
         fixAcceptor.stop(Deadline.unlimited());
 
         assertThat(registry.find(fixSessionId)).isEmpty();
+    }
+
+    @Test
+    void anAcceptorThatCannotListenReleasesItsSessionsAndCanStartLater() throws IOException {
+        InetSocketAddress address = (InetSocketAddress) fixAcceptorBuilder.getBindAddress();
+        try (ServerSocket portTaken = new ServerSocket(address.getPort(), 1, address.getAddress())) {
+            assertThatThrownBy(fixAcceptor::start).hasRootCauseInstanceOf(BindException.class);
+
+            assertThat(portTaken.isBound()).isTrue();
+            assertThat(fixAcceptor.getSessions()).isEmpty();
+            verify(fixAcceptorApplication).onSessionPreDestroy(any());
+        }
+
+        clearApplicationsInvocations();
+        logonClient();
     }
 
     /**

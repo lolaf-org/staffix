@@ -185,7 +185,7 @@ public class AdminApiHandler implements HttpHandler {
             sendProblem(exchange, json, new HttpProblemException(400, e.getMessage()));
         } catch (IllegalStateException e) {
             sendProblem(exchange, json, new HttpProblemException(409, e.getMessage()));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             log.error("Admin API request {} {} failed", exchange.getRequestMethod(), exchange.getRequestURI(), e);
             sendProblem(exchange, json, new HttpProblemException(500, "The engine failed to serve the request; see its log"));
         } finally {

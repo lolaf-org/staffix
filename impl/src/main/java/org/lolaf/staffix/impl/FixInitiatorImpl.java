@@ -220,7 +220,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             synchronized (lifecycleLock) {
                 change.run();
             }
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             if (sessionFailedToStart) {
                 stop(Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay()));
             }
@@ -231,7 +231,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
     private void restartTarget(FixSessionDesiredState desiredState, String cause) {
         try {
             startTarget(desiredState);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             log.warn("Initiator '{}' failed to start FIX session {} {}, stopping it", fixInitiatorBuilder.getInstanceId(),
                     fixSessionSettings.getFixSessionId(), cause);
             sessionFailedToStart = true;
@@ -279,7 +279,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             }
             try {
                 startTarget();
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | Error failure) {
                 // a failed start() never reaches stopMe
                 fixSessionsSettingsStores.forEach(s -> s.unregister(this));
                 stopInitiatorResources(Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay()));
@@ -353,14 +353,14 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             fixSessionsObserver.onSessionRegistered(fixSession);
             registered = true;
             ioClient.start();
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             releaseFailedTarget(registered, failure);
             throw failure;
         }
         targetRunning = true;
     }
 
-    private void releaseFailedTarget(boolean registered, RuntimeException failure) {
+    private void releaseFailedTarget(boolean registered, Throwable failure) {
         Deadline releaseDeadline = Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay());
         try {
             if (registered) {
@@ -370,14 +370,14 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
                 ioClient.stop(releaseDeadline.fromRemainingTime(0.5));
             }
             fixSession.stopProtocol("Fix initiator failed to start", releaseDeadline.fromRemainingTime(0.7));
-        } catch (RuntimeException stopFailure) {
+        } catch (RuntimeException | Error stopFailure) {
             failure.addSuppressed(stopFailure);
         } finally {
             ioClient = null;
         }
         try {
             fixSession.releaseResources(releaseDeadline);
-        } catch (RuntimeException releaseFailure) {
+        } catch (RuntimeException | Error releaseFailure) {
             failure.addSuppressed(releaseFailure);
         }
     }
@@ -581,7 +581,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
                     rebuildTarget("Rebuilt on its pending settings");
                 }
             });
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             log.error("Initiator '{}' failed to apply the pending settings of FIX session {}",
                     fixInitiatorBuilder.getInstanceId(), fixSessionSettings.getFixSessionId(), failure);
         }

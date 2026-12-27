@@ -19,6 +19,8 @@ import lombok.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixDictionaryId;
@@ -60,6 +62,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,6 +71,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -272,11 +276,12 @@ class TestFixEngineComponentsChanges {
         assertThat(adminApi.getChangeableComponents()).hasSize(1);
     }
 
-    @Test
-    void aComponentThatCannotBeSavedIsStoppedAndNotAdded() {
-        doThrow(new IllegalStateException("read only")).when(changes).save(any());
+    @ParameterizedTest
+    @MethodSource("failuresAndErrors")
+    void aComponentThatCannotBeSavedIsStoppedAndNotAdded(Throwable readOnly) {
+        doThrow(readOnly).when(changes).save(any());
 
-        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(store("second")))).hasMessage("read only");
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(store("second")))).isSameAs(readOnly);
 
         assertThat(lifecycle).containsExactly("start default", "start second", "stop second");
         assertThat(adminApi.getChangeableComponents()).hasSize(1);
@@ -305,13 +310,18 @@ class TestFixEngineComponentsChanges {
                 .build()).start();
     }
 
-    @Test
-    void theSessionsThatFailToMoveAreAllNamedAndTheOthersMove() {
+    private static Stream<Throwable> failuresAndErrors() {
+        return Stream.of(new IllegalStateException("not now"), new NoClassDefFoundError("not on the class path"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("failuresAndErrors")
+    void theSessionsThatFailToMoveAreAllNamedAndTheOthersMove(Throwable applicationDown) {
         for (String name : List.of("alpha", "beta", "gamma")) {
             sessions.add(session(name));
         }
         startAcceptor();
-        doThrow(new IllegalStateException("application down")).when(application)
+        doThrow(applicationDown).when(application)
                 .setup(argThat(settings -> settings != null && !settings.getFixSessionId().getName().equals("beta")), any(), any());
 
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, logger("default"))).isInstanceOf(IllegalStateException.class)
@@ -319,6 +329,9 @@ class TestFixEngineComponentsChanges {
 
         assertThat(adminApi.getFixSessionComponents().getMessagesLoggers()).containsExactly("default");
         assertThat(adminApi.getManagedFixSessions()).extracting(managed -> managed.getFixSessionId().getName()).containsExactly("beta");
+        doReturn(List.of()).when(application).setup(any(), any(), any());
+        adminApi.replaceComponent(logger("default"), false, false);
+        assertThat(adminApi.getManagedFixSessions()).hasSize(3);
     }
 
     @Test

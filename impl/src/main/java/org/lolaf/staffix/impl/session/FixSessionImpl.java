@@ -219,8 +219,16 @@ public class FixSessionImpl implements FixSession {
      * unless the update changes the desired state itself.
      */
     public FixSessionDesiredState desiredStateAfterUpdateTo(FixSessionSettings newSettings) {
+        return desiredStateAfterUpdate(fixSessionSettings, getDesiredState(), newSettings);
+    }
+
+    /**
+     * Same as {@link #desiredStateAfterUpdateTo} for a session that was not built.
+     */
+    public static FixSessionDesiredState desiredStateAfterUpdate(FixSessionSettings oldSettings, FixSessionDesiredState desiredState,
+                                                                 FixSessionSettings newSettings) {
         FixSessionDesiredState updated = newSettings.getDesiredSessionState();
-        return updated.equals(fixSessionSettings.getDesiredSessionState()) ? getDesiredState() : updated;
+        return updated.equals(oldSettings.getDesiredSessionState()) ? desiredState : updated;
     }
 
     @Override
