@@ -29,6 +29,7 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
+import org.mockito.InOrder;
 
 import java.net.InetSocketAddress;
 import java.util.List;
@@ -153,6 +154,25 @@ class TestFixEngineReloadSessionsSettings {
         verify(listener).onRemovedSession(b);
         verify(listener).onAddedSession(c);
         verifyNoMoreInteractions(listener); // unchanged 'd' triggers nothing
+    }
+
+    @Test
+    void aSessionWhoseIdChangedInTheSourceIsReplacedWithoutDeletingWhatTheSourceHolds() {
+        FixSessionSettings old = session("SENDER_A", "TARGET_A");
+        FixSessionSettings renumbered = old.toBuilder().fixSessionId(
+                FixSessionId.of("SENDER_A", FixRegularVersion.VERSION_44, "SENDER_A", "TARGET_B")).build();
+        store.add(old);
+        FixSessionsSettingsStore.Listener listener = mock(FixSessionsSettingsStore.Listener.class);
+        store.register(listener);
+        store.setSource(renumbered);
+
+        adminApi().reloadFixSessionsSettingsStore(STORE_ID, false);
+
+        assertThat(store.getSettings()).containsExactly(renumbered);
+        assertThat(store.deleted()).isEmpty();
+        InOrder oldFirst = inOrder(listener);
+        oldFirst.verify(listener).onRemovedSession(old);
+        oldFirst.verify(listener).onAddedSession(renumbered);
     }
 
     @Test

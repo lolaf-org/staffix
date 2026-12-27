@@ -70,6 +70,11 @@ final class PostProcessingSessionsSettingsStore implements FixSessionsSettingsSt
     }
 
     @Override
+    public void forget(FixSessionSettings settings) {
+        delegate.forget(settings);
+    }
+
+    @Override
     public void update(FixSessionSettings settings) {
         delegate.update(apply(settings));
     }

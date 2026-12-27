@@ -495,8 +495,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     /**
-     * Makes the store's managed settings those wanted, through add, remove and update so that the listeners the
-     * sessions react with are notified, and returns the settings it updated.
+     * Makes the store's managed settings those wanted, through add, forget and update so that the listeners the
+     * sessions react with are notified, and returns the settings it updated. The sessions gone are stopped first, as a new
+     * one may have the name of one of them.
      */
     private List<FixSessionSettings> reconcile(FixSessionsSettingsStore store, Set<FixSessionSettings> wanted) {
         wanted.forEach(this::validate);
@@ -506,10 +507,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         wanted.forEach(settings -> requireNotABackupTarget(settings.getFixSessionId().getQualifiedName()));
         Map<FixSessionId, FixSessionSettings> currentBySessionId = store.getSettings().stream()
                 .collect(Collectors.toMap(FixSessionSettings::getFixSessionId, s -> s));
-        Set<FixSessionId> wantedSessionIds = new HashSet<>();
+        Set<FixSessionId> wantedSessionIds = wanted.stream().map(FixSessionSettings::getFixSessionId).collect(Collectors.toSet());
+        currentBySessionId.values().stream()
+                .filter(current -> !wantedSessionIds.contains(current.getFixSessionId()))
+                .forEach(store::forget);
         List<FixSessionSettings> updated = new ArrayList<>();
         for (FixSessionSettings wantedSettings : wanted) {
-            wantedSessionIds.add(wantedSettings.getFixSessionId());
             FixSessionSettings current = currentBySessionId.get(wantedSettings.getFixSessionId());
             if (current == null) {
                 store.add(wantedSettings);
@@ -518,9 +521,6 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 updated.add(wantedSettings);
             }
         }
-        currentBySessionId.values().stream()
-                .filter(current -> !wantedSessionIds.contains(current.getFixSessionId()))
-                .forEach(store::remove);
         return updated;
     }
 

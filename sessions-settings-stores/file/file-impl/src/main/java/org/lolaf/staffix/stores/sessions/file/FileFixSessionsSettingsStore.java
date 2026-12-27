@@ -295,6 +295,11 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         files.remove(settings.getFixSessionId());
     }
 
+    @Override
+    protected void onForget(FixSessionSettings settings) {
+        files.remove(settings.getFixSessionId());
+    }
+
     /**
      * Written first: a write the file refuses, such as a change to a placeholder's value, leaves the store as it was.
      */

@@ -141,6 +141,11 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     }
 
     @Override
+    protected void onForget(FixSessionSettings settings) {
+        versions.remove(settings.getFixSessionId());
+    }
+
+    @Override
     public void bind(String engineId) {
         super.bind(engineId);
         storageIdentity = new JdbcStorageIdentity(dataSource, tableName + "|" + instanceId + "|" + getEngineId(), null);

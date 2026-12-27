@@ -191,6 +191,10 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
     private void setRowTimeout(String timeout) throws SQLException {
         String json = rowJson().replaceFirst("\"logInOrOutResponseTimeout\":\"[^\"]*\"",
                 Matcher.quoteReplacement("\"logInOrOutResponseTimeout\":\"" + timeout + "\""));
+        setRow(json);
+    }
+
+    private void setRow(String json) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              var update = connection.prepareStatement("UPDATE fix_sessions_settings SET settings = ?")) {
             update.setString(1, json);
@@ -346,6 +350,22 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
         store.add(settings);
 
         assertThat(startedStore().getSettings()).containsExactly(settings);
+    }
+
+    @Test
+    void aRowWhoseCompIdWasEditedIsKeptWhenAReloadReplacesItsSession() throws SQLException {
+        JdbcFixSessionsSettingsStore store = startedStore();
+        FixSessionSettings old = session("alpha");
+        store.add(old);
+        setRow(rowJson().replace("TARGET-alpha", "TARGET-new"));
+        FixSessionSettings edited = store.load().iterator().next();
+
+        store.forget(old);
+        store.add(edited);
+
+        assertThat(startedStore().getSettings()).containsExactly(edited);
+        store.update(edited.toBuilder().logInOrOutResponseTimeout(Duration.ofSeconds(5)).build());
+        assertThat(rowJson()).contains("TARGET-new", "PT5S");
     }
 
     @Test

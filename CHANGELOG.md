@@ -131,7 +131,9 @@ could mean.
 - **The HTTP admin API shows a `${...}` placeholder rather than the value it resolves to**, in a session's settings and in the
   components. A secret's is only shown when it cannot tell the secret.
 - **A session settings store of your own is no longer asked to save what a reload has just read.** `onAdd` and `onUpdate` are
-  not called for it any more; override `onAdopt` if your store has something to do then.
+  not called for it any more; override `onAdopt` if your store has something to do then. Nor is it asked to delete a session a
+  reload no longer finds: `onForget` is called in place of `onRemove`. **Breaking** only for a store that does not extend
+  `AbstractFixSessionSettingsStore`, which must implement `forget`.
 - **`FixSessionSettingsProps`, of the Spring Boot memory store, has `getX()` in place of `isX()`** for the three
   `advertise...OnLogon` options and for cancel on disconnect's `enabled`. **Breaking** only for code calling them.
 - **`sendingTimeToWireDelay` is replaced by `clockOffsetCorrection`.** The old setting was applied in the wrong
@@ -210,6 +212,9 @@ could mean.
 - **A `${...}` placeholder sent through the HTTP admin API is resolved.** It was taken as the value itself. The session now runs
   on what it resolves to, and the store saves the placeholder. A plain value still cannot replace a placeholder, but another
   placeholder can.
+- **Changing a session's id in its file or table row, then reloading, no longer deletes the file or row.** The session ran on its
+  new id until the engine restarted, then was gone. The old session is now also stopped before the new one starts. See
+  [Reloading settings](docs/runtime-administration.md#reloading-settings).
 - **A reload takes a placeholder's new value.** The file session settings store refused the reload once the environment variable
   or property behind a placeholder had changed.
 - **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read

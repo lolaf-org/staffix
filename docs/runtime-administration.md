@@ -305,7 +305,8 @@ store this is how a YAML change reaches a running engine: edit the file, call re
 settings without a restart.
 
 The engine reconciles what it read against what it manages, keyed by `FixSessionId`, and applies the difference
-through the store's `add`, `remove` and `update`, which is what initiators and acceptors react to.
+through the store's `add`, `forget` and `update`, which is what initiators and acceptors react to. It writes and deletes
+nothing in the files or the table.
 
 **Reloading is not a read-only operation.** Each difference is applied as the admin API's own calls apply it:
 
@@ -318,6 +319,11 @@ through the store's `add`, `remove` and `update`, which is what initiators and a
 
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.
+
+**A session whose id was edited is another session**: the old one is stopped, then the new one is started, also when only
+a CompID changed. With the same name and group, it goes on with the old one's stored messages and sequence numbers in the
+file and JDBC message stores, which know a session by these two. When the old file or row is still there beside the new
+one, both sessions run; the reload is refused if they have the same name and group.
 
 Calling `add`, `remove` or `update` on a store directly, or `updateFixSessionSettings(sessionId, settings, restart)` on
 the admin API, applies the same rules. A live session waiting for its next connection reports it:
