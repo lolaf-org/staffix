@@ -55,6 +55,8 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
     /**
      * Number of blocks for the store, when all the blocks have been used, the messages storage will roll to the beginning of
      * So if each message you store is about 1k, your block size is 1k and block count 1k, you can store max 10k messages in the store
+     * <p>
+     * It can change later, as can the block size: a session's file is rewritten at its next start, with the most recent of its messages that fit.
      */
     @Positive
     @Builder.Default

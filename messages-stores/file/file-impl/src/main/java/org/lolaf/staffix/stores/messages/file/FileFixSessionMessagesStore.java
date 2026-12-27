@@ -33,6 +33,8 @@ import java.lang.invoke.VarHandle;
 import java.nio.ByteBuffer;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -42,8 +44,9 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
 
     /**
      * File format 1, at fixed offsets so that a file reads the same on any machine. Header, 64 bytes: magic (long),
-     * version (int), padding (int), incoming seqnum (long), outgoing seqnum (long), next write position (int). Each
-     * message starts on a block: start marker (int), size (int), seqnum (long), the message, end marker (int).
+     * version (int), padding (int), incoming seqnum (long), outgoing seqnum (long), next write position (int), block
+     * size (int) and blocks count (int), both 0 in a file written by 0.9.2. Each message starts on a block: start marker
+     * (int), size (int), seqnum (long), the message, end marker (int).
      */
     static final int FORMAT_VERSION = 1;
     static final long MAGIC = 0xC0DEF1E5_53544658L;
@@ -53,6 +56,8 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
     private static final int INCOMING_SEQUENCE_POSITION = 16;
     private static final int OUTGOING_SEQUENCE_POSITION = 24;
     private static final int LAST_MESSAGE_POSITION = 32;
+    private static final int BLOCK_SIZE_POSITION = 36;
+    private static final int BLOCKS_COUNT_POSITION = 40;
     private static final int STORE_HEADER_LEN = 64;
     private static final int SIZE_OFFSET = 4;
     private static final int SEQNUM_OFFSET = 8;
@@ -85,12 +90,17 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
      */
     FileFixSessionMessagesStore(FileMessageStoreSettings settings, StoredMessageFilter messageFilter, FixSessionId fixSessionId,
                                 String storageIdentity) {
+        this(settings, messageFilter, fixSessionId, storageIdentity, new File(settings.getStorageDirectoryPath(), fixSessionId.forFileName(".bin")));
+    }
+
+    private FileFixSessionMessagesStore(FileMessageStoreSettings settings, StoredMessageFilter messageFilter, FixSessionId fixSessionId,
+                                        String storageIdentity, File sessionFile) {
         this.storageIdentity = storageIdentity;
         this.settings = settings;
         this.messageFilter = messageFilter;
         this.outgoingSequenceNumber = new AtomicLong(1);
         this.incomingSequenceNumber = new AtomicLong(1);
-        this.sessionFile = new File(settings.getStorageDirectoryPath(), fixSessionId.forFileName(".bin"));
+        this.sessionFile = sessionFile;
         this.blockSize = settings.getBlockSize();
         if (blockSize < 32 || blockSize % Long.BYTES != 0) {
             throw new IllegalArgumentException("The block size must be at least 32 bytes and a multiple of 8, not " + blockSize);
@@ -106,12 +116,7 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         if (!sessionFile.exists()) {
             return false;
         }
-        ByteBuffer header = ByteBuffer.allocate(VERSION_POSITION + Integer.BYTES);
-        try (FileChannel fc = FileChannel.open(sessionFile.toPath(), StandardOpenOption.READ)) {
-            fc.read(header, 0);
-        } catch (IOException e) {
-            throw new StartStopException("Unable to read the file messages store " + sessionFile, e);
-        }
+        ByteBuffer header = readHeader(sessionFile);
         long magic = header.getLong(MAGIC_POSITION);
         int version = header.getInt(VERSION_POSITION);
         if (magic == 0 && version == 0) {
@@ -126,6 +131,64 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
                     + ", this version reads format " + FORMAT_VERSION);
         }
         return true;
+    }
+
+    private static ByteBuffer readHeader(File sessionFile) throws StartStopException {
+        ByteBuffer header = ByteBuffer.allocate(STORE_HEADER_LEN);
+        try (FileChannel fc = FileChannel.open(sessionFile.toPath(), StandardOpenOption.READ)) {
+            fc.read(header, 0);
+        } catch (IOException e) {
+            throw new StartStopException("Unable to read the file messages store " + sessionFile, e);
+        }
+        return header;
+    }
+
+    /**
+     * Messages are found by the blocks they were written on, so a file set to other ones is written again, aside then
+     * moved in place: a failure or a crash leaves it as it was.
+     */
+    private void rewriteIfOnOtherBlocks() throws StartStopException {
+        ByteBuffer header = readHeader(sessionFile);
+        FileMessageStoreSettings written = settings.toBuilder().syncWrites(false)
+                .blockSize(header.getInt(BLOCK_SIZE_POSITION)).blocksCount(header.getInt(BLOCKS_COUNT_POSITION)).build();
+        boolean recorded = written.getBlockSize() != 0;
+        if (!recorded || (written.getBlockSize() == blockSize && written.getBlocksCount() == settings.getBlocksCount())) {
+            return;
+        }
+        String change = "from " + describeBlocks(written) + " to " + describeBlocks(settings);
+        log.info("Rewriting the file messages store {} {}", sessionFile, change);
+        File rewritten = new File(sessionFile.getPath() + ".tmp");
+        FileFixSessionMessagesStore source = new FileFixSessionMessagesStore(written, messageFilter, fixSessionId, storageIdentity, sessionFile);
+        FileFixSessionMessagesStore target = new FileFixSessionMessagesStore(settings.toBuilder().syncWrites(false).build(),
+                messageFilter, fixSessionId, storageIdentity, rewritten);
+        try {
+            Files.deleteIfExists(rewritten.toPath());
+            source.start();
+            target.start();
+            target.copyFrom(source);
+            source.stop(Deadline.immediate());
+            target.stop(Deadline.immediate());
+            Files.move(rewritten.toPath(), sessionFile.toPath(), StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException | RuntimeException e) {
+            source.stop(Deadline.immediate());
+            target.stop(Deadline.immediate());
+            rewritten.delete();
+            throw new StartStopException("Unable to rewrite the file messages store " + sessionFile + " " + change, e);
+        }
+    }
+
+    private static String describeBlocks(FileMessageStoreSettings settings) {
+        return settings.getBlocksCount() + " blocks of " + settings.getBlockSize() + " bytes";
+    }
+
+    private void copyFrom(FileFixSessionMessagesStore source) {
+        source.find(0, Long.MAX_VALUE, (seqNum, message) -> {
+            storeMessageSent(seqNum, message);
+            return true;
+        });
+        storeNextIncomingSeqNum(source.getIncomingSeqNum());
+        storeNextOutgoingSeqNum(source.getOutgoingSeqNum());
+        mappedByteBuffer.force();
     }
 
     @Override
@@ -148,6 +211,9 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
             }
         }
         boolean fileExists = isFormatted(sessionFile);
+        if (fileExists) {
+            rewriteIfOnOtherBlocks();
+        }
         int fileLen = STORE_HEADER_LEN + (settings.getBlocksCount() * blockSize);
         int alignment = STORE_HEADER_LEN;
         if (mappedByteBuffer == null) {
@@ -159,6 +225,7 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         writesSync = WritesSync.of(settings.isSyncWrites(), mappedByteBuffer, alignedSliceOffset, STORE_HEADER_LEN);
         // important set the limit to the wanted file size and not the size + alignment
         alignedByteBuffer.position(STORE_HEADER_LEN).limit(fileLen);
+        alignedByteBuffer.putInt(BLOCK_SIZE_POSITION, blockSize).putInt(BLOCKS_COUNT_POSITION, settings.getBlocksCount());
         if (fileExists) {
             incomingSequenceNumber.set(alignedByteBuffer.getLong(INCOMING_SEQUENCE_POSITION));
             outgoingSequenceNumber.set(alignedByteBuffer.getLong(OUTGOING_SEQUENCE_POSITION));

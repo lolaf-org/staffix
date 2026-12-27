@@ -67,6 +67,9 @@ write to disk before the session continues, so it survives an OS crash or a powe
 process crashing but not the machine. Rather than turn it off for latency, keep it on and store through the
 [async pipeline](#taking-io-off-the-session-thread).
 
+`blocksCount` and `blockSize` can change on a store that has messages. Each session's file is rewritten when the session
+next starts, and keeps its sequence numbers and its messages, or the most recent ones if they no longer all fit.
+
 ### Over JDBC
 
 ```java

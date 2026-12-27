@@ -207,6 +207,10 @@ could mean.
   obfuscators, `logIncoming` and `logOutgoing` had no effect.
 - **The OTLP messages logger logs again after a stop and a start**, which stopped its publishing thread for good.
 - **The Jetty gRPC sender uses its `authenticator`**, which it ignored.
+- **The file message store's `blocksCount` and `blockSize` can change on a store that has messages.** With fewer blocks a session
+  could fail to start, and with another block size a resend skipped stored messages. The session's file is now rewritten, keeping
+  its sequence numbers and the most recent messages that fit. A file written by 0.9.2 does not say which blocks it uses: start
+  it once on 0.9.3 before changing them. See [On file](docs/stores-and-loggers.md#on-file).
 - **A session whose store or logger fails to close is not lost.** After a change to its settings, the session was gone until the
   engine restarted. The failure is now logged and the session runs on its new settings.
 - **A tracing or metrics plugin that fails to start leaves nothing running.** Its exporter or registry stayed open, and the
