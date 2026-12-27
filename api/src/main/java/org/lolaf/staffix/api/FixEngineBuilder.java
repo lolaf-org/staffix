@@ -136,7 +136,11 @@ public class FixEngineBuilder implements InstanceIdSupplier {
                 throw new IllegalArgumentException("Two objects are registered as '" + ref.getName() + "'");
             }
             objects.put(ref, Objects.requireNonNull(object, ref.getName()));
-            this.registeredObjects = objects;
+            return registeredObjects(objects);
+        }
+
+        private B registeredObjects(Map<ObjectRef<?>, Object> registeredObjects) {
+            this.registeredObjects = registeredObjects;
             return self();
         }
     }
