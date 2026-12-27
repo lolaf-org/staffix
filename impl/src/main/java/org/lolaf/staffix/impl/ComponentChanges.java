@@ -27,6 +27,7 @@ import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.impl.ComponentRegistry.RegisteredComponent;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
@@ -34,6 +35,7 @@ import org.lolaf.staffix.impl.alerting.ProbesManager;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -65,6 +67,21 @@ final class ComponentChanges {
 
     private static String describe(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
         return registry.getKind() + " '" + definition.getSettings().getInstanceId() + "'";
+    }
+
+    /**
+     * Whether a session naming one could mean the other: also two plugins of different types serving a same plugin type.
+     */
+    static boolean isNamedAlike(ComponentDefinition one, ComponentDefinition other) {
+        if (one.isSameComponent(other)) {
+            return true;
+        }
+        InstanceProvider<?> settings = one.getSettings();
+        InstanceProvider<?> otherSettings = other.getSettings();
+        return settings instanceof FixSessionsPluginSettings && otherSettings instanceof FixSessionsPluginSettings
+                && settings.getInstanceId().equals(otherSettings.getInstanceId())
+                && !Collections.disjoint(((FixSessionsPluginSettings<?>) settings).getPluginTypes(),
+                ((FixSessionsPluginSettings<?>) otherSettings).getPluginTypes());
     }
 
     List<EngineComponent> getChangeableComponents() {
@@ -107,7 +124,7 @@ final class ComponentChanges {
         ComponentsStore store = componentsStore(storeInstanceId);
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
-        if (registry.find(definition).isPresent()) {
+        if (registry.getDefinitions().stream().anyMatch(existing -> isNamedAlike(existing, definition))) {
             throw new IllegalStateException("The engine already has " + describe(registry, definition));
         }
         List<FixSessionSettings> toMove = add(registry, store, definition, sessions);

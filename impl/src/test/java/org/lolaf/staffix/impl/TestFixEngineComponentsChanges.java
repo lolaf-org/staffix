@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
+import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
@@ -436,6 +437,16 @@ class TestFixEngineComponentsChanges {
     }
 
     @Test
+    void aPluginAnotherOfItsIdAlreadyServesTheTypeOfIsRefused() {
+        adminApi.addComponent(CHANGES, monitoring("metrics"));
+
+        assertThatThrownBy(() -> adminApi.addComponent(CHANGES, definition(new OtherMonitoringSettings("metrics"))))
+                .isInstanceOf(IllegalStateException.class).hasMessage("The engine already has session-plugin 'metrics'");
+
+        adminApi.addComponent(CHANGES, definition(new OtherMonitoringSettings("other")));
+    }
+
+    @Test
     void aReplacedComponentKeepsItsPlaceAndTheOldOneStops() {
         ComponentDefinition replacement = ComponentDefinition.of(store("default").toBuilder()
                 .onStart(() -> lifecycle.add("start new")).build(), "as written", Map.of());
@@ -552,6 +563,17 @@ class TestFixEngineComponentsChanges {
                 .hasMessageContaining("is not started");
         assertThatThrownBy(() -> adminApi.removeComponent(second)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("is not started");
+    }
+
+    @Value
+    private static class OtherMonitoringSettings implements FixSessionMonitoringManagerSettings {
+
+        String instanceId;
+
+        @Override
+        public FixSessionsMonitoringManager instance(ObjectRegistry objects) {
+            return mock(FixSessionsMonitoringManager.class);
+        }
     }
 
     @Value

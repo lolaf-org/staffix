@@ -187,7 +187,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     private static void requireUniqueComponents(List<StoredComponent> declared) {
         for (int i = 0; i < declared.size(); i++) {
             StoredComponent component = declared.get(i);
-            declared.subList(0, i).stream().filter(component::isSameComponent).findFirst().ifPresent(same -> {
+            declared.subList(0, i).stream().filter(other -> ComponentChanges.isNamedAlike(component, other)).findFirst().ifPresent(same -> {
                 InstanceProvider<?> settings = component.getSettings();
                 throw new IllegalStateException("Two components are "
                         + ComponentDefinition.kindOf(settings.getClass()).orElseThrow().value() + " '" + settings.getInstanceId()
