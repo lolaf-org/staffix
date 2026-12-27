@@ -67,15 +67,16 @@ class ComponentSchemas {
     }
 
     /**
+     * @param type         what a document names the component by
      * @param placeholders whether a value may also be written as a {@code ${...}} placeholder, as in a file; without, the
      *                     schema suits a form
      */
-    static Optional<ObjectNode> ofDocument(Class<?> settingsClass, ComponentTypes types, boolean placeholders) {
+    static Optional<ObjectNode> ofDocument(Class<?> settingsClass, String type, ComponentTypes types, boolean placeholders) {
         return ofSettings(settingsClass).map(schema -> {
             schema.put("$id", "staffix:component-document:" + settingsClass.getName() + ":v" + ComponentDocuments.CURRENT_SCHEMA_VERSION);
             describeObject(schema, types, placeholders);
             schema.path(DEFINITIONS).forEach(definition -> describeObject((ObjectNode) definition, types, placeholders));
-            putHeader(schema, settingsClass);
+            putHeader(schema, type);
             return schema;
         });
     }
@@ -114,12 +115,12 @@ class ComponentSchemas {
         }
     }
 
-    private static void putHeader(ObjectNode schema, Class<?> settingsClass) {
+    private static void putHeader(ObjectNode schema, String type) {
         ObjectNode properties = JsonNodeFactory.instance.objectNode();
         properties.putObject(ComponentDocuments.SCHEMA_VERSION).put(TYPE, "integer")
                 .put("const", ComponentDocuments.CURRENT_SCHEMA_VERSION)
                 .put("description", "The version of the document format");
-        properties.putObject(ComponentDocuments.TYPE).put(TYPE, STRING).put("const", settingsClass.getSimpleName())
+        properties.putObject(ComponentDocuments.TYPE).put(TYPE, STRING).put("const", type)
                 .put("description", "The component's settings class");
         properties.setAll((ObjectNode) schema.get(PROPERTIES));
         schema.set(PROPERTIES, properties);

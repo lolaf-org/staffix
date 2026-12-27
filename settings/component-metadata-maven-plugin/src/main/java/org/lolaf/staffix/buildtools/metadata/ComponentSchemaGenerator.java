@@ -66,16 +66,14 @@ public class ComponentSchemaGenerator {
         schema.put("$id", "staffix:component:" + type.getName() + ":v" + FORMAT_VERSION);
         schema.put("title", type.getSimpleName());
         JsonTypes.putIfPresent(schema, "description", sources.describe(type));
-        ObjectNode definitions = NODES.objectNode();
+        Definitions definitions = new Definitions(type);
         describeObject(schema, type, unset, definitions);
-        if (!definitions.isEmpty()) {
-            schema.set("$defs", definitions);
-        }
+        definitions.putIn(schema);
         schema.set("x-staffix", staffix(component, unset, groupId, artifactId));
         return schema;
     }
 
-    private void describeObject(ObjectNode schema, Class<?> type, Object unset, ObjectNode definitions) {
+    private void describeObject(ObjectNode schema, Class<?> type, Object unset, Definitions definitions) {
         schema.put("type", "object");
         ArrayNode required = NODES.arrayNode();
         ObjectNode properties = NODES.objectNode();
@@ -107,7 +105,7 @@ public class ComponentSchemaGenerator {
         schema.set("properties", properties);
     }
 
-    private ObjectNode propertySchema(Type type, ObjectNode definitions) {
+    private ObjectNode propertySchema(Type type, Definitions definitions) {
         ObjectNode schema = JsonTypes.schema(type, ValueSchemas.Syntax.SETTINGS, raw -> objectSchema(raw, definitions));
         if (type instanceof ParameterizedType) {
             ComponentScanner.kind((Class<?>) ((ParameterizedType) type).getRawType())
@@ -116,7 +114,7 @@ public class ComponentSchemaGenerator {
         return schema;
     }
 
-    private ObjectNode objectSchema(Class<?> type, ObjectNode definitions) {
+    private ObjectNode objectSchema(Class<?> type, Definitions definitions) {
         Optional<String> kind = ComponentScanner.kind(type);
         if (kind.isPresent()) {
             return JsonTypes.javaType(type).put("x-staffix-kind", kind.get());
@@ -124,13 +122,10 @@ public class ComponentSchemaGenerator {
         if (!isNestedSettings(type)) {
             return JsonTypes.javaType(type);
         }
-        String name = type.getSimpleName();
-        if (!definitions.has(name)) {
-            ObjectNode definition = definitions.putObject(name);
+        return definitions.reference(type, definition -> {
             JsonTypes.putIfPresent(definition, "description", sources.describe(type));
             describeObject(definition, type, unsetInstance(type), definitions);
-        }
-        return NODES.objectNode().put("$ref", "#/$defs/" + name);
+        });
     }
 
     private ObjectNode staffix(Component component, Object unset, String groupId, String artifactId) {

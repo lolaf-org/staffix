@@ -68,16 +68,14 @@ public class SpringComponentGenerator {
         }
         ObjectNode properties = file.putObject("properties");
         JsonTypes.putIfPresent(properties, "description", sources.describe(propertiesClass));
-        ObjectNode definitions = JsonTypes.NODES.objectNode();
+        Definitions definitions = new Definitions(propertiesClass);
         describeObject(properties, propertiesClass, definitions, componentSchema);
-        if (!definitions.isEmpty()) {
-            properties.set("$defs", definitions);
-        }
+        definitions.putIn(properties);
         file.set("component", componentSchema);
         return file;
     }
 
-    private void describeObject(ObjectNode schema, Class<?> type, ObjectNode definitions, ObjectNode componentSchema) {
+    private void describeObject(ObjectNode schema, Class<?> type, Definitions definitions, ObjectNode componentSchema) {
         schema.put("type", "object");
         Object unset = newInstance(type);
         ObjectNode properties = JsonTypes.NODES.objectNode();
@@ -97,17 +95,14 @@ public class SpringComponentGenerator {
         schema.set("properties", properties);
     }
 
-    private ObjectNode objectSchema(Class<?> type, ObjectNode definitions, ObjectNode componentSchema) {
+    private ObjectNode objectSchema(Class<?> type, Definitions definitions, ObjectNode componentSchema) {
         if (!isNestedProperties(type)) {
             return JsonTypes.javaType(type);
         }
-        String name = type.getSimpleName();
-        if (!definitions.has(name)) {
-            ObjectNode definition = definitions.putObject(name);
+        return definitions.reference(type, definition -> {
             JsonTypes.putIfPresent(definition, "description", sources.describe(type));
             describeObject(definition, type, definitions, componentSchema);
-        }
-        return JsonTypes.NODES.objectNode().put("$ref", "#/$defs/" + name);
+        });
     }
 
     private static String prefix(Annotation configurationProperties) {

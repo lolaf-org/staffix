@@ -244,8 +244,9 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when no component is of that type
      */
     public Optional<ObjectNode> getFormSchema(String type, BiFunction<Class<?>, Class<?>, List<ObjectRef<?>>> objectRefs) {
-        Class<?> settingsClass = (fixedTypes.has(type) ? fixedTypes : types).find(type, null);
-        return ComponentSchemas.ofDocument(settingsClass, types, false)
+        ComponentTypes holding = fixedTypes.has(type) ? fixedTypes : types;
+        Class<?> settingsClass = holding.find(type, null);
+        return ComponentSchemas.ofDocument(settingsClass, holding.nameOf(settingsClass), types, false)
                 .map(schema -> ComponentSchemas.withObjects(schema, settingsClass, objectRefs));
     }
 
@@ -257,6 +258,7 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when no component is of that type
      */
     public Optional<ObjectNode> getSchema(String type, boolean placeholders) {
-        return ComponentSchemas.ofDocument(types.find(type, null), types, placeholders);
+        Class<?> settingsClass = types.find(type, null);
+        return ComponentSchemas.ofDocument(settingsClass, types.nameOf(settingsClass), types, placeholders);
     }
 }

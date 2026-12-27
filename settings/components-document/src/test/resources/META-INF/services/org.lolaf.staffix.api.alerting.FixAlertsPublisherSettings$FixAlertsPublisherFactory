@@ -1,1 +1,3 @@
 org.lolaf.staffix.components.document.UndescribedAlertsPublisherSettings$Factory
+org.lolaf.staffix.components.document.TwinComponents$FirstFactory
+org.lolaf.staffix.components.document.TwinComponents$SecondFactory

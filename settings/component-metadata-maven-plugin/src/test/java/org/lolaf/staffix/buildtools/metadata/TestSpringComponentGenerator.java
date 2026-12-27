@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.buildtools.metadata;
 
+import com.example.metadata.TwinProps;
 import com.example.metadata.UserStoreProps;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -59,6 +60,16 @@ class TestSpringComponentGenerator {
         assertThat(properties.at("/properties/pool/$ref").asText()).isEqualTo("#/$defs/UserPoolProps");
         assertThat(properties.at("/properties/pool").has("x-staffix-codeDefault")).isFalse();
         assertThat(properties.at("/$defs/UserPoolProps/properties/size/default").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void nestedPropertiesOfTheSameSimpleNameAreEachDescribed() {
+        ObjectNode properties = (ObjectNode) generator.generate(TwinProps.class, json.createObjectNode(), "com.example", "store")
+                .get("properties");
+
+        assertThat(properties.at("/$defs/Props/properties").has("topic")).isTrue();
+        assertThat(properties.at("/properties/tls/$ref").asText()).isEqualTo("#/$defs/com.example.metadata.TwinProps$Tls$Props");
+        assertThat(properties.at("/$defs/com.example.metadata.TwinProps$Tls$Props/properties").has("certificate")).isTrue();
     }
 
     @Test

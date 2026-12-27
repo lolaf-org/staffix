@@ -26,7 +26,7 @@ class TestComponentSchemas {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aSecretKnownByItsNameOnlyIsMarkedAsOne(boolean placeholders) {
-        ObjectNode schema = ComponentSchemas.ofDocument(NamedSecretsSettings.class, new ComponentTypes(), placeholders).orElseThrow();
+        ObjectNode schema = ComponentSchemas.ofDocument(NamedSecretsSettings.class, "NamedSecretsSettings", new ComponentTypes(), placeholders).orElseThrow();
 
         assertThat(schema.at("/properties/accessToken/writeOnly").asBoolean()).isTrue();
         assertThat(schema.at("/$defs/Proxy/properties/password/writeOnly").asBoolean()).isTrue();

@@ -425,6 +425,25 @@ class TestComponentDocuments {
     }
 
     @Test
+    void nestedSettingsOfTheSameSimpleNameEachRequireTheirOwn() {
+        String twin = "type: " + TwinComponents.First.TwinAlertsPublisherSettings.class.getName();
+
+        refused(twin + "\ntls: {}", "doc at tls: required settings are missing: [certificate]");
+        refused(twin + "\nkafka: {}", "doc at kafka: required settings are missing: [topic]");
+        assertThat(documents.toSettings(document(twin + "\nkafka: { topic: a }\ntls: { certificate: b }"), "doc"))
+                .isInstanceOf(TwinComponents.First.TwinAlertsPublisherSettings.class);
+    }
+
+    @Test
+    void theFormOfAComponentSharingItsSimpleNameGivesItsFullName() {
+        String twin = TwinComponents.First.TwinAlertsPublisherSettings.class.getName();
+
+        assertThat(documents.getFormSchema(twin, (type, settingsClass) -> List.of()).orElseThrow().at("/properties/type/const").textValue())
+                .isEqualTo(twin);
+        assertThat(documents.getSchema(twin, true).orElseThrow().at("/properties/type/const").textValue()).isEqualTo(twin);
+    }
+
+    @Test
     void aMaskWithNothingStoredIsRefused() {
         JsonNode stored = document("type: OtelTracingSettings\notlpEndpointUrl: http://a\nheaders: { Authorization: abc }");
         JsonNode otherHeader = document("type: OtelTracingSettings\notlpEndpointUrl: http://a\nheaders: { Other: '******' }");

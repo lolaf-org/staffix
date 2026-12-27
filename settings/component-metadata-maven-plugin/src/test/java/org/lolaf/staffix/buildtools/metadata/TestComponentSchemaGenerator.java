@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.buildtools.metadata;
 
+import com.example.metadata.TwinSettings;
 import com.example.metadata.UserStoreSettings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -87,6 +88,18 @@ class TestComponentSchemaGenerator {
         assertThat(schema.at("/properties/pool/$ref").asText()).isEqualTo("#/$defs/UserPoolSettings");
         assertThat(schema.at("/$defs/UserPoolSettings/description").asText()).isEqualTo("The store's connections.");
         assertThat(schema.at("/$defs/UserPoolSettings/properties/size/default").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void nestedSettingsOfTheSameSimpleNameAreEachDescribed() {
+        ObjectNode schema = generator.generate(new Component(TwinSettings.class, "fixture-store"), "com.example", "store");
+
+        assertThat(schema.at("/properties/kafka/$ref").asText()).isEqualTo("#/$defs/Settings");
+        assertThat(schema.at("/properties/tls/$ref").asText()).isEqualTo("#/$defs/com.example.metadata.Twins$Tls$Settings");
+        assertThat(schema.at("/properties/twin/$ref").asText()).isEqualTo("#/$defs/com.example.metadata.Twins$Tls$TwinSettings");
+        assertThat(schema.at("/$defs/Settings/properties").has("topic")).isTrue();
+        assertThat(schema.at("/$defs/com.example.metadata.Twins$Tls$Settings/properties").has("certificate")).isTrue();
+        assertThat(DefaultsCheck.problems(schema)).isEmpty();
     }
 
     @Test

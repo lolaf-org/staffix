@@ -85,12 +85,14 @@ final class SettingsBinder {
         } catch (IllegalArgumentException e) {
             throw refused(path, e.getMessage());
         }
-        return bind(document, settingsClass, ComponentSchemas.ofSettings(settingsClass).map(JsonNode.class::cast), ignored, path);
+        Optional<JsonNode> schema = ComponentSchemas.ofSettings(settingsClass).map(JsonNode.class::cast);
+        return bind(document, settingsClass, schema, schema.orElseGet(MissingNode::getInstance), ignored, path);
     }
 
-    private Object bind(JsonNode document, Class<?> settingsClass, Optional<JsonNode> schema, Set<String> ignored, String path) {
+    private Object bind(JsonNode document, Class<?> settingsClass, Optional<JsonNode> schema, JsonNode definition,
+                        Set<String> ignored, String path) {
         requireObject(document, path);
-        requireSet(document, definition(schema, settingsClass), path);
+        requireSet(document, definition, path);
         try {
             Method newBuilder = Setting.builderFactory(settingsClass);
             Object builder = newBuilder.invoke(null);
@@ -148,7 +150,7 @@ final class SettingsBinder {
             return bindComponent(value, kind.get(), Set.of(ComponentDocuments.TYPE), path);
         }
         if (SettingType.isNestedSettings(raw)) {
-            return bind(value, raw, schema, Set.of(), path);
+            return bind(value, raw, schema, nestedDefinition(schema, raw), Set.of(), path);
         }
         throw refused(path, "a document cannot hold a " + raw.getSimpleName() + ", only an ObjectRef setting naming one");
     }
@@ -238,9 +240,12 @@ final class SettingsBinder {
         }
     }
 
-    private static JsonNode definition(Optional<JsonNode> schema, Class<?> settingsClass) {
-        return schema.map(root -> root.path("title").asText().equals(settingsClass.getSimpleName()) ? root
-                : root.path("$defs").path(settingsClass.getSimpleName())).orElseGet(MissingNode::getInstance);
+    /**
+     * A nested class goes by its full name when another one of the schema has its simple name.
+     */
+    private static JsonNode nestedDefinition(Optional<JsonNode> schema, Class<?> settingsClass) {
+        JsonNode definitions = schema.map(root -> root.path("$defs")).orElseGet(MissingNode::getInstance);
+        return definitions.path(definitions.has(settingsClass.getName()) ? settingsClass.getName() : settingsClass.getSimpleName());
     }
 
     private IllegalArgumentException refused(String path, String reason) {
