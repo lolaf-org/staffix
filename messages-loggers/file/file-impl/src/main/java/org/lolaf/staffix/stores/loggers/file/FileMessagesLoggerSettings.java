@@ -72,12 +72,12 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      */
     private @Nullable ObjectRef<LogFileNaming> logFileName;
     /**
-     * Log time precision
+     * Precision of each line's time, from NANOSECONDS to SECONDS.
      */
     @Builder.Default
     private TimeUnit logTimePrecision = TimeUnit.MICROSECONDS;
     /**
-     * Unit of the compression period, compressFileValue.
+     * Unit of the compression period, compressFileValue, from MILLISECONDS to DAYS.
      */
     @Builder.Default
     private TimeUnit compressFileTimeUnit = TimeUnit.HOURS;

@@ -20,6 +20,8 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
@@ -46,6 +48,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.zip.GZIPInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -87,6 +90,24 @@ class TestFileMessagesLogger {
     void shutdown() {
         logger.stop(Deadline.immediate());
         fileMessagesLogger.stop(Deadline.immediate());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TimeUnit.class, names = {"NANOSECONDS", "MICROSECONDS"})
+    void aCompressionPeriodInAUnitItCannotCountInIsRefusedAtOnce(TimeUnit unit) {
+        assertRefused(settings.toBuilder().compressFileTimeUnit(unit).build(), "compressFileTimeUnit is " + unit);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TimeUnit.class, names = {"MINUTES", "HOURS", "DAYS"})
+    void aTimePrecisionItCannotWriteIsRefusedAtOnce(TimeUnit unit) {
+        assertRefused(settings.toBuilder().logTimePrecision(unit).build(), "logTimePrecision is " + unit);
+    }
+
+    private static void assertRefused(FileMessagesLoggerSettings refused, String reason) {
+        ObjectRegistry objects = ObjectRegistry.empty();
+        assertThatThrownBy(() -> new FileMessagesLogger(refused, objects))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith(reason);
     }
 
     @Test

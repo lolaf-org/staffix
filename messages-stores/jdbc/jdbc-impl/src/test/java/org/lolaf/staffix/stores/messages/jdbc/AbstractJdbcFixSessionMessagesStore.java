@@ -438,6 +438,12 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
     }
 
     @Test
+    void prunesAtAnIntervalUnderAMillisecond() throws Exception {
+        prunePrunedSessionThrough(new JdbcMessagesStore(pruningSettings().pruningCheckInterval(java.time.Duration.ofNanos(1)).build(),
+                ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource))));
+    }
+
+    @Test
     void prunesOnTheExecutorItIsGivenAndLeavesItRunning() throws Exception {
         ObjectRef<ScheduledExecutorService> executor = ObjectRef.of("pruning", ScheduledExecutorService.class);
         JdbcMessagesStore store = new JdbcMessagesStore(pruningSettings().scheduledExecutorService(executor).build(),

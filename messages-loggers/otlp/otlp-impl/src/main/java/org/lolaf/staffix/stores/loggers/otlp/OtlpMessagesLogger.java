@@ -405,13 +405,17 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         @Override
         protected void startMe() throws StartStopException {
             logsFlushingExecutorService = logsFlushingExecutorServices.get();
-            scheduledFlush = logsFlushingExecutorService.scheduleAtFixedRate(this::flushLogs, calculateInitialDelay(), settings.getLogsFlushDelay().toMillis(), TimeUnit.MILLISECONDS);
+            scheduledFlush = logsFlushingExecutorService.scheduleAtFixedRate(this::flushLogs, calculateInitialDelay(), flushDelayMillis(), TimeUnit.MILLISECONDS);
             log.info("OTLP logger for session {} started with endpoint {}", getFixSessionId(), otlpEndpoint);
         }
 
         private long calculateInitialDelay() {
-            long stepMillis = settings.getLogsFlushDelay().toMillis();
+            long stepMillis = flushDelayMillis();
             return stepMillis - (System.currentTimeMillis() % stepMillis);
+        }
+
+        private long flushDelayMillis() {
+            return Math.max(1L, settings.getLogsFlushDelay().toMillis());
         }
 
         private Iterable<KeyValue> getResourceAttributes() {

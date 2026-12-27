@@ -164,8 +164,9 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
             loadSequenceNumbers();
             createCutoffSqlQuery();
             if (maxMessagesPerSession > 0) {
+                long intervalMillis = Math.max(1L, pruningCheckInterval.toMillis());
                 pruningTask = scheduledExecutorService.scheduleAtFixedRate(
-                        this::pruneOldMessages, pruningCheckInterval.toMillis(), pruningCheckInterval.toMillis(), TimeUnit.MILLISECONDS);
+                        this::pruneOldMessages, intervalMillis, intervalMillis, TimeUnit.MILLISECONDS);
                 log.info("Scheduled messages pruning task for session {} with interval {}, maxMessages {}",
                         fixSessionId, pruningCheckInterval, maxMessagesPerSession);
             }

@@ -78,7 +78,7 @@ final class ResourceWatch extends Startable.SimpleStartable<ResourceWatch> {
         resourceDownAlert = Optional.of(Alert.major(name + " underlying resource '" + resourceDescription.get() + "' is unavailable"));
         onStart.run();
         checker = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, name + "-underlying-resource-state-watchdog"));
-        long delay = checkInterval.toMillis();
+        long delay = Math.max(1L, checkInterval.toMillis());
         checker.scheduleAtFixedRate(this::check, delay, delay, TimeUnit.MILLISECONDS);
     }
 

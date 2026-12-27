@@ -237,6 +237,10 @@ could mean.
   or property behind a placeholder had changed.
 - **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read
   could show a password; it now only says where the problem is.
+- **A file logger set to a time unit it cannot use is refused when the engine is built**, not when a session starts or logs:
+  `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision` from `NANOSECONDS` to `SECONDS`.
+- **An interval under a millisecond is taken as one millisecond** by the OTLP logger's `logsFlushDelay` and the JDBC message
+  store's `pruningCheckInterval`. Sessions failed to start with one.
 - **A crash while a session file is saved no longer leaves half of it**, and a new file is only readable by its owner.
 - **A blank allowed address is refused.** It was read as the loopback address, in session files as in Spring Boot properties.
 - **Every logger behind the demux logger gets the whole message.** Only the first one could, and the demux logger's own filter,

@@ -71,11 +71,11 @@ public class FileLoggerEntryProps {
      */
     private String logDirectory;
     /**
-     * Precision of the timestamp on each line. Microseconds by default.
+     * Precision of the timestamp on each line, from NANOSECONDS to SECONDS. Microseconds by default.
      */
     private TimeUnit logTimePrecision;
     /**
-     * Unit of the compression period, compress-file-value. Hours by default.
+     * Unit of the compression period, compress-file-value, from MILLISECONDS to DAYS. Hours by default.
      */
     private TimeUnit compressFileTimeUnit;
     /**
