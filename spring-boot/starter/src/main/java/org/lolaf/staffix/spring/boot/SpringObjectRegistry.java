@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.ForComponents;
+import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.boot.ssl.NoSuchSslBundleException;
@@ -79,7 +80,7 @@ class SpringObjectRegistry implements ObjectRegistry {
      */
     @Override
     public Set<String> getNames(Class<?> type) {
-        Set<String> names = new TreeSet<>(List.of(context.getBeanNamesForType(type, true, false)));
+        Set<String> names = new TreeSet<>(List.of(BeanFactoryUtils.beanNamesForTypeIncludingAncestors(context, type, true, false)));
         if (type == SSLContext.class && sslBundles != null) {
             sslBundles.getBundleNames().forEach(bundle -> names.add(BeanRef.SSL_BUNDLE_PREFIX + bundle));
         }

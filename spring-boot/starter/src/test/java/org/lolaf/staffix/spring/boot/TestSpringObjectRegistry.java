@@ -111,6 +111,22 @@ class TestSpringObjectRegistry {
     }
 
     @Test
+    void theBeansOfAParentContextAreListedUnlessTheirNameNamesAnotherBean() {
+        try (AnnotationConfigApplicationContext child = new AnnotationConfigApplicationContext()) {
+            child.setParent(context);
+            child.registerBean("deliveries", ExecutorService.class, () -> mock(ExecutorService.class));
+            child.refresh();
+            assertThat(new SpringObjectRegistry(child, null).getNames(Executor.class)).containsExactly("deliveries", "orders");
+        }
+        try (AnnotationConfigApplicationContext child = new AnnotationConfigApplicationContext()) {
+            child.setParent(context);
+            child.registerBean("orders", String.class, () -> "not an executor");
+            child.refresh();
+            assertThat(new SpringObjectRegistry(child, null).getNames(Executor.class)).isEmpty();
+        }
+    }
+
+    @Test
     void aBeanNamedWhileTheEngineRunsIsClosedAfterIt() {
         List<String> closed = new ArrayList<>();
         AnnotationConfigApplicationContext application = new AnnotationConfigApplicationContext();
