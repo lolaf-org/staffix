@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.sessions.settings.document;
+package org.lolaf.staffix.settings.constraints;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -41,7 +41,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should merge null primitive wrapper fields from default to target")
-    void testMergePrimitiveWrappers() throws IllegalAccessException {
+    void testMergePrimitiveWrappers() {
         User target = new User("John", null, null, null, null, null);
 
         ObjectMerger.merge(defaultUser, target);
@@ -54,7 +54,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should not override non-null target fields")
-    void testDoesNotOverrideNonNullFields() throws IllegalAccessException {
+    void testDoesNotOverrideNonNullFields() {
         User target = new User("Jane", 30, "admin", null, null, false);
 
         ObjectMerger.merge(defaultUser, target);
@@ -67,7 +67,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should merge nested objects when target nested object is null")
-    void testMergeNullNestedObject() throws IllegalAccessException {
+    void testMergeNullNestedObject() {
         User target = new User("John", 30, "admin", null, null, null);
 
         ObjectMerger.merge(defaultUser, target);
@@ -81,7 +81,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should recursively merge nested objects when both are non-null")
-    void testRecursiveMergeNestedObjects() throws IllegalAccessException {
+    void testRecursiveMergeNestedObjects() {
         Address targetAddress = new Address("456 Main St", null, "99999", null);
         User target = new User("John", 30, null, targetAddress, null, null);
 
@@ -98,7 +98,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should handle all null target fields")
-    void testAllNullTargetFields() throws IllegalAccessException {
+    void testAllNullTargetFields() {
         User target = new User(null, null, null, null, null, null);
 
         ObjectMerger.merge(defaultUser, target);
@@ -113,7 +113,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should handle all non-null target fields (no changes)")
-    void testAllNonNullTargetFields() throws IllegalAccessException {
+    void testAllNonNullTargetFields() {
         Address targetAddress = new Address("789 Custom Ave", "Custom City", "11111", "Canada");
         ContactInfo targetContact = new ContactInfo("john@custom.com", "999-999-9999");
         User target = new User("Jane", 35, "superadmin", targetAddress, targetContact, false);
@@ -132,7 +132,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should merge inherited fields from parent class")
-    void testMergeInheritedFields() throws IllegalAccessException {
+    void testMergeInheritedFields() {
         Child defaultChild = new Child();
         defaultChild.setParentField("Parent Value");
         defaultChild.setChildField("Child Value");
@@ -149,7 +149,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should handle deeply nested objects")
-    void testDeeplyNestedObjects() throws IllegalAccessException {
+    void testDeeplyNestedObjects() {
         ContactInfo targetContact = new ContactInfo(null, "555-5555");
         Address targetAddress = new Address("999 Test St", null, null, null);
         User target = new User("Bob", null, null, targetAddress, targetContact, null);
@@ -195,7 +195,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should handle String fields correctly")
-    void testStringFields() throws IllegalAccessException {
+    void testStringFields() {
         User target = new User(null, 30, "admin", null, null, null);
 
         ObjectMerger.merge(defaultUser, target);
@@ -207,7 +207,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should handle Boolean wrapper correctly")
-    void testBooleanWrapper() throws IllegalAccessException {
+    void testBooleanWrapper() {
         User target1 = new User("John", null, null, null, null, null);
         ObjectMerger.merge(defaultUser, target1);
         assertTrue(target1.getActive());
@@ -219,7 +219,7 @@ class TestObjectMerger {
 
     @Test
     @DisplayName("Should handle multiple nested objects at different levels")
-    void testMultipleNestedLevels() throws IllegalAccessException {
+    void testMultipleNestedLevels() {
         Address partialAddress = new Address("100 Partial St", null, "22222", null);
         ContactInfo partialContact = new ContactInfo("partial@test.com", null);
         User target = new User(null, 40, null, partialAddress, partialContact, null);

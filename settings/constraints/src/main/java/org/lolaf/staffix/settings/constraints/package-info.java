@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 /**
- * Checks settings against the constraints their fields declare, for the engine and for what reads settings from documents.
+ * Checks settings against the constraints their fields declare, for the engine and for what reads settings from documents,
+ * and completes settings with default ones.
  */
 package org.lolaf.staffix.settings.constraints;

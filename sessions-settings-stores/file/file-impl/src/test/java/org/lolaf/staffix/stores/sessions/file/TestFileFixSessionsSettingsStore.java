@@ -153,6 +153,19 @@ class TestFileFixSessionsSettingsStore {
                 .extracting(FixSessionSettings::getFixApplicationInstanceId).isEqualTo("fromDefault");
     }
 
+    @Test
+    void aSessionKeepsItsTimeZoneOverTheOneOfDefaultYaml() throws IOException {
+        Files.writeString(tempDir.toPath().resolve("default.yaml"), "schemaVersion: 1\nsessionScheduleSettings:\n  timeZone: UTC\n");
+        Files.writeString(tempDir.toPath().resolve("session1.yaml"), "schemaVersion: 1\nfixSessionType: ACCEPTOR\nfixSessionId:\n  name: session1\n"
+                + "  fixVersion: FIX.4.4\n  senderCompID: SENDER\n  targetCompID: TARGET\nsessionScheduleSettings:\n  timeZone: Europe/Paris\n");
+
+        FileFixSessionsSettingsStore store = newStore(tempDir);
+        store.start();
+
+        assertThat(store.getSettings()).singleElement()
+                .extracting(settings -> settings.getSessionScheduleSettings().getTimeZone().getID()).isEqualTo("Europe/Paris");
+    }
+
     /**
      * A hard link sees a write in place, and keeps the content of a file that is replaced.
      */

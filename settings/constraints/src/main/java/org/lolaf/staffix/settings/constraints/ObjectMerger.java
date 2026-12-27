@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.sessions.settings.document;
+package org.lolaf.staffix.settings.constraints;
 
 import lombok.experimental.UtilityClass;
 
@@ -23,26 +23,22 @@ import java.util.Collection;
 import java.util.Map;
 
 /**
- * Utility class for merging two instances of the same class.
- * Merges default values from a source object into null fields of a target object.
- * Supports nested objects through recursive reflection.
+ * Completes settings with default ones of the same class: nested settings are merged field by field, maps key by key, and
+ * lists are concatenated.
  */
 @UtilityClass
 public class ObjectMerger {
 
     /**
-     * Merges fields from defaultInstance into targetInstance.
-     * For each field in targetInstance that is null, if the corresponding field
-     * in defaultInstance is non-null, it copies the value.
-     * Handles nested objects recursively.
+     * Gives {@code targetInstance} the values it leaves null, changing it in place.
      *
-     * @param defaultInstance The instance containing default values
-     * @param targetInstance  The instance to be populated with defaults
-     * @param <T>             The type of the objects being merged
-     * @throws IllegalArgumentException if objects are not of the same class
-     * @throws IllegalAccessException   if field access fails
+     * @param defaultInstance the default values, left as they are
+     * @param targetInstance  the settings to complete
+     * @param <T>             the class of both
+     * @return {@code targetInstance}
+     * @throws IllegalArgumentException if either is null, or they are not of the same class
      */
-    public static <T> T merge(T defaultInstance, T targetInstance) throws IllegalAccessException {
+    public static <T> T merge(T defaultInstance, T targetInstance) {
 
         if (defaultInstance == null || targetInstance == null) {
             throw new IllegalArgumentException("Both instances must be non-null");
@@ -55,7 +51,11 @@ public class ObjectMerger {
             );
         }
 
-        mergeFields(defaultInstance, targetInstance, defaultInstance.getClass());
+        try {
+            mergeFields(defaultInstance, targetInstance, defaultInstance.getClass());
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Unable to merge " + defaultInstance.getClass().getName() + " with its defaults", e);
+        }
         return targetInstance;
     }
 
@@ -81,9 +81,7 @@ public class ObjectMerger {
             Object targetValue = field.get(targetInstance);
             // If target field is null and default field is not null, copy the value
             if (targetValue == null && defaultValue != null) {
-                if (isPrimitiveOrWrapper(field.getType()) ||
-                        isCommonImmutable(field.getType())) {
-                    // For primitives, wrappers, and common immutable types, direct assignment
+                if (!isNestedSettings(field.getType())) {
                     field.set(targetInstance, defaultValue);
                 } else {
                     // For complex objects, create a deep copy to avoid shared references
@@ -110,9 +108,7 @@ public class ObjectMerger {
 
             }
             // If both are non-null and the field is a complex object, merge recursively
-            else if (targetValue != null && defaultValue != null &&
-                    !isPrimitiveOrWrapper(field.getType()) &&
-                    !isCommonImmutable(field.getType())) {
+            else if (targetValue != null && defaultValue != null && isNestedSettings(field.getType())) {
                 mergeFields(defaultValue, targetValue, field.getType());
             }
         }
@@ -151,9 +147,7 @@ public class ObjectMerger {
 
             field.setAccessible(true);
             Object value = field.get(source);
-            if (value != null
-                    && !isPrimitiveOrWrapper(field.getType())
-                    && !isCommonImmutable(field.getType())) {
+            if (value != null && isNestedSettings(field.getType())) {
                 try {
                     value = deepCopy(value);
                 } catch (Exception e) {
@@ -165,32 +159,8 @@ public class ObjectMerger {
         copyAllFields(source, destination, clazz.getSuperclass());
     }
 
-    /**
-     * Checks if a class is a primitive type or its wrapper.
-     */
-    private static boolean isPrimitiveOrWrapper(Class<?> clazz) {
-        return clazz.isPrimitive() ||
-                clazz == Boolean.class ||
-                clazz == Byte.class ||
-                clazz == Character.class ||
-                clazz == Short.class ||
-                clazz == Integer.class ||
-                clazz == Long.class ||
-                clazz == Float.class ||
-                clazz == Double.class;
-    }
-
-    /**
-     * Checks if a class is a common immutable type.
-     */
-    private static boolean isCommonImmutable(Class<?> clazz) {
-        return clazz == String.class ||
-                clazz.isEnum() ||
-                clazz == java.math.BigDecimal.class ||
-                clazz == java.math.BigInteger.class ||
-                clazz == java.time.LocalDate.class ||
-                clazz == java.time.LocalDateTime.class ||
-                clazz == java.time.LocalTime.class ||
-                clazz == java.util.UUID.class;
+    private static boolean isNestedSettings(Class<?> type) {
+        // the JDK's own types, such as TimeZone, are values: an application's JVM does not open their fields
+        return !type.isPrimitive() && !type.isEnum() && !type.isArray() && !type.getName().startsWith("java.");
     }
 }

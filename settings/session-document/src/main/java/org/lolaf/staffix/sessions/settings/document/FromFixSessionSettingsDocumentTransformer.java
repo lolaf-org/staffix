@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.version.FixApplVerID;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.ObjectMerger;
 
 import java.io.FileInputStream;
 import java.io.InputStream;
@@ -45,11 +46,7 @@ public class FromFixSessionSettingsDocumentTransformer {
         if (defaultSettings == null) {
             return settings;
         }
-        try {
-            return ObjectMerger.merge(defaultSettings, settings);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException("Unable to merge settings with defaults", e);
-        }
+        return ObjectMerger.merge(defaultSettings, settings);
     }
 
     private <T> void mergeIfNeeded(Supplier<T> source, Function<T, ?> target) {

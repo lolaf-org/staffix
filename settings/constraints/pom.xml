@@ -10,7 +10,8 @@
 
     <name>Staffix Settings Constraints</name>
     <description>
-        Checks the settings of components and sessions against the constraints their fields declare.
+        Checks the settings of components and sessions against the constraints their fields declare,
+        and completes settings with default ones.
     </description>
 
     <properties>
