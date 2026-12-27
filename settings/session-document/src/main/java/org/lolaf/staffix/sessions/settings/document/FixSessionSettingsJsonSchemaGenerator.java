@@ -39,7 +39,6 @@ import org.lolaf.staffix.settings.document.DocumentUpgrader;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -73,7 +72,6 @@ import java.util.stream.Collectors;
 @UtilityClass
 public class FixSessionSettingsJsonSchemaGenerator {
 
-    private static final ObjectMapper VALUES = new ObjectMapper();
     private static final Set<String> SCALAR_TYPES = new HashSet<>(Arrays.asList("string", "integer", "number", "boolean"));
 
     private static final String PLACEHOLDER_PATTERN = ".*\\$\\{[^}]+}.*";
@@ -203,8 +201,8 @@ public class FixSessionSettingsJsonSchemaGenerator {
     }
 
     /**
-     * The values of settings built with nothing set, as a file would write them. The identity is a stand-in, and the
-     * time zone is the build machine's, so neither is a default.
+     * The values of settings built with nothing set, as a file would write them. The identity is a stand-in but
+     * for its protocol, and the time zone is the build machine's, so neither is a default.
      */
     private static JsonNode defaults() {
         FixSessionSettings unset = FixSessionSettings.builder()
@@ -214,7 +212,8 @@ public class FixSessionSettingsJsonSchemaGenerator {
         ObjectNode defaults = FixSessionSettingsDocumentMapper.configure(new ObjectMapper())
                 .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
                 .valueToTree(ToFixSessionSettingsDocumentTransformer.toDocument(unset));
-        defaults.remove(List.of(DocumentUpgrader.SCHEMA_VERSION, "fixSessionId", "fixSessionType"));
+        defaults.remove(List.of(DocumentUpgrader.SCHEMA_VERSION, "fixSessionType"));
+        defaults.with("fixSessionId").retain("fixTSession");
         defaults.with("sessionScheduleSettings").remove("timeZone");
         return defaults;
     }
@@ -235,9 +234,6 @@ public class FixSessionSettingsJsonSchemaGenerator {
             if (nested == null) {
                 if (isDefault(fieldDefault)) {
                     ((ObjectNode) property).set("default", fieldDefault);
-                } else if (field.getType().isPrimitive()) {
-                    // never unset, yet with no default a reader would take it for a setting whose null means something
-                    ((ObjectNode) property).set("default", VALUES.valueToTree(Array.get(Array.newInstance(field.getType(), 1), 0)));
                 }
             } else if (List.class.isAssignableFrom(field.getType())) {
                 describe(property.path("items"), nested, javadoc, MissingNode.getInstance());

@@ -72,6 +72,7 @@ highAvailability:
   replicationAckTimeout: "PT1S"
   replicationQuorum: 0
   syncAckLatencyEnabled: false
+  unencryptedMessageTypes: []
 sessionScheduleSettings:
   outsideSessionTimePreTriggerDelay: "PT2S"
   timeZone: "Europe/Zurich"

@@ -88,7 +88,7 @@ class TestMemorySessionsSettingsStoreAutoConfiguration {
             assertThat(session.getFixMessageStoreInstanceId()).isEqualTo("own");
             assertThat(session.getFixMessageLoggerInstanceId()).isEqualTo("shared");
             assertThat(session.isEnabledLogonNextExpectedMsgSeqNum()).as("the engine's own default, set by the session").isTrue();
-            assertThat(session.getAllowedAddresses()).extracting(InetAddress::getHostAddress).containsExactlyInAnyOrder("10.0.0.1", "10.0.0.2");
+            assertThat(session.getAllowedAddresses()).extracting(InetAddress::getHostAddress).containsExactly("10.0.0.2");
         });
     }
 

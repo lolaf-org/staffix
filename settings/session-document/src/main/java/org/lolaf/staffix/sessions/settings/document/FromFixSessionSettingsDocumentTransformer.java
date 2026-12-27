@@ -116,7 +116,7 @@ public class FromFixSessionSettingsDocumentTransformer {
         FixSessionSettingsDocument.CancelOnDisconnectSettings ycodSettings = settings.getCancelOnDisconnectSettings();
         if (ycodSettings != null) {
             FixSessionSettings.CancelOnDisconnectSettings.CancelOnDisconnectSettingsBuilder<?, ?> codBuilder = FixSessionSettings.CancelOnDisconnectSettings.builder();
-            mergeIfNeeded(ycodSettings::isEnabled, codBuilder::enabled);
+            mergeIfNeeded(ycodSettings::getEnabled, codBuilder::enabled);
             mergeIfNeeded(ycodSettings::getCancelOnDisconnectType, codBuilder::cancelOnDisconnectType);
             mergeIfNeeded(ycodSettings::getCancelOnDisconnectTypeFieldCodes, codBuilder::cancelOnDisconnectTypeFieldCodes);
             mergeIfNeeded(ycodSettings::getCancelOnDisconnectTypeFieldCode, codBuilder::cancelOnDisconnectTypeFieldCode);
@@ -166,7 +166,7 @@ public class FromFixSessionSettingsDocumentTransformer {
                 .targetLocationID(settings.getFixSessionId().getTargetLocationID())
                 .build();
 
-        builder.fixSessionId(settings.getFixSessionId().isFixTSession()
+        builder.fixSessionId(Boolean.TRUE.equals(settings.getFixSessionId().getFixTSession())
                 ? FixSessionId.ofFIXT11(FixApplVerID.forFixVersion(fixRegularVersion), b)
                 : FixSessionId.of(fixRegularVersion, b));
     }

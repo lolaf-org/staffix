@@ -19,12 +19,11 @@ import lombok.experimental.UtilityClass;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Collection;
 import java.util.Map;
 
 /**
- * Completes settings with default ones of the same class: nested settings are merged field by field, maps key by key, and
- * lists are concatenated.
+ * Completes settings with default ones of the same class: nested settings are merged field by field and maps key by
+ * key. A list is taken whole or not at all, so that settings saved with their defaults are read back the same.
  */
 @UtilityClass
 public class ObjectMerger {
@@ -99,13 +98,6 @@ public class ObjectMerger {
                 Map mapTarget = (Map) targetValue;
                 Map<?, ?> mapDefault = (Map<?, ?>) defaultValue;
                 mapDefault.forEach(mapTarget::putIfAbsent);
-            }
-            // If both are non-null and the field is a collection merge collection data
-            else if (defaultValue != null && targetValue instanceof Collection) {
-                Collection collectionTarget = (Collection) targetValue;
-                Collection collectionDefault = (Collection) defaultValue;
-                collectionTarget.addAll(collectionDefault);
-
             }
             // If both are non-null and the field is a complex object, merge recursively
             else if (targetValue != null && defaultValue != null && isNestedSettings(field.getType())) {

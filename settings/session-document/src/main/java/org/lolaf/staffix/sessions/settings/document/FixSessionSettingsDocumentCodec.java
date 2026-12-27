@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.sessions.settings.document;
 
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -125,12 +126,23 @@ public final class FixSessionSettingsDocumentCodec {
     private static Map<String, String> placeholders(ReadDocument document, Optional<ReadDocument> defaults) {
         Map<String, String> placeholders = new HashMap<>();
         defaults.ifPresent(inherited -> DocumentPlaceholders.find(inherited.getUnresolved()).forEach((pointer, expression) -> {
-            if (document.getUnresolved().at(pointer).isMissingNode()) {
+            if (isLeftOut(JsonPointer.compile(pointer), document.getUnresolved())) {
                 placeholders.put(pointer, expression);
             }
         }));
         placeholders.putAll(DocumentPlaceholders.find(document.getUnresolved()));
         return Map.copyOf(placeholders);
+    }
+
+    private static boolean isLeftOut(JsonPointer place, JsonNode document) {
+        JsonNode node = document;
+        for (JsonPointer rest = place; !rest.matches(); rest = rest.tail()) {
+            if (node.isArray()) {
+                return false;
+            }
+            node = node.path(rest.getMatchingProperty());
+        }
+        return node.isMissingNode() || node.isNull();
     }
 
     @Value

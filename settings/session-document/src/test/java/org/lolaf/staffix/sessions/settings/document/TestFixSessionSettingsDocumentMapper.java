@@ -21,8 +21,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.TimeZone;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,5 +63,21 @@ class TestFixSessionSettingsDocumentMapper {
     @Test
     void anOffsetIsReadAsTheZoneOfThatOffset() throws Exception {
         assertThat(mapper.readValue("\"+01:00\"", TimeZone.class).getID()).isEqualTo("GMT+01:00");
+    }
+
+    @Test
+    void aSettingLeftOutIsNeverTakenForAValue() {
+        assertThat(settingsOf(FixSessionSettingsDocument.class)).isNotEmpty()
+                .noneMatch(setting -> setting.getType().isPrimitive());
+    }
+
+    private static List<Field> settingsOf(Class<?> document) {
+        List<Field> settings = Arrays.stream(document.getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers()) && !field.isSynthetic())
+                .collect(Collectors.toCollection(ArrayList::new));
+        Arrays.stream(document.getDeclaredClasses())
+                .filter(nested -> !nested.getSimpleName().endsWith("Builder"))
+                .forEach(nested -> settings.addAll(settingsOf(nested)));
+        return settings;
     }
 }

@@ -153,8 +153,12 @@ written back, and the change is lost on restart. Each one is logged rather than 
 
 Both ways support a `default.yaml` holding what the sessions have in common, so each session file only carries what
 is its own. Each session file is merged over it: a field the session leaves out is taken from the defaults, and nested
-groups such as `heartBeatInterval` are merged field by field. Lists are concatenated, and maps are merged key by key,
-the session's own entry winning.
+groups such as `heartBeatInterval` are merged field by field. Maps are merged key by key, the session's own entry winning.
+A session's own list replaces the one of the defaults, so it repeats the entries it shares with them; an empty list, `[]`,
+means none.
+
+A session saved by the store, as when it is changed through the admin API, is written with all its settings, except its
+`allowedCertificates`. From then on, it takes only these and the entries its maps lack from `default.yaml`.
 
 **Reading is strict.** An unknown field, an unknown enum value or trailing content fails the load and names the file,
 so a typo is an error rather than a silently missing setting. The merged result is then validated.

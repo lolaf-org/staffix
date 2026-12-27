@@ -35,6 +35,8 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Separate from {@code FixSessionSettings} on purpose: this is the shape a document may take, including the
  * placeholders and the loose forms a human writes, before any of it is resolved.
+ *
+ * <p>No setting is of a primitive type: one left out must stay null to be given its default.
  */
 @Data
 @Builder
@@ -117,7 +119,7 @@ public class FixSessionSettingsDocument {
          * Whether the session runs over FIXT.1.1, FIX 5.0 and later's session layer, with {@code fixVersion} as its
          * application version.
          */
-        private boolean fixTSession;
+        private Boolean fixTSession;
         private String group;
         @NotBlank
         private String senderCompID;
@@ -190,11 +192,11 @@ public class FixSessionSettingsDocument {
     @AllArgsConstructor
     public static class CancelOnDisconnectSettings {
 
-        boolean enabled;
+        Boolean enabled;
         CancelOnDisconnectType cancelOnDisconnectType;
         Map<CancelOnDisconnectType, Character> cancelOnDisconnectTypeFieldCodes;
-        int cancelOnDisconnectTypeFieldCode;
-        int codTimeoutWindowFieldCode;
+        Integer cancelOnDisconnectTypeFieldCode;
+        Integer codTimeoutWindowFieldCode;
         Duration codTimeoutWindow;
         TimeUnit codTimeoutWindowScale;
     }

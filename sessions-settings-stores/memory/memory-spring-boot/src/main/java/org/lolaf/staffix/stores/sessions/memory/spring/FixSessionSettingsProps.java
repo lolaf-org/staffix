@@ -232,7 +232,6 @@ public class FixSessionSettingsProps {
 
     public FixSessionSettingsProps() {
         this.applicationSessionSettings = new LinkedHashMap<>();
-        this.allowedAddresses = new ArrayList<>();
         this.fixSessionPluginsInstanceIds = new LinkedHashMap<>();
     }
 
@@ -364,11 +363,6 @@ public class FixSessionSettingsProps {
          * named here must not be covered by session-schedules.
          */
         private List<NonStopScheduleEntryProps> nonStopSchedules;
-
-        public ScheduleProps() {
-            this.sessionSchedules = new ArrayList<>();
-            this.nonStopSchedules = new ArrayList<>();
-        }
 
         @Data
         public static class ScheduleEntryProps {

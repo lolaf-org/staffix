@@ -134,6 +134,11 @@ could mean.
   not called for it any more; override `onAdopt` if your store has something to do then. Nor is it asked to delete a session a
   reload no longer finds: `onForget` is called in place of `onRemove`. **Breaking** only for a store that does not extend
   `AbstractFixSessionSettingsStore`, which must implement `forget`.
+- **A list in a session file replaces the one of `default.yaml`**, where the two were joined, and so do the lists of a session in
+  the Spring Boot memory store over those of its `defaults`. **Breaking**: repeat in the session the entries it shares with the
+  defaults. **Check the files that hold `allowedAddresses: []`**, which staffix writes when it saves a session without any: an
+  empty list now means that the session accepts connections from anywhere, even when `default.yaml` lists addresses. Remove the
+  line to take these. See [Sharing settings with `default.yaml`](docs/session-settings-stores.md#sharing-settings-with-defaultyaml).
 - **`FixSessionSettingsProps`, of the Spring Boot memory store, has `getX()` in place of `isX()`** for the three
   `advertise...OnLogon` options and for cancel on disconnect's `enabled`. **Breaking** only for code calling them.
 - **`sendingTimeToWireDelay` is replaced by `clockOffsetCorrection`.** The old setting was applied in the wrong
@@ -219,6 +224,12 @@ could mean.
   `FixSessionSettingsPostProcessor` bean.** Its file or table row was kept. A reload also rewrote the files of the sessions edited or
   added, and failed on a table row that was edited; it now leaves both as they are. A session added at runtime is saved without what
   the post processors add to it.
+- **An address removed from a session through the admin API is no longer allowed again at the next start** when `default.yaml` has it
+  too. Each save of a session also repeated the lists of `default.yaml` in its file, and could write one of their `${...}`
+  placeholders over another entry, and its value in clear.
+- **A session file may set only some of `cancelOnDisconnectSettings`.** Unless it said `enabled: true`, cancel on disconnect was off
+  even when `default.yaml` turned it on, and the tags it left out were 0 rather than those of `default.yaml` or 35002 and 35003.
+  `fixTSession` is now also taken from `default.yaml`.
 - **A reload takes a placeholder's new value.** The file session settings store refused the reload once the environment variable
   or property behind a placeholder had changed.
 - **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read

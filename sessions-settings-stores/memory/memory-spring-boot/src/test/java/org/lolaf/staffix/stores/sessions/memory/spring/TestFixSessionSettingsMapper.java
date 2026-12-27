@@ -75,8 +75,8 @@ class TestFixSessionSettingsMapper {
     @Test
     void mapsNonStopDaysWithTheirOwnResetTimes() {
         FixSessionSettingsProps.ScheduleProps schedule = new FixSessionSettingsProps.ScheduleProps();
-        schedule.getNonStopSchedules().add(nonStopProps(DayOfWeek.MONDAY, "17:00", true));
-        schedule.getNonStopSchedules().add(nonStopProps(DayOfWeek.TUESDAY, "18:30", false));
+        schedule.setNonStopSchedules(List.of(nonStopProps(DayOfWeek.MONDAY, "17:00", true),
+                nonStopProps(DayOfWeek.TUESDAY, "18:30", false)));
 
         FixSessionSettings.SessionScheduleSettings mapped = mapSchedule(schedule);
 
@@ -104,7 +104,7 @@ class TestFixSessionSettingsMapper {
         entry.setEndTime("18:00");
 
         FixSessionSettingsProps.ScheduleProps schedule = new FixSessionSettingsProps.ScheduleProps();
-        schedule.getSessionSchedules().add(entry);
+        schedule.setSessionSchedules(List.of(entry));
 
         FixSessionSettings.SessionScheduleSettings mapped = mapSchedule(schedule);
 

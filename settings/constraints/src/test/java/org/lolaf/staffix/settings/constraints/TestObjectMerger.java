@@ -22,6 +22,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -128,6 +130,18 @@ class TestObjectMerger {
         assertEquals("Custom City", target.getAddress().getCity());
         assertEquals("john@custom.com", target.getContactInfo().getEmail());
         assertFalse(target.getActive());
+    }
+
+    @Test
+    @DisplayName("Should keep a list that is set, even empty, and take one that is not")
+    void testLists() {
+        Lists target = new Lists(List.of("own"), List.of(), null);
+
+        ObjectMerger.merge(new Lists(List.of("default"), List.of("default"), List.of("default")), target);
+
+        assertEquals(List.of("own"), target.getSet());
+        assertEquals(List.of(), target.getEmpty());
+        assertEquals(List.of("default"), target.getUnset());
     }
 
     @Test
@@ -268,6 +282,14 @@ class TestObjectMerger {
         private Address address;
         private ContactInfo contactInfo;
         private Boolean active;
+    }
+
+    @Data
+    @AllArgsConstructor
+    static class Lists {
+        private List<String> set;
+        private List<String> empty;
+        private List<String> unset;
     }
 
     @Data
