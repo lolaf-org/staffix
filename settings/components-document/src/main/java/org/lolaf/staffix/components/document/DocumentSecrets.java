@@ -83,8 +83,7 @@ final class DocumentSecrets {
 
     private void visitComponent(JsonNode document, JsonNode stored, @Nullable String kind, String path, SecretVisitor visitor) {
         Class<?> settingsClass = types.find(document.path(ComponentDocuments.TYPE).asText(), kind);
-        boolean sameComponent = stored.path(ComponentDocuments.TYPE).equals(document.path(ComponentDocuments.TYPE));
-        visitSettings(document, sameComponent ? stored : MissingNode.getInstance(), settingsClass, path, visitor);
+        visitSettings(document, types.isSameComponent(document, stored) ? stored : MissingNode.getInstance(), settingsClass, path, visitor);
     }
 
     private void visitSettings(JsonNode document, JsonNode stored, Class<?> settingsClass, String path, SecretVisitor visitor) {

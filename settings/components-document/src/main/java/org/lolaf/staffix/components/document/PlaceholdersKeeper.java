@@ -68,9 +68,9 @@ final class PlaceholdersKeeper {
     /**
      * A setting of the same name is another setting there, as it is for the secrets of {@link DocumentSecrets}.
      */
-    private static boolean isInAComponentOfAnotherType(JsonPointer place, JsonNode current, JsonNode written) {
+    private boolean isInAComponentOfAnotherType(JsonPointer place, JsonNode current, JsonNode written) {
         for (JsonPointer parent = place.head(); parent != null; parent = parent.head()) {
-            if (!current.at(parent).path(ComponentDocuments.TYPE).equals(written.at(parent).path(ComponentDocuments.TYPE))) {
+            if (!types.isSameComponent(current.at(parent), written.at(parent))) {
                 return true;
             }
         }

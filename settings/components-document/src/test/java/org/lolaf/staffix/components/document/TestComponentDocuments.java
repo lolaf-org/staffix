@@ -402,6 +402,29 @@ class TestComponentDocuments {
     }
 
     @Test
+    void aSecretIsRestoredHoweverTheTypeIsWritten() {
+        String settings = "\notlpEndpointUrl: http://a\nheaders: { Authorization: ";
+        JsonNode stored = document("type: " + OtelTracingSettings.class.getName() + settings + "abc }");
+
+        assertThat(documents.restoreSecrets(document("type: OtelTracingSettings" + settings + "'******' }"), stored, "doc"))
+                .isEqualTo(document("type: OtelTracingSettings" + settings + "abc }"));
+    }
+
+    @Test
+    void aPlaceholderSentBackKeepsItsValueHoweverTheTypeIsWritten() {
+        String entries = "\nmaxEntriesInMemory: '${sysprop:" + PROPERTY + "}'";
+        JsonNode simple = document("type: MemoryMessageStoreSettings" + entries);
+        JsonNode full = document("type: " + MemoryMessageStoreSettings.class.getName() + entries);
+        System.setProperty(PROPERTY, "42");
+        InstanceProvider<?> running = documents.toSettings(simple, "doc");
+        System.setProperty(PROPERTY, "77");
+
+        assertThat(documents.toSettings(full, full, running, "doc")).extracting("maxEntriesInMemory").isEqualTo(42);
+        assertThat(documents.toSettings(simple, full, running, "doc")).extracting("maxEntriesInMemory").isEqualTo(42);
+        assertThat(documents.toSettings(full, simple, running, "doc")).extracting("maxEntriesInMemory").isEqualTo(42);
+    }
+
+    @Test
     void aMaskWithNothingStoredIsRefused() {
         JsonNode stored = document("type: OtelTracingSettings\notlpEndpointUrl: http://a\nheaders: { Authorization: abc }");
         JsonNode otherHeader = document("type: OtelTracingSettings\notlpEndpointUrl: http://a\nheaders: { Other: '******' }");

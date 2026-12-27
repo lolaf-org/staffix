@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.components.document;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
@@ -86,6 +87,16 @@ final class ComponentTypes {
 
     private static boolean isNamed(Class<?> settings, String type) {
         return settings.getSimpleName().equals(type) || settings.getName().equals(type);
+    }
+
+    /**
+     * @return whether two documents are of the same component, one of which may name it by its full name
+     */
+    boolean isSameComponent(JsonNode document, JsonNode other) {
+        JsonNode type = document.path(ComponentDocuments.TYPE);
+        JsonNode otherType = other.path(ComponentDocuments.TYPE);
+        return type.equals(otherType) || settingsClasses.stream()
+                .anyMatch(settings -> isNamed(settings, type.asText()) && isNamed(settings, otherType.asText()));
     }
 
     /**
