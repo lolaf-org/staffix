@@ -215,6 +215,10 @@ could mean.
 - **Changing a session's id in its file or table row, then reloading, no longer deletes the file or row.** The session ran on its
   new id until the engine restarted, then was gone. The old session is now also stopped before the new one starts. See
   [Reloading settings](docs/runtime-administration.md#reloading-settings).
+- **Spring Boot: a session removed at runtime no longer comes back at the next start, with Actuator or a
+  `FixSessionSettingsPostProcessor` bean.** Its file or table row was kept. A reload also rewrote the files of the sessions edited or
+  added, and failed on a table row that was edited; it now leaves both as they are. A session added at runtime is saved without what
+  the post processors add to it.
 - **A reload takes a placeholder's new value.** The file session settings store refused the reload once the environment variable
   or property behind a placeholder had changed.
 - **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read

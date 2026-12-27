@@ -261,4 +261,10 @@ wired separately. `staffix-spring-boot-spi` defines the contribution points:
 
 That last one is the escape hatch: if a setting has no property yet, or you need to derive one at startup, a post
 processor lets you reach every session's settings in Java without giving up properties for everything else.
+
+What a post processor adds is not written to the session settings store, with one exception: a session changed through the
+[admin API](runtime-administration.md) is saved as it runs, additions included. The Actuator module is a post processor
+too: it adds its monitoring plugin to each session, so a session changed this way names that plugin in its file or row, and
+no longer loads once the module is removed from the application.
+
 [Writing your own components](writing-components.md#in-spring-boot) shows a contributor end to end.
