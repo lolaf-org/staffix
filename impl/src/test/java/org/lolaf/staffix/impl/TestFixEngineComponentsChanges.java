@@ -46,6 +46,7 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
@@ -54,6 +55,7 @@ import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
@@ -588,6 +590,29 @@ class TestFixEngineComponentsChanges {
         }).build();
     }
 
+    @Test
+    void aStoreThatDeniesStoringInTheSamePlaceReplacesTheOneOfSessionsOnlyWhenTheLossIsAccepted() {
+        FixMessagesStore old = mockStoreOn("disk 1");
+        FixMessagesStore replacement = mockStoreOn("disk 1");
+        when(replacement.isSameStorageAs(old)).thenReturn(false, true);
+        adminApi.addComponent(CHANGES, definition(new StoreSettings(old)));
+        sessions.add(session("alpha").toBuilder().fixMessageStoreInstanceId("second").build());
+
+        assertThatThrownBy(() -> adminApi.replaceComponent(definition(new StoreSettings(replacement)), false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("may lose the stored messages");
+
+        adminApi.replaceComponent(definition(new StoreSettings(replacement)), false, false);
+    }
+
+    private static FixMessagesStore mockStoreOn(String storageIdentity) {
+        FixMessagesStore.FixSessionMessagesStore sessionStore = mock(FixMessagesStore.FixSessionMessagesStore.class);
+        when(sessionStore.getStorageIdentity()).thenReturn(Optional.of(storageIdentity));
+        FixMessagesStore store = mock(FixMessagesStore.class);
+        when(store.getInstanceId()).thenReturn("second");
+        when(store.getStore(any(), any())).thenReturn(sessionStore);
+        return store;
+    }
+
     /**
      * @param release lets the component start
      * @return the change, under way until then
@@ -677,6 +702,23 @@ class TestFixEngineComponentsChanges {
         @Override
         public FixSessionsMonitoringManager instance(ObjectRegistry objects) {
             return mock(FixSessionsMonitoringManager.class);
+        }
+    }
+
+    @Value
+    private static class StoreSettings implements FixMessagesStoreSettings {
+
+        FixMessagesStore store;
+        ObjectRef<StoredMessageFilter> messageFilter = null;
+
+        @Override
+        public String getInstanceId() {
+            return store.getInstanceId();
+        }
+
+        @Override
+        public FixMessagesStore instance(ObjectRegistry objects) {
+            return store;
         }
     }
 

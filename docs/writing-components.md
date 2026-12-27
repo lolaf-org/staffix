@@ -130,6 +130,7 @@ Optional methods, all with defaults:
 | `getShortName` | the class name does not tell what the store is: a short name for the logs and alerts, such as `JDBC` |
 | `getUnderlyingStorageResourceDescription` | to name the resource in alerts and logs |
 | `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage; or [replaced](#changing-it-while-the-engine-runs) without losing messages |
+| `isSameStorageAs`, on the store as a whole | that identity can be set by hand, and may then hide that a replacement stores elsewhere |
 | `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
 | `onSessionMeters` | the store records meters of its own |
 

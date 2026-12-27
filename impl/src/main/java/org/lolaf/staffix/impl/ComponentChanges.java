@@ -270,7 +270,7 @@ final class ComponentChanges {
 
     private static boolean isSameStorage(FixMessagesStore old, FixMessagesStore replacement, FixSessionId anySession) {
         Optional<String> storage = storageOf(old, anySession);
-        return storage.isPresent() && storage.equals(storageOf(replacement, anySession));
+        return storage.isPresent() && storage.equals(storageOf(replacement, anySession)) && replacement.isSameStorageAs(old);
     }
 
     private static Optional<String> storageOf(FixMessagesStore store, FixSessionId fixSessionId) {

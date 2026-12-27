@@ -74,6 +74,18 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
                 sid -> new JdbcFixSessionMessagesStore(settings, dataSource, messageFilter, fixSessionId, scheduledExecutorService, storageIdentity));
     }
 
+    /**
+     * A storage identity set by hand stays the same when the data source or the table prefix changes.
+     */
+    @Override
+    public boolean isSameStorageAs(FixMessagesStore replaced) {
+        if (settings.getStorageIdentity() == null) {
+            return true;
+        }
+        JdbcMessagesStore other = (JdbcMessagesStore) replaced;
+        return dataSource == other.dataSource && settings.getTablePrefix().equals(other.settings.getTablePrefix());
+    }
+
     @Override
     protected void startMe() throws StartStopException {
         log.info("Starting JDBC messages store with instance id: {}", settings.getInstanceId());
