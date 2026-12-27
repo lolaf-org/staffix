@@ -223,6 +223,8 @@ could mean.
   connection without an answer.
 - **`session.logon.status` is right after a metrics plugin is stopped and started on the same registry.** It stayed at logged out by
   operator for each session, logged on or not.
+- **A session behind the async wrapper keeps its metrics when it is rebuilt**, after a change to its settings for instance. When
+  the wrapper was late, the rebuilt session could run without any.
 - **A tracing or metrics plugin that fails to start leaves nothing running.** Its exporter or registry stayed open, and the
   tracing one could then say it was started.
 - **A session naming a plugin that is missing is told so.** The error was "Duplicate key" when two plugins of the engine had the

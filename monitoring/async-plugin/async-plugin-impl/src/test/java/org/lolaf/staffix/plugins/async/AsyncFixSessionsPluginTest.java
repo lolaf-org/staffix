@@ -40,11 +40,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -163,6 +165,44 @@ class AsyncFixSessionsPluginTest {
                 .first().isEqualTo("started");
     }
 
+    @Test
+    void theWrappedPluginLearnsThatASessionIsDestroyedBeforeItsNextOneIsCreated() {
+        delegate.slowCallbacks = true;
+        async.start();
+        FixSessionPlugin<PluginContext, Object> sessionPlugin = sessionCreated(SESSION).orElseThrow();
+        for (int i = 0; i < BUFFERED_LOGONS; i++) {
+            sessionPlugin.onLogon();
+        }
+
+        sessionPlugin.onSessionDestroyed("acceptor", SESSION);
+
+        assertThat(delegate.events).endsWith("onSessionDestroyed");
+    }
+
+    @Test
+    void aStuckWrappedPluginDoesNotHoldASessionsDestructionForEver() {
+        CountDownLatch stuck = new CountDownLatch(1);
+        delegate.beforeLogon = () -> awaitUninterruptibly(stuck);
+        async.start();
+        FixSessionPlugin<PluginContext, Object> sessionPlugin = sessionCreated(SESSION).orElseThrow();
+        sessionPlugin.onLogon();
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> sessionPlugin.onSessionDestroyed("acceptor", SESSION));
+            assertThat(delegate.events).doesNotContain("onSessionDestroyed");
+        } finally {
+            stuck.countDown();
+        }
+        await().atMost(Duration.ofSeconds(5)).until(() -> delegate.events.contains("onSessionDestroyed"));
+    }
+
+    private static void awaitUninterruptibly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private Optional<FixSessionPlugin<PluginContext, Object>> sessionCreated(FixSessionId sessionId) {
         FixSession session = mock(FixSession.class);
         when(session.getFixSessionId()).thenReturn(sessionId);
@@ -196,11 +236,13 @@ class AsyncFixSessionsPluginTest {
         private final ConcurrentLinkedQueue<String> events;
         private final ConcurrentLinkedQueue<Thread> callbackThreads;
         private volatile boolean slowCallbacks;
+        private volatile Runnable beforeLogon;
 
         RecordingSessionsPlugin() {
             this.events = new ConcurrentLinkedQueue<>();
             this.callbackThreads = new ConcurrentLinkedQueue<>();
             this.slowCallbacks = false;
+            this.beforeLogon = () -> { };
         }
 
         @Override
@@ -251,6 +293,7 @@ class AsyncFixSessionsPluginTest {
 
         @Override
         public void onLogon() {
+            plugin.beforeLogon.run();
             if (plugin.slowCallbacks) {
                 LockSupport.parkNanos(Duration.ofMillis(1).toNanos());
             }

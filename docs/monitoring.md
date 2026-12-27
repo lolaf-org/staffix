@@ -383,7 +383,8 @@ with the replayed callback, so the timers read the same wrapped or not.
 **When the queue is full.** With `DROP`, the callback is discarded rather than slow the session down (**metrics are
 not worth latency**), and a warning names the delegate and the count dropped, at most every five seconds. Dashboards
 can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite choice, applying the
-producer idle strategy while it waits for a slot. A session's destruction is never dropped, whatever the policy.
+producer idle strategy while it waits for a slot. A session's destruction is never dropped, whatever the policy, and
+the session waits for the delegate to have seen it, up to a second.
 
 **The work moves, it does not shrink.** The session pays for the append to the queue, whatever the delegate does, and
 the consumer thread for the rest, plus its own waking and waiting: see [What it costs](#what-it-costs).
