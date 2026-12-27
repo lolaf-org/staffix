@@ -18,8 +18,8 @@ package org.lolaf.staffix.monitoring.micrometer;
 import io.micrometer.core.instrument.MeterRegistry;
 
 /**
- * Acts on the registry the metrics are published to as the monitoring starts or stops, such as
- * {@code MeterRegistry::close}.
+ * Acts on the registry the metrics are published to as the monitoring starts or stops, such as to bind the metrics of the JVM
+ * to it.
  */
 @FunctionalInterface
 public interface MeterRegistryConsumer {

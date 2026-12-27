@@ -137,6 +137,9 @@ could mean.
   called back, right even when the async wrapper replays the callback later. **Breaking**: add it to your plugins that
   override these callbacks. A method without `@Override` still compiles with the old arguments, but is never called
   again. See [The callbacks](docs/session-plugins.md#the-callbacks).
+- **Close your `MeterRegistry` yourself, once the engine has stopped.** Do not pass `MeterRegistry::close` as
+  `stoppingMeterRegistryConsumer` any more: a metrics component can now be replaced while the engine runs, and the new one
+  publishes to the same registry. See [Monitoring](docs/monitoring.md).
 - **Session metrics cost less on the session's thread.** The clock is no longer read for a latency timer that is off,
   as the decoding and encoding ones are by default, and the async wrapper no longer queues anything for it.
 - **A received message that completes a resend or is rejected is logged before what it triggers.** It was logged after

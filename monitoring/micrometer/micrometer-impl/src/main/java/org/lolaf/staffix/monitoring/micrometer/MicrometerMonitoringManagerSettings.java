@@ -55,7 +55,8 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
     /**
-     * Called with the registry as the engine stops, for a backend that needs a final push before shutdown.
+     * Called with the registry as the monitoring stops, for a backend that needs a final push. Must leave the registry open:
+     * when the component is replaced while the engine runs, its replacement goes on publishing to it.
      */
     private final @Nullable ObjectRef<MeterRegistryConsumer> stoppingMeterRegistryConsumer;
     /**
@@ -122,8 +123,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     private final TimerSettings rttTimerSettings = DEFAULT_RTT_TIMER_SETTINGS;
     /**
      * The registry to publish to. Required by the Micrometer manager; the OTLP one builds its own. Never closed by
-     * staffix: name {@code MeterRegistry::close} as {@link #stoppingMeterRegistryConsumer} to close it at stop, where its
-     * final publish still reports the sessions just destroyed.
+     * staffix: close it once the engine has stopped.
      */
     private final @Nullable ObjectRef<MeterRegistry> meterRegistry;
 

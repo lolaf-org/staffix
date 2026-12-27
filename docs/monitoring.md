@@ -107,8 +107,8 @@ FixEngineBuilder.builder()
 ```
 
 `meterRegistry` is required, and [names a registry you register on the engine](getting-started.md#objects-of-your-application). Staffix never closes that
-registry, since it may be shared with the rest of the application; register `MeterRegistry::close` and name it with
-`stoppingMeterRegistryConsumer` if it should close at stop. Under Spring Boot, `staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
+registry, since it may be shared with the rest of the application: close it yourself once the engine has stopped, not from
+`stoppingMeterRegistryConsumer`, as a component that replaces this one while the engine runs goes on publishing to it. Under Spring Boot, `staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
 `staffix.monitoring.meter-registry-bean` names, so the FIX meters appear wherever Actuator already exposes the rest.
 
 `startedMeterRegistryConsumer` names a `MeterRegistryConsumer` that gets the registry once it is up, with either manager.
@@ -135,25 +135,22 @@ It is one more registry to name with `meterRegistry`:
 
 ```java
 ObjectRef<MeterRegistry> meters = ObjectRef.of("meters", MeterRegistry.class);
-ObjectRef<MeterRegistryConsumer> closeMeters = ObjectRef.of("close-meters", MeterRegistryConsumer.class);
 MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builder()
         .applicationName("my-service")
         .build());
 
 FixEngineBuilder.builder()
         .registerObject(meters, registry)
-        .registerObject(closeMeters, MeterRegistry::close)
         .componentsStore(MemoryComponentsStoreSettings.builder()
                 .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
                         .instanceId("metrics")
                         .meterRegistry(meters)
-                        .stoppingMeterRegistryConsumer(closeMeters)
                         .build())
                 .build())
         // …
 ```
 
-Add `org.lolaf.micrometros:micrometros-registry` to the application, and run the consumer as its
+Close the registry once the engine has stopped. Add `org.lolaf.micrometros:micrometros-registry` to the application, and run the consumer as its
 [getting started guide](https://github.com/lolaf-org/micrometros/blob/main/docs/getting-started.md) describes. Every
 meter in this guide is exported.
 

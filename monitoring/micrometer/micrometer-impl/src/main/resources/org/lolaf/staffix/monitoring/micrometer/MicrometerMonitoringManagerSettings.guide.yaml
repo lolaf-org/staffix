@@ -12,6 +12,6 @@ production:
     Alert on the session.logon.status gauge: 0 is logged out inside session time.
 behaviour:
   - >-
-    The manager never closes the registry it is given: in plain Java, close it after the engine stops, or
-    register MeterRegistry::close and name it with stoppingMeterRegistryConsumer for a last publish that still reports the sessions just
-    destroyed; with Spring Boot, the context closes the bean.
+    The manager never closes the registry it is given: in plain Java, close it after the engine stops, not from
+    stoppingMeterRegistryConsumer, as a component replacing this one goes on publishing to it; with Spring Boot, the context
+    closes the bean.
