@@ -708,6 +708,9 @@ paths:
   /v1/session-settings-stores/{storeId}/sessions:
     post:
       summary: Adds a session to a session settings store, which starts it
+      description: >
+        A session lacking an application setting its application declares is refused with 400. Nothing is kept of one that
+        cannot start.
       operationId: addSession
       parameters:
         - name: storeId
@@ -846,7 +849,9 @@ paths:
           $ref: '#/components/responses/Conflict'
     delete:
       summary: Removes the session from the store holding it, which stops it
-      description: A live session is logged out and disconnected.
+      description: >
+        A live session is logged out and disconnected. Refused with 409 on a node that does not lead, when its store is
+        replicated from the leader.
       operationId: removeSession
       parameters:
         - $ref: '#/components/parameters/group'
@@ -862,6 +867,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sessions/{group}/{name}/application-settings:
     get:
       summary: The application settings the session's application declares
@@ -921,6 +928,7 @@ paths:
   /v1/sessions/{group}/{name}/reset:
     post:
       summary: Resets the session's sequence numbers
+      description: Refused with 409 when the mode does not apply to the session as it is.
       operationId: reset
       parameters:
         - $ref: '#/components/parameters/group'
@@ -1908,6 +1916,11 @@ components:
         mode:
           type: string
           enum: [LOGOUT_LOGON_RESET_NUM_FLAG, RESET_SEQUENCE, RESET_SEQUENCE_IN_SESSION]
+          description: >
+            LOGOUT_LOGON_RESET_NUM_FLAG logs an initiator's session out and back on with ResetSeqNumFlag(141)=Y, or resets
+            a session already logged out on its next Logon; refused on an acceptor's. RESET_SEQUENCE_IN_SESSION resets both
+            sides over the live connection; refused when the session is not logged in. RESET_SEQUENCE only resets this side,
+            without telling the peer.
     SeqNumsRequest:
       type: object
       description: Either may be left out.
@@ -1924,9 +1937,9 @@ components:
       properties:
         outcome:
           type: string
-          enum: [TRANSFERRED, NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND, NOT_HANDED_OVER, NOT_TRANSFERRED]
-          description: TRANSFERRED, this node now follows; NO_FOLLOWER_IN_SYNC and FOLLOWER_STORE_BEHIND, nothing was changed; NOT_HANDED_OVER
-            and NOT_TRANSFERRED, this node leads its sessions again.
+          enum: [TRANSFERRED, NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND, ELECTION_REFUSES_SUCCESSOR, NOT_HANDED_OVER, NOT_TRANSFERRED]
+          description: TRANSFERRED, this node now follows; NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND and ELECTION_REFUSES_SUCCESSOR,
+            nothing was changed; NOT_HANDED_OVER and NOT_TRANSFERRED, this node leads its sessions again.
     ElectableRequest:
       type: object
       required: [electable]

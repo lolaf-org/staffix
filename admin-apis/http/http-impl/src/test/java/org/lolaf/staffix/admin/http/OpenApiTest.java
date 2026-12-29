@@ -19,8 +19,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.api.alerting.AlertLevel;
+import org.lolaf.staffix.api.ha.HaStatus;
+import org.lolaf.staffix.api.ha.LeaderElection;
+import org.lolaf.staffix.api.ha.SwitchoverOutcome;
+import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
+import org.lolaf.staffix.api.session.FixSession;
+import org.lolaf.staffix.api.session.FixSessionDesiredState;
+import org.lolaf.staffix.api.session.FixSessionStatus;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -29,10 +40,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -80,6 +94,28 @@ class OpenApiTest {
             references.add(node.get("$ref").asText());
         }
         node.forEach(child -> collectReferences(child, references));
+    }
+
+    private static Stream<Arguments> documentedEnums() {
+        return Stream.of(
+                Arguments.of("SessionDescription/properties/type", FixSession.FixSessionType.values()),
+                Arguments.of("SessionStatus/properties/desiredState", FixSessionDesiredState.values()),
+                Arguments.of("SessionStatus/properties/status", FixSessionStatus.values()),
+                Arguments.of("Meter/properties/type", FixMeterDescriptor.Type.values()),
+                Arguments.of("AlertLevel", AlertLevel.values()),
+                Arguments.of("HaNodeStatus/properties/role", LeaderElection.Role.values()),
+                Arguments.of("HaSessionSettingsDifference/properties/kind", HaStatus.SessionSettingsDifference.Kind.values()),
+                Arguments.of("ResetRequest/properties/mode", AdminApi.ResetFixSessionMode.values()),
+                Arguments.of("SwitchoverResult/properties/outcome", SwitchoverOutcome.values()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("documentedEnums")
+    void theDocumentGivesEveryValueOfAnEnum(String schema, Enum<?>[] values) throws Exception {
+        List<String> documented = new ArrayList<>();
+        openApi().at("/components/schemas/" + schema + "/enum").forEach(value -> documented.add(value.asText()));
+
+        assertThat(documented).containsExactlyInAnyOrderElementsOf(Arrays.stream(values).map(Enum::name).collect(Collectors.toList()));
     }
 
     @Test
