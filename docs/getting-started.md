@@ -214,8 +214,11 @@ FixEngineBuilder.builder()
         // …
 ```
 
-The engine is not built when a name is missing or gives an object of another type: the error lists every one. It never
-closes the objects it is given.
+The engine is not built when a name is missing or gives an object of another type: the error lists every one. A name is
+unique among all the objects of the engine, whatever their type. The engine never closes the objects it is given.
+
+This is for message stores, message loggers, messages pipelines, alerts publishers, session plugins and session settings
+stores. Application factories, high availability and the admin API take the objects themselves.
 
 Two more things can be said when registering an object, both optional:
 
@@ -231,7 +234,9 @@ ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class)
   engine is built and when a component is [changed at runtime](runtime-administration.md). It keeps the database of one
   store from being given to another. Without it, any component's settings may name the object.
 
-In [Spring Boot](spring-boot.md#beans-named-by-components), the names are those of your beans.
+In [Spring Boot](spring-boot.md#beans-named-by-components), the names are those of your beans. With another dependency
+injection framework, implement `ObjectRegistry` over its container and pass it to `FixEngineBuilder.objectRegistry`: the
+engine asks it for the names that `registerObject` was not given.
 
 ### The application
 
