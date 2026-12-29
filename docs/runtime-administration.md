@@ -128,7 +128,7 @@ has every request and response body.
 | `GET sessions` | the running sessions: their configs (an initiator's main one, then its backups, with their addresses), identities, dictionaries, logger, monitoring plugin and settings store. Its `ETag` changes only when the sessions or their settings do |
 | `GET status` | each session's `status` (`LOGGED_IN`, `LOGGED_OUT_BY_OPERATOR`, `LOGGED_OUT_OUTSIDE_SESSION_TIME`, `LOGGED_OUT_INSIDE_SESSION_TIME`), running config, sequence numbers, `pendingSettingsUpdate` and worst ongoing alert; the same for the engine's components with probes; `sessionsVersion` and `alertsVersion` say when to fetch `sessions` or `alerts` again |
 | `POST sessions/{session}/logon`, `logout` | logs the session on or out |
-| `POST sessions/{session}/reset` | `{"mode": "RESET_SEQUENCE"}` |
+| `POST sessions/{session}/reset` | `{"mode": "RESET_SEQUENCE"}`. `LOGOUT_LOGON_RESET_NUM_FLAG`, for an initiator, resets on the next Logon when the session is logged out, and `RESET_SEQUENCE_IN_SESSION` answers 409 then |
 | `PUT sessions/{session}/seqnums` | `{"incoming": 1, "outgoing": 1}`, either left out to keep it |
 | `POST sessions/{session}/messages` | `{"messages": ["35=B|148=hello|"], "separator": "|", "possDup": false}`: sent in order, stopping at the first refused |
 | `POST sessions/{session}/activate` | `{"config": "main-dr"}`: switches an initiator session to one of its configs |

@@ -207,6 +207,13 @@ could mean.
 
 ### Fixed
 
+- **Resetting the sequence numbers of a session that is logged out.** `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing then, without an
+  error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
+  the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an
+  acceptor's, are now refused with the reason, a 409 over HTTP.
+- **Messages no longer wait after a refused logon.** When the peer refused a logon while its messages were ahead of what the
+  session expected, the application's messages could be held back after the next successful logon, until the resend
+  timeout (30 seconds by default).
 - **Spring Boot: a session's own settings win over the `defaults` of its memory store.** The defaults replaced what the session
   set, and declaring any turned off its `advertise-...-on-logon` options. Groups such as `validation` are now merged property
   by property, and `defaults.fix-session-id.group` is no longer ignored. See [The memory

@@ -889,8 +889,12 @@ public class FixSessionImpl implements FixSession {
         return adminOperations.getOutgoingSeqNum();
     }
 
+    /**
+     * Run on the session's own thread, and returns once done, so that a refusal reaches the caller.
+     */
+    @ExternalThread
     public void adminResetSequence(AdminApi.ResetFixSessionMode resetFixSessionMode) {
-        adminOperations.resetSequence(resetFixSessionMode);
+        runOnSessionOwnerThreadAndWait(() -> adminOperations.resetSequence(resetFixSessionMode), "reset its sequence numbers");
     }
 
 }

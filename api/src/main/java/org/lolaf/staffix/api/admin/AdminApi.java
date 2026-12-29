@@ -78,6 +78,7 @@ public interface AdminApi extends InstanceIdSupplier {
      * @param fixSessionId        the session to reset
      * @param resetFixSessionMode how the session should be reset (see {@link ResetFixSessionMode})
      * @throws IllegalArgumentException if no initiator or acceptor manages the given session
+     * @throws IllegalStateException    if the session cannot be reset this way: see each mode
      */
     void resetSession(FixSessionId fixSessionId, ResetFixSessionMode resetFixSessionMode);
 
@@ -522,8 +523,9 @@ public interface AdminApi extends InstanceIdSupplier {
          * <p>
          * The connection is dropped and rebuilt, so the session is unusable in between and any message handed over
          * meanwhile is refused. The reset itself rides on the Logon that re-establishes the session, which is to say
-         * it takes effect once the transport has reconnected rather than when the call returns.
-         * Only an initiator session can drive it, being the end that sends a Logon of its own;
+         * it takes effect once the transport has reconnected rather than when the call returns. A session already
+         * logged out resets on its next Logon, which is the way out when the peer refuses its sequence numbers.
+         * Refused on an acceptor session, which sends no Logon of its own;
          * {@link #RESET_SEQUENCE_IN_SESSION} is the equivalent that keeps the connection and works from either end.
          */
         LOGOUT_LOGON_RESET_NUM_FLAG,
@@ -541,7 +543,8 @@ public interface AdminApi extends InstanceIdSupplier {
         /**
          * Resets the session over the connection it is already running on, section 4.4.2 - "the FIX session may be
          * reset to NextNumIn=1 and NextNumOut=1 over an active FIX session", provided for continuously operating
-         * markets that need to restart the numbering periodically without ever dropping the connection.
+         * markets that need to restart the numbering periodically without ever dropping the connection. Refused when
+         * the session is not logged in.
          * <p>
          * The exchange, all of it while the session stays logged on:
          * <ol>

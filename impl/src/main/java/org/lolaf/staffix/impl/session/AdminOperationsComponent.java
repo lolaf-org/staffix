@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.pipeline.IncomingMessagesPipeline;
 import org.lolaf.staffix.api.pipeline.SessionPipeline;
+import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.time.Clock;
@@ -116,12 +117,9 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
         sessionPipeline.storeNextOutgoingSeqNum(seqNum);
     }
 
-    @ExternalThread
     void resetSequence(AdminApi.ResetFixSessionMode resetFixSessionMode) {
-        fixSession.runOnSessionOwnerThread(() -> {
-            fixSession.logEvent("Admin API reset sequence: %s", resetFixSessionMode);
-            applyResetSequence(resetFixSessionMode);
-        }, fixSession.currentIOSession());
+        fixSession.logEvent("Admin API reset sequence: %s", resetFixSessionMode);
+        applyResetSequence(resetFixSessionMode);
     }
 
     /**
@@ -166,9 +164,15 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
                 fixSession.resetSequence("Admin API reset sequence");
                 break;
             case LOGOUT_LOGON_RESET_NUM_FLAG:
+                if (fixSessionSettings.getFixSessionType() != FixSessionType.INITIATOR) {
+                    throw refused(resetFixSessionMode, "only an initiator sends the Logon carrying the reset");
+                }
                 cycleSessionWithSequenceReset();
                 break;
             case RESET_SEQUENCE_IN_SESSION:
+                if (!fixSessionStateComponent.isLoggedIn()) {
+                    throw refused(resetFixSessionMode, "it is not logged in");
+                }
                 fixSession.sendInSessionSequenceReset();
                 break;
             default:
@@ -178,12 +182,25 @@ class AdminOperationsComponent implements FixSessionLayerComponent {
 
     private void cycleSessionWithSequenceReset() {
         if (!fixSessionStateComponent.canSendLogoutRequest()) {
-            fixSession.logEvent("Ignoring admin reset sequence through logout and logon: the session is not logged in");
+            resetSequenceOnNextLogon();
             return;
         }
         fixSessionStateComponent.runOnceLoggedOutConnectionClosed(
                 fixSessionStateComponent::armSequenceResetOnNextLogon);
         logonLogout.sendLogoutRequest("Admin reset sequence", false);
+    }
+
+    private void resetSequenceOnNextLogon() {
+        fixSession.logEvent("The session is not logged in: its next logon resets the sequence");
+        fixSessionStateComponent.armSequenceResetOnNextLogon();
+        if (fixSessionStateComponent.isAwaitingLogonAnswer()) {
+            // that Logon went without the reset: answered, it would leave the reset to a much later one
+            fixSession.disconnect();
+        }
+    }
+
+    private IllegalStateException refused(AdminApi.ResetFixSessionMode mode, String reason) {
+        return new IllegalStateException("Cannot reset FIX session " + fixSessionId + " with " + mode + ": " + reason);
     }
 
     private void failIfStoreStopped(String operation) {

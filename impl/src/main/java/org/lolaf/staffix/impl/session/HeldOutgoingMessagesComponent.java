@@ -109,11 +109,11 @@ class HeldOutgoingMessagesComponent implements FixSessionLayerComponent {
     }
 
     /**
-     * A logout ends the holding as surely as a completed recovery does: the messages are sent while disconnected,
-     * which stores them, so they reach the peer on the next connection.
+     * The end of the connection ends the holding as surely as a completed recovery does: the messages are sent while
+     * disconnected, which stores them, so they reach the peer on the next connection.
      */
     @Override
-    public void onLoggedOutConnectionClosed(boolean cleanLogout) {
+    public void onDisconnected() {
         releaseAll();
     }
 

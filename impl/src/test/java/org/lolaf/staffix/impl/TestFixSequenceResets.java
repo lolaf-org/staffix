@@ -24,19 +24,25 @@ import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.session.FixSession;
+import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.fix44.fields.EmailThreadID;
+import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 import org.lolaf.staffix.tests.FixMessageFields;
+import org.lolaf.staffix.tests.RawFixSocketClient;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingLogger;
 import org.mockito.Mockito;
 
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.tests.FixMessageAssert.assertThatFixMessage;
 import static org.mockito.ArgumentMatchers.*;
@@ -317,6 +323,90 @@ class TestFixSequenceResets extends AbstractFixTests {
         verify(fixAcceptorApplication, never()).onPreLogout(any(FixSession.class), any(), eq(true));
 
         exchangeAMessageEachWay(4);
+    }
+
+    /**
+     * An initiator that lost its sequence numbers has its logons refused, so it is never logged in to be reset.
+     */
+    @Test
+    void testSequenceResetThroughLogoutAndLogonOfAnInitiatorWhoseLogonsAreRefused() {
+        logonClient();
+        exchangeAMessageEachWay(1);
+        fixInitiatorSession.logoutPermanently("loses its sequence numbers");
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        await().untilAsserted(() -> assertThat(fixAcceptorSession.isConnected()).isFalse());
+        getFixSessionImpl(ConnectorType.INITIATOR).adminResetSequence(AdminApi.ResetFixSessionMode.RESET_SEQUENCE);
+        // each refused Logon spends a number: far enough for the retries not to get there on their own
+        getFixSessionImpl(ConnectorType.ACCEPTOR).adminSetIncomingSeqNum(10_000);
+        initiatorLogger.clear();
+        fixInitiatorSession.logon();
+        await().untilAsserted(() -> assertThat(String.join("", initiatorLogger.getIncomingMessages())).contains("MsgSeqNum too low"));
+
+        getFixSessionImpl(ConnectorType.INITIATOR).adminResetSequence(AdminApi.ResetFixSessionMode.LOGOUT_LOGON_RESET_NUM_FLAG);
+
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isLoggedIn()).isTrue());
+        for (ConnectorType side : ConnectorType.values()) {
+            await().untilAsserted(() -> assertThat(getFixMessagesStore(side).getOutgoingSeqNum()).isEqualTo(2));
+            await().untilAsserted(() -> assertThat(getFixMessagesStore(side).getIncomingSeqNum()).isEqualTo(2));
+        }
+        exchangeAMessageEachWay(2);
+    }
+
+    /**
+     * The Logon(35=A) under way cannot carry the reset any more: left to be answered, it would keep the reset for a later logon.
+     */
+    @Test
+    void testSequenceResetThroughLogoutAndLogonWhileALogonIsNotAnsweredYet() throws Exception {
+        FixSessionId initiator = getInitiatorFixSessionSettings().build().getFixSessionId();
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort)) {
+            fixInitiator.start();
+            trapCreatedFixSession(ConnectorType.INITIATOR);
+            fixInitiatorSession.logon();
+            try (RawFixSocketClient.Session peer = acceptRaw(rawAcceptor, initiator)) {
+                peer.readMessageOfType(MessageTypes.Logon, Duration.ofSeconds(10));
+
+                getFixSessionImpl(ConnectorType.INITIATOR).adminResetSequence(AdminApi.ResetFixSessionMode.LOGOUT_LOGON_RESET_NUM_FLAG);
+
+                assertThat(peer.isClosedByPeer(Duration.ofSeconds(5))).isTrue();
+            }
+            initiatorLogger.clear();
+            try (RawFixSocketClient.Session peer = acceptRaw(rawAcceptor, initiator)) {
+                peer.readMessageOfType(MessageTypes.Logon, Duration.ofSeconds(10));
+            }
+            await().untilAsserted(() -> assertThat(initiatorLogger.getOutgoingMessages()).isNotEmpty());
+            assertThatFixMessage(initiatorLogger.getOutgoingMessages().get(0)).containsFieldWithValue(CoreFields.RESET_NUM_FLAG, "Y");
+        }
+    }
+
+    private static RawFixSocketClient.Session acceptRaw(ServerSocket rawAcceptor, FixSessionId initiator) throws IOException {
+        return RawFixSocketClient.wrap(rawAcceptor.accept(), initiator.getFixVersion(), initiator.getTargetCompID().getValue(),
+                initiator.getSenderCompID().getValue());
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void testSequenceResetOverActiveSessionRefusedWhenLoggedOut(ConnectorType connectorType) {
+        logonClient();
+        fixInitiatorSession.logoutPermanently("not logged in any more");
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isFalse());
+        await().untilAsserted(() -> assertThat(fixAcceptorSession.isConnected()).isFalse());
+        FixSessionImpl session = getFixSessionImpl(connectorType);
+
+        assertThatThrownBy(() -> session.adminResetSequence(AdminApi.ResetFixSessionMode.RESET_SEQUENCE_IN_SESSION))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not logged in");
+    }
+
+    @Test
+    void testSequenceResetThroughLogoutAndLogonRefusedOnAnAcceptor() {
+        logonClient();
+        FixSessionImpl acceptor = getFixSessionImpl(ConnectorType.ACCEPTOR);
+
+        assertThatThrownBy(() -> acceptor.adminResetSequence(AdminApi.ResetFixSessionMode.LOGOUT_LOGON_RESET_NUM_FLAG))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("initiator");
+
+        assertThat(fixAcceptorSession.isLoggedIn()).isTrue();
     }
 
     @ParameterizedTest
