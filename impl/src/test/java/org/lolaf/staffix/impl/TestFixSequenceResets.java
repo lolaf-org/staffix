@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.fields.CoreFields;
@@ -39,6 +40,10 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +54,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TestFixSequenceResets extends AbstractFixTests {
 
@@ -381,6 +387,41 @@ class TestFixSequenceResets extends AbstractFixTests {
     private static RawFixSocketClient.Session acceptRaw(ServerSocket rawAcceptor, FixSessionId initiator) throws IOException {
         return RawFixSocketClient.wrap(rawAcceptor.accept(), initiator.getFixVersion(), initiator.getTargetCompID().getValue(),
                 initiator.getSenderCompID().getValue());
+    }
+
+    /**
+     * Taking the refused Logon(35=A) for message 1 would have the session expect 2 next, and let in a peer it must not.
+     */
+    @Test
+    void testSequenceResetRefusedByAnAcceptorNotSupportingItLeavesItsSequenceNumbers() {
+        setupAcceptorSessionSettings(s -> s.resetSeqNumOnLogon(false).build());
+        logonThenDisconnectClient();
+
+        assertRefusedSequenceResetLeavesTheAcceptorIncomingSeqNum("Resetting the sequence number is not supported by this session");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void testSequenceResetOnALogonTheApplicationRefusesLeavesTheSequenceNumbers(boolean refusedLater) {
+        logonThenDisconnectClient();
+        Executor refusing = refusedLater ? CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS) : Runnable::run;
+        when(fixAcceptorApplication.validateLogon(any(), any(), any()))
+                .thenAnswer(invocation -> CompletableFuture.supplyAsync(() -> Optional.of("not today"), refusing));
+
+        assertRefusedSequenceResetLeavesTheAcceptorIncomingSeqNum("not today");
+    }
+
+    private void assertRefusedSequenceResetLeavesTheAcceptorIncomingSeqNum(String refusal) {
+        await().untilAsserted(() -> assertThat(fixAcceptorSession.isConnected()).isFalse());
+        getFixSessionImpl(ConnectorType.ACCEPTOR).adminSetIncomingSeqNum(100);
+        rejectedLogonEndsDialling();
+
+        getFixSessionImpl(ConnectorType.INITIATOR).adminResetSequence(AdminApi.ResetFixSessionMode.LOGOUT_LOGON_RESET_NUM_FLAG);
+        fixInitiatorSession.logon();
+
+        await().untilAsserted(() -> verify(fixAcceptorApplication).onPreLogout(any(FixSession.class), eq(refusal), eq(true)));
+        await().untilAsserted(() -> assertThat(fixAcceptorSession.isConnected()).isFalse());
+        assertThat(getFixMessagesStore(ConnectorType.ACCEPTOR).getIncomingSeqNum()).isEqualTo(100);
     }
 
     @ParameterizedTest
