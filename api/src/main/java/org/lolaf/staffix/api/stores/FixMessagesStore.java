@@ -46,6 +46,17 @@ public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessa
     FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes);
 
     /**
+     * Whether this store finds what the one it is to replace has stored. Asked only when both have the same
+     * {@link FixSessionMessagesStore#getStorageIdentity() storage identity}, which settles it unless that identity can be
+     * set by hand.
+     *
+     * @param replaced a store of the same type, on the same engine
+     */
+    default boolean isSameStorageAs(FixMessagesStore replaced) {
+        return true;
+    }
+
+    /**
      * A kind of write to a store, with the byte the high availability replicates it under.
      */
     @Getter

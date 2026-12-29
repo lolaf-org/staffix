@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.sessions.file;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocument;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,6 +31,10 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,7 +60,7 @@ class TestFileFixSessionsSettingsStore {
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(directory)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private FixSessionSettings session(String senderCompID, String targetCompID) {
@@ -146,6 +151,53 @@ class TestFileFixSessionsSettingsStore {
         assertThat(store.getSettings()).hasSize(1);
         assertThat(store.getSettings()).first()
                 .extracting(FixSessionSettings::getFixApplicationInstanceId).isEqualTo("fromDefault");
+    }
+
+    @Test
+    void aSessionKeepsItsTimeZoneOverTheOneOfDefaultYaml() throws IOException {
+        Files.writeString(tempDir.toPath().resolve("default.yaml"), "schemaVersion: 1\nsessionScheduleSettings:\n  timeZone: UTC\n");
+        Files.writeString(tempDir.toPath().resolve("session1.yaml"), "schemaVersion: 1\nfixSessionType: ACCEPTOR\nfixSessionId:\n  name: session1\n"
+                + "  fixVersion: FIX.4.4\n  senderCompID: SENDER\n  targetCompID: TARGET\nsessionScheduleSettings:\n  timeZone: Europe/Paris\n");
+
+        FileFixSessionsSettingsStore store = newStore(tempDir);
+        store.start();
+
+        assertThat(store.getSettings()).singleElement()
+                .extracting(settings -> settings.getSessionScheduleSettings().getTimeZone().getID()).isEqualTo("Europe/Paris");
+    }
+
+    /**
+     * A hard link sees a write in place, and keeps the content of a file that is replaced.
+     */
+    @Test
+    void aChangedSessionReplacesItsFileAtOnceAndKeepsItsPermissions() throws IOException {
+        FileFixSessionsSettingsStore store = newStore(tempDir);
+        FixSessionSettings settings = session("SENDER", "TARGET");
+        store.add(settings);
+        Path file = fileOf(settings);
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r-----"));
+        String before = Files.readString(file);
+        Path linked = Files.createLink(tempDir.toPath().resolve("linked"), file);
+
+        store.update(settings.toBuilder().logInOrOutResponseTimeout(Duration.ofSeconds(31)).build());
+
+        assertThat(file).content().contains("PT31S");
+        assertThat(linked).hasContent(before);
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-r-----");
+        assertThat(tempDir.list()).noneMatch(name -> name.endsWith(".tmp"));
+    }
+
+    @Test
+    void onlyItsOwnerReadsANewFile() throws IOException {
+        FixSessionSettings settings = session("SENDER", "TARGET");
+
+        newStore(tempDir).add(settings);
+
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(fileOf(settings)))).isEqualTo("rw-------");
+    }
+
+    private Path fileOf(FixSessionSettings settings) {
+        return tempDir.toPath().resolve(settings.getFixSessionId().forFileName(".yaml"));
     }
 
     @Test

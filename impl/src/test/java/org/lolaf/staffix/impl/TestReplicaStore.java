@@ -16,23 +16,67 @@
 package org.lolaf.staffix.impl;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.stores.FixMessagesStore.BatchingFixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.BatchingFixSessionMessagesStore.SentFixMessage;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class TestReplicaStore {
+
+    private final ComponentUsageTracker usageTracker;
+    private final Object component;
+    private final ComponentUsageTracker.Hold componentsHold;
+
+    TestReplicaStore() {
+        this.usageTracker = new ComponentUsageTracker();
+        this.component = new Object();
+        this.componentsHold = usageTracker.newHold("default.session", List.of(component));
+    }
+
+    @Test
+    void itUsesItsComponentsFromItsStartUntilItHasStopped() {
+        FixSessionMessagesStore store = mock(FixSessionMessagesStore.class);
+        FixSessionMessagesStore replica = ReplicaStore.of(store, componentsHold, () -> {
+        }, () -> {
+        });
+
+        replica.start();
+        assertThat(usageTracker.retire(component)).containsExactly("default.session");
+
+        when(store.stop(any())).thenThrow(new IllegalStateException("cannot stop"));
+        Deadline deadline = Deadline.unlimited();
+        assertThatThrownBy(() -> replica.stop(deadline)).hasMessage("cannot stop");
+        assertThat(usageTracker.retire(component)).isEmpty();
+    }
+
+    @Test
+    void itDoesNotStartOnAComponentRemovedSinceItWasOpened() {
+        FixSessionMessagesStore store = mock(FixSessionMessagesStore.class);
+        FixSessionMessagesStore replica = ReplicaStore.of(store, componentsHold, () -> {
+        }, () -> {
+        });
+        usageTracker.retire(component);
+
+        assertThatThrownBy(replica::start).isInstanceOf(IllegalStateException.class).hasMessageContaining("default.session");
+        verify(store, never()).start();
+    }
 
     @Test
     void aStoreThatBatchesKeepsBatchingThroughTheReplicaStore() {
         BatchingFixSessionMessagesStore store = mock(BatchingFixSessionMessagesStore.class);
         SentFixMessage[] messages = new SentFixMessage[2];
 
-        FixSessionMessagesStore replica = ReplicaStore.of(store, () -> {
+        FixSessionMessagesStore replica = ReplicaStore.of(store, componentsHold, () -> {
         }, () -> {
         });
         ((BatchingFixSessionMessagesStore) replica).storeSentFixMessages(messages, 1);
@@ -49,17 +93,17 @@ class TestReplicaStore {
         when(store.getPendingWrites()).thenReturn(7L);
         when(batching.getPendingWrites()).thenReturn(9L);
 
-        assertThat(ReplicaStore.of(store, () -> {
+        assertThat(ReplicaStore.of(store, componentsHold, () -> {
         }, () -> {
         }).getPendingWrites()).isEqualTo(7);
-        assertThat(ReplicaStore.of(batching, () -> {
+        assertThat(ReplicaStore.of(batching, componentsHold, () -> {
         }, () -> {
         }).getPendingWrites()).isEqualTo(9);
     }
 
     @Test
     void aStoreThatDoesNotBatchIsNotOfferedAsOneThatDoes() {
-        FixSessionMessagesStore replica = ReplicaStore.of(mock(FixSessionMessagesStore.class), () -> {
+        FixSessionMessagesStore replica = ReplicaStore.of(mock(FixSessionMessagesStore.class), componentsHold, () -> {
         }, () -> {
         });
 

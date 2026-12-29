@@ -23,6 +23,8 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.primos.ClusterConfig;
 import org.lolaf.primos.PrimosNode;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
@@ -59,6 +61,7 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      * How much sooner than any successor's election this node's leadership stops being valid: the time to drop the
      * sessions, plus clock drift. Less than the cluster's minimum election timeout, which bounds the lease.
      */
+    @PositiveOrZero
     @Builder.Default
     private final Duration fencingMargin = Duration.ofMillis(50);
 
@@ -82,5 +85,6 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      * Signs every datagram of the node staffix runs. Strongly recommended outside a trusted network: without it a
      * forged datagram can make a leader no majority elected.
      */
+    @Secret
     private final byte @Nullable [] clusterSecret;
 }

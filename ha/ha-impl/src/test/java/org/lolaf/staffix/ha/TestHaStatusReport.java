@@ -18,6 +18,7 @@ package org.lolaf.staffix.ha;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
@@ -146,7 +147,7 @@ class TestHaStatusReport extends HaPairFixture {
 
     @Test
     void thePairTakesItsNameFromTheSettingsAndElseFromTheElection() {
-        ReplicationFixEngineHa named = new ReplicationFixEngineHa(ReplicationHaSettings.builder().nodeId("a").pairName("gateway").build());
+        ReplicationFixEngineHa named = new ReplicationFixEngineHa(ReplicationHaSettings.builder().nodeId("a").pairName("gateway").build(), ObjectRegistry.empty());
         assertThat(named.getStatus().getPairName()).isEqualTo("gateway");
 
         startPairInSync();

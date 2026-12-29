@@ -19,6 +19,7 @@ the module of every namespace you use; a namespace whose module is missing is si
 | namespace | module |
 |---|---|
 | `staffix.sessions-settings-stores-memory`, `-file`, `-jdbc` | `staffix-sessions-settings-store-memory-spring-boot`, `-file-`, `-jdbc-` |
+| `staffix.components-store-file` | `staffix-components-store-file-spring-boot`, see [Components stores](components-stores.md#in-spring-boot) |
 | `staffix.messages-stores-memory`, `-file`, `-jdbc` | `staffix-messages-store-memory-spring-boot`, `-file-`, `-jdbc-` |
 | `staffix.messages-loggers-slf4j`, `-file`, `-otlp` | `staffix-messages-logger-slf4j-spring-boot`, `-file-`, `-otlp-` |
 | `staffix.messages-pipelines-async` | `staffix-messages-pipeline-async-spring-boot` |
@@ -127,6 +128,25 @@ This is the one place where the properties surface is narrower than the Java one
 `scheduler-bean` names a bean to use as the scheduler, so the engine's timers share your application's executor
 rather than creating their own.
 
+## Beans named by components
+
+The properties ending in `-bean` take the name of a bean, which is how a component gets an
+[object of your application](getting-started.md#objects-of-your-application). Two annotations, both optional, say more
+about it:
+
+```java
+@Bean
+@Description("Orders database, messages schema")
+@ForComponents(JdbcMessageStoreSettings.class)
+DataSource ordersDb() {
+    // …
+}
+```
+
+Spring's `@Description` tells an operator what the bean is. `@ForComponents` keeps it for the components of these settings
+classes, one or several, or of a whole kind with an interface such as `FixMessagesStoreSettings`: the engine refuses the
+settings of any other component that name it. Without it, any component's settings may.
+
 ## Monitoring and admin
 
 ```properties
@@ -231,12 +251,20 @@ wired separately. `staffix-spring-boot-spi` defines the contribution points:
 |-------------|-------------|
 | `FixMessagesStoreSettingsContributor` | a message store |
 | `FixMessagesLoggerSettingsContributor` | a message logger |
+| `MessagesPipelineSettingsContributor` | a messages pipeline |
 | `FixAlertsPublisherSettingsContributor` | an alerts publisher |
 | `FixSessionsSettingsStoreSettingsContributor` | a session settings store |
 | `FixSessionsPluginSettingsContributor` | a session plugin |
+| `ComponentsStoreSettingsContributor` | a components store |
 | `AdminApiExporterSettingsContributor` | an admin API exporter |
 | `FixSessionSettingsPostProcessor` | a last pass over every session's settings before they are used |
 
 That last one is the escape hatch: if a setting has no property yet, or you need to derive one at startup, a post
 processor lets you reach every session's settings in Java without giving up properties for everything else.
+
+What a post processor adds is not written to the session settings store, with one exception: a session changed through the
+[admin API](runtime-administration.md) is saved as it runs, additions included. The Actuator module is a post processor
+too: it adds its monitoring plugin to each session, so a session changed this way names that plugin in its file or row, and
+no longer loads once the module is removed from the application.
+
 [Writing your own components](writing-components.md#in-spring-boot) shows a contributor end to end.

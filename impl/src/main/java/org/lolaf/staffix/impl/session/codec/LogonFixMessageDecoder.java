@@ -102,9 +102,8 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
 
     @Override
     public boolean managesIncomingSequenceNumber() {
-        // set by countThisLogonAsFirstOfTheNewNumbering, the only thing that sets it: what comes next has been stored
-        // against the numbering this Logon(35=A) restarted, and deriving it from the message's own MsgSeqNum(34) -
-        // which belongs to the numbering that was just replaced - would undo that
+        // set for a Logon(35=A) asking for a reset: its MsgSeqNum(34) belongs to the numbering it asks for, which
+        // countThisLogonAsFirstOfTheNewNumbering stores once the reset is done, and which a refused one never starts
         return incomingSequenceNumberManaged;
     }
 
@@ -112,8 +111,7 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
      * Counts the Logon(35=A) being processed as message 1 of the numbering it has just restarted, and takes the
      * incoming sequence number over from the session layer for it.
      * <p>
-     * The two go together and must never be done apart, which is why nothing else writes
-     * {@link #incomingSequenceNumberManaged}. Storing without the flag has the session layer derive what comes next
+     * The two go together and must never be done apart. Storing without the flag has the session layer derive what comes next
      * from this message's MsgSeqNum(34) and overwrite it; raising the flag without storing leaves NextNumIn behind
      * for good, so everything the peer sends afterwards arrives out of sequence into a session that has stopped
      * counting.
@@ -160,15 +158,15 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
 
     private void processLogonRequest(FixSession fixSession, WrongSeqNumException wrongSeqNumException, int peerMaxMessageSize) {
         getFixSessionStateComponent().onLogonReceived();
-        // reset here for every Logon decoded, the decoder outliving the message, and turned on again further down by
-        // whichever branch of finishLogon settles the sequence itself.
+        // set here for every Logon decoded, the decoder outliving the message: on for one asking for a reset, which may
+        // still be refused, and turned on further down by whichever branch of finishLogon settles the sequence itself.
         //
         // Left off while a retransmission is under way, as it used to be turned on: a Logon is never put back on the
         // wire by this engine - it is gap filled like any other admin message - but a peer is free to retransmit one,
         // and it is then a message of the range like any other. Declining to count its MsgSeqNum(34) leaves NextNumIn
         // below everything that follows it in the answer, so the rest of the range arrives out of sequence into a
         // request that can no longer complete, and the session stalls with the recovery half done.
-        incomingSequenceNumberManaged = false;
+        incomingSequenceNumberManaged = Boolean.TRUE.equals(resetSeqNum);
         Long nextExpectedMsgSeqNum = getFixSessionSettings().isEnabledLogonNextExpectedMsgSeqNum() ? getNextExpectedMsgSeqNum() : null;
         DecodedFixMessage logonMessage = getDecodedFixMessage();
         FixSessionImpl fixSessionImpl = getFixSession();
@@ -365,8 +363,12 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
             fixSession.logEvent("In-session sequence reset acknowledged by the peer");
         } else if (!inSessionReset
                 && fixSessionSettings.getFixSessionType().equals(FixSession.FixSessionType.INITIATOR)
-                && fixSessionSettings.getResetSeqNumOnLogon() == null
                 && Boolean.TRUE.equals(resetSeqNumFlag)) {
+            if (fixSessionSettings.getResetSeqNumOnLogon() != null) {
+                // this side reset before sending its own Logon: only the acknowledgement is left to count
+                countThisLogonAsFirstOfTheNewNumbering();
+                return;
+            }
             resetSequence(fixSession, "Received acceptor ResetSeqNumFlag");
             // the mirror image of the acknowledgement case above: the peer reset the session on its own and counted
             // the Logon we had already sent as message 1 of the new numbering, so ours has to carry on at 2 rather

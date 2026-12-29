@@ -15,6 +15,8 @@
  */
 package org.lolaf.staffix.stores.sessions.file;
 
+import org.assertj.core.util.Throwables;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsJsonSchema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,7 +60,7 @@ class TestFixSessionSettingsValidationAndSchema {
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private void writeSessionFile(String name, String content) throws IOException {
@@ -150,6 +152,24 @@ class TestFixSessionSettingsValidationAndSchema {
         assertThatThrownBy(store::start)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unable to read");
+    }
+
+    @Test
+    void aSecretIsNotShownWhenTheYamlIsWrong() throws IOException {
+        writeSessionFile("bad.yaml", VALID_SESSION + "logonFields: { Password: secret\n");
+
+        FileFixSessionsSettingsStore store = newStore();
+        assertThatThrownBy(store::start)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("bad.yaml is not valid YAML, at line ")
+                .satisfies(failure -> assertThat(Throwables.getStackTrace(failure)).doesNotContain("secret"));
+    }
+
+    @Test
+    void anEmptyFileIsRefusedNamingIt() throws IOException {
+        writeSessionFile("empty.yaml", "");
+
+        assertThatThrownBy(newStore()::start).hasMessageContaining("empty.yaml has no schemaVersion");
     }
 
     @Test

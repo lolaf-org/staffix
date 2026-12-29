@@ -38,7 +38,8 @@ Both managers publish the same meters; they differ in where the registry comes f
 | closed at stop | yes, after a last push | no, unless you ask |
 | use it when | you run an OpenTelemetry collector | the application already has a registry, or you scrape with Prometheus |
 
-Either way, register it on the engine, then name it from each session to measure:
+Either way, declare it in [a components store](getting-started.md#the-engine) of the engine, then name it from each
+session to measure:
 
 ```java
 FixSessionSettings.builder()
@@ -55,13 +56,15 @@ switching managers is an engine-side change only. Under Spring Boot, the session
 
 ```java
 FixEngineBuilder.builder()
-        .fixSessionsPlugin(OtlpMicrometerMonitoringManagerSettings.builder()
-                .instanceId("metrics")
-                .otlpEndpointUrl("http://localhost:4318")
-                .step(Duration.ofSeconds(1))
-                .baseTimeUnit(TimeUnit.MICROSECONDS)
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
-                .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(OtlpMicrometerMonitoringManagerSettings.builder()
+                        .instanceId("metrics")
+                        .otlpEndpointUrl("http://localhost:4318")
+                        .step(Duration.ofSeconds(1))
+                        .baseTimeUnit(TimeUnit.MICROSECONDS)
+                        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_NAME, "my-service")
+                        .resourceAttribute(FixMonitoringConstants.OTLP_SERVICE_INSTANCE_ID, "acceptor")
+                        .build())
                 .build())
         // …
 ```
@@ -90,30 +93,36 @@ published.
 ### Publishing to your own registry
 
 ```java
-PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+ObjectRef<MeterRegistry> meters = ObjectRef.of("meters", MeterRegistry.class);
 
 FixEngineBuilder.builder()
-        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                .instanceId("metrics")
-                .meterRegistrySupplier(() -> registry)
+        .registerObject(meters, new PrometheusMeterRegistry(PrometheusConfig.DEFAULT))
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                        .instanceId("metrics")
+                        .meterRegistry(meters)
+                        .build())
                 .build())
         // …
 ```
 
-`meterRegistrySupplier` is required. Staffix never closes that registry, since it may be shared with the rest of the
-application; pass `.stoppingMeterRegistryConsumer(MeterRegistry::close)` if it should close at stop. Under Spring
-Boot, `staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
+`meterRegistry` is required, and [names a registry you register on the engine](getting-started.md#objects-of-your-application). Staffix never closes that
+registry, since it may be shared with the rest of the application: close it yourself once the engine has stopped, not from
+`stoppingMeterRegistryConsumer`, as a component that replaces this one while the engine runs goes on publishing to it. Under Spring Boot, `staffix-monitoring-micrometer-spring-boot` uses the application's `MeterRegistry` bean, or the one
 `staffix.monitoring.meter-registry-bean` names, so the FIX meters appear wherever Actuator already exposes the rest.
 
-`startedMeterRegistryConsumer` hands you the registry once it is up, with either manager. It is the place to bind JVM
-metrics, so they land beside the FIX ones:
+`startedMeterRegistryConsumer` names a `MeterRegistryConsumer` that gets the registry once it is up, with either manager.
+It is the place to bind JVM metrics, so they land beside the FIX ones:
 
 ```java
-.startedMeterRegistryConsumer(registry -> {
+ObjectRef<MeterRegistryConsumer> jvmMetrics = ObjectRef.of("jvm-metrics", MeterRegistryConsumer.class);
+
+engineBuilder.registerObject(jvmMetrics, registry -> {
     new JvmMemoryMetrics().bindTo(registry);
     new JvmThreadMetrics().bindTo(registry);
     new ProcessorMetrics().bindTo(registry);
-})
+});
+monitoringSettings.startedMeterRegistryConsumer(jvmMetrics);
 ```
 
 ### Recording into shared memory with Micrometros
@@ -122,23 +131,26 @@ metrics, so they land beside the FIX ones:
 shared memory. A second JVM on the same machine, its consumer, keeps the histograms and exports them, to Prometheus or
 over OTLP. The engine then holds no histogram and runs no export, so its metrics allocate next to nothing.
 
-It is one more registry for `meterRegistrySupplier`:
+It is one more registry to name with `meterRegistry`:
 
 ```java
+ObjectRef<MeterRegistry> meters = ObjectRef.of("meters", MeterRegistry.class);
 MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builder()
         .applicationName("my-service")
         .build());
 
 FixEngineBuilder.builder()
-        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                .instanceId("metrics")
-                .meterRegistrySupplier(() -> registry)
-                .stoppingMeterRegistryConsumer(MeterRegistry::close)
+        .registerObject(meters, registry)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                        .instanceId("metrics")
+                        .meterRegistry(meters)
+                        .build())
                 .build())
         // …
 ```
 
-Add `org.lolaf.micrometros:micrometros-registry` to the application, and run the consumer as its
+Close the registry once the engine has stopped. Add `org.lolaf.micrometros:micrometros-registry` to the application, and run the consumer as its
 [getting started guide](https://github.com/lolaf-org/micrometros/blob/main/docs/getting-started.md) describes. Every
 meter in this guide is exported.
 
@@ -199,8 +211,8 @@ has no effect until `publishPercentileHistogram` is `false`.
 Where each one applies:
 
 - `defaultTimersSettings`: every timer of the engine and of your application;
-- `builtInTimerSettings`, by `MessageType`: the engine's timers of that message type, to measure one more finely,
-  matched by its MsgType(35) code when the key is not the session dictionary's own instance;
+- `builtInTimerSettings`, by MsgType(35) code, such as `D`: the engine's timers of that message type, to measure one more
+  finely;
 - `timerSettings`, by timer name: your application's timers;
 - `rttTimerSettings`: `session.rtt`, which defaults to a range up to 2 s without published buckets, since a round
   trip is far slower than a message.
@@ -353,7 +365,7 @@ session's callbacks always replay on one thread, in the order they were made.
 | `consumerThreadPoolSize` | `1`, threads draining the queues |
 | `queueSize` | `1024` slots per session; **must be a power of two** |
 | `backpressurePolicy` | `DROP` |
-| `consumerIdleStrategySupplier` / `producerIdleStrategySupplier` | `TimerSlackAwareBackoffIdleStrategy` |
+| `consumerIdleStrategy` / `producerIdleStrategy` | `TimerSlackAwareBackoffIdleStrategy`; [names](getting-started.md#objects-of-your-application) an `IdleStrategyFactory` |
 
 **What is deferred, and what is not.** The message and lifecycle callbacks (logon, logout, decoding, received,
 encoding, sent, round trip) are queued. Three things run inline, because they return a value or must happen before
@@ -371,7 +383,8 @@ with the replayed callback, so the timers read the same wrapped or not.
 **When the queue is full.** With `DROP`, the callback is discarded rather than slow the session down (**metrics are
 not worth latency**), and a warning names the delegate and the count dropped, at most every five seconds. Dashboards
 can lose samples under load: a gap in a chart may be just that. `BLOCK` makes the opposite choice, applying the
-producer idle strategy while it waits for a slot. A session's destruction is never dropped, whatever the policy.
+producer idle strategy while it waits for a slot. A session's destruction is never dropped, whatever the policy, and
+the session waits for the delegate to have seen it, up to a second.
 
 **The work moves, it does not shrink.** The session pays for the append to the queue, whatever the delegate does, and
 the consumer thread for the rest, plus its own waking and waiting: see [What it costs](#what-it-costs).

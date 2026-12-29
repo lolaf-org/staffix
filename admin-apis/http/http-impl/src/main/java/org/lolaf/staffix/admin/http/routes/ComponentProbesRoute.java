@@ -25,9 +25,9 @@ import java.util.List;
 public final class ComponentProbesRoute extends Route {
 
     private final ProbesDocuments probes;
-    private final ComponentLookup components;
+    private final ProbeScopeLookup components;
 
-    public ComponentProbesRoute(ProbesDocuments probes, ComponentLookup components) {
+    public ComponentProbesRoute(ProbesDocuments probes, ProbeScopeLookup components) {
         super("GET", "v1/engine/{component}/probes");
         this.probes = probes;
         this.components = components;

@@ -20,7 +20,9 @@ import io.opentelemetry.sdk.common.export.GrpcSenderProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcReply;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.api.http.Header;
 import org.lolaf.staffix.http.okhttp.OkHttpGrpcSender;
@@ -31,7 +33,6 @@ import java.util.List;
 import java.util.ServiceLoader;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -98,9 +99,9 @@ class StaffixGrpcSenderProviderTest {
     @Test
     void callsThroughAFactoryHandedToItDirectly() {
         List<GrpcSenderSettings> bound = new ArrayList<>();
-        Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> factory = settings -> {
+        GrpcSenderFactory factory = (settings, objects) -> {
             bound.add(settings);
-            return new OkHttpGrpcSender(settings);
+            return new OkHttpGrpcSender(settings, objects);
         };
 
         GrpcSender sender = new StaffixGrpcSenderProvider(factory).createSender(config);
@@ -115,8 +116,7 @@ class StaffixGrpcSenderProviderTest {
      */
     @Test
     void aFactoryHandedInReplacesTheMandatoryProperty() {
-        Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> factory =
-                OkHttpGrpcSender::new;
+        GrpcSenderFactory factory = OkHttpGrpcSender::new;
 
         GrpcSender sender = new StaffixGrpcSenderProvider(factory).createSender(config);
 
@@ -184,7 +184,7 @@ class StaffixGrpcSenderProviderTest {
 
         assertThatThrownBy(() -> new StaffixGrpcSenderProvider().createSender(config))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Function");
+                .hasMessageContaining("GrpcSenderFactory");
     }
 
     /**
@@ -206,12 +206,12 @@ class StaffixGrpcSenderProviderTest {
      * documents.
      */
     public static final class RecordingFactory
-            implements Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> {
+            implements GrpcSenderFactory {
 
         static final List<GrpcSenderSettings> bound = new ArrayList<>();
 
         @Override
-        public org.lolaf.staffix.api.grpc.GrpcSender apply(GrpcSenderSettings settings) {
+        public org.lolaf.staffix.api.grpc.GrpcSender newSender(GrpcSenderSettings settings, ObjectRegistry objects) {
             bound.add(settings);
             return new NoopGrpcSender();
         }
@@ -221,11 +221,11 @@ class StaffixGrpcSenderProviderTest {
      * @see RecordingFactory
      */
     public static final class OkHttpFactory
-            implements Function<GrpcSenderSettings, org.lolaf.staffix.api.grpc.GrpcSender> {
+            implements GrpcSenderFactory {
 
         @Override
-        public org.lolaf.staffix.api.grpc.GrpcSender apply(GrpcSenderSettings settings) {
-            return new OkHttpGrpcSender(settings);
+        public org.lolaf.staffix.api.grpc.GrpcSender newSender(GrpcSenderSettings settings, ObjectRegistry objects) {
+            return new OkHttpGrpcSender(settings, objects);
         }
     }
 

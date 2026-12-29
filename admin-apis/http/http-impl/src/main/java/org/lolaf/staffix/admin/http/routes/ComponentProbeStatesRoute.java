@@ -25,9 +25,9 @@ import java.util.stream.Collectors;
 public final class ComponentProbeStatesRoute extends JsonRoute {
 
     private final AdminApi adminApi;
-    private final ComponentLookup components;
+    private final ProbeScopeLookup components;
 
-    public ComponentProbeStatesRoute(AdminApi adminApi, ComponentLookup components, JsonResponseBuffer json) {
+    public ComponentProbeStatesRoute(AdminApi adminApi, ProbeScopeLookup components, JsonResponseBuffer json) {
         super("v1/engine/{component}/probes/states", json);
         this.adminApi = adminApi;
         this.components = components;

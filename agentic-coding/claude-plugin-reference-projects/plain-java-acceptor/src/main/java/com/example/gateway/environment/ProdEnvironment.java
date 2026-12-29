@@ -2,6 +2,7 @@ package com.example.gateway.environment;
 
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.FixEngineBuilder;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 
@@ -18,11 +19,13 @@ public class ProdEnvironment implements StaffixEnvironment {
 
     @Override
     public void addComponents(FixEngineBuilder.FixEngineBuilderBuilder engine) {
-        engine.fixMessagesStore(FileMessageStoreSettings.builder()
-                        .storageDirectoryPath(dataDirectory.resolve("store").toString())
-                        .build())
-                .fixMessagesLogger(FileMessagesLoggerSettings.builder()
-                        .logDirectory(dataDirectory.resolve("log").toString())
+        engine.componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(FileMessageStoreSettings.builder()
+                                .storageDirectoryPath(dataDirectory.resolve("store").toString())
+                                .build())
+                        .fixMessagesLogger(FileMessagesLoggerSettings.builder()
+                                .logDirectory(dataDirectory.resolve("log").toString())
+                                .build())
                         .build())
                 .fixSessionsSettingsStore(SessionsSettings.fromClasspath());
     }

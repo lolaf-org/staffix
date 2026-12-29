@@ -77,6 +77,12 @@ interface FixSessionAdminControl {
     void applyPendingSettings(FixSessionSettings settings);
 
     /**
+     * Moves a session to the components its settings name now, as an update of its settings does: rebuilt at once when it is
+     * not connected, else marked as having settings pending. Does nothing if this control does not run it.
+     */
+    void refreshSessionComponents(FixSessionId fixSessionId);
+
+    /**
      * @return {@code true} if this control runs initiator sessions, {@code false} if it runs acceptor sessions
      */
     boolean isInitiator();

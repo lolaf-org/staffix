@@ -18,12 +18,16 @@ package org.lolaf.staffix.stores.messages.file;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.msg.MessageType;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
-import java.nio.ByteBuffer;
 import java.time.Duration;
-import java.util.function.BiPredicate;
 
 /**
  * Where the file message store keeps its files, and how it flushes them.
@@ -46,17 +50,22 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
     /**
      * The directory where the file messages store will be saved
      */
+    @NotBlank
     private String storageDirectoryPath;
     /**
      * Number of blocks for the store, when all the blocks have been used, the messages storage will roll to the beginning of
      * So if each message you store is about 1k, your block size is 1k and block count 1k, you can store max 10k messages in the store
+     * <p>
+     * It can change later, as can the block size: a session's file is rewritten at its next start, with the most recent of its messages that fit.
      */
+    @Positive
     @Builder.Default
     private int blocksCount = DEFAULT_BLOCKS_COUNT;
     /**
      * At least 32 and a multiple of 8. A message takes 20 bytes more than its size, rounded up to whole blocks: with 256
      * byte blocks, a 1004 byte message takes exactly 4. Match it to the typical message size to waste less space.
      */
+    @Min(32)
     @Builder.Default
     private int blockSize = DEFAULT_BLOCKS_SIZE;
     /**
@@ -66,18 +75,20 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
     @Builder.Default
     private boolean syncWrites = true;
     /**
-     * Decides what is worth storing. A store only has to hold what could be asked for again.
+     * Chooses the messages that are not stored: a store only has to hold what could be asked for again. Null, the
+     * default, stores everything.
      */
-    @Builder.Default
-    private BiPredicate<MessageType, ByteBuffer> messageFilter = (messageType, message) -> false;
+    private @Nullable ObjectRef<StoredMessageFilter> messageFilter;
     /**
      * See {@link FixMessagesStoreSettings#getResourceCheckInterval()}.
      */
+    @Positive
     @Builder.Default
     private Duration resourceCheckInterval = DEFAULT_RESOURCE_CHECK_INTERVAL;
     /**
      * See {@link FixMessagesStoreSettings#getAlertClearDelay()}.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration alertClearDelay = DEFAULT_ALERT_CLEAR_DELAY;
 

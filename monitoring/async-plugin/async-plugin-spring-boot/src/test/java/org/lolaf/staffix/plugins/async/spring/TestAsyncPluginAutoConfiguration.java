@@ -16,8 +16,8 @@
 package org.lolaf.staffix.plugins.async.spring;
 
 import org.junit.jupiter.api.Test;
-import org.lolaf.ringos.idling.BusySpinIdleStrategy;
-import org.lolaf.ringos.idling.IdleStrategy;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.async.AsyncFixSessionsPluginSettings;
 import org.lolaf.staffix.plugins.async.BackpressurePolicy;
@@ -27,7 +27,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,26 +39,20 @@ class TestAsyncPluginAutoConfiguration {
 
     private final ApplicationContextRunner runner;
     private final FixSessionsPluginSettings<?> wrapped;
-    private final Supplier<IdleStrategy> consumerIdleStrategy;
-    private final Supplier<IdleStrategy> producerIdleStrategy;
 
     TestAsyncPluginAutoConfiguration() {
         this.runner = new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(AsyncPluginAutoConfiguration.class));
         this.wrapped = mock(FixSessionsPluginSettings.class);
-        this.consumerIdleStrategy = BusySpinIdleStrategy::getInstance;
-        this.producerIdleStrategy = BusySpinIdleStrategy::getInstance;
     }
 
     @Test
     void bindsEverySettingAndReplacesTheWrappedPlugin() {
-        runner.withBean("consumerIdle", Supplier.class, () -> consumerIdleStrategy)
-                .withBean("producerIdle", Supplier.class, () -> producerIdleStrategy)
-                .withPropertyValues(QUEUED + "wraps=" + WRAPPED_KEY,
+        runner.withPropertyValues(QUEUED + "wraps=" + WRAPPED_KEY,
                         QUEUED + "consumer-thread-pool-size=3",
                         QUEUED + "queue-size=4096",
                         QUEUED + "backpressure-policy=BLOCK",
-                        QUEUED + "consumer-idle-strategy-supplier-bean=consumerIdle",
-                        QUEUED + "producer-idle-strategy-supplier-bean=producerIdle")
+                        QUEUED + "consumer-idle-strategy-bean=consumerIdle",
+                        QUEUED + "producer-idle-strategy-bean=producerIdle")
                 .run(context -> {
                     Map<String, FixSessionsPluginSettings<?>> registry = contribute(context.getBean(AsyncPluginContributor.class));
 
@@ -69,8 +62,8 @@ class TestAsyncPluginAutoConfiguration {
                     assertThat(settings.getConsumerThreadPoolSize()).isEqualTo(3);
                     assertThat(settings.getQueueSize()).isEqualTo(4096);
                     assertThat(settings.getBackpressurePolicy()).isEqualTo(BackpressurePolicy.BLOCK);
-                    assertThat(settings.getConsumerIdleStrategySupplier()).isSameAs(consumerIdleStrategy);
-                    assertThat(settings.getProducerIdleStrategySupplier()).isSameAs(producerIdleStrategy);
+                    assertThat(settings.getConsumerIdleStrategy()).isEqualTo(ObjectRef.of("consumerIdle", IdleStrategyFactory.class));
+                    assertThat(settings.getProducerIdleStrategy()).isEqualTo(ObjectRef.of("producerIdle", IdleStrategyFactory.class));
                 });
     }
 
@@ -81,7 +74,6 @@ class TestAsyncPluginAutoConfiguration {
                     Map<String, FixSessionsPluginSettings<?>> registry = contribute(context.getBean(AsyncPluginContributor.class));
 
                     assertThat(registry.get(WRAPPED_KEY)).usingRecursiveComparison()
-                            .ignoringFieldsOfTypes(Supplier.class)
                             .isEqualTo(AsyncFixSessionsPluginSettings.builder().delegateSettings(wrapped).build());
                 });
     }
@@ -98,14 +90,6 @@ class TestAsyncPluginAutoConfiguration {
         runner.withPropertyValues(QUEUED + "wraps=tracing")
                 .run(context -> assertThatThrownBy(() -> contribute(context.getBean(AsyncPluginContributor.class)))
                         .hasMessage(QUEUED + "wraps='tracing' does not reference any sessions plugin contributed by another module"));
-    }
-
-    @Test
-    void refusesAnIdleStrategyBeanThatDoesNotExist() {
-        runner.withPropertyValues(QUEUED + "wraps=" + WRAPPED_KEY, QUEUED + "consumer-idle-strategy-supplier-bean=missing")
-                .run(context -> assertThatThrownBy(() -> contribute(context.getBean(AsyncPluginContributor.class)))
-                        .isInstanceOf(IllegalArgumentException.class)
-                        .hasMessageStartingWith(QUEUED + "consumer-idle-strategy-supplier-bean='missing' does not resolve to a bean"));
     }
 
     @Test

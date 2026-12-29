@@ -9,7 +9,7 @@ their own.
 
 OpenTelemetry resolves its HTTP transport through a `ServiceLoader`, over the
 `io.opentelemetry.sdk.common.export.HttpSenderProvider` SPI. This module registers
-[`StaffixHttpSenderProvider`](src/main/java/org/lolaf/staffix/monitoring/tracing/otlp/sender/StaffixHttpSenderProvider.java)
+[`StaffixHttpSenderProvider`](src/main/java/org/lolaf/staffix/tracing/otlp/sender/StaffixHttpSenderProvider.java)
 against it, so the span exporter ends up on the same
 [`HttpSender`](../../../api/src/main/java/org/lolaf/staffix/api/http/HttpSender.java) that the OTLP message logger and
 the OTLP meter registry already use. Putting the module on the classpath is the whole configuration.
@@ -25,7 +25,7 @@ also what takes `okhttp-jvm` and the 1.7 MB `kotlin-stdlib` off the classpath of
 Three things the adapter does that are not obvious from the interfaces:
 
 - **It retries, because OTel's sender is expected to.** `RetryPolicy` is handed to the sender, not applied around it.
-  [`RetrySchedule`](src/main/java/org/lolaf/staffix/monitoring/tracing/otlp/sender/RetrySchedule.java) reads the
+  [`RetrySchedule`](src/main/java/org/lolaf/staffix/tracing/otlp/sender/RetrySchedule.java) reads the
   policy and applies **full jitter** (the delay is uniform in `[0, bound)`), because that is what OTel's own
   `RetryInterceptor` does, and dropping it would turn many exporters recovering against one collector into a
   synchronised stampede.
@@ -33,7 +33,7 @@ Three things the adapter does that are not obvious from the interfaces:
   built with `MemoryMode.REUSABLE_DATA`, so the SDK reuses its marshalling buffers between batches and the bytes are
   only ours inside `writeMessage`. Marshalling and then handing the array to an executor would let the next batch
   overwrite a payload still in flight, and a retry holds it longer still. See
-  [`PayloadBuffers`](src/main/java/org/lolaf/staffix/monitoring/tracing/otlp/sender/PayloadBuffers.java).
+  [`PayloadBuffers`](src/main/java/org/lolaf/staffix/tracing/otlp/sender/PayloadBuffers.java).
 - **A non-2xx is reported as a response, not an error.** OpenTelemetry inspects the status and accounts for it itself;
   routing a 400 to the error callback would hide it from the exporter's own bookkeeping.
 
@@ -43,14 +43,14 @@ Three things the adapter does that are not obvious from the interfaces:
 
 With nothing set, exports publish through [`jdk`](../../../http-clients/jdk): no third-party dependency, matching what
 the OTLP logs and metrics settings default to. To use another, name a class with a public no-argument constructor
-implementing `Function<HttpSenderSettings, HttpSender>`, and put that client's module on the classpath:
+implementing `HttpSenderFactory`, and put that client's module on the classpath:
 
 ```bash
 -Dorg.lolaf.staffix.otlp.httpSenderFactory=com.example.OkHttpSenderFactory
 ```
 
 A property rather than a setting, because `ServiceLoader` constructs the provider with no arguments: there is nowhere
-to pass a factory in, which is why the logs and metrics sides can take one directly and this cannot.
+to pass a factory in, which is why the logs and metrics settings can name one registered on the engine and this cannot.
 `examples` has a worked example in `JettyOtlpHttpSenderFactory`.
 
 ### When the factory is a bean

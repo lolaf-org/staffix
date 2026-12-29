@@ -18,13 +18,12 @@ package org.lolaf.staffix.pipeline.async;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
 
 /**
  * Queues each message once it is on the socket, then replicates it without waiting for the follower.
@@ -34,7 +33,7 @@ class ReplicatedAsyncOutgoingMessagesPipeline extends AsyncOutgoingMessagesPipel
     final SessionReplication replication;
 
     ReplicatedAsyncOutgoingMessagesPipeline(AsyncSessionStore store, SessionQueue queue, FixMessagesLogger.Logger logger,
-                                            BiPredicate<MessageType, LogEventType> loggerFilter, Clock clock,
+                                            LoggedMessageFilter loggerFilter, Clock clock,
                                             SessionReplication replication) {
         super(store, queue, logger, loggerFilter, clock);
         this.replication = replication;

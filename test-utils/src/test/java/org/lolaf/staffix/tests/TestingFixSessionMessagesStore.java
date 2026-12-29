@@ -18,6 +18,7 @@ package org.lolaf.staffix.tests;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -27,7 +28,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiPredicate;
 import java.util.function.IntFunction;
 
 /**
@@ -41,12 +41,12 @@ public class TestingFixSessionMessagesStore implements FixMessagesStore.FixSessi
     private final Map<Long, ByteBuffer> sentMessages;
     private final IntFunction<ByteBuffer> allocator;
     private final int maxEntriesInMemory;
-    private final BiPredicate<MessageType, ByteBuffer> messagesFilter;
+    private final StoredMessageFilter messagesFilter;
     private final List<String> writesRefusedWhileStopped = new CopyOnWriteArrayList<>();
     private volatile boolean stopped;
     private volatile Thread lastSequenceNumberWriter;
 
-    public TestingFixSessionMessagesStore(BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+    public TestingFixSessionMessagesStore(StoredMessageFilter messagesFilter) {
         allocator = ByteBuffer::allocate;
         sentMessages = new ConcurrentHashMap<>(1024);
         outgoingSequenceNumber = new AtomicLong(1);
@@ -89,7 +89,7 @@ public class TestingFixSessionMessagesStore implements FixMessagesStore.FixSessi
 
     @Override
     public boolean filter(MessageType messageType, ByteBuffer message) {
-        return messagesFilter.test(messageType, message);
+        return messagesFilter.excludes(messageType, message);
     }
 
     @Override

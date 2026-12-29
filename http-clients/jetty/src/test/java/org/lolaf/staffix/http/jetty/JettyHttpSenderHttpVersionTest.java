@@ -23,6 +23,7 @@ import okhttp3.Protocol;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.http.HttpVersion;
@@ -72,14 +73,14 @@ class JettyHttpSenderHttpVersionTest {
 
     @Test
     void publishesOverHttp2WhenAskedTo() throws Exception {
-        try (HttpSender sender = new JettyHttpSender(settings(), null, HttpVersion.HTTP_2)) {
+        try (HttpSender sender = new JettyHttpSender(settings(), ObjectRegistry.empty(), null, HttpVersion.HTTP_2)) {
             assertThat(sender.send(PAYLOAD, 0, PAYLOAD.length, null)).isEqualTo(200);
         }
     }
 
     @Test
     void doesNotSpeakHttp2ByDefault() throws Exception {
-        try (HttpSender sender = new JettyHttpSender(settings())) {
+        try (HttpSender sender = new JettyHttpSender(settings(), ObjectRegistry.empty())) {
             assertThatThrownBy(() -> sender.send(PAYLOAD, 0, PAYLOAD.length, null))
                     .isInstanceOf(IOException.class);
         }

@@ -18,8 +18,11 @@ package org.lolaf.staffix.api.session;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -173,6 +176,38 @@ class FixSessionsSettingsStoreListenersTest {
     }
 
     @Test
+    void whatTheLastLoadReadIsAdoptedOnceWithoutBeingPersisted() {
+        InMemoryStore store = new InMemoryStore();
+        FixSessionSettings loaded = settings("SENDER", "TARGET");
+        store.source.add(loaded);
+        store.load();
+
+        store.add(loaded);
+        assertThat(store.getSettings()).containsExactly(loaded);
+        assertThat(store.adopted).containsExactly(loaded);
+        assertThat(store.persisted).isEmpty();
+
+        store.update(loaded);
+        assertThat(store.persisted).containsExactly(loaded);
+    }
+
+    @Test
+    void aLoadedSessionChangedOrRemovedSinceIsPersisted() {
+        InMemoryStore store = new InMemoryStore();
+        FixSessionSettings loaded = settings("SENDER", "TARGET");
+        FixSessionSettings changed = loaded.toBuilder().logInOrOutResponseTimeout(Duration.ofSeconds(31)).build();
+        store.source.add(loaded);
+        store.load();
+        store.add(changed);
+        assertThat(store.persisted).containsExactly(changed);
+
+        store.load();
+        store.remove(changed);
+        store.add(loaded);
+        assertThat(store.persisted).containsExactly(changed, loaded);
+    }
+
+    @Test
     void bindingTwiceToTheSameEngineIsAccepted() {
         InMemoryStore store = new InMemoryStore();
         store.bind("engine-a");
@@ -200,8 +235,13 @@ class FixSessionsSettingsStoreListenersTest {
 
     private static class InMemoryStore extends FixSessionsSettingsStore.AbstractFixSessionSettingsStore {
 
+        final Set<FixSessionSettings> source = new HashSet<>();
+        final List<FixSessionSettings> persisted = new ArrayList<>();
+        final List<FixSessionSettings> adopted = new ArrayList<>();
+
         @Override
         protected FixSessionSettings onAdd(FixSessionSettings settings) {
+            persisted.add(settings);
             return settings;
         }
 
@@ -212,6 +252,7 @@ class FixSessionsSettingsStoreListenersTest {
 
         @Override
         protected FixSessionSettings onUpdate(FixSessionSettings settings) {
+            persisted.add(settings);
             return settings;
         }
 
@@ -221,8 +262,13 @@ class FixSessionsSettingsStoreListenersTest {
         }
 
         @Override
-        protected java.util.Set<FixSessionSettings> onLoad() {
-            return new java.util.HashSet<>(getSettings());
+        protected Set<FixSessionSettings> onLoad() {
+            return new HashSet<>(source);
+        }
+
+        @Override
+        protected void onAdopt(FixSessionSettings settings) {
+            adopted.add(settings);
         }
 
         @Override

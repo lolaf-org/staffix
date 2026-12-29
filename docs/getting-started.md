@@ -57,6 +57,10 @@ loggers](stores-and-loggers.md) and [Session settings stores](session-settings-s
     </dependency>
     <dependency>
         <groupId>org.lolaf.staffix</groupId>
+        <artifactId>staffix-components-store-memory-impl</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.lolaf.staffix</groupId>
         <artifactId>staffix-messages-store-memory-impl</artifactId>
     </dependency>
     <dependency>
@@ -142,8 +146,10 @@ The engine holds the components the sessions name, each registered under its ins
 ```java
 FixEngine engine = FixEngineBuilder.builder()
         .instanceId("quickstart-engine")
-        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("initiator").build())
-        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("initiator").build())
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("initiator").build())
+                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("initiator").build())
+                .build())
         .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                 .instanceId("initiator")
                 .application(sessionId.getQualifiedName(), new InitiatorApplication())
@@ -154,6 +160,12 @@ FixEngine engine = FixEngineBuilder.builder()
                 .build())
         .build().instance().start();
 ```
+
+The message stores, message loggers, [messages pipelines](stores-and-loggers.md#taking-io-off-the-session-thread),
+[alerts publishers](alerting.md) and [session plugins](session-plugins.md) are declared in a
+[**components store**](components-stores.md). The one in memory holds what you declare in code, and an engine without
+any does not start. An engine may have several, each under an instance id of its own; the ids of the components of one
+kind are then unique across them all.
 
 The quickstart registers the acceptor's components the same way, under `acceptor`. Then an initiator dials, and an
 acceptor listens for the sessions of the settings stores it targets:
@@ -183,6 +195,48 @@ engine.stop(Deadline.of(Duration.ofSeconds(5)));
 ```
 
 [Acceptors and initiators](acceptors-and-initiators.md) covers reconnection, TLS, I/O threads and what stopping does.
+
+### Objects of your application
+
+A component's settings hold only data. What they need from your application, such as a `DataSource`, an `SSLContext` or a
+function, is registered on the engine under a name, and the settings give that name with an `ObjectRef`:
+
+```java
+ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class);
+
+FixEngineBuilder.builder()
+        .registerObject(ordersDb, dataSource)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(JdbcMessageStoreSettings.builder()
+                        .dataSource(ordersDb)
+                        .build())
+                .build())
+        // …
+```
+
+The engine is not built when a name is missing or gives an object of another type: the error lists every one. A name is
+unique among all the objects of the engine, whatever their type. The engine never closes the objects it is given.
+
+This is for message stores, message loggers, messages pipelines, alerts publishers, session plugins and session settings
+stores. Application factories, high availability and the admin API take the objects themselves.
+
+Two more things can be said when registering an object, both optional:
+
+```java
+ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class)
+        .describedAs("Orders database, messages schema")
+        .forComponents(JdbcMessageStoreSettings.class);
+```
+
+- `describedAs` tells an operator what the object is, where a tool offers it beside its name.
+- `forComponents` keeps it for the components of these settings classes, one or several, or of a whole kind with an
+  interface such as `FixMessagesStoreSettings`. The settings of any other component that name it are refused, when the
+  engine is built and when a component is [changed at runtime](runtime-administration.md). It keeps the database of one
+  store from being given to another. Without it, any component's settings may name the object.
+
+In [Spring Boot](spring-boot.md#beans-named-by-components), the names are those of your beans. With another dependency
+injection framework, implement `ObjectRegistry` over its container and pass it to `FixEngineBuilder.objectRegistry`: the
+engine asks it for the names that `registerObject` was not given.
 
 ### The application
 

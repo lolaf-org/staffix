@@ -32,6 +32,7 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
 import org.lolaf.staffix.fix44.fields.Subject;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 
@@ -60,8 +61,10 @@ public final class Counterparty implements FixApplication {
         Counterparty counterparty = new Counterparty();
         FixEngine engine = FixEngineBuilder.builder()
                 .instanceId("counterparty")
-                .fixMessagesStore(FileMessageStoreSettings.builder()
-                        .storageDirectoryPath(Path.of("target", "counterparty", "store").toString())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(FileMessageStoreSettings.builder()
+                                .storageDirectoryPath(Path.of("target", "counterparty", "store").toString())
+                                .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .instanceId("app")

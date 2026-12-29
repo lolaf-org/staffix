@@ -27,6 +27,7 @@ import org.lolaf.replicos.ReplicationEncryptionSettings;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -37,11 +38,13 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
@@ -73,6 +76,7 @@ import java.util.function.BooleanSupplier;
 public class HaPair {
 
     static final String MONITORING_INSTANCE_ID = "metrics";
+    static final ObjectRef<MeterRegistry> METERS = ObjectRef.of("meters", MeterRegistry.class);
     private static final String APPLICATION = "app";
     private final List<Runnable> stops = new ArrayList<>();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
@@ -157,10 +161,10 @@ public class HaPair {
     /**
      * Without local percentiles, which go through an auto-resizing HdrHistogram that allocates on the recording thread.
      */
-    static MicrometerMonitoringManagerSettings monitoringSettings(MeterRegistry meters) {
+    static MicrometerMonitoringManagerSettings monitoringSettings() {
         return MicrometerMonitoringManagerSettings.builder()
                 .instanceId(MONITORING_INSTANCE_ID)
-                .meterRegistrySupplier(() -> meters)
+                .meterRegistry(METERS)
                 .defaultTimersSettings(MicrometerMonitoringManagerSettings.TimerSettings.builder()
                         .histogramsPercentiles(List.of())
                         .build())
@@ -185,11 +189,15 @@ public class HaPair {
         return settings;
     }
 
-    static FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine(String name, FixMessagesStoreSettings store) {
+    static FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine(String name, FixMessagesStoreSettings store,
+                                                                 FixSessionsPluginSettings<?>... plugins) {
         return FixEngineBuilder.builder()
                 .instanceId(name)
-                .fixMessagesStore(store)
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().logIncoming(false).logOutgoing(false).build());
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(store)
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().logIncoming(false).logOutgoing(false).build())
+                        .fixSessionsPlugins(List.of(plugins))
+                        .build());
     }
 
     static FixSessionSettings session(FixSessionId id, FixSession.FixSessionType type, String application,
@@ -255,10 +263,10 @@ public class HaPair {
         int fixPort = freePort();
         InetSocketAddress replicationA = new InetSocketAddress("localhost", freePort());
         InetSocketAddress replicationB = new InetSocketAddress("localhost", freePort());
-        FixEngine leaderEngine = haEngine("a", Role.LEADER, leaderStorage.settings(), replicationA, replicationB, encryptionSettings);
+        FixEngine leaderEngine = haEngine("a", Role.LEADER, leaderStorage, replicationA, replicationB, encryptionSettings);
         leaderEngine.newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", fixPort))
                 .ioWorkersGroup(busySpinning(leaderIoThreads.getCount())).build()).start();
-        FixEngine followerEngine = haEngine("b", Role.FOLLOWER, followerStorage.settings(), replicationA, replicationB, encryptionSettings);
+        FixEngine followerEngine = haEngine("b", Role.FOLLOWER, followerStorage, replicationA, replicationB, encryptionSettings);
         // a follower knows the sessions its connectors register, and binds nothing until it leads
         followerEngine.newAcceptor(FixAcceptorBuilder.builder().bindAddress(new InetSocketAddress("localhost", freePort())).build()).start();
         HaAdmin follower = ((AdminApi) followerEngine).getHa().orElseThrow();
@@ -366,10 +374,12 @@ public class HaPair {
         }
     }
 
-    private FixEngine haEngine(String nodeId, Role role, FixMessagesStoreSettings store, InetSocketAddress replicationA,
+    private FixEngine haEngine(String nodeId, Role role, FollowerStorage storage, InetSocketAddress replicationA,
                                InetSocketAddress replicationB, ReplicationEncryptionSettings encryptionSettings) {
         StaffixEngine.AcceptorApplication application = new StaffixEngine.AcceptorApplication();
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = engine(nodeId, store)
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> engine = (monitoring.isEnabled()
+                ? engine(nodeId, storage.settings(), monitoringSettings()) : engine(nodeId, storage.settings()))
+                .objectRegistry(storage.objects())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId(APPLICATION)
                         .application(APPLICATION, application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
@@ -389,7 +399,7 @@ public class HaPair {
                         .leaderElection(StaticLeaderElection.Settings.builder().role(role).leaderId("a").build())
                         .build());
         if (monitoring.isEnabled()) {
-            engine.fixSessionsPlugin(monitoringSettings(meters));
+            engine.registerObject(METERS, meters);
         }
         return start(engine.build().instance());
     }

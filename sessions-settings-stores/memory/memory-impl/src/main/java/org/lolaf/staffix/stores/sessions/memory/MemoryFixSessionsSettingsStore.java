@@ -17,10 +17,10 @@ package org.lolaf.staffix.stores.sessions.memory;
 
 import lombok.Getter;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.*;
 
 import java.util.*;
-import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 /**
@@ -30,12 +30,10 @@ public class MemoryFixSessionsSettingsStore extends FixSessionsSettingsStore.Abs
 
     @Getter
     private final String instanceId;
-    private final BiFunction<FixSessionSettings,
-            FixSessionSettings.FixSessionSettingsBuilder<?, ?>,
-            FixSessionSettings.FixSessionSettingsBuilder<?, ?>> defaults;
+    private final FixSessionSettingsDefaults defaults;
 
-    protected MemoryFixSessionsSettingsStore(MemorySessionsSettingsStoreSettings settings) {
-        this.defaults = settings.getDefaultFixSessionSettings();
+    protected MemoryFixSessionsSettingsStore(MemorySessionsSettingsStoreSettings settings, ObjectRegistry objects) {
+        this.defaults = objects.getOptional(settings.getDefaultFixSessionSettings()).orElse(FixSessionSettingsDefaults.NONE);
         settings.getFixSessionSettings().stream().map(this::withDefaults).forEach(this::hold);
         this.instanceId = settings.getInstanceId();
     }
@@ -83,8 +81,8 @@ public class MemoryFixSessionsSettingsStore extends FixSessionsSettingsStore.Abs
     public static class MemoryStoreFactoryImpl implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<MemorySessionsSettingsStoreSettings> {
 
         @Override
-        public FixSessionsSettingsStore newInstance(MemorySessionsSettingsStoreSettings settings) {
-            return new MemoryFixSessionsSettingsStore(settings);
+        public FixSessionsSettingsStore newInstance(MemorySessionsSettingsStoreSettings settings, ObjectRegistry objects) {
+            return new MemoryFixSessionsSettingsStore(settings, objects);
         }
 
         @Override

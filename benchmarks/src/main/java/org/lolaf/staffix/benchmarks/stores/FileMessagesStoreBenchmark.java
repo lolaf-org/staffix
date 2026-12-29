@@ -18,7 +18,6 @@ package org.lolaf.staffix.benchmarks.stores;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.benchmarks.impl.Directories;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
-import org.lolaf.staffix.stores.messages.file.FileMessagesStore;
 import org.openjdk.jmh.annotations.Param;
 
 import java.io.IOException;
@@ -52,10 +51,10 @@ public class FileMessagesStoreBenchmark extends AbstractMessagesStoreBenchmark {
 
     @Override
     protected FixMessagesStore newStore() {
-        return new FileMessagesStore.FileStoreFactoryImpl().newInstance(FileMessageStoreSettings.builder()
+        return FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeDirectory().toString())
                 .syncWrites(sync == Sync.TWO_FLUSHES)
-                .build());
+                .build().instance();
     }
 
     @Override

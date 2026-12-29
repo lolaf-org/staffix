@@ -16,6 +16,8 @@
 package org.lolaf.staffix.api.admin;
 
 import org.lolaf.staffix.api.InstanceIdSupplier;
+import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.ProbeDefinition;
 import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
@@ -23,15 +25,17 @@ import org.lolaf.staffix.api.alerting.ProbeId;
 import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentsStore;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.ha.HaAdmin;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Collection;
 import java.util.List;
@@ -74,6 +78,7 @@ public interface AdminApi extends InstanceIdSupplier {
      * @param fixSessionId        the session to reset
      * @param resetFixSessionMode how the session should be reset (see {@link ResetFixSessionMode})
      * @throws IllegalArgumentException if no initiator or acceptor manages the given session
+     * @throws IllegalStateException    if the session cannot be reset this way: see each mode
      */
     void resetSession(FixSessionId fixSessionId, ResetFixSessionMode resetFixSessionMode);
 
@@ -201,6 +206,16 @@ public interface AdminApi extends InstanceIdSupplier {
     boolean isFixSessionsSettingsStorePersistent(String instanceId);
 
     /**
+     * Gives what resolves the {@code ${...}} placeholders of the settings meant for a session settings store.
+     *
+     * @param instanceId the store's instance id
+     * @return the resolvers, asked in order, empty to use the default ones
+     * @throws IllegalArgumentException if no store with the given instance id is configured
+     * @see FixSessionsSettingsStore#getConfigValueResolvers()
+     */
+    List<ConfigValueResolver> getFixSessionsSettingsStoreConfigValueResolvers(String instanceId);
+
+    /**
      * @return the instance id of the store holding the session's settings; empty when none does, as for an
      * initiator's backup target, which runs on its main target's settings
      */
@@ -217,7 +232,9 @@ public interface AdminApi extends InstanceIdSupplier {
 
     /**
      * Replaces a session's settings in the store holding them. A disconnected session is rebuilt on them at once; a
-     * live one keeps running on its old settings until it next connects, so a change does not interrupt it.
+     * live one keeps running on its old settings until it next connects, so a change does not interrupt it. With a new id,
+     * the settings must carry the {@linkplain FixSessionSettings#getPlaceholders() placeholders} to keep, as nothing is
+     * stored under that id to take them from.
      *
      * @param fixSessionId       the session's id now, which the new settings may change (CompIDs, FIX version, name)
      *                           for an acceptor's session; an initiator's is set by its targets
@@ -225,7 +242,8 @@ public interface AdminApi extends InstanceIdSupplier {
      * @throws IllegalArgumentException if no store holds the session, the settings are invalid, change its type or an
      *                                  initiator session's id, or change an acceptor session's id without a restart,
      *                                  which a new id implies
-     * @throws IllegalStateException    if the new group and name belong to another session
+     * @throws IllegalStateException    if the new group and name belong to another session, or a value a placeholder
+     *                                  gives was changed
      */
     void updateFixSessionSettings(FixSessionId fixSessionId, FixSessionSettings settings, boolean restartLiveSession);
 
@@ -256,16 +274,118 @@ public interface AdminApi extends InstanceIdSupplier {
     List<FixSession> getManagedFixSessions();
 
     /**
-     * The messages loggers the engine was built with, so an admin tool can tell where sessions' logs go; a session
-     * picks one by {@link FixSessionSettings#getFixMessageLoggerInstanceId()}.
+     * The settings of every component the engine has now, whatever its kind, the admin API itself and the high
+     * availability included, so an admin tool can show how the engine is set up. The components stores are left out: what
+     * they hold is listed.
      */
-    List<FixMessagesLoggerSettings> getFixMessagesLoggersSettings();
+    List<InstanceProvider<?>> getComponentsSettings();
 
     /**
-     * The session plugins the engine was built with, monitoring included; a session picks one per plugin type by
-     * {@link FixSessionSettings#getFixSessionPluginsInstanceIds()}.
+     * The message stores, message loggers, messages pipelines, alerts publishers and session plugins of the engine: the
+     * components {@link #addComponent} and {@link #removeComponent} change.
+     *
+     * @return the components as the engine runs them, each with its components store
      */
-    List<FixSessionsPluginSettings<?>> getFixSessionsPluginsSettings();
+    List<EngineComponent> getChangeableComponents();
+
+    /**
+     * Lists the sessions whose settings choose a component, by naming it or by leaving it to the default. A connected
+     * session whose changes are pending may still run on another one.
+     *
+     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     * @return the sessions of the settings stores, those no initiator or acceptor runs included; empty if the engine does
+     *         not have the component
+     */
+    List<FixSessionId> getSessionsUsing(ComponentDefinition component);
+
+    /**
+     * Whether the engine's high availability uses a component, which can then be neither replaced nor removed while the
+     * engine runs.
+     *
+     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     */
+    boolean isUsedByHighAvailability(ComponentDefinition component);
+
+    /**
+     * Returns the instance ids of the {@link ComponentsStore}s configured in the engine.
+     */
+    List<String> getComponentsStoresInstanceIds();
+
+    /**
+     * @param instanceId the store's instance id
+     * @return false when a change to its components is lost once the engine restarts
+     * @throws IllegalArgumentException if no store with the given instance id is configured
+     * @see ComponentsStore#isPersistent()
+     */
+    boolean isComponentsStorePersistent(String instanceId);
+
+    /**
+     * Gives what resolves the {@code ${...}} placeholders of the documents meant for a components store.
+     *
+     * @param instanceId the store's instance id
+     * @return the resolvers, asked in order, empty to use the default ones
+     * @throws IllegalArgumentException if no store with the given instance id is configured
+     * @see ComponentsStore#getConfigValueResolvers()
+     */
+    List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId);
+
+    /**
+     * Creates and starts a component, then saves it to a components store. Sessions can name it from then on. Those
+     * that already do ran without one, or on the engine's own {@code default} messages pipeline: they move to it as
+     * {@link #replaceComponent} describes, without a restart.
+     *
+     * @param componentsStoreInstanceId the store to save it to
+     * @param component                 the component; its document, when it has one, is saved with its placeholders, and
+     *                                  without one the settings are, with their secrets in clear
+     * @throws IllegalArgumentException if no store has that instance id, or the settings are invalid or name an object that
+     *                                  is not registered
+     * @throws IllegalStateException    if the component fails to start or to be saved, which leaves the engine as it was,
+     *                                  if the engine is not started, already has that component, or has none of its kind
+     *                                  while sessions name another one, which adding this one would stop from being built.
+     *                                  Also if a session failed to move to the component, which is then added all the same
+     */
+    void addComponent(String componentsStoreInstanceId, ComponentDefinition component);
+
+    /**
+     * Replaces a component by another of the same type and instance id, in the engine and in its components store. The new
+     * one is started and saved first, so the old one stays if that fails. As with changed session settings, a connected
+     * session moves to the new one when it next connects, the others at once. The old one stops once no session uses it.
+     *
+     * @param component           what replaces the component that {@linkplain ComponentDefinition#isSameComponent is the same};
+     *                            saved as {@link #addComponent} does
+     * @param restartLiveSessions true to restart the connected sessions on the new component now
+     * @param acceptMessagesLoss  true to replace a message store by one that does not store in the same place, whose sessions
+     *                            then start without their stored messages and sequence numbers
+     * @throws IllegalArgumentException if the engine has no such component, or one of another type, or the settings are
+     *                                  invalid or name an object that is not registered
+     * @throws IllegalStateException    if the new component fails to start or to be saved, which leaves the old one in place,
+     *                                  if the engine is not started, if its high availability uses the component, or if
+     *                                  messages would be lost without {@code acceptMessagesLoss}, or with it on a follower
+     *                                  replicating into the old store. Also if a session failed to restart on the new
+     *                                  component, which is then in place all the same
+     */
+    void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss);
+
+    /**
+     * Removes a component from the engine and from its components store, and stops it.
+     *
+     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     * @throws IllegalArgumentException if the engine has no such component
+     * @throws IllegalStateException    if the engine is not started or cannot do without the component, or if a session
+     *                                  names it or still uses it, as one whose changed settings are pending does. Also if
+     *                                  its store cannot remove it, which leaves the engine as it was
+     */
+    void removeComponent(ComponentDefinition component);
+
+    /**
+     * Lists the application's objects that a component's setting can name with an {@code ObjectRef}, for a tool to offer
+     * them.
+     *
+     * @param type          the type of object the setting needs
+     * @param settingsClass the component's settings class, which leaves out the objects registered for other components
+     * @return the references of these objects by name, with their descriptions, from the engine's {@code ObjectRegistry}
+     */
+    List<ObjectRef<?>> getObjectRefs(Class<?> type, Class<?> settingsClass);
 
     /**
      * The application factories (with the applications each serves), message stores, messages loggers, messages
@@ -403,8 +523,9 @@ public interface AdminApi extends InstanceIdSupplier {
          * <p>
          * The connection is dropped and rebuilt, so the session is unusable in between and any message handed over
          * meanwhile is refused. The reset itself rides on the Logon that re-establishes the session, which is to say
-         * it takes effect once the transport has reconnected rather than when the call returns.
-         * Only an initiator session can drive it, being the end that sends a Logon of its own;
+         * it takes effect once the transport has reconnected rather than when the call returns. A session already
+         * logged out resets on its next Logon, which is the way out when the peer refuses its sequence numbers.
+         * Refused on an acceptor session, which sends no Logon of its own;
          * {@link #RESET_SEQUENCE_IN_SESSION} is the equivalent that keeps the connection and works from either end.
          */
         LOGOUT_LOGON_RESET_NUM_FLAG,
@@ -422,7 +543,8 @@ public interface AdminApi extends InstanceIdSupplier {
         /**
          * Resets the session over the connection it is already running on, section 4.4.2 - "the FIX session may be
          * reset to NextNumIn=1 and NextNumOut=1 over an active FIX session", provided for continuously operating
-         * markets that need to restart the numbering periodically without ever dropping the connection.
+         * markets that need to restart the numbering periodically without ever dropping the connection. Refused when
+         * the session is not logged in.
          * <p>
          * The exchange, all of it while the session stays logged on:
          * <ol>

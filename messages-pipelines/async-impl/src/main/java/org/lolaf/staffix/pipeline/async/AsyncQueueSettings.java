@@ -18,15 +18,14 @@ package org.lolaf.staffix.pipeline.async;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
-import net.openhft.chronicle.queue.RollCycle;
 import net.openhft.chronicle.queue.RollCycles;
-import net.openhft.chronicle.queue.impl.single.SingleChronicleQueueBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.session.FixSessionId;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 
 import java.time.Duration;
-import java.util.function.BiConsumer;
-import java.util.function.Function;
 
 /**
  * Where each session's queue is, how its files roll, and how its pages are readied ahead of the writer.
@@ -39,24 +38,23 @@ public class AsyncQueueSettings {
     /**
      * Directory holding each session's Chronicle queue, which keeps queued work across a restart.
      */
+    @NotBlank
     private String directory;
     /**
      * How often each session's queue starts a new file; a file goes once every reader is past it. Hourly by default.
      */
     @Builder.Default
-    private Function<FixSessionId, RollCycle> rollCycleProvider = sid -> RollCycles.FAST_HOURLY;
+    private RollCycles rollCycle = RollCycles.FAST_HOURLY;
     /**
-     * Tunes a session's Chronicle queue further, as its queue starts.
+     * Tunes each session's Chronicle queue further, as its queue starts. Null, the default, changes nothing.
      */
-    @Builder.Default
-    private BiConsumer<FixSessionId, SingleChronicleQueueBuilder> builderConfigurer = (sid, builder) -> {
-        // nothing to do by default
-    };
+    private @Nullable ObjectRef<QueueCustomizer> queueCustomizer;
     /**
      * How often a thread of its own touches the pages ahead of each queue's writer, so that an append does not take a
      * page fault. {@link Duration#ZERO} turns pretouching off and saves the thread; appends then fault on every new
      * page.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration pretouchInterval = Duration.ofMillis(1);
 
@@ -66,6 +64,7 @@ public class AsyncQueueSettings {
      * {@link #pretouchInterval}: raise it if a session's {@code async.queue.pretouch.missed.pages} counter keeps rising.
      * {@link Duration#ZERO} keeps the distance at {@link #pretouchMinAheadBytes}.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration pretouchAheadTime = Duration.ofMillis(40);
 
@@ -74,6 +73,7 @@ public class AsyncQueueSettings {
      * up. The distance is capped at half the queue file's chunk size, since past a chunk the writer has not reached
      * yet the touched pages could be unmapped before it gets there.
      */
+    @PositiveOrZero
     @Builder.Default
     private long pretouchMinAheadBytes = 1 << 20;
 

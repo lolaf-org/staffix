@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 
 import java.util.List;
@@ -49,6 +50,16 @@ final class NoHighAvailability implements FixEngineHa {
 
     @Override
     public void onSessionNotReplicated(FixSessionSettings settings) {
+        // nothing to do
+    }
+
+    @Override
+    public void requireSettingsStoreWritable(FixSessionsSettingsStore store) {
+        // always writable
+    }
+
+    @Override
+    public void onComponentAdded() {
         // nothing to do
     }
 

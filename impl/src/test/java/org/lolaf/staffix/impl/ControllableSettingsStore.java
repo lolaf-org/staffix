@@ -16,14 +16,16 @@
 package org.lolaf.staffix.impl;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 
-import java.util.Collection;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -34,10 +36,19 @@ import java.util.Set;
 class ControllableSettingsStore extends FixSessionsSettingsStore.AbstractFixSessionSettingsStore {
 
     private final String instanceId;
+    private final List<FixSessionSettings> deleted;
     private Set<FixSessionSettings> source = new HashSet<>();
 
     ControllableSettingsStore(String instanceId) {
         this.instanceId = instanceId;
+        this.deleted = new ArrayList<>();
+    }
+
+    /**
+     * What a store with a backing source would have deleted from it.
+     */
+    List<FixSessionSettings> deleted() {
+        return deleted;
     }
 
     String boundEngineId() {
@@ -70,7 +81,7 @@ class ControllableSettingsStore extends FixSessionsSettingsStore.AbstractFixSess
 
     @Override
     protected void onRemove(FixSessionSettings settings) {
-        // nothing but the managed settings
+        deleted.add(settings);
     }
 
     @Override
@@ -102,7 +113,7 @@ class ControllableSettingsStore extends FixSessionsSettingsStore.AbstractFixSess
         }
 
         @Override
-        public FixSessionsSettingsStore instance() {
+        public FixSessionsSettingsStore instance(ObjectRegistry objects) {
             return store;
         }
     }

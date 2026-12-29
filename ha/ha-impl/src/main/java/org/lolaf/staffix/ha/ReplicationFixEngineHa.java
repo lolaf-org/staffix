@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.ha.*;
@@ -66,6 +67,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
 
     @Getter
     private final ReplicationHaSettings settings;
+    private final ObjectRegistry objects;
     @Getter
     private final ReplicatedSessions sessions;
     /**
@@ -108,7 +110,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
     @Getter
     private volatile @Nullable Instant roleSince;
 
-    public ReplicationFixEngineHa(ReplicationHaSettings settings) {
+    public ReplicationFixEngineHa(ReplicationHaSettings settings, ObjectRegistry objects) {
         this.syncReceivedAckLatency = new LateTimer();
         this.syncAppliedAckLatency = new LateTimer();
         this.receivedWriteLatency = new LateTimer();
@@ -119,6 +121,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         this.roleEpoch = -1;
         settings.validate();
         this.settings = settings;
+        this.objects = objects;
         this.sessions = new ReplicatedSessions(stream -> node.register(stream));
         this.promotionJumps = new PromotionSeqNumJumps(settings.getPromotionOutgoingSeqNumJump());
         this.settingsListeners = new ArrayList<>();
@@ -162,6 +165,11 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
             throw new IllegalStateException("Node " + settings.getNodeId() + " does not lead and session settings store "
                     + store.getInstanceId() + " is replicated from the leader: change it on the engine that leads");
         }
+    }
+
+    @Override
+    public void onComponentAdded() {
+        replicaSessions.getSettingsComparison().applyDifferences();
     }
 
     private void stopReplicating(FixSessionSettings sessionSettings) {
@@ -343,7 +351,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
         engine.getFixSessionsSettingsStores().forEach(this::listenTo);
         settingsChanged();
-        election = settings.getLeaderElection().instance();
+        election = settings.getLeaderElection().instance(objects);
         if (settings.getMonitoringInstanceId() != null) {
             HaMeters.Timers timers = HaMeters.register(engine.monitoring(settings.getMonitoringInstanceId()), this);
             syncReceivedAckLatency.target = timers.getSyncReceivedAckLatency();
@@ -636,8 +644,8 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
 
         @Override
-        public FixEngineHa newInstance(ReplicationHaSettings settings) {
-            return new ReplicationFixEngineHa(settings);
+        public FixEngineHa newInstance(ReplicationHaSettings settings, ObjectRegistry objects) {
+            return new ReplicationFixEngineHa(settings, objects);
         }
     }
 

@@ -18,12 +18,14 @@ package org.lolaf.staffix.stores.sessions.file;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
@@ -135,8 +137,9 @@ class TestSessionSettingsPlaceholders {
         writeSession("${sysprop:" + PROPERTY + "}", "PT30S");
 
         FileFixSessionsSettingsStore store = store(List.of());
-        FixSessionSettings loaded = store.load().iterator().next();
-        store.add(loaded);
+        store.start();
+        FixSessionSettings loaded = store.getSettings().iterator().next();
+        store.update(loaded.toBuilder().testingMode(true).build());
 
         assertThat(writtenFile(loaded))
                 .contains("${sysprop:" + PROPERTY + "}")
@@ -149,49 +152,13 @@ class TestSessionSettingsPlaceholders {
         writeSession("SENDER", "${sysprop:" + PROPERTY + "}");
 
         FileFixSessionsSettingsStore store = store(List.of());
-        FixSessionSettings loaded = store.load().iterator().next();
-        store.add(loaded);
+        store.start();
+        FixSessionSettings loaded = store.getSettings().iterator().next();
+        store.update(loaded.toBuilder().testingMode(true).build());
 
         assertThat(writtenFile(loaded))
                 .contains("${sysprop:" + PROPERTY + "}")
                 .doesNotContain("PT45S");
-    }
-
-    /**
-     * A placeholder-backed value is owned by its source, so changing it through the store is refused
-     * rather than silently written as a literal.
-     */
-    @Test
-    void refusesToWriteAValueThatNoLongerMatchesItsPlaceholder() throws IOException {
-        System.setProperty(PROPERTY, "PT45S");
-        writeSession("SENDER", "${sysprop:" + PROPERTY + "}");
-
-        FileFixSessionsSettingsStore store = store(List.of());
-        store.start();
-        FixSessionSettings loaded = store.getSettings().iterator().next();
-
-        assertThatThrownBy(() -> store.update(loaded.toBuilder()
-                .logInOrOutResponseTimeout(Duration.ofSeconds(99))
-                .build()))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("logInOrOutResponseTimeout")
-                .hasMessageContaining("cannot be changed through the store")
-                .hasMessageNotContaining("PT45S")
-                .hasMessageNotContaining("PT1M39S");
-    }
-
-    @Test
-    void aRefusedUpdateLeavesTheStoreAsItWas() throws IOException {
-        System.setProperty(PROPERTY, "PT45S");
-        writeSession("SENDER", "${sysprop:" + PROPERTY + "}");
-        FileFixSessionsSettingsStore store = store(List.of());
-        FixSessionSettings loaded = store.load().iterator().next();
-        store.add(loaded);
-
-        assertThatThrownBy(() -> store.update(loaded.toBuilder().logInOrOutResponseTimeout(Duration.ofSeconds(99)).build()))
-                .isInstanceOf(IllegalStateException.class);
-
-        assertThat(store.getSettings()).containsExactly(loaded);
     }
 
     /**
@@ -259,14 +226,15 @@ class TestSessionSettingsPlaceholders {
         writeSessionWithoutTimeout("SENDER");
 
         FileFixSessionsSettingsStore store = store(List.of());
-        FixSessionSettings loaded = store.load().iterator().next();
-        store.add(loaded);
+        store.start();
+        FixSessionSettings loaded = store.getSettings().iterator().next();
+        store.update(loaded.toBuilder().testingMode(true).build());
 
         assertThat(writtenFile(loaded)).contains("${sysprop:" + PROPERTY + "}").doesNotContain("PT45S");
     }
 
     /**
-     * List elements are matched index-wise, so a placeholder inside one survives the round trip.
+     * A placeholder inside a list survives the round trip.
      */
     @Test
     void restoresAPlaceholderInsideAList() throws IOException {
@@ -274,9 +242,10 @@ class TestSessionSettingsPlaceholders {
         writeSessionWith("allowedAddresses:\n  - \"${sysprop:" + PROPERTY + "}\"\n  - \"10.0.0.2\"\n");
 
         FileFixSessionsSettingsStore store = store(List.of());
-        FixSessionSettings loaded = store.load().iterator().next();
+        store.start();
+        FixSessionSettings loaded = store.getSettings().iterator().next();
         assertThat(loaded.getAllowedAddresses()).hasSize(2);
-        store.add(loaded);
+        store.update(loaded.toBuilder().testingMode(true).build());
 
         assertThat(writtenFile(loaded))
                 .contains("${sysprop:" + PROPERTY + "}")
@@ -284,22 +253,24 @@ class TestSessionSettingsPlaceholders {
     }
 
     /**
-     * A resized list cannot be matched up index-wise, so nothing is restored and the literal is written -
-     * without rejecting the write, since the list as a whole is what changed.
+     * The elements that stay are found by their value, wherever they are in the list now.
      */
     @Test
-    void writesLiteralsWhenAListHasBeenResized() throws IOException {
+    void keepsThePlaceholderOfAnElementThatStaysInAResizedList() throws IOException {
         System.setProperty(PROPERTY, "10.0.0.1");
         writeSessionWith("allowedAddresses:\n  - \"${sysprop:" + PROPERTY + "}\"\n  - \"10.0.0.2\"\n");
 
         FileFixSessionsSettingsStore store = store(List.of());
         store.start();
         FixSessionSettings loaded = store.getSettings().iterator().next();
-        store.update(loaded.toBuilder()
-                .allowedAddresses(List.of(loaded.getAllowedAddresses().get(0)))
-                .build());
+        InetAddress backedByThePlaceholder = loaded.getAllowedAddresses().get(0);
 
-        assertThat(writtenFile(loaded)).contains("10.0.0.1").doesNotContain("${sysprop");
+        store.update(loaded.toBuilder().clearAllowedAddresses()
+                .allowedAddresses(List.of(InetAddress.getByName("10.0.0.3"), InetAddress.getByName("10.0.0.2"), backedByThePlaceholder)).build());
+        assertThat(writtenFile(loaded)).contains("10.0.0.3", "10.0.0.2", "${sysprop:" + PROPERTY + "}").doesNotContain("10.0.0.1");
+
+        store.update(loaded.toBuilder().clearAllowedAddresses().allowedAddresses(List.of(backedByThePlaceholder)).build());
+        assertThat(writtenFile(loaded)).contains("${sysprop:" + PROPERTY + "}").doesNotContain("10.0.0.");
     }
 
     /**
@@ -344,7 +315,7 @@ class TestSessionSettingsPlaceholders {
         FixSessionSettings fromAnotherStore = load().iterator().next();
         File otherDirectory = new File(tempDir, "other");
         FileFixSessionsSettingsStore other = new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
-                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").fixSessionSettingsDirectory(otherDirectory).build());
+                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").fixSessionSettingsDirectory(otherDirectory).build(), ObjectRegistry.empty());
         other.start();
 
         other.add(fromAnotherStore);
@@ -353,20 +324,6 @@ class TestSessionSettingsPlaceholders {
         assertThat(written).contains("${sysprop:" + PROPERTY + "}").doesNotContain("PT45S");
         assertThat(other.find(fromAnotherStore.getFixSessionId(), fromAnotherStore.getFixSessionType()).orElseThrow().getPlaceholders())
                 .isEqualTo(fromAnotherStore.getPlaceholders());
-    }
-
-    @Test
-    void anUpdateBringingANewExpressionReplacesTheOneHeld() throws IOException {
-        System.setProperty(PROPERTY, "PT45S");
-        writeSession("PLAIN", "${sysprop:" + PROPERTY + "}");
-        FileFixSessionsSettingsStore store = store(List.of());
-        store.start();
-        FixSessionSettings held = store.getSettings().iterator().next();
-        String other = "${sysprop:" + PROPERTY + ":PT45S}";
-
-        store.update(held.toBuilder().placeholders(Map.of("/logInOrOutResponseTimeout", other)).build());
-
-        assertThat(writtenFile(held)).contains(other);
     }
 
     @Test
@@ -405,7 +362,7 @@ class TestSessionSettingsPlaceholders {
         store.start();
         same.start();
         FileFixSessionsSettingsStore uris = new FileFixSessionsSettingsStore.FileStoreFactoryImpl().newInstance(FileSessionsSettingsStoreSettings.builder()
-                .instanceId("test").fixSessionSettingsUris(List.of(new File(tempDir, "session1.yaml").toURI())).build());
+                .instanceId("test").fixSessionSettingsUris(List.of(new File(tempDir, "session1.yaml").toURI())).build(), ObjectRegistry.empty());
         uris.start();
 
         assertThat(store.getStorageIdentity()).isPresent().isEqualTo(same.getStorageIdentity());
@@ -455,7 +412,7 @@ class TestSessionSettingsPlaceholders {
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)
                         .configValueResolvers(resolvers)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private Set<FixSessionSettings> load(List<ConfigValueResolver> resolvers) {

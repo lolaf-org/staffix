@@ -20,11 +20,13 @@ import lombok.Getter;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.msg.MessageType;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.function.BiPredicate;
 
 /**
  * The settings every message logger shares - obfuscators, message filter, instance id - so each module declares
@@ -61,21 +63,22 @@ public abstract class AbstractFixMessageLoggerSettings implements FixMessagesLog
      * log of raw FIX is kept for years.
      */
     @Singular
-    private List<LogObfuscator> logObfuscators;
+    private List<ObjectRef<LogObfuscator>> logObfuscators;
     /**
-     * Suppresses what it matches. Defaults to logging everything; the usual use is dropping heartbeats, which
-     * otherwise dominate a quiet session's log.
+     * Chooses the messages that are not logged, usually heartbeats, which otherwise dominate a quiet session's log.
+     * Null, the default, logs everything.
      */
-    @Builder.Default
-    private BiPredicate<MessageType, FixMessagesLogger.LogEventType> messageFilter = (messageType, logeventType) -> false;
+    private @Nullable ObjectRef<LoggedMessageFilter> messageFilter;
     /**
      * See {@link FixMessagesLoggerSettings#getResourceCheckInterval()}.
      */
+    @Positive
     @Builder.Default
     private Duration resourceCheckInterval = DEFAULT_RESOURCE_CHECK_INTERVAL;
     /**
      * See {@link FixMessagesLoggerSettings#getAlertClearDelay()}.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration alertClearDelay = DEFAULT_ALERT_CLEAR_DELAY;
 }

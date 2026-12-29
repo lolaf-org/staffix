@@ -1,0 +1,29 @@
+summary: >-
+  Keeps message stores, message loggers, messages pipelines, alerts publishers and session plugins in YAML files, one per
+  component. Pick it when components are deployed as files beside the application, or when a change made while the engine
+  runs must still be there once it restarts.
+production:
+  - >-
+    Declare schemaVersion: 1 and the type, the simple name of the component's settings class, in every file; the other
+    fields are the settings, named as in Java.
+  - >-
+    Write secrets and the values that differ per environment as ${env:NAME} placeholders, valid in fields of any type.
+    They stay in the file.
+  - >-
+    The names of the files are free. Every .yaml file of the directory is a component, so keep any other YAML elsewhere.
+failures:
+  - symptom: >-
+      The engine is not built, and the error names a file.
+    fix: >-
+      Reading is strict: an unknown type or setting, a missing schemaVersion, a placeholder nothing resolves or a component
+      two files define stops the start. Add the module of an unknown type to the application.
+  - symptom: >-
+      The components of a file are missing.
+    fix: >-
+      The log says why: the directory does not exist, or the file ends in .yml instead of .yaml.
+behaviour:
+  - >-
+    Files are read once, when the engine is built, in the order of their names. An edited file is read at the next start.
+  - >-
+    A component saved while the engine runs is written to the file it was read from, or to a new one named after its kind
+    and instance id, such as messages-store.orders.yaml.

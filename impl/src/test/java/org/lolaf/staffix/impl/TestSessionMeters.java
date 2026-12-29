@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
@@ -52,11 +53,12 @@ class TestSessionMeters extends AbstractFixTests {
         RecordingStore store = new RecordingStore(initiatorMessagesStore);
         RecordingLogger logger = new RecordingLogger(initiatorLogger);
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder().testingFixSessionMessagesStore(store).build())
-                .clearFixMessagesLoggers()
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder().testingFixSessionMessagesStore(store).build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                        .build())
                 .build();
 
         setupInitiatorSessionSettings(b -> b.fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "monitoring").build());

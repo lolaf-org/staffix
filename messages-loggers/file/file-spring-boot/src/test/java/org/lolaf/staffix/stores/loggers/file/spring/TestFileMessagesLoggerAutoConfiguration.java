@@ -15,10 +15,10 @@
  */
 package org.lolaf.staffix.stores.loggers.file.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.stores.loggers.file.FileLogLineFormat;
 import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
-import org.lolaf.staffix.stores.loggers.file.LogfmtFileLogLineFormat;
-import org.lolaf.staffix.stores.loggers.file.PlainFileLogLineFormat;
+import org.lolaf.staffix.stores.loggers.file.LogFileNaming;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -65,11 +65,12 @@ class TestFileMessagesLoggerAutoConfiguration {
         runner.withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
                         "staffix.messages-loggers-file.instances.LOGS.plain.log-in-prefix=IN:")
                 .run(context -> {
-                    FileLogLineFormat format = lineFormat(context.getBean(FileMessagesLoggerContributor.class));
+                    FileMessagesLoggerSettings settings = fileSettings(context.getBean(FileMessagesLoggerContributor.class));
 
-                    assertThat(format).isInstanceOf(PlainFileLogLineFormat.class);
-                    assertThat(((PlainFileLogLineFormat) format).getLogInPrefix()).isEqualTo("IN:");
-                    assertThat(((PlainFileLogLineFormat) format).getLogOutPrefix()).isEqualTo(" ->: ");
+                    assertThat(settings.getLineFormat()).isEqualTo(FileMessagesLoggerSettings.LineFormat.PLAIN);
+                    assertThat(settings.getCustomLineFormat()).isNull();
+                    assertThat(settings.getPlain().getLogInPrefix()).isEqualTo("IN:");
+                    assertThat(settings.getPlain().getLogOutPrefix()).isEqualTo(" ->: ");
                 });
     }
 
@@ -78,9 +79,12 @@ class TestFileMessagesLoggerAutoConfiguration {
         runner.withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
                         "staffix.messages-loggers-file.instances.LOGS.line-format=logfmt",
                         "staffix.messages-loggers-file.instances.LOGS.logfmt.fix-message-fields-delimiter=^")
-                .run(context -> assertThat(lineFormat(context.getBean(FileMessagesLoggerContributor.class)))
-                        .isInstanceOfSatisfying(LogfmtFileLogLineFormat.class,
-                                logfmt -> assertThat(logfmt.getFixMessageFieldsDelimiter()).isEqualTo('^')));
+                .run(context -> {
+                    FileMessagesLoggerSettings settings = fileSettings(context.getBean(FileMessagesLoggerContributor.class));
+
+                    assertThat(settings.getLineFormat()).isEqualTo(FileMessagesLoggerSettings.LineFormat.LOGFMT);
+                    assertThat(settings.getLogfmt().getFixMessageFieldsDelimiter()).isEqualTo('^');
+                });
     }
 
     @Test
@@ -88,33 +92,34 @@ class TestFileMessagesLoggerAutoConfiguration {
         runner.withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
                         "staffix.messages-loggers-file.instances.LOGS.line-format=logfmt",
                         "staffix.messages-loggers-file.instances.LOGS.logfmt.fix-message-fields-delimiter=")
-                .run(context -> assertThat(lineFormat(context.getBean(FileMessagesLoggerContributor.class)))
-                        .isInstanceOfSatisfying(LogfmtFileLogLineFormat.class,
-                                logfmt -> assertThat(logfmt.getFixMessageFieldsDelimiter()).isNull()));
+                .run(context -> assertThat(fileSettings(context.getBean(FileMessagesLoggerContributor.class))
+                        .getLogfmt().getFixMessageFieldsDelimiter()).isNull());
     }
 
     @Test
-    void usesTheLineFormatBeanItNames() {
-        FileLogLineFormat custom = LogfmtFileLogLineFormat.builder().build();
-        runner.withBean("customFormat", FileLogLineFormat.class, () -> custom)
-                .withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
-                        "staffix.messages-loggers-file.instances.LOGS.line-format-bean=customFormat")
-                .run(context -> assertThat(lineFormat(context.getBean(FileMessagesLoggerContributor.class)))
-                        .isSameAs(custom));
+    void namesTheLineFormatAndFileNamingBeans() {
+        runner.withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
+                        "staffix.messages-loggers-file.instances.LOGS.line-format-bean=customFormat",
+                        "staffix.messages-loggers-file.instances.LOGS.log-file-name-bean=customNaming")
+                .run(context -> {
+                    FileMessagesLoggerSettings settings = fileSettings(context.getBean(FileMessagesLoggerContributor.class));
+
+                    assertThat(settings.getCustomLineFormat()).isEqualTo(ObjectRef.of("customFormat", FileLogLineFormat.class));
+                    assertThat(settings.getLogFileName()).isEqualTo(ObjectRef.of("customNaming", LogFileNaming.class));
+                });
     }
 
     @Test
     void refusesALineFormatAndABeanTogether() {
-        runner.withBean("customFormat", FileLogLineFormat.class, () -> LogfmtFileLogLineFormat.builder().build())
-                .withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
+        runner.withPropertyValues("staffix.messages-loggers-file.instances.LOGS.log-directory=target/logs",
                         "staffix.messages-loggers-file.instances.LOGS.line-format=logfmt",
                         "staffix.messages-loggers-file.instances.LOGS.line-format-bean=customFormat")
                 .run(context -> assertThatThrownBy(() -> contribute(context.getBean(FileMessagesLoggerContributor.class)))
                         .hasMessageContaining("line-format-bean both choose the line format"));
     }
 
-    private static FileLogLineFormat lineFormat(FileMessagesLoggerContributor contributor) {
-        return ((FileMessagesLoggerSettings) contribute(contributor)).getLineFormat();
+    private static FileMessagesLoggerSettings fileSettings(FileMessagesLoggerContributor contributor) {
+        return (FileMessagesLoggerSettings) contribute(contributor);
     }
 
     private static FixMessagesLoggerSettings contribute(FileMessagesLoggerContributor contributor) {

@@ -37,6 +37,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
@@ -317,5 +318,15 @@ class TestDirectMessagesPipeline {
         inOrder.verify(store).start();
         inOrder.verify(logger).stop(deadline);
         inOrder.verify(store).stop(deadline);
+    }
+
+    @Test
+    void theStoreIsStoppedWhenTheLoggerFailsTo() {
+        when(logger.stop(any())).thenThrow(new IllegalStateException("cannot flush"));
+        SessionPipeline session = DirectMessagesPipeline.notReplicated(store, logger, clock).getSession();
+
+        assertThatThrownBy(() -> session.stop(Deadline.unlimited())).hasMessage("cannot flush");
+
+        verify(store).stop(any());
     }
 }

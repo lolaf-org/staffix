@@ -20,13 +20,18 @@ import okio.ByteString;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.*;
 import org.lolaf.staffix.api.http.Header;
 
 import java.io.IOException;
+import java.net.Authenticator;
+import java.net.PasswordAuthentication;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,9 +81,14 @@ public abstract class AbstractGrpcSenderTest {
      * Builds the implementation under test.
      *
      * @param settings settings the sender must bind, always carrying this test's endpoint and method
+     * @param objects  gives what the settings name
      * @return a new sender, ready to call
      */
-    protected abstract GrpcSender createSender(GrpcSenderSettings settings);
+    protected abstract GrpcSender createSender(GrpcSenderSettings settings, ObjectRegistry objects);
+
+    private GrpcSender createSender(GrpcSenderSettings settings) {
+        return createSender(settings, ObjectRegistry.empty());
+    }
 
     /**
      * Settings pointed at this test's stub, for a test needing a differently configured sender.
@@ -165,6 +175,27 @@ public abstract class AbstractGrpcSenderTest {
         }
 
         assertThat(server.lastReceived().getHeaders().get("Authorization")).isEqualTo("Basic dXNlcjpwYXNz");
+    }
+
+    @Test
+    void answersABasicChallengeWithTheAuthenticatorsCredentials() throws IOException {
+        server.requireBasicAuthentication();
+        Authenticator authenticator = new Authenticator() {
+            @Override
+            protected PasswordAuthentication getPasswordAuthentication() {
+                return new PasswordAuthentication("user", "pass".toCharArray());
+            }
+        };
+
+        try (GrpcSender authenticated = createSender(settings()
+                .authenticator(ObjectRef.of("authenticator", Authenticator.class)).build(),
+                ObjectRegistry.of(Map.of("authenticator", authenticator)))) {
+            authenticated.send(PAYLOAD, PAYLOAD.length, reply);
+        }
+
+        assertThat(reply.isOk()).isTrue();
+        assertThat(server.lastReceived().getHeaders().get("Authorization")).isEqualTo("Basic dXNlcjpwYXNz");
+        assertThat(messageOf(server.lastReceived())).isEqualTo(PAYLOAD);
     }
 
     @Test

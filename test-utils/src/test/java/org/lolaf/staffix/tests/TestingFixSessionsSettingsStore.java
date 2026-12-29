@@ -16,6 +16,7 @@
 package org.lolaf.staffix.tests;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.*;
 
 import java.util.*;
@@ -74,7 +75,7 @@ public class TestingFixSessionsSettingsStore extends FixSessionsSettingsStore.Ab
             implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<TestingFixSessionsSettingsStoreSettings> {
 
         @Override
-        public FixSessionsSettingsStore newInstance(TestingFixSessionsSettingsStoreSettings settings) {
+        public FixSessionsSettingsStore newInstance(TestingFixSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
             return new TestingFixSessionsSettingsStore(settings);
         }
 

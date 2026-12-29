@@ -49,12 +49,12 @@ public class AsyncPluginEntryProps {
     private BackpressurePolicy backpressurePolicy;
 
     /**
-     * Spring bean name of a Supplier of IdleStrategy used by the consumer threads.
+     * Spring bean name of the IdleStrategyFactory used by the consumer threads.
      */
-    private String consumerIdleStrategySupplierBean;
+    private String consumerIdleStrategyBean;
 
     /**
-     * Spring bean name of a Supplier of IdleStrategy used by producers waiting for a free slot.
+     * Spring bean name of the IdleStrategyFactory used by producers waiting for a free slot.
      */
-    private String producerIdleStrategySupplierBean;
+    private String producerIdleStrategyBean;
 }

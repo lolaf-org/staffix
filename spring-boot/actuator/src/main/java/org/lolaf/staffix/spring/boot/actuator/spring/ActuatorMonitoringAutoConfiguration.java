@@ -21,6 +21,7 @@ import org.lolaf.staffix.spring.boot.actuator.ActuatorSessionsRegistry;
 import org.lolaf.staffix.spring.boot.actuator.endpoint.FixSessionsEndpoint;
 import org.lolaf.staffix.spring.boot.actuator.health.FixSessionsHealthIndicator;
 import org.lolaf.staffix.spring.boot.actuator.info.FixEngineInfoContributor;
+import org.lolaf.staffix.spring.boot.spi.BeanRef;
 import org.lolaf.staffix.spring.boot.spi.FixSessionSettingsPostProcessor;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -29,6 +30,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 
 import java.util.Map;
@@ -49,9 +51,8 @@ public class ActuatorMonitoringAutoConfiguration {
     }
 
     @Bean
-    public ActuatorMonitoringContributor staffixActuatorMonitoringContributor(ActuatorMonitoringProps props,
-                                                                              ActuatorSessionsRegistry registry) {
-        return new ActuatorMonitoringContributor(props, registry);
+    public ActuatorMonitoringContributor staffixActuatorMonitoringContributor(ActuatorMonitoringProps props, ApplicationContext ctx) {
+        return new ActuatorMonitoringContributor(props, BeanRef.ofType(ctx, ActuatorSessionsRegistry.class).orElseThrow());
     }
 
     @Bean

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.http.jdk;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.http.testkit.AbstractHttpSenderTest;
@@ -29,7 +30,7 @@ class JdkHttpSenderTest extends AbstractHttpSenderTest {
 
     @Override
     protected HttpSender createSender(HttpSenderSettings settings) {
-        return new JdkHttpSender(settings);
+        return new JdkHttpSender(settings, ObjectRegistry.empty());
     }
 
     /**

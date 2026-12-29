@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
@@ -43,6 +44,7 @@ import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -96,13 +98,15 @@ class TestMessagesPipelineSelection {
         if (sessionPipelineId != null) {
             session.fixMessagesPipelineInstanceId(sessionPipelineId);
         }
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = FixEngineBuilder.builder()
+        MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder components = MemoryComponentsStoreSettings.builder()
                 .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
                         .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
-                        .build())
+                        .build());
+        Arrays.stream(pipelineIds).forEach(id -> components.messagesPipeline(new RecordingPipelinesSettings(id, calls)));
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> builder = FixEngineBuilder.builder()
+                .componentsStore(components.build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().application(DEFAULT, application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(session.build()).build());
-        Arrays.stream(pipelineIds).forEach(id -> builder.messagesPipeline(new RecordingPipelinesSettings(id, calls)));
         if (ha != null) {
             builder.highAvailability(TestingHaSettings.builder().mock(ha).build());
         }
@@ -135,7 +139,7 @@ class TestMessagesPipelineSelection {
     @Test
     void aSessionNamingAnUnknownOneIsRefused() {
         assertThatThrownBy(() -> startEngine("missing", "other")).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Unable to find any messages pipeline for id 'missing' within: 'other,default'");
+                .hasMessage("The engine has no messages-pipeline 'missing' within: 'other,default'");
     }
 
     @Test
@@ -151,7 +155,7 @@ class TestMessagesPipelineSelection {
     @Test
     void twoUnderTheSameIdAreRefused() {
         assertThatThrownBy(() -> startEngine(null, "same", "same")).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Provided MessagesPipelines have multiple instance with the same id:[same]");
+                .hasMessage("Two components are messages-pipeline 'same', held by the components stores [default]");
     }
 
     @Test
@@ -228,7 +232,7 @@ class TestMessagesPipelineSelection {
     public static final class RecordingPipelinesFactory implements MessagesPipelines.MessagesPipelinesFactory<RecordingPipelinesSettings> {
 
         @Override
-        public MessagesPipelines newInstance(RecordingPipelinesSettings settings) {
+        public MessagesPipelines newInstance(RecordingPipelinesSettings settings, ObjectRegistry objects) {
             return new RecordingPipelines(settings);
         }
 

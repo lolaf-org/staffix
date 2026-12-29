@@ -253,8 +253,8 @@ public class RetransmissionComponent implements FixSessionLayerComponent {
     }
 
     @Override
-    public void onLoggedOutConnectionClosed(boolean cleanLogout) {
-        resendRecovery.onSessionEnded();
+    public void onDisconnected() {
+        resendRecovery.onConnectionEnded();
     }
 
     /**

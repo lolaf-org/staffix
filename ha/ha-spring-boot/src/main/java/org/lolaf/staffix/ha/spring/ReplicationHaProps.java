@@ -19,6 +19,8 @@ import lombok.Data;
 import lombok.ToString;
 import org.lolaf.staffix.api.metadata.ConfiguresComponent;
 import org.lolaf.replicos.EncryptionMode;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -271,6 +273,7 @@ public class ReplicationHaProps {
      * primos: the time to drop the sessions, plus clock drift. Unset keeps 50ms. Less than the cluster's minimum
      * election timeout, which bounds the lease.
      */
+    @PositiveOrZero
     private Duration fencingMargin;
 
     public ReplicationHaProps() {
@@ -294,6 +297,7 @@ public class ReplicationHaProps {
          * Take it from the environment, such as {@code ${STAFFIX_HA_SECRET}}, rather than writing it in a file.
          */
         @ToString.Exclude
+        @Secret
         private String secret;
 
         /**

@@ -23,7 +23,7 @@ import java.util.Map;
  * SPI implemented by per-impl Spring Boot modules (e.g. {@code staffix-sessions-settings-store-memory-spring-boot}).
  *
  * <p>Each contributor mutates a shared {@code registry} (key -> {@link FixSessionsSettingsStoreSettings}).
- * Contributors should fail on collisions on the same key.
+ * Contributors add theirs with {@link Contributions#add}, which refuses an instance id already taken.
  */
 public interface FixSessionsSettingsStoreSettingsContributor {
 

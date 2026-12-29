@@ -18,6 +18,8 @@ package org.lolaf.staffix.plugins.throttling;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Wrapped;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
@@ -88,6 +90,7 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
      * The rolling time window over which {@link #maxReceivedMessages} and {@link #maxSentMessages} are
      * counted. Defaults to one second.
      */
+    @Positive
     @Builder.Default
     private final Duration window = Duration.ofSeconds(1);
 
@@ -119,8 +122,8 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(ThrottlingFixSessionsPluginSettings settings) {
-            return new ThrottlingFixSessionsPlugin<>(settings);
+        public FixSessionsPlugin<?> newInstance(ThrottlingFixSessionsPluginSettings settings, ObjectRegistry objects) {
+            return new ThrottlingFixSessionsPlugin<>(settings, objects);
         }
     }
 }

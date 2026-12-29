@@ -16,6 +16,7 @@
 package org.lolaf.staffix.http.okhttp;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcSender;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.grpc.testkit.AbstractGrpcSenderTest;
@@ -27,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OkHttpGrpcSenderTest extends AbstractGrpcSenderTest {
 
     @Override
-    protected GrpcSender createSender(GrpcSenderSettings settings) {
-        return new OkHttpGrpcSender(settings);
+    protected GrpcSender createSender(GrpcSenderSettings settings, ObjectRegistry objects) {
+        return new OkHttpGrpcSender(settings, objects);
     }
 
     /**

@@ -17,6 +17,7 @@ package org.lolaf.staffix.plugins.throttling;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -38,6 +39,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +57,7 @@ class ThrottlingFixSessionsPluginTest {
     ThrottlingFixSessionsPluginTest() {
         this.delegate = new RecordingSessionsPlugin();
         this.settings = settings().build();
-        this.throttling = new ThrottlingFixSessionsPlugin<>(settings);
+        this.throttling = new ThrottlingFixSessionsPlugin<>(settings, ObjectRegistry.empty());
     }
 
     @SuppressWarnings("unchecked")
@@ -68,10 +70,10 @@ class ThrottlingFixSessionsPluginTest {
         FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
         when(monitoring.unwrap(FixSessionsMonitoringManager.class)).thenCallRealMethod();
         FixSessionsPluginSettings<?> delegateSettings = mock(FixSessionsPluginSettings.class);
-        when(delegateSettings.instance()).thenAnswer(invocation -> monitoring);
+        when(delegateSettings.instance(any())).thenAnswer(invocation -> monitoring);
 
         ThrottlingFixSessionsPlugin<?> throttlingFixSessionsPlugin = new ThrottlingFixSessionsPlugin<>(ThrottlingFixSessionsPluginSettings.builder()
-                .delegateSettings(delegateSettings).build());
+                .delegateSettings(delegateSettings).build(), ObjectRegistry.empty());
 
         assertThat(throttlingFixSessionsPlugin.unwrap(FixSessionsMonitoringManager.class)).containsSame(monitoring);
         assertThat(throttlingFixSessionsPlugin.unwrap(ThrottlingFixSessionsPlugin.class)).containsSame(throttlingFixSessionsPlugin);
@@ -82,7 +84,7 @@ class ThrottlingFixSessionsPluginTest {
     void refusesSettingsWithoutAPluginToWrap() {
         ThrottlingFixSessionsPluginSettings noDelegate = ThrottlingFixSessionsPluginSettings.builder().build();
 
-        assertThatThrownBy(() -> new ThrottlingFixSessionsPlugin<>(noDelegate)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ThrottlingFixSessionsPlugin<>(noDelegate, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -90,7 +92,7 @@ class ThrottlingFixSessionsPluginTest {
         for (Duration window : new Duration[]{null, Duration.ZERO, Duration.ofSeconds(-1)}) {
             ThrottlingFixSessionsPluginSettings invalid = settings().window(window).build();
 
-            assertThatThrownBy(() -> new ThrottlingFixSessionsPlugin<>(invalid)).as("window %s", window)
+            assertThatThrownBy(() -> new ThrottlingFixSessionsPlugin<>(invalid, ObjectRegistry.empty())).as("window %s", window)
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -172,7 +174,7 @@ class ThrottlingFixSessionsPluginTest {
         }
 
         @Override
-        public RecordingSessionsPlugin instance() {
+        public RecordingSessionsPlugin instance(ObjectRegistry objects) {
             return plugin;
         }
     }

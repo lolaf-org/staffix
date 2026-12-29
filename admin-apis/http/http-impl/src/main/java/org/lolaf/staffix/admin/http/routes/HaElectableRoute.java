@@ -25,7 +25,7 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-public final class HaElectableRoute extends Route {
+public final class HaElectableRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final ObjectMapper mapper;
@@ -34,11 +34,6 @@ public final class HaElectableRoute extends Route {
         super("POST", "v1/ha/electable");
         this.adminApi = adminApi;
         this.mapper = mapper;
-    }
-
-    @Override
-    public boolean isBlocking() {
-        return true;
     }
 
     @Override

@@ -16,16 +16,21 @@
 package org.lolaf.staffix.stores.messages.jdbc;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
+import java.util.Map;
 import javax.sql.DataSource;
 import java.nio.ByteBuffer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class TestJdbcMessageStoreSettings {
@@ -34,20 +39,34 @@ class TestJdbcMessageStoreSettings {
     private static final MessageType HEARTBEAT = MessageType.of("0", true);
     private static final MessageType NEW_ORDER_SINGLE = MessageType.of("D", false);
 
+    private static final ObjectRef<DataSource> DATA_SOURCE = ObjectRef.of("orders", DataSource.class);
+    private static final ObjectRef<StoredMessageFilter> NO_HEARTBEATS = ObjectRef.of("no-heartbeats", StoredMessageFilter.class);
+    private static final StoredMessageFilter HEARTBEATS_FILTER = (messageType, message) -> messageType.equals(HEARTBEAT);
+    private static final ObjectRegistry OBJECTS = ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), mock(DataSource.class),
+            NO_HEARTBEATS.getName(), HEARTBEATS_FILTER));
+
     private static FixSessionMessagesStore sessionStore(JdbcMessageStoreSettings settings) {
-        return new JdbcMessagesStore(settings).getStore(SESSION_ID, mock(Probes.class));
+        return new JdbcMessagesStore(settings, OBJECTS).getStore(SESSION_ID, mock(Probes.class));
     }
 
     @Test
     void theEngineFindsTheJdbcStoreFromItsSettings() {
-        JdbcMessageStoreSettings settings = JdbcMessageStoreSettings.builder().dataSource(mock(DataSource.class)).build();
+        JdbcMessageStoreSettings settings = JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).build();
 
-        assertThat(settings.instance()).isInstanceOf(JdbcMessagesStore.class);
+        assertThat(settings.instance(OBJECTS)).isInstanceOf(JdbcMessagesStore.class);
+    }
+
+    @Test
+    void aDataSourceThatIsNotRegisteredIsRefused() {
+        JdbcMessageStoreSettings settings = JdbcMessageStoreSettings.builder().dataSource(ObjectRef.of("trades", DataSource.class)).build();
+
+        assertThatThrownBy(() -> settings.instance(OBJECTS)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("No object is registered as 'trades', the DataSource ones are [orders]");
     }
 
     @Test
     void byDefaultEveryMessageIsStored() {
-        FixSessionMessagesStore store = sessionStore(JdbcMessageStoreSettings.builder().dataSource(mock(DataSource.class)).build());
+        FixSessionMessagesStore store = sessionStore(JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).build());
 
         assertThat(store.filter(HEARTBEAT, ByteBuffer.allocate(0))).isFalse();
         assertThat(store.filter(NEW_ORDER_SINGLE, ByteBuffer.allocate(0))).isFalse();
@@ -56,8 +75,8 @@ class TestJdbcMessageStoreSettings {
     @Test
     void theConfiguredMessageFilterDecidesWhichMessagesAreLeftOut() {
         FixSessionMessagesStore store = sessionStore(JdbcMessageStoreSettings.builder()
-                .dataSource(mock(DataSource.class))
-                .messageFilter((messageType, message) -> messageType.equals(HEARTBEAT))
+                .dataSource(DATA_SOURCE)
+                .messageFilter(NO_HEARTBEATS)
                 .build());
 
         assertThat(store.filter(HEARTBEAT, ByteBuffer.allocate(0))).isTrue();

@@ -19,13 +19,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiPredicate;
 import java.util.function.IntFunction;
 
 @Slf4j
@@ -34,19 +34,19 @@ class MemoryFixSessionMessagesStore extends Startable.VoidStartable<FixMessagesS
     private final AtomicLong outgoingSequenceNumber;
     private final AtomicLong incomingSequenceNumber;
     private final IntFunction<ByteBuffer> allocator;
-    private final BiPredicate<MessageType, ByteBuffer> messageFilter;
+    private final StoredMessageFilter messageFilter;
     private final boolean enabledMessageStoring;
     private final StoredMessage[] storedMessages;
     private final String storageIdentity = "memory:" + UUID.randomUUID();
 
-    public MemoryFixSessionMessagesStore(MemoryMessageStoreSettings settings) {
-        allocator = settings.isUseDirectMemory() ? ByteBuffer::allocateDirect : ByteBuffer::allocate;
-        enabledMessageStoring = settings.getMaxEntriesInMemory() > 0;
+    public MemoryFixSessionMessagesStore(int maxEntriesInMemory, boolean useDirectMemory, StoredMessageFilter messageFilter) {
+        allocator = useDirectMemory ? ByteBuffer::allocateDirect : ByteBuffer::allocate;
+        enabledMessageStoring = maxEntriesInMemory > 0;
         outgoingSequenceNumber = new AtomicLong(1);
         incomingSequenceNumber = new AtomicLong(1);
-        messageFilter = settings.getMessageFilter();
+        this.messageFilter = messageFilter;
         if (enabledMessageStoring) {
-            storedMessages = new StoredMessage[settings.getMaxEntriesInMemory()];
+            storedMessages = new StoredMessage[maxEntriesInMemory];
             Arrays.setAll(storedMessages, index -> new StoredMessage());
         } else {
             storedMessages = null;
@@ -71,7 +71,7 @@ class MemoryFixSessionMessagesStore extends Startable.VoidStartable<FixMessagesS
 
     @Override
     public boolean filter(MessageType messageType, ByteBuffer message) {
-        return messageFilter.test(messageType, message);
+        return messageFilter.excludes(messageType, message);
     }
 
     @Override

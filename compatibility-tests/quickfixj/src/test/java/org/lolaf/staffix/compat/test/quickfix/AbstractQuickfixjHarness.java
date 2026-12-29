@@ -43,6 +43,7 @@ import org.lolaf.staffix.fix44.fields.Subject;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.impl.ApplicationDictionary;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.*;
 import quickfix.*;
@@ -451,11 +452,13 @@ abstract class AbstractQuickfixjHarness {
                 .onSessionCreated(assertArg((Consumer<FixSession>) session -> staffixSession = session), any(), any(), any());
 
         staffixEngine = FixEngineBuilder.builder()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(staffixMessagesStore)
-                        .build())
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
-                        .testingLogger(staffixLogger)
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(staffixMessagesStore)
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
+                                .testingLogger(staffixLogger)
+                                .build())
                         .build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(staffixSessionSettings()).build())

@@ -23,6 +23,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import java.nio.ByteBuffer;
@@ -30,7 +31,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiPredicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,7 +43,7 @@ public abstract class AbstractFixSessionMessagesStoreTest<T extends FixMessagesS
 
     protected T messageStore;
     protected FixSessionId sessionId;
-    protected BiPredicate<MessageType, ByteBuffer> messagesFilter;
+    protected StoredMessageFilter messagesFilter;
 
     /**
      * Create and return a new instance of the session store implementation to be tested.
@@ -52,7 +52,7 @@ public abstract class AbstractFixSessionMessagesStoreTest<T extends FixMessagesS
      * @param sessionId the session ID to use for the store
      * @return a new session store instance
      */
-    protected abstract T createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) throws Exception;
+    protected abstract T createSessionStore(FixSessionId sessionId, StoredMessageFilter messagesFilter) throws Exception;
 
     /**
      * Optional lifecycle hook called before each test, after the store is created.

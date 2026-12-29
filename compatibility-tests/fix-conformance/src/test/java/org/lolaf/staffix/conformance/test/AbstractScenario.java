@@ -35,6 +35,7 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.fix44.fields.EncryptMethod;
 import org.lolaf.staffix.fix44.fields.HeartBtInt;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.*;
 
@@ -106,11 +107,13 @@ abstract class AbstractScenario {
                 .onSessionCreated(assertArg((Consumer<FixSession>) fixSession -> fixInitiatorSession = fixSession), any(), any(), any());
 
         fixInitiatorEngineBuilder = FixEngineBuilder.builder()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(initiatorMessageStore)
-                        .build())
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
-                        .testingLogger(initiatorLogger)
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(initiatorMessageStore)
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
+                                .testingLogger(initiatorLogger)
+                                .build())
                         .build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(getInitiatorFixSessionSettings().build()).build())
@@ -142,11 +145,13 @@ abstract class AbstractScenario {
         when(fixAcceptorApplication.setup(any(), any(), any())).thenReturn(acceptorApplicationDecoders());
 
         fixAcceptorEngineBuilder = FixEngineBuilder.builder()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(acceptorMessageStore)
-                        .build())
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
-                        .testingLogger(acceptorLogger)
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(acceptorMessageStore)
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder()
+                                .testingLogger(acceptorLogger)
+                                .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .application(InstanceProvider.DEFAULT_INSTANCE_ID, fixAcceptorApplication).build())

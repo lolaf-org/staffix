@@ -17,6 +17,8 @@ package org.lolaf.staffix.api;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -42,14 +44,33 @@ class InstanceProviderTest {
         }
 
         @Override
-        public String newInstance(GreetingSettings settings) {
+        public String newInstance(GreetingSettings settings, ObjectRegistry objects) {
             return "Hello";
         }
     }
 
     @Test
     void buildsThroughTheFactoryOfTheSettings() {
-        assertThat(InstanceProvider.getSpiInstance(new GreetingSettings(), GreetingFactory.class)).isEqualTo("Hello");
+        assertThat(InstanceProvider.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty())).isEqualTo("Hello");
+    }
+
+    @Test
+    void buildsWithoutObjectsUnlessGivenSome() {
+        InstanceProvider<ObjectRegistry> settings = new InstanceProvider<>() {
+
+            @Override
+            public String getInstanceId() {
+                return DEFAULT_INSTANCE_ID;
+            }
+
+            @Override
+            public ObjectRegistry instance(ObjectRegistry objects) {
+                return objects;
+            }
+        };
+
+        assertThat(settings.instance().getNames(Object.class)).isEmpty();
+        assertThat(settings.instance(ObjectRegistry.of(Map.of("greeting", "Hello"))).getNames(Object.class)).containsExactly("greeting");
     }
 
     /**
@@ -59,7 +80,7 @@ class InstanceProviderTest {
     @Test
     void findsTheFactoryWhenTheContextClassLoaderCannotSeeIt() throws Exception {
         String[] built = new String[1];
-        Thread thread = new Thread(() -> built[0] = InstanceProvider.getSpiInstance(new GreetingSettings(), GreetingFactory.class));
+        Thread thread = new Thread(() -> built[0] = InstanceProvider.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()));
         thread.setContextClassLoader(new ClassLoader(null) {
         });
         thread.start();
@@ -70,7 +91,7 @@ class InstanceProviderTest {
 
     @Test
     void failsWhenNoFactoryServesTheSettingsClassExactly() {
-        assertThatThrownBy(() -> InstanceProvider.getSpiInstance(new FormalGreetingSettings(), GreetingFactory.class))
+        assertThatThrownBy(() -> InstanceProvider.getSpiInstance(new FormalGreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Unable to find any SPI instance for target settings class " + FormalGreetingSettings.class);
     }

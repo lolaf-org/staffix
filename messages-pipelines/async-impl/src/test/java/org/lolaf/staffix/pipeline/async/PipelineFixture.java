@@ -19,6 +19,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -69,6 +70,7 @@ class PipelineFixture implements AutoCloseable {
     final Map<String, Probe> probes;
     final Context context;
     private final List<AsyncMessagesPipelines> providers;
+    ObjectRegistry objects;
     AsyncMessagesPipelines pipelines;
     MessagesPipeline pipeline;
 
@@ -80,6 +82,7 @@ class PipelineFixture implements AutoCloseable {
         this.probes = new ConcurrentHashMap<>();
         this.context = new Context(store, logger, probes);
         this.providers = new CopyOnWriteArrayList<>();
+        this.objects = ObjectRegistry.empty();
     }
 
     static final MessageType ORDER = MessageType.of("D", false);
@@ -137,7 +140,7 @@ class PipelineFixture implements AutoCloseable {
     }
 
     void create(AsyncMessagesPipelineSettings settings) {
-        pipelines = new AsyncMessagesPipelines(settings);
+        pipelines = new AsyncMessagesPipelines(settings, objects);
         providers.add(pipelines);
         pipelines.start();
         pipeline = pipelines.newPipeline(context);
@@ -219,7 +222,6 @@ class PipelineFixture implements AutoCloseable {
             this.loggerSettings = mock(FixMessagesLoggerSettings.class);
             when(loggerSettings.getResourceCheckInterval()).thenReturn(Duration.ofMillis(20));
             when(loggerSettings.getAlertClearDelay()).thenReturn(Duration.ZERO);
-            when(loggerSettings.getMessageFilter()).thenReturn((messageType, eventType) -> false);
             this.replicationMode = ReplicationMode.NONE;
         }
 

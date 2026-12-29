@@ -21,7 +21,9 @@ import io.opentelemetry.sdk.common.export.ProxyOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.Header;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
@@ -33,7 +35,6 @@ import java.util.List;
 import java.util.ServiceLoader;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -96,7 +97,7 @@ class StaffixHttpSenderProviderTest {
     @Test
     void publishesThroughAFactoryHandedToItDirectly() {
         List<HttpSenderSettings> bound = new ArrayList<>();
-        Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> factory = settings -> {
+        HttpSenderFactory factory = (settings, objects) -> {
             bound.add(settings);
             return new NoopHttpSender();
         };
@@ -115,8 +116,7 @@ class StaffixHttpSenderProviderTest {
     @Test
     void aFactoryHandedInIgnoresTheProperty() {
         System.setProperty(StaffixHttpSenderProvider.FACTORY_PROPERTY, "com.example.NoSuchFactory");
-        Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> factory =
-                settings -> new NoopHttpSender();
+        HttpSenderFactory factory = (settings, objects) -> new NoopHttpSender();
 
         HttpSender sender = new StaffixHttpSenderProvider(factory).createSender(config);
 
@@ -189,7 +189,7 @@ class StaffixHttpSenderProviderTest {
         assertThatThrownBy(() -> new StaffixHttpSenderProvider().createSender(config))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(StaffixHttpSenderProvider.FACTORY_PROPERTY)
-                .hasMessageContaining("Function");
+                .hasMessageContaining("HttpSenderFactory");
     }
 
     /**
@@ -197,12 +197,12 @@ class StaffixHttpSenderProviderTest {
      * public no-argument constructor - which is exactly the contract the property documents.
      */
     public static final class RecordingFactory
-            implements Function<HttpSenderSettings, org.lolaf.staffix.api.http.HttpSender> {
+            implements HttpSenderFactory {
 
         static final List<HttpSenderSettings> bound = new ArrayList<>();
 
         @Override
-        public org.lolaf.staffix.api.http.HttpSender apply(HttpSenderSettings settings) {
+        public org.lolaf.staffix.api.http.HttpSender newSender(HttpSenderSettings settings, ObjectRegistry objects) {
             bound.add(settings);
             return new NoopHttpSender();
         }

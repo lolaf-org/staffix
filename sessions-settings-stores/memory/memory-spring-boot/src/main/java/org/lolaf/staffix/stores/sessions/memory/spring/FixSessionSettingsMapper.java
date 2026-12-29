@@ -69,19 +69,21 @@ public class FixSessionSettingsMapper {
         if (p.getApplicationSessionSettings() != null) {
             p.getApplicationSessionSettings().forEach((k, v) -> b.fixApplicationSessionSetting(FixApplicationSessionSettingDescriptor.of(k), v));
         }
-        b.advertiseMsgTypeGrpOnLogon(p.isAdvertiseMsgTypeGrpOnLogon());
-        b.advertiseEngineOnLogon(p.isAdvertiseEngineOnLogon());
-        b.advertiseApplicationOnLogon(p.isAdvertiseApplicationOnLogon());
+        if (p.getAdvertiseMsgTypeGrpOnLogon() != null) {
+            b.advertiseMsgTypeGrpOnLogon(p.getAdvertiseMsgTypeGrpOnLogon());
+        }
+        if (p.getAdvertiseEngineOnLogon() != null) {
+            b.advertiseEngineOnLogon(p.getAdvertiseEngineOnLogon());
+        }
+        if (p.getAdvertiseApplicationOnLogon() != null) {
+            b.advertiseApplicationOnLogon(p.getAdvertiseApplicationOnLogon());
+        }
         if (p.getEnabledLogonNextExpectedMsgSeqNum() != null) {
             b.enabledLogonNextExpectedMsgSeqNum(p.getEnabledLogonNextExpectedMsgSeqNum());
         }
         if (p.getAllowedAddresses() != null) {
             for (String addr : p.getAllowedAddresses()) {
-                try {
-                    b.allowedAddress(InetAddress.getByName(addr));
-                } catch (UnknownHostException e) {
-                    throw new IllegalArgumentException("Invalid allowed-address '" + addr + "'", e);
-                }
+                b.allowedAddress(address(addr));
             }
         }
         if (p.getResetSeqNumOnLogon() != null) {
@@ -182,7 +184,7 @@ public class FixSessionSettingsMapper {
         if (p.getCancelOnDisconnect() != null) {
             FixSessionSettings.CancelOnDisconnectSettings.CancelOnDisconnectSettingsBuilder<?, ?> cb = FixSessionSettings.CancelOnDisconnectSettings.builder();
             FixSessionSettingsProps.CodProps c = p.getCancelOnDisconnect();
-            cb.enabled(c.isEnabled());
+            if (c.getEnabled() != null) cb.enabled(c.getEnabled());
             if (c.getCancelOnDisconnectType() != null) cb.cancelOnDisconnectType(c.getCancelOnDisconnectType());
             if (c.getCancelOnDisconnectTypeFieldCodes() != null)
                 cb.cancelOnDisconnectTypeFieldCodes(c.getCancelOnDisconnectTypeFieldCodes());
@@ -246,5 +248,17 @@ public class FixSessionSettingsMapper {
             b.sessionScheduleSettings(ssb.build());
         }
         return b;
+    }
+
+    private static InetAddress address(String allowed) {
+        if (allowed.isBlank()) {
+            // the JDK reads it as the loopback address
+            throw new IllegalArgumentException("Invalid allowed-address '" + allowed + "'");
+        }
+        try {
+            return InetAddress.getByName(allowed);
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException("Invalid allowed-address '" + allowed + "'", e);
+        }
     }
 }

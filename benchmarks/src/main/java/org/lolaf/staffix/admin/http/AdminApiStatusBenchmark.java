@@ -33,6 +33,7 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.openjdk.jmh.annotations.*;
@@ -112,7 +113,9 @@ public class AdminApiStatusBenchmark {
             engine = FixEngineBuilder.builder()
                     .instanceId("benchmark")
                     .adminApiExporter(HttpAdminApiSettings.builder().bindAddress("127.0.0.1").port(PORT).apiToken(TOKEN).build())
-                    .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                    .componentsStore(MemoryComponentsStoreSettings.builder()
+                            .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                            .build())
                     .fixSessionsSettingsStore(store.build())
                     .fixApplicationFactory(applications.build())
                     .build().instance().start();

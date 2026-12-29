@@ -30,6 +30,7 @@ import org.lolaf.staffix.api.version.FixApplVerID;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
@@ -79,8 +80,10 @@ class TestFixInitiatorTargetsValidation {
         when(application.getFixApiVersion()).thenReturn(FixApiVersion.of("test app", SemVer.of(1, 0, 0), "test vendor"));
         when(application.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
         fixEngine = FixEngineBuilder.builder()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                                .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)

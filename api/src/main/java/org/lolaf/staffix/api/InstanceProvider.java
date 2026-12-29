@@ -17,12 +17,11 @@ package org.lolaf.staffix.api;
 
 import java.util.List;
 import java.util.ServiceLoader;
-import java.util.function.Consumer;
 
 /**
- * A named component that can also build itself - {@link InstanceIdSupplier} plus {@link #instance()}.
+ * A named component that can also build itself - {@link InstanceIdSupplier} plus {@link #instance(ObjectRegistry)}.
  *
- * <p>{@link #getSpiInstance(Object, Class)} is the lookup every settings class goes through: it walks the
+ * <p>{@link #getSpiInstance(Object, Class, ObjectRegistry)} is the lookup every settings class goes through: it walks the
  * {@link java.util.ServiceLoader} for the given {@link Factory} SPI and takes the one whose settings class matches,
  * which is what lets an implementation be swapped on the runtime classpath alone.
  */
@@ -38,11 +37,11 @@ public interface InstanceProvider<T> extends InstanceIdSupplier {
      *
      * @throws IllegalStateException if no implementation on the classpath serves these settings
      */
-    static <I, F extends Factory<I, S>, S> I getSpiInstance(S settings, Class<F> spiClass) {
+    static <I, F extends Factory<I, S>, S> I getSpiInstance(S settings, Class<F> spiClass, ObjectRegistry objects) {
         for (ServiceLoader<F> loader : List.of(ServiceLoader.load(spiClass), ServiceLoader.load(spiClass, spiClass.getClassLoader()))) {
             for (F instance : loader) {
                 if (instance.getSettingsClass().equals(settings.getClass())) {
-                    return instance.newInstance(settings);
+                    return instance.newInstance(settings, objects);
                 }
             }
         }
@@ -50,16 +49,21 @@ public interface InstanceProvider<T> extends InstanceIdSupplier {
     }
 
     /**
-     * A consumer that does nothing, the default for an optional callback.
+     * Builds the component these settings describe.
+     *
+     * @param objects gives the objects the settings name; settings wrapping others pass it on to them
+     * @return the new component
+     * @throws IllegalArgumentException if a setting names an object that is not registered, or one of another type
      */
-    static <C> Consumer<C> emptyConsumer() {
-        return t -> {
-            // nothing to do
-        };
-    }
+    T instance(ObjectRegistry objects);
 
     /**
-     * Builds the component these settings describe.
+     * Builds the component of settings that name no object.
+     *
+     * @return the new component
+     * @throws IllegalArgumentException if a setting names an object
      */
-    T instance();
+    default T instance() {
+        return instance(ObjectRegistry.empty());
+    }
 }

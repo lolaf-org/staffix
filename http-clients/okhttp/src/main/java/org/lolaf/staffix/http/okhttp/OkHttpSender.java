@@ -16,15 +16,12 @@
 package org.lolaf.staffix.http.okhttp;
 
 import okhttp3.*;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.*;
 
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
-import java.security.GeneralSecurityException;
-import java.security.KeyStore;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -79,13 +76,14 @@ public class OkHttpSender implements HttpSender {
     /**
      * A sender on the given settings. If the settings carry an {@link SSLContext}, certificate chains
      * are cleaned against the platform's default trust manager; use
-     * {@link #OkHttpSender(HttpSenderSettings, X509TrustManager)} to supply the one that matches a
+     * {@link #OkHttpSender(HttpSenderSettings, ObjectRegistry, X509TrustManager)} to supply the one that matches a
      * custom context.
      *
      * @param settings where to publish, and how
+     * @param objects  gives what the settings name
      */
-    public OkHttpSender(HttpSenderSettings settings) {
-        this(settings, null);
+    public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects) {
+        this(settings, objects, null);
     }
 
     /**
@@ -98,45 +96,35 @@ public class OkHttpSender implements HttpSender {
      * platform default is used otherwise.
      *
      * @param settings     where to publish, and how
+     * @param objects      gives what the settings name
      * @param trustManager the trust manager backing {@link HttpSenderSettings#getSslContext()}, or
      *                     {@code null} for the platform's default
      */
-    public OkHttpSender(HttpSenderSettings settings, X509TrustManager trustManager) {
-        this(settings, trustManager, null);
+    public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects, X509TrustManager trustManager) {
+        this(settings, objects, trustManager, null);
     }
 
     /**
      * A sender on the given settings, pinned to an HTTP version.
      *
      * @param settings     where to publish, and how
+     * @param objects      gives what the settings name
      * @param trustManager the trust manager backing {@link HttpSenderSettings#getSslContext()}, or
      *                     {@code null} for the platform's default
      * @param httpVersion  the version to speak, or {@code null} for {@link HttpVersion#HTTP_1_1}.
      *                     OkHttp offers {@code [h2, http/1.1]} left to itself, so a TLS collector that
      *                     speaks HTTP/2 would silently get it; pinning makes that a choice
      */
-    public OkHttpSender(HttpSenderSettings settings, X509TrustManager trustManager,
+    public OkHttpSender(HttpSenderSettings settings, ObjectRegistry objects, X509TrustManager trustManager,
                         HttpVersion httpVersion) {
         HttpUrl url = HttpUrl.get(settings.getEndpointUrl());
-        OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .connectTimeout(settings.getConnectTimeout())
-                .callTimeout(settings.getRequestTimeout())
-                .socketFactory(new NoDelaySocketFactory())
+        OkHttpClient.Builder builder = OkHttpClients.newBuilder(settings.getConnectTimeout(), settings.getRequestTimeout(),
+                        objects.getOptional(settings.getSslContext()), trustManager, objects.getOptional(settings.getProxySelector()),
+                        objects.getOptional(settings.getAuthenticator()))
                 // The endpoint's scheme, not whether an SSLContext was supplied: a context set on a
                 // cleartext endpoint is simply unused, and reading TLS from it picks ALPN semantics for
                 // a connection where ALPN never runs.
                 .protocols(protocolsFor(httpVersion, url.isHttps()));
-        if (settings.getSslContext() != null) {
-            builder.sslSocketFactory(settings.getSslContext().getSocketFactory(),
-                    trustManager != null ? trustManager : platformTrustManager());
-        }
-        if (settings.getProxySelector() != null) {
-            builder.proxySelector(settings.getProxySelector());
-        }
-        if (settings.getAuthenticator() != null) {
-            builder.proxyAuthenticator(JdkAuthenticatorBridge.forProxy(settings.getAuthenticator()));
-            builder.authenticator(JdkAuthenticatorBridge.forServer(settings.getAuthenticator()));
-        }
         this.client = builder.build();
         this.endpoint = url;
         this.contentType = MediaType.get(settings.getContentType());
@@ -162,22 +150,6 @@ public class OkHttpSender implements HttpSender {
             return response.body().string();
         } catch (IOException e) {
             return null;
-        }
-    }
-
-    static X509TrustManager platformTrustManager() {
-        try {
-            TrustManagerFactory factory =
-                    TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            factory.init((KeyStore) null);
-            for (TrustManager trustManager : factory.getTrustManagers()) {
-                if (trustManager instanceof X509TrustManager) {
-                    return (X509TrustManager) trustManager;
-                }
-            }
-            throw new IllegalStateException("The platform's default trust managers hold no X509TrustManager");
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Failed to load the platform's default trust manager", e);
         }
     }
 

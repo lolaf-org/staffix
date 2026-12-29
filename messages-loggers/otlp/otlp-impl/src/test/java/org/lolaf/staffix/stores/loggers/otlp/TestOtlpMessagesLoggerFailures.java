@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.FixtMessageTypeRegistry;
@@ -72,14 +73,18 @@ class TestOtlpMessagesLoggerFailures {
         });
         collector.start();
         port = collector.getAddress().getPort();
+        startLoggerFlushingEvery(Duration.ofMillis(50));
+    }
+
+    private void startLoggerFlushingEvery(Duration logsFlushDelay) {
         otlpMessagesLogger = new OtlpMessagesLogger(OtlpMessagesLoggerSettings.builder()
-                .logsFlushDelay(Duration.ofMillis(50))
+                .logsFlushDelay(logsFlushDelay)
                 .otlpEndpointUrl("http://localhost:" + port)
                 .httpSenderSettings(HttpSenderSettings.builder()
                         .connectTimeout(Duration.ofMillis(500))
                         .requestTimeout(Duration.ofMillis(500))
                         .build())
-                .build());
+                .build(), ObjectRegistry.empty());
         otlpMessagesLogger.start();
         FixtMessageTypeRegistry registry = mock(FixtMessageTypeRegistry.class);
         messageType = mock(MessageType.class);
@@ -143,5 +148,17 @@ class TestOtlpMessagesLoggerFailures {
         assertThat(logger.isUnderlyingStorageResourceAvailable()).isTrue();
         assertThatCode(() -> logIncoming("once the collector is back")).doesNotThrowAnyException();
         await().until(() -> acceptedRequests.get() >= 2);
+    }
+
+    @Test
+    void logsAreFlushedAtADelayUnderAMillisecond() throws Exception {
+        logger.stop(Deadline.immediate());
+        otlpMessagesLogger.stop(Deadline.immediate());
+        collectorUp = true;
+        startLoggerFlushingEvery(Duration.ofNanos(1));
+
+        logIncoming("flushed soon");
+
+        await().until(() -> acceptedRequests.get() > 0);
     }
 }

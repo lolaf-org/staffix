@@ -8,7 +8,7 @@ Adds OTLP/**gRPC** to [`tracing-otlp-sender`](../tracing-otlp-sender): one class
 
 OpenTelemetry resolves its gRPC transport through the `io.opentelemetry.sdk.common.export.GrpcSenderProvider` SPI,
 the same way it resolves the HTTP one. This module registers
-[`StaffixGrpcSenderProvider`](src/main/java/org/lolaf/staffix/monitoring/tracing/otlp/sender/grpc/StaffixGrpcSenderProvider.java)
+[`StaffixGrpcSenderProvider`](src/main/java/org/lolaf/staffix/tracing/otlp/sender/grpc/StaffixGrpcSenderProvider.java)
 against it, so `OtlpGrpcSpanExporter` calls through this library's `GrpcSender` instead of a client of its own.
 
 **Why it is a module and not two more files next door.** A `META-INF/services` file is classpath-global. Registering
@@ -27,7 +27,7 @@ reaches exactly the people who added this dependency.
 ```
 
 The property names a class with a public no-argument constructor implementing
-`Function<GrpcSenderSettings, GrpcSender>`, and its module must be on the classpath.
+`GrpcSenderFactory`, and its module must be on the classpath.
 
 **Unlike the HTTP side, there is no default**, and that is not an omission. gRPC reports its outcome in HTTP/2
 trailers (a failed call still answers HTTP 200) and `java.net.http.HttpResponse` exposes no trailers at all. So the
@@ -67,6 +67,6 @@ header.
 - **Metrics.** micrometer's OTLP registry has no gRPC sender abstraction to plug into, so OTLP metrics are HTTP-only
   whatever is on the classpath.
 - **Logs.** They do not go through OpenTelemetry's exporters at all: `OtlpMessagesLogger` owns its own path and takes
-  a `transport` setting plus a `grpcSenderFactory` directly.
+  a `transport` setting, and a `grpcSenderFactory` naming one registered on the engine.
 
 So this module is about **traces**, and it is one of the two OTLP paths that gRPC reaches.

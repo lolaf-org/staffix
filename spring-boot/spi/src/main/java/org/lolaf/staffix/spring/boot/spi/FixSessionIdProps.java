@@ -49,9 +49,9 @@ public class FixSessionIdProps {
 
     /**
      * The group the session belongs to, typically one per counterparty. A session name is unique only within its
-     * group, so group and name together identify the session.
+     * group, so group and name together identify the session. The group "default" when unset.
      */
-    private String group = FixSessionId.DEFAULT_GROUP;
+    private String group;
 
     /**
      * SenderCompID(49): who we are to the counterparty.

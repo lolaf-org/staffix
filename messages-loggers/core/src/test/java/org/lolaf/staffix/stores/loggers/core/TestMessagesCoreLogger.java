@@ -18,10 +18,13 @@ package org.lolaf.staffix.stores.loggers.core;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -30,7 +33,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import java.nio.ByteBuffer;
 import java.util.List;
-import java.util.function.BiPredicate;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -41,7 +44,7 @@ class TestMessagesCoreLogger {
     FixMessagesLogger.Logger coreLogger;
     UTCTime time;
     MessageType messageType;
-    BiPredicate<MessageType, FixMessagesLogger.LogEventType> testFilter;
+    LoggedMessageFilter testFilter;
 
     @BeforeEach
     void setup() {
@@ -68,9 +71,9 @@ class TestMessagesCoreLogger {
             }
         };
         testLogger = mock(FixMessagesLogger.Logger.class);
-        testFilter = mock(BiPredicate.class);
-        when(testFilter.test(messageType, FixMessagesLogger.LogEventType.INCOMING_MSG)).thenReturn(false);
-        when(testFilter.test(messageType, FixMessagesLogger.LogEventType.OUTGOING_MSG)).thenReturn(false);
+        testFilter = mock(LoggedMessageFilter.class);
+        when(testFilter.excludes(messageType, FixMessagesLogger.LogEventType.INCOMING_MSG)).thenReturn(false);
+        when(testFilter.excludes(messageType, FixMessagesLogger.LogEventType.OUTGOING_MSG)).thenReturn(false);
         FixMessagesLoggerSettings settings = new FixMessagesLoggerSettings() {
 
             @Override
@@ -79,16 +82,18 @@ class TestMessagesCoreLogger {
             }
 
             @Override
-            public List<LogObfuscator> getLogObfuscators() {
-                return List.of(PasswordObfuscator.getInstance(), UsernameObfuscator.getInstance());
+            public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
+                return List.of(ObjectRef.of("password", LogObfuscator.class), ObjectRef.of("username", LogObfuscator.class));
             }
 
             @Override
-            public BiPredicate<MessageType, FixMessagesLogger.LogEventType> getMessageFilter() {
-                return testFilter;
+            public ObjectRef<LoggedMessageFilter> getMessageFilter() {
+                return ObjectRef.of("filter", LoggedMessageFilter.class);
             }
         };
-        MessagesCoreLogger logger = new MessagesCoreLogger(settings) {
+        ObjectRegistry objects = ObjectRegistry.of(Map.of("password", PasswordObfuscator.getInstance(),
+                "username", UsernameObfuscator.getInstance(), "filter", testFilter));
+        MessagesCoreLogger logger = new MessagesCoreLogger(settings, objects) {
             @Override
             public Logger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
                 return testLogger;
@@ -143,8 +148,8 @@ class TestMessagesCoreLogger {
         String message = "8=FIX.4.49=8335=A34=198=0108=30141=Y554=PASSWORD553=USERNAME10=249";
 
         MessageType rejected = MessageType.of("A", true);
-        when(testFilter.test(rejected, FixMessagesLogger.LogEventType.INCOMING_MSG)).thenReturn(true);
-        when(testFilter.test(rejected, FixMessagesLogger.LogEventType.OUTGOING_MSG)).thenReturn(true);
+        when(testFilter.excludes(rejected, FixMessagesLogger.LogEventType.INCOMING_MSG)).thenReturn(true);
+        when(testFilter.excludes(rejected, FixMessagesLogger.LogEventType.OUTGOING_MSG)).thenReturn(true);
 
         coreLogger.logIncoming(time, rejected, ByteBuffer.wrap(message.getBytes()));
 

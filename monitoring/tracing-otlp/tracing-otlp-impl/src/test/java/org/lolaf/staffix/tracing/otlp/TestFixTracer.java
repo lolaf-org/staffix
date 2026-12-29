@@ -28,6 +28,8 @@ import io.opentelemetry.sdk.trace.data.SpanData;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.*;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixFieldsEncoder;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
@@ -54,6 +56,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -104,7 +107,7 @@ class TestFixTracer {
         tracing = new OtelTracing(OtelTracingSettings.builder()
                 .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
                 .otlpEndpointUrl("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318))
-                .build());
+                .build(), ObjectRegistry.empty());
         tracing.start();
         FixSessionId fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
         fixSession = mock(FixSession.class);
@@ -171,7 +174,7 @@ class TestFixTracer {
                 .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
                 .otlpEndpointUrl("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318))
                 .w3cTracePropagationEnabled(true)
-                .build());
+                .build(), ObjectRegistry.empty());
         w3cTracing.start();
         try {
             FixField w3cField = FixField.of(7777, FieldType.STRING, FieldLocation.BODY);
@@ -212,7 +215,7 @@ class TestFixTracer {
                 .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
                 .otlpEndpointUrl("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318))
                 .w3cTracePropagationEnabled(true)
-                .build());
+                .build(), ObjectRegistry.empty());
         w3cTracing.start();
         try {
             FixField w3cField = FixField.of(7777, FieldType.STRING, FieldLocation.BODY);
@@ -279,12 +282,13 @@ class TestFixTracer {
 
     @SuppressWarnings("unchecked")
     private void withW3cTracing(BiConsumer<FixSessionPlugin<FixTracer, Span>, Consumer<SerDe.DeserializationContext>> test) {
+        TracerProviderCustomizer recordEndedSpans = builder -> builder.addSpanProcessor(endedSpans);
         OtelTracing w3cTracing = new OtelTracing(OtelTracingSettings.builder()
                 .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
                 .otlpEndpointUrl("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318))
                 .w3cTracePropagationEnabled(true)
-                .sdkTracerProviderCustomizer(builder -> builder.addSpanProcessor(endedSpans))
-                .build());
+                .sdkTracerProviderCustomizer(ObjectRef.of("ended-spans", TracerProviderCustomizer.class))
+                .build(), ObjectRegistry.of(Map.of("ended-spans", recordEndedSpans)));
         w3cTracing.start();
         try {
             FixField w3cField = FixField.of(7777, FieldType.STRING, FieldLocation.BODY);

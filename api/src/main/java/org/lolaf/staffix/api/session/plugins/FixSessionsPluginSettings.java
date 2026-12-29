@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.session.plugins;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -28,7 +29,7 @@ import java.util.Set;
  * <p>The async and throttling wrappers implement this too, reporting the delegate's instance id and plugin
  * class, which is how they stay invisible to a session's configuration.
  */
-@ComponentKind("session-plugin")
+@ComponentKind(value = "session-plugin", changeableAtRuntime = true)
 @SelectedBy(setting = "fixSessionPluginsInstanceIds", whenUnnamed = SelectedBy.WhenUnnamed.NONE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED_ONCE_ANY_REGISTERED)
 public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> extends InstanceProvider<T> {
@@ -44,8 +45,8 @@ public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> exten
 
 
     @Override
-    default T instance() {
-        return (T) InstanceProvider.getSpiInstance(this, FixSessionsPluginFactory.class);
+    default T instance(ObjectRegistry objects) {
+        return (T) InstanceProvider.getSpiInstance(this, FixSessionsPluginFactory.class, objects);
     }
 
     /**

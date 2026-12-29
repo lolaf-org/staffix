@@ -35,6 +35,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
 import org.lolaf.staffix.fix44.fields.EmailType;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestPorts;
@@ -164,14 +165,16 @@ class TestAsyncMessagesPipelineInAnEngine {
             doAnswer(created -> session = created.getArgument(0)).when(application).onSessionCreated(any(), any(), any(), any());
             this.engine = FixEngineBuilder.builder()
                     .instanceId(compId)
-                    .fixMessagesStore(FileMessageStoreSettings.builder().storageDirectoryPath(directory + "/" + compId + "/store").build())
-                    .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                    .componentsStore(MemoryComponentsStoreSettings.builder()
+                            .fixMessagesStore(FileMessageStoreSettings.builder().storageDirectoryPath(directory + "/" + compId + "/store").build())
+                            .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                            .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                                    .queue(AsyncQueueSettings.builder().directory(directory + "/" + compId + "/queue").build())
+                                    .build())
+                            .build())
                     .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                             .application(InstanceProvider.DEFAULT_INSTANCE_ID, application).build())
                     .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build())
-                    .messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                            .queue(AsyncQueueSettings.builder().directory(directory + "/" + compId + "/queue").build())
-                            .build())
                     .build().instance();
             engine.start();
         }

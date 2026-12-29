@@ -20,7 +20,6 @@ import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBuffer.EventTranslatorOneArg;
 import org.lolaf.ringos.rb.RingBuffer.EventTranslatorThreeLongArg;
-import org.lolaf.ringos.rb.RingBuffer.EventTranslatorTwoArg;
 import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixFieldsEncoder;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
@@ -33,6 +32,7 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -60,6 +60,7 @@ import java.util.concurrent.TimeUnit;
 final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
 
     private static final long DROP_WARN_THROTTLE_NANOS = TimeUnit.SECONDS.toNanos(5);
+    private static final Duration DESTRUCTION_REPLAY_TIMEOUT = Duration.ofSeconds(1);
     private static final EventTranslatorOneArg<AsyncPluginEvent, AsyncPluginEvent.Type> WRITE_TYPE =
             AsyncPluginEvent::writeType;
     private static final EventTranslatorThreeLongArg<AsyncPluginEvent, MessageType, UTCTime> WRITE_DECODING_STARTED =
@@ -70,7 +71,7 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
             AsyncPluginEvent::copyEncodedBody;
     private static final EventTranslatorOneArg<AsyncPluginEvent, RttMeasurement> WRITE_RTT =
             AsyncPluginEvent::writeRtt;
-    private static final EventTranslatorTwoArg<AsyncPluginEvent, String, FixSessionId> WRITE_SESSION_DESTROYED =
+    private static final EventTranslatorOneArg<AsyncPluginEvent, AsyncPluginEvent.SessionDestroyedCallback> WRITE_SESSION_DESTROYED =
             AsyncPluginEvent::writeSessionDestroyed;
     private static final EventTranslatorOneArg<AsyncPluginEvent, TimedMessageScratch> COPY_TIMED_MESSAGE =
             AsyncPluginEvent::copyTimedMessage;
@@ -225,11 +226,25 @@ final class AsyncFixSessionPlugin<C> implements FixSessionPlugin<C, Object> {
         }
     }
 
+    /**
+     * Waits for the delegate to be told, as a session rebuilt under the same id is created next: told late, the delegate
+     * would drop what it holds for the new one. Not for ever, so that a stuck delegate cannot keep a session from
+     * stopping.
+     */
     @Override
     public void onSessionDestroyed(String fixInstanceId, FixSessionId fixSessionId) {
         // Terminal event: it must not be dropped (it also triggers the queue's unregistration), so it is
         // always published with a blocking offer regardless of the configured backpressure policy.
-        queue.offerBlocking(WRITE_SESSION_DESTROYED, fixInstanceId, fixSessionId, producerIdleStrategy);
+        AsyncPluginEvent.SessionDestroyedCallback callback = new AsyncPluginEvent.SessionDestroyedCallback(fixInstanceId, fixSessionId);
+        queue.offerBlocking(WRITE_SESSION_DESTROYED, callback, producerIdleStrategy);
+        try {
+            if (!callback.replayed.await(DESTRUCTION_REPLAY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn("Async plugin delegate {} is still behind {} after the end of session {}",
+                        delegate.getClass().getSimpleName(), DESTRUCTION_REPLAY_TIMEOUT, fixSessionId);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void emitType(AsyncPluginEvent.Type type) {

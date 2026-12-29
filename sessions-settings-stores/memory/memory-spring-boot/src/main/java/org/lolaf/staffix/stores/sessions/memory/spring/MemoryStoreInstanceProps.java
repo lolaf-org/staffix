@@ -35,7 +35,9 @@ public class MemoryStoreInstanceProps {
     /**
      * Default values applied to every session in this instance, both the ones declared under sessions and any added
      * at runtime. Each value set here applies to a session unless the session sets its own, or a
-     * FixSessionSettingsPostProcessor bean does.
+     * FixSessionSettingsPostProcessor bean does. Groups such as validation are merged property by property, maps key by
+     * key, and a session's own list replaces the default one. A session added at runtime takes them for each setting or group left as the engine
+     * has it by default.
      */
     @NestedConfigurationProperty
     private FixSessionSettingsProps defaults;

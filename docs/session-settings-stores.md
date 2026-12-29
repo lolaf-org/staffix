@@ -14,7 +14,7 @@ Three stores ship with Staffix:
 
 ## How the engine uses a store
 
-A store is registered on the engine like every other component, under an instance id:
+A store is registered on the engine builder, under an instance id:
 
 ```java
 FixEngineBuilder.builder()
@@ -52,15 +52,21 @@ side of the same id.
 The sessions are declared in Java and held in memory:
 
 ```java
-MemorySessionsSettingsStoreSettings.builder()
-        .instanceId("ACCEPTOR")
-        .fixSessionSetting(session1)
-        .fixSessionSetting(session2)
-        .defaultFixSessionSettings((declared, builder) -> builder.fixMessageStoreInstanceId("ACCEPTOR"))
-        .build();
+ObjectRef<FixSessionSettingsDefaults> acceptorDefaults = ObjectRef.of("acceptor-defaults", FixSessionSettingsDefaults.class);
+
+FixEngineBuilder.builder()
+        .registerObject(acceptorDefaults, (declared, builder) -> builder.fixMessageStoreInstanceId("ACCEPTOR"))
+        .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
+                .instanceId("ACCEPTOR")
+                .fixSessionSetting(session1)
+                .fixSessionSetting(session2)
+                .defaultFixSessionSettings(acceptorDefaults)
+                .build())
+        // …
 ```
 
-`defaultFixSessionSettings` is applied to every session, the declared ones and any added at runtime. It receives the
+`defaultFixSessionSettings` is optional, and [names](getting-started.md#objects-of-your-application) a function applied
+to every session, the declared ones and any added at runtime. It receives the
 session as declared and a builder already loaded with it, so it can check a field before setting it. On a map field
 the last write wins, so a default written there replaces the session's own entry unless the function checks first.
 
@@ -69,6 +75,11 @@ The store has no backing source: `add`, `update` and `remove` change what it hol
 for tests, for sessions built from your own configuration system, and for Spring Boot, where
 `staffix.sessions-settings-stores-memory.instances.<name>.sessions[n]` declares its sessions (see [Spring
 Boot](spring-boot.md#sessions)).
+
+In Spring Boot, what the sessions have in common goes under `defaults`, beside `sessions`, and is merged as a file store's
+[`default.yaml`](#sharing-settings-with-defaultyaml) is: a session's own value wins. A session added at runtime takes the
+defaults for each setting or group equal to the engine's own default, even when it was set to that value on purpose. Its
+plugins and application settings are completed entry by entry.
 
 ## The file store
 
@@ -111,7 +122,10 @@ A file added to the directory is picked up by the next [reload](#changing-settin
 
 The directory is also where changes go: `add` and `update` write the session's file, `remove` deletes it. On start,
 the store creates the directory if needed and copies the [JSON schema](#the-json-schema) into it. A read-only
-directory only costs the schema file, with a warning.
+directory only costs the schema file, with a warning, until a session is changed.
+
+A changed file is replaced at once, so a crash never leaves half of it, and keeps its permissions. A new file is only
+readable by its owner, as it may hold a secret.
 
 ### Loading files from the classpath or a URL
 
@@ -139,8 +153,12 @@ written back, and the change is lost on restart. Each one is logged rather than 
 
 Both ways support a `default.yaml` holding what the sessions have in common, so each session file only carries what
 is its own. Each session file is merged over it: a field the session leaves out is taken from the defaults, and nested
-groups such as `heartBeatInterval` are merged field by field. Lists are concatenated, and maps are merged key by key,
-the session's own entry winning.
+groups such as `heartBeatInterval` are merged field by field. Maps are merged key by key, the session's own entry winning.
+A session's own list replaces the one of the defaults, so it repeats the entries it shares with them; an empty list, `[]`,
+means none.
+
+A session saved by the store, as when it is changed through the admin API, is written with all its settings, except its
+`allowedCertificates`. From then on, it takes only these and the entries its maps lack from `default.yaml`.
 
 **Reading is strict.** An unknown field, an unknown enum value or trailing content fails the load and names the file,
 so a typo is an error rather than a silently missing setting. The merged result is then validated.
@@ -155,7 +173,7 @@ The same goes for a document sent to the [HTTP admin API](runtime-administration
 The build generates a JSON schema from the session settings document, the model a session file is read into, so an
 editor completes and validates a session file, including `${...}` placeholders in fields that are not strings, and
 shows what each setting does and its default. It is the
-[`fix-session-settings.v1.schema.json`](../sessions-settings-stores/document/etc/fix-session-settings.v1.schema.json)
+[`fix-session-settings.v1.schema.json`](../settings/session-document/etc/fix-session-settings.v1.schema.json)
 in the `staffix-sessions-settings-document` module's `etc` directory, and it can be reached in three other ways:
 
 | where | how |
@@ -192,11 +210,25 @@ merely looks like a placeholder is treated as one.
 Placeholders work in a field of **any** type, not only strings: resolution happens on the parsed file before it is
 bound, so `"${env:LOGON_TIMEOUT:PT30S}"` above is a valid `Duration`. They work the same in a directory and at URIs.
 
-**Writing a session back keeps the placeholder.** The store rebuilds the file from the runtime settings, so it
-remembers the file as it was read and puts each placeholder back. A value backed by a placeholder is owned by its
-source, so **changing one through the store is refused** rather than silently written as a literal. A placeholder in
-`default.yaml` is resolved but not remembered: that file is only ever read, and a value it contributes is written into
-a session file as the literal it resolved to.
+**A saved session keeps its placeholders**, and what one resolves to is never saved in its place. When a session's
+settings change, through the [HTTP API](runtime-administration.md) for example:
+
+- a placeholder whose value is unchanged stays, including one that comes from `default.yaml`. Giving as a plain value what it
+  resolves to now is no change;
+- a placeholder can be given for any setting, in an added session too. The store's resolvers resolve it, the session runs
+  on the value and the store saves the placeholder. One that nothing resolves and that has no default is refused;
+- another placeholder or a plain value can replace it, and a setting left out goes back to its default. The setting then no
+  longer follows the environment variable or property the placeholder named;
+- **a plain value cannot replace the placeholder of a secret**, which would be saved in clear: an application setting that is
+  declared secret, or whose name looks like one, such as a password or a token. Change the value at its source, or give
+  another placeholder.
+
+Settings built in code from those of a session hold its placeholders, in `placeholders`. To save a new value for one of
+these settings, remove its placeholder from them: the store refuses the value otherwise.
+
+[Components stores](components-stores.md#changing-components-while-the-engine-runs) follow the same rules. Whoever may
+change settings through the admin API can therefore make the engine read its environment variables and system properties:
+give its write token accordingly.
 
 To resolve from somewhere else, implement `ConfigValueResolver` and hand it to the store:
 
@@ -220,12 +252,16 @@ system-property and environment resolvers and before Spring's own `Environment`.
 
 ## The JDBC store
 
-The sessions are rows of a `fix_sessions_settings` table, reached through a `DataSource` you supply:
+The sessions are rows of a `fix_sessions_settings` table, reached through a `DataSource` you
+[register on the engine](getting-started.md#objects-of-your-application):
 
 ```java
+ObjectRef<DataSource> sessionsDb = ObjectRef.of("sessions-db", DataSource.class)
+        .forComponents(JdbcSessionsSettingsStoreSettings.class);
+
 JdbcSessionsSettingsStoreSettings.builder()
         .instanceId("ACCEPTOR")
-        .dataSource(dataSource)
+        .dataSource(sessionsDb)
         .tablePrefix("gateway") // optional: the table is then gateway_fix_sessions_settings
         .build();
 ```
@@ -243,8 +279,8 @@ nodes on one table each have their own rows.
 
 A value in a row may be a `${...}` placeholder, as in a session file: resolved when the row is read, by the store's
 `configValueResolvers` (system properties then environment variables by default; in Spring Boot, as for the file store,
-with `config-value-resolver-beans`). The row keeps the expression and never the value it resolved to, and changing a
-value backed by a placeholder through the store is refused.
+with `config-value-resolver-beans`). The rules for [saving one](#values-from-system-properties-and-environment-variables)
+are the same.
 
 **Create the table with the DDL plugin**, which writes the script for your database:
 
@@ -300,7 +336,7 @@ public class DbSessionsSettingsStoreSettings implements FixSessionsSettingsStore
 
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
-    private final DataSource dataSource;
+    private final ObjectRef<DataSource> dataSource;
 }
 ```
 
@@ -333,9 +369,10 @@ public class DbSessionsSettingsStore extends FixSessionsSettingsStore.AbstractFi
 |--------|----------|
 | `startMe()` | `hold` the sessions found: acceptors and initiators read them as soon as the store has started |
 | `getEngineId()` | the instance id of the engine the store serves, known from before `startMe()`: a backing source several engines share keeps their sessions apart by it |
-| `onLoad()` | read the backing source and return what is there: on a reload, the engine compares the result with `getSettings()` and applies the difference through `add`, `remove` and `update` |
-| `onAdd`, `onUpdate` | write to the backing source if the store does, and return the settings to manage; `onUpdate` replaces the entry with the same `FixSessionId` and type |
+| `onLoad()` | read the backing source and return what is there: on a reload, the engine compares the result with `getSettings()` and applies the difference through `add`, `forget` and `update` |
+| `onAdd`, `onUpdate` | write to the backing source if the store does, and return the settings to manage; `onUpdate` replaces the entry with the same `FixSessionId` and type. Neither is called for settings the last reload read, which the source has already |
 | `onRemove` | delete from the backing source if the store writes to it |
+| `onForget` | called in place of `onRemove` for settings a reload no longer found: drop what the store keeps about them, and delete nothing from the backing source |
 
 To have a store [replicated between the two nodes of a high availability pair](high-availability.md#session-settings-on-every-node),
 override `getStorageIdentity` to name its storage, equal on two nodes only when they read the same data. Without it the
@@ -344,7 +381,8 @@ store is only compared. A store resolving `${...}` placeholders also overrides `
 A store persisting the session document (JSON or YAML) can use `FixSessionSettingsDocumentCodec`, from
 `staffix-sessions-settings-document`, around its storage. It reads a document into settings, resolving `${...}`
 placeholders, and writes settings back with the expressions, so what a placeholder resolved to never reaches the
-storage.
+storage. `AbstractPersistentSettingsStorePlaceholdersTest`, in the `tests` jar of
+`staffix-sessions-settings-store-test-kit`, checks that a store does so.
 
 **3. A factory and a `ServiceLoader` file**, then register the settings with
 `FixEngineBuilder.fixSessionsSettingsStore(...)` and target the store from an acceptor, as for the two stores above.

@@ -25,7 +25,6 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.application.FixApplication;
-import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.codec.FixMessageEncodersPool;
@@ -38,6 +37,7 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.decoders.FixMessageParser;
+import org.lolaf.staffix.impl.ComponentUsageTracker;
 import org.lolaf.staffix.impl.FixSessionRuntimeDependencies;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
@@ -110,6 +110,7 @@ public class FixSessionImpl implements FixSession {
     private final ExecutorService disconnectedSessionsExecutor;
     private final PluginsComponent plugins;
     private final ReentrantLock ownershipHandover;
+    private final ComponentUsageTracker.Hold componentsHold;
     @Getter
     private final ProbesImpl probes;
     @Getter
@@ -148,6 +149,7 @@ public class FixSessionImpl implements FixSession {
         this.ownershipHandover = new ReentrantLock();
         this.disconnection = CompletableFuture.completedFuture(null);
         this.fixSessionId = wiring.fixSessionId;
+        this.componentsHold = fixSessionRuntimeDependencies.newComponentsHold(fixSessionId.getQualifiedName());
         this.fixApplication = wiring.fixApplication;
         this.fieldsRegistry = wiring.fieldsRegistry;
         this.clock = wiring.clock;
@@ -175,11 +177,20 @@ public class FixSessionImpl implements FixSession {
 
     @ExternalThread
     public void start(FixSessionRuntimeDependencies fixSessionRuntimeDependencies) {
-        for (FixApplicationSessionSettingDescriptor d : fixApplication.getRequiredFixSessionSettings()) {
-            if (!fixSessionSettings.getFixApplicationSessionSettings().containsKey(d)) {
-                throw new IllegalStateException("Fix session application settings " + d + " is missing for session " + fixSessionId.getQualifiedName());
-            }
+        componentsHold.acquire();
+        try {
+            startComponents(fixSessionRuntimeDependencies);
+        } catch (RuntimeException | Error failure) {
+            componentsHold.release();
+            throw failure;
         }
+    }
+
+    private void startComponents(FixSessionRuntimeDependencies fixSessionRuntimeDependencies) {
+        FixSessionSettingsValidator.missingApplicationSettings(fixSessionSettings, fixApplication.getRequiredFixSessionSettings())
+                .ifPresent(missing -> {
+                    throw new IllegalStateException(missing);
+                });
         sessionPipeline.start();
         // important setup encoders clock first, this.fixApplication.setup may create encoders that need the right clock
         codecs.setupEncodersClock();
@@ -206,8 +217,16 @@ public class FixSessionImpl implements FixSession {
      * unless the update changes the desired state itself.
      */
     public FixSessionDesiredState desiredStateAfterUpdateTo(FixSessionSettings newSettings) {
+        return desiredStateAfterUpdate(fixSessionSettings, getDesiredState(), newSettings);
+    }
+
+    /**
+     * Same as {@link #desiredStateAfterUpdateTo} for a session that was not built.
+     */
+    public static FixSessionDesiredState desiredStateAfterUpdate(FixSessionSettings oldSettings, FixSessionDesiredState desiredState,
+                                                                 FixSessionSettings newSettings) {
         FixSessionDesiredState updated = newSettings.getDesiredSessionState();
-        return updated.equals(fixSessionSettings.getDesiredSessionState()) ? getDesiredState() : updated;
+        return updated.equals(oldSettings.getDesiredSessionState()) ? desiredState : updated;
     }
 
     @Override
@@ -756,7 +775,8 @@ public class FixSessionImpl implements FixSession {
     /**
      * Stops the store and the logger and frees the encoders, first waiting within the deadline for the callbacks of the
      * last connection to be over: an IO thread shared with other connections can still be in one after the stop of
-     * that connection returned. Past the deadline, releases anyway.
+     * that connection returned. Past the deadline, releases anyway. A store or a logger that fails to stop is logged, not
+     * thrown, for the session to be rebuilt on another.
      */
     @ExternalThread
     public void releaseResources(Deadline stopDeadline) {
@@ -765,8 +785,16 @@ public class FixSessionImpl implements FixSession {
                     + " in a callback", fixSessionId);
         }
         awaitTheOfflineOwner(stopDeadline);
-        sessionPipeline.stop(stopDeadline);
-        codecs.destroyEncodersPools();
+        try {
+            sessionPipeline.stop(stopDeadline);
+        } catch (RuntimeException | Error failure) {
+            log.error("FIX session {} failed to stop its store or its logger", fixSessionId, failure);
+        }
+        try {
+            codecs.destroyEncodersPools();
+        } finally {
+            componentsHold.release();
+        }
     }
 
     private boolean isDisconnectedWithin(Deadline stopDeadline) {
@@ -859,8 +887,12 @@ public class FixSessionImpl implements FixSession {
         return adminOperations.getOutgoingSeqNum();
     }
 
+    /**
+     * Run on the session's own thread, and returns once done, so that a refusal reaches the caller.
+     */
+    @ExternalThread
     public void adminResetSequence(AdminApi.ResetFixSessionMode resetFixSessionMode) {
-        adminOperations.resetSequence(resetFixSessionMode);
+        runOnSessionOwnerThreadAndWait(() -> adminOperations.resetSequence(resetFixSessionMode), "reset its sequence numbers");
     }
 
 }

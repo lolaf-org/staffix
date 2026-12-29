@@ -22,6 +22,11 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.metadata.Max;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
 import java.time.Duration;
@@ -35,12 +40,15 @@ import java.util.concurrent.ScheduledExecutorService;
 @SuperBuilder(toBuilder = true)
 public class HttpAdminApiSettings extends AdminApiExporterSettings {
 
+    @NotBlank
     @Builder.Default
     private final String bindAddress = "0.0.0.0";
 
     /**
      * The port to listen on; 0 picks a free one.
      */
+    @PositiveOrZero
+    @Max(65535)
     @Builder.Default
     private final int port = 8686;
 
@@ -55,6 +63,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
      * console it is announced to.
      */
     @Nullable
+    @Secret
     private final String apiToken;
 
     /**
@@ -62,6 +71,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
      * null serves none.
      */
     @Nullable
+    @Secret
     private final String readOnlyApiToken;
 
     /**
@@ -94,6 +104,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
         private final String username;
 
         @Nullable
+        @Secret
         private final String password;
 
         /**
@@ -107,6 +118,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
          * How often the engine announces itself again, so a restarted console finds it; keep it well under the
          * console's heartbeat timeout.
          */
+        @Positive
         @Builder.Default
         private final Duration interval = Duration.ofSeconds(30);
 

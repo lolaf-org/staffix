@@ -22,16 +22,16 @@ import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.Max;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
-import org.lolaf.staffix.api.msg.MessageType;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * The registry to publish to, and which timers are enabled - each one costs a measurement on the message path.
@@ -55,26 +55,25 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
     /**
-     * Called with the registry as the engine stops, for a backend that needs a final push before shutdown.
+     * Called with the registry as the monitoring stops, for a backend that needs a final push. Must leave the registry open:
+     * when the component is replaced while the engine runs, its replacement goes on publishing to it.
      */
-    @Builder.Default
-    private final Consumer<MeterRegistry> stoppingMeterRegistryConsumer = InstanceProvider.emptyConsumer();
+    private final @Nullable ObjectRef<MeterRegistryConsumer> stoppingMeterRegistryConsumer;
     /**
      * Called with the registry once the engine is up, for binding extra meters to the same registry.
      */
-    @Builder.Default
-    private final Consumer<MeterRegistry> startedMeterRegistryConsumer = InstanceProvider.emptyConsumer();
+    private final @Nullable ObjectRef<MeterRegistryConsumer> startedMeterRegistryConsumer;
     /**
      * The timer settings every timer uses unless overridden below.
      */
     @Builder.Default
     private final TimerSettings defaultTimersSettings = TimerSettings.builder().build();
     /**
-     * Per-message-type overrides of the timer settings, for measuring one message type more finely than the rest. A key
-     * that is not the session dictionary's own message type matches by its MsgType(35) code.
+     * Per-message-type overrides of the timer settings, for measuring one message type more finely than the rest. Keyed
+     * by MsgType(35) code, such as {@code D}.
      */
     @Singular
-    private final Map<MessageType, TimerSettings> builtInTimerSettings;
+    private final Map<String, TimerSettings> builtInTimerSettings;
     /**
      * Overrides by timer name, for the timers that are not per message type.
      */
@@ -123,12 +122,10 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     @Builder.Default
     private final TimerSettings rttTimerSettings = DEFAULT_RTT_TIMER_SETTINGS;
     /**
-     * Supplies the registry to publish to. Required by the Micrometer manager; the OTLP one builds its own. Never
-     * closed by staffix: pass {@code MeterRegistry::close} as {@link #stoppingMeterRegistryConsumer} to close it at stop,
-     * where its final publish still reports the sessions just destroyed.
+     * The registry to publish to. Required by the Micrometer manager; the OTLP one builds its own. Never closed by
+     * staffix: close it once the engine has stopped.
      */
-    @Nullable
-    private Supplier<MeterRegistry> meterRegistrySupplier;
+    private final @Nullable ObjectRef<MeterRegistry> meterRegistry;
 
     @Getter
     @Builder(toBuilder = true)
@@ -150,18 +147,22 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * How long a measurement counts towards the rolling distribution.
          */
+        @Positive
         @Builder.Default
         private Duration distributionStatisticExpiry = Duration.ofSeconds(10);
 
         /**
          * How many expiry windows are kept, so the statistics do not reset to nothing at each boundary.
          */
+        @Positive
         @Builder.Default
         private int distributionStatisticBufferLength = 3;
 
         /**
          * Digits of precision for the local percentiles, traded against the memory the histogram takes.
          */
+        @PositiveOrZero
+        @Max(5)
         @Builder.Default
         private int percentilePrecision = 1;
 
@@ -174,12 +175,14 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * The bottom of the histogram range. Measurements below it are still counted, but not resolved.
          */
+        @Positive
         @Builder.Default
         private Duration minExpectedValue = Duration.ofNanos(TimeUnit.MICROSECONDS.toNanos(5));
 
         /**
          * The top of the histogram range, which should be set above the worst latency worth distinguishing.
          */
+        @Positive
         @Builder.Default
         private Duration maxExpectedValue = Duration.ofMillis(3);
 

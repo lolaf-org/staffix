@@ -15,10 +15,11 @@
  */
 package org.lolaf.staffix.stores.messages.jdbc.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixMessagesStoreSettingsContributor;
 import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
-import org.springframework.context.ApplicationContext;
 
 import javax.sql.DataSource;
 import java.util.Map;
@@ -30,21 +31,15 @@ import java.util.Map;
 public class JdbcMessagesStoreContributor implements FixMessagesStoreSettingsContributor {
 
     private final JdbcMessagesStoreProps props;
-    private final ApplicationContext ctx;
 
-    public JdbcMessagesStoreContributor(JdbcMessagesStoreProps props, ApplicationContext ctx) {
+    public JdbcMessagesStoreContributor(JdbcMessagesStoreProps props) {
         this.props = props;
-        this.ctx = ctx;
     }
 
     @Override
     public void contribute(Map<String, FixMessagesStoreSettings> registry) {
-        props.getInstances().forEach((key, p) -> {
-            if (registry.putIfAbsent(key, build(key, p)) != null) {
-                throw new IllegalStateException("staffix.messages-stores-jdbc.instances." + key
-                        + " collides with another store contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((key, p) ->
+                Contributions.add(registry, key, build(key, p), "staffix.messages-stores-jdbc.instances." + key));
     }
 
     private FixMessagesStoreSettings build(String mapKey, JdbcStoreEntryProps p) {
@@ -52,10 +47,9 @@ public class JdbcMessagesStoreContributor implements FixMessagesStoreSettingsCon
             throw new IllegalArgumentException("staffix.messages-stores-jdbc.instances." + mapKey
                     + ".data-source-bean is required");
         }
-        DataSource ds = ctx.getBean(p.getDataSourceBean(), DataSource.class);
         JdbcMessageStoreSettings.JdbcMessageStoreSettingsBuilder b = JdbcMessageStoreSettings.builder()
                 .instanceId(mapKey)
-                .dataSource(ds);
+                .dataSource(ObjectRef.of(p.getDataSourceBean(), DataSource.class));
         if (p.getTablePrefix() != null) b.tablePrefix(p.getTablePrefix());
         if (p.getStorageIdentity() != null) b.storageIdentity(p.getStorageIdentity());
         if (p.getMaxMessagesPerSession() != null) b.maxMessagesPerSession(p.getMaxMessagesPerSession());

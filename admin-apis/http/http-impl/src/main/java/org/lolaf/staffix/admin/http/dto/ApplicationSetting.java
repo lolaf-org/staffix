@@ -16,7 +16,7 @@
 package org.lolaf.staffix.admin.http.dto;
 
 import lombok.Value;
-import org.lolaf.staffix.admin.http.SessionSettingsDocuments;
+import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 
 /**
@@ -30,6 +30,6 @@ public class ApplicationSetting {
 
     public static ApplicationSetting of(FixApplicationSessionSettingDescriptor descriptor) {
         return new ApplicationSetting(descriptor.getId(), descriptor.getDescription(),
-                SessionSettingsDocuments.isSecret(descriptor.getId()));
+                FixSessionSettingsDocumentCodec.isSecret(descriptor.getId()));
     }
 }

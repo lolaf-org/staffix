@@ -17,6 +17,7 @@ package org.lolaf.staffix.http.okhttp;
 
 import okhttp3.*;
 import okio.BufferedSource;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcFraming;
 import org.lolaf.staffix.api.grpc.GrpcReply;
 import org.lolaf.staffix.api.grpc.GrpcSender;
@@ -72,9 +73,10 @@ public class OkHttpGrpcSender implements GrpcSender {
      * A sender on the given settings.
      *
      * @param settings which method to call, and how
+     * @param objects  gives what the settings name
      */
-    public OkHttpGrpcSender(GrpcSenderSettings settings) {
-        this(settings, null);
+    public OkHttpGrpcSender(GrpcSenderSettings settings, ObjectRegistry objects) {
+        this(settings, objects, null);
     }
 
     /**
@@ -82,23 +84,19 @@ public class OkHttpGrpcSender implements GrpcSender {
      * {@code SSLContext}.
      *
      * @param settings     which method to call, and how
+     * @param objects      gives what the settings name
      * @param trustManager the trust manager backing {@link GrpcSenderSettings#getSslContext()}, or
      *                     {@code null} for the platform's default
      */
-    public OkHttpGrpcSender(GrpcSenderSettings settings, X509TrustManager trustManager) {
+    public OkHttpGrpcSender(GrpcSenderSettings settings, ObjectRegistry objects, X509TrustManager trustManager) {
         this.endpoint = HttpUrl.get(settings.getEndpointUrl()).newBuilder()
                 .encodedPath(settings.getFullMethodName())
                 .build();
         this.compress = settings.getCompression() == GrpcSenderSettings.GrpcCompression.GZIP;
 
-        OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .connectTimeout(settings.getConnectTimeout())
-                .callTimeout(settings.getRequestTimeout())
-                .socketFactory(new NoDelaySocketFactory());
-        if (settings.getSslContext() != null) {
-            builder.sslSocketFactory(settings.getSslContext().getSocketFactory(),
-                    trustManager != null ? trustManager : OkHttpSender.platformTrustManager());
-        }
+        OkHttpClient.Builder builder = OkHttpClients.newBuilder(settings.getConnectTimeout(), settings.getRequestTimeout(),
+                objects.getOptional(settings.getSslContext()), trustManager, objects.getOptional(settings.getProxySelector()),
+                objects.getOptional(settings.getAuthenticator()));
         if (!this.endpoint.isHttps()) {
             // Cleartext gRPC is HTTP/2 from the first byte; there is no upgrade dance to fall back on,
             // and offering http/1.1 here would let the client negotiate something gRPC cannot use.
@@ -106,13 +104,6 @@ public class OkHttpGrpcSender implements GrpcSender {
             // cleartext endpoint is unused - reading TLS from it would leave this on ALPN semantics for
             // a connection where ALPN never runs, and the call would go out as HTTP/1.1.
             builder.protocols(Collections.singletonList(Protocol.H2_PRIOR_KNOWLEDGE));
-        }
-        if (settings.getProxySelector() != null) {
-            builder.proxySelector(settings.getProxySelector());
-        }
-        if (settings.getAuthenticator() != null) {
-            builder.proxyAuthenticator(JdkAuthenticatorBridge.forProxy(settings.getAuthenticator()));
-            builder.authenticator(JdkAuthenticatorBridge.forServer(settings.getAuthenticator()));
         }
         this.client = builder.build();
 

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.sessions.memory.spring;
 
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -32,7 +33,8 @@ import org.springframework.context.annotation.Bean;
 public class MemorySessionsSettingsStoreAutoConfiguration {
 
     @Bean
-    public MemorySessionsSettingsStoreContributor staffixMemorySessionsSettingsStoreContributor(MemorySessionsSettingsStoreProps props) {
-        return new MemorySessionsSettingsStoreContributor(props);
+    public MemorySessionsSettingsStoreContributor staffixMemorySessionsSettingsStoreContributor(MemorySessionsSettingsStoreProps props,
+                                                                                               ConfigurableListableBeanFactory beans) {
+        return new MemorySessionsSettingsStoreContributor(props, beans);
     }
 }

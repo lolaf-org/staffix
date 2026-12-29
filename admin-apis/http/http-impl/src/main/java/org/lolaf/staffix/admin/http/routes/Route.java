@@ -17,12 +17,16 @@ package org.lolaf.staffix.admin.http.routes;
 
 import com.sun.net.httpserver.HttpExchange;
 import lombok.Getter;
+import org.lolaf.staffix.admin.http.AdminApiHandler;
 import org.lolaf.staffix.admin.http.HttpProblemException;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.ha.HaAdmin;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -45,8 +49,8 @@ public abstract class Route {
     public abstract void handle(HttpExchange exchange, List<String> path) throws IOException;
 
     /**
-     * Whether it can block for seconds, as a switchover does: it then runs on another thread than the other routes, so
-     * it must not share a {@link JsonResponseBuffer} with them.
+     * Whether it can block for seconds, as a {@link BlockingRoute} does: it then runs on another thread than the other
+     * routes, so it must not share a {@link JsonResponseBuffer} with them.
      */
     public boolean isBlocking() {
         return false;
@@ -86,6 +90,10 @@ public abstract class Route {
         return Boolean.parseBoolean(value);
     }
 
+    protected static String encode(String pathSegment) {
+        return URLEncoder.encode(pathSegment, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
     protected static Optional<String> queryParameter(HttpExchange exchange, String name) {
         String query = exchange.getRequestURI().getRawQuery();
         if (query == null) {
@@ -94,7 +102,7 @@ public abstract class Route {
         String prefix = name + "=";
         return Arrays.stream(query.split("&"))
                 .filter(pair -> pair.startsWith(prefix))
-                .map(pair -> pair.substring(prefix.length()))
+                .map(pair -> URLDecoder.decode(pair.substring(prefix.length()), StandardCharsets.UTF_8))
                 .findFirst();
     }
 
@@ -121,6 +129,16 @@ public abstract class Route {
 
     protected static HaAdmin haAdmin(AdminApi adminApi) {
         return adminApi.getHa().orElseThrow(() -> new HttpProblemException(404, "This engine has no high availability"));
+    }
+
+    /**
+     * @param resource what was created, as its path under the API version
+     */
+    protected static void sendCreated(HttpExchange exchange, String resource) throws IOException {
+        String path = exchange.getRequestURI().getRawPath();
+        String engine = path.substring(0, path.indexOf('/', "/engines/".length()));
+        exchange.getResponseHeaders().set("Location", engine + "/" + AdminApiHandler.API_VERSION + "/" + resource);
+        exchange.sendResponseHeaders(201, -1);
     }
 
     protected static void sendNoContent(HttpExchange exchange) throws IOException {

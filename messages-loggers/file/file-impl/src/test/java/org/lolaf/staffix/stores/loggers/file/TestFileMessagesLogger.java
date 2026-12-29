@@ -20,7 +20,11 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -38,11 +42,13 @@ import java.nio.file.Files;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.zip.GZIPInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -68,7 +74,7 @@ class TestFileMessagesLogger {
                 .compressFileValue(2)
                 .logDirectory(logsDir.getPath())
                 .build();
-        fileMessagesLogger = new FileMessagesLogger(settings);
+        fileMessagesLogger = new FileMessagesLogger(settings, ObjectRegistry.empty());
         fileMessagesLogger.start();
         fixSessionId = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
         logger = fileMessagesLogger.instanciateLogger("engine", "test", fixSessionId, null);
@@ -86,12 +92,30 @@ class TestFileMessagesLogger {
         fileMessagesLogger.stop(Deadline.immediate());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = TimeUnit.class, names = {"NANOSECONDS", "MICROSECONDS"})
+    void aCompressionPeriodInAUnitItCannotCountInIsRefusedAtOnce(TimeUnit unit) {
+        assertRefused(settings.toBuilder().compressFileTimeUnit(unit).build(), "compressFileTimeUnit is " + unit);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TimeUnit.class, names = {"MINUTES", "HOURS", "DAYS"})
+    void aTimePrecisionItCannotWriteIsRefusedAtOnce(TimeUnit unit) {
+        assertRefused(settings.toBuilder().logTimePrecision(unit).build(), "logTimePrecision is " + unit);
+    }
+
+    private static void assertRefused(FileMessagesLoggerSettings refused, String reason) {
+        ObjectRegistry objects = ObjectRegistry.empty();
+        assertThatThrownBy(() -> new FileMessagesLogger(refused, objects))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith(reason);
+    }
+
     @Test
     void writesWholeLogfmtLinesEvenForAMessageLargerThanItsBuffer() throws IOException, FixMessagesLogger.LoggingException {
         logger.stop(Deadline.immediate());
         fileMessagesLogger.stop(Deadline.immediate());
-        settings = settings.toBuilder().lineFormat(LogfmtFileLogLineFormat.builder().build()).build();
-        fileMessagesLogger = new FileMessagesLogger(settings);
+        settings = settings.toBuilder().lineFormat(FileMessagesLoggerSettings.LineFormat.LOGFMT).build();
+        fileMessagesLogger = new FileMessagesLogger(settings, ObjectRegistry.empty());
         fileMessagesLogger.start();
         MessageTypeRegistry registry = mock(MessageTypeRegistry.class);
         when(registry.getMessageTypes()).thenReturn(List.of());
@@ -108,6 +132,26 @@ class TestFileMessagesLogger {
         assertThat(lines.get(1)).endsWith(" fix.sn=test - Logged on");
         String time = lines.get(0).substring("time=".length(), lines.get(0).indexOf(' '));
         assertThat(Instant.parse(time)).isEqualTo(now.truncatedTo(ChronoUnit.MICROS));
+    }
+
+    @Test
+    void theNamedFormatAndFileNamingReplaceTheDefaults() throws FixMessagesLogger.LoggingException {
+        logger.stop(Deadline.immediate());
+        fileMessagesLogger.stop(Deadline.immediate());
+        LogFileNaming naming = (sessionId, directory) -> new File(directory, "custom-" + sessionId.getName());
+        FileLogLineFormat format = PlainFileLogLineFormat.builder().logInPrefix(" custom: ").build();
+        settings = settings.toBuilder()
+                .customLineFormat(ObjectRef.of("format", FileLogLineFormat.class))
+                .logFileName(ObjectRef.of("naming", LogFileNaming.class))
+                .build();
+        fileMessagesLogger = new FileMessagesLogger(settings, ObjectRegistry.of(Map.of("format", format, "naming", naming)));
+        fileMessagesLogger.start();
+        logger = fileMessagesLogger.instanciateLogger("engine", "test", fixSessionId, null);
+        logger.start();
+
+        logger.logIncoming(logTime, messageType, ByteBuffer.wrap("test log".getBytes()));
+
+        assertThat(new File(logsDir, "custom-test")).content().isEqualTo(expectedLogTime + " custom: test log\n");
     }
 
     @Test
@@ -135,7 +179,7 @@ class TestFileMessagesLogger {
                 .maxCompressedFiles(2)
                 .logDirectory(logsDir.getPath())
                 .build();
-        fileMessagesLogger = new FileMessagesLogger(settings);
+        fileMessagesLogger = new FileMessagesLogger(settings, ObjectRegistry.empty());
         fileMessagesLogger.start();
         logger = fileMessagesLogger.instanciateLogger("engine", "test", fixSessionId, null);
         logger.start();
@@ -204,7 +248,7 @@ class TestFileMessagesLogger {
         fileMessagesLogger = new FileMessagesLogger(FileMessagesLoggerSettings.builder()
                 .logDirectory(logsDir.getPath())
                 .writeMode("r")
-                .build());
+                .build(), ObjectRegistry.empty());
         fileMessagesLogger.start();
         logger = fileMessagesLogger.instanciateLogger("engine", "test", fixSessionId, null);
         assertThat(logFile.createNewFile() || logFile.isFile()).isTrue();

@@ -63,11 +63,16 @@ public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
      * Called before an admin change to a session settings store: a replicated store is changed through the leader only,
      * or the leader's next list would overwrite the change.
      *
+     * @param store the store about to be changed
      * @throws IllegalStateException if this node may not change the store
      */
-    default void requireSettingsStoreWritable(FixSessionsSettingsStore store) {
-        // writable unless the implementation replicates it
-    }
+    void requireSettingsStoreWritable(FixSessionsSettingsStore store);
+
+    /**
+     * Called after a component was added to the running engine, so that session settings of the leader refused here for
+     * the lack of it can be applied.
+     */
+    void onComponentAdded();
 
     /**
      * Called once by the engine, before {@link #start()}.

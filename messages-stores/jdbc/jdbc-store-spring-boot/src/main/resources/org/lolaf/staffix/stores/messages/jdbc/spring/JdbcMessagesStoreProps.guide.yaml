@@ -13,8 +13,8 @@ failures:
     fix: >-
       Name the DataSource bean the store uses.
   - symptom: >-
-      The start fails: staffix.messages-stores-jdbc.instances.<key> collides with another store contributor for the same
-      key.
+      The start fails: staffix.messages-stores-jdbc.instances.<key> collides with the component another contributor
+      registered as '<key>'.
     fix: >-
       Two modules declare an instance under the same key in the active profiles. application.properties applies in every
       profile: declare each environment's instance in its own profile file, or give it another key.

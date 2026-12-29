@@ -17,7 +17,6 @@ package org.lolaf.staffix.benchmarks.stores;
 
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
-import org.lolaf.staffix.stores.messages.memory.MemoryMessagesStore;
 import org.openjdk.jmh.annotations.Param;
 
 /**
@@ -35,9 +34,9 @@ public class MemoryMessagesStoreBenchmark extends AbstractMessagesStoreBenchmark
 
     @Override
     protected FixMessagesStore newStore() {
-        return new MemoryMessagesStore.MemoryStoreFactoryImpl().newInstance(MemoryMessageStoreSettings.builder()
+        return MemoryMessageStoreSettings.builder()
                 .useDirectMemory(useDirectMemory)
                 .maxEntriesInMemory(maxEntriesInMemory)
-                .build());
+                .build().instance();
     }
 }

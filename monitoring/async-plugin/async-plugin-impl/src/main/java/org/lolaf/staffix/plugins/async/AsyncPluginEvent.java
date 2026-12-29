@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.time.UTCTime;
 
 import java.nio.ByteBuffer;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * A mutable, pre-allocated ring-buffer slot carrying a single deferred {@link FixSessionPlugin} callback.
@@ -48,8 +49,7 @@ final class AsyncPluginEvent {
     private long timeNanos;
     private long endTimeNanos;
     private RttMeasurement rttMeasurement;
-    private String fixInstanceId;
-    private FixSessionId fixSessionId;
+    private SessionDestroyedCallback sessionDestroyed;
     // ENCODED_BODY: slot-owned copy target, grown on demand.
     private ByteBuffer bodyCopy;
     // ENCODING_STARTED / ENCODED_BODY / ENCODING_FINISHED: the per-message encoding token, carried by
@@ -93,10 +93,9 @@ final class AsyncPluginEvent {
         this.rttMeasurement = measurement;
     }
 
-    void writeSessionDestroyed(String fixInstanceId, FixSessionId fixSessionId) {
+    void writeSessionDestroyed(SessionDestroyedCallback sessionDestroyed) {
         this.type = Type.SESSION_DESTROYED;
-        this.fixInstanceId = fixInstanceId;
-        this.fixSessionId = fixSessionId;
+        this.sessionDestroyed = sessionDestroyed;
     }
 
     void copyTimedMessage(AsyncFixSessionPlugin.TimedMessageScratch src) {
@@ -173,10 +172,11 @@ final class AsyncPluginEvent {
                 break;
             case SESSION_DESTROYED:
                 try {
-                    delegate.onSessionDestroyed(fixInstanceId, fixSessionId);
+                    delegate.onSessionDestroyed(sessionDestroyed.fixInstanceId, sessionDestroyed.fixSessionId);
                 } finally {
                     // Always unregister, even if the delegate threw, so the queue is not polled forever.
                     onSessionDestroyed.run();
+                    sessionDestroyed.replayed.countDown();
                 }
                 break;
             default:
@@ -190,6 +190,21 @@ final class AsyncPluginEvent {
      */
     void setOnSessionDestroyed(Runnable onSessionDestroyed) {
         this.onSessionDestroyed = onSessionDestroyed;
+    }
+
+    /**
+     * The {@code onSessionDestroyed} callback, whose caller can wait until it is replayed.
+     */
+    static final class SessionDestroyedCallback {
+        final String fixInstanceId;
+        final FixSessionId fixSessionId;
+        final CountDownLatch replayed;
+
+        SessionDestroyedCallback(String fixInstanceId, FixSessionId fixSessionId) {
+            this.fixInstanceId = fixInstanceId;
+            this.fixSessionId = fixSessionId;
+            this.replayed = new CountDownLatch(1);
+        }
     }
 
     enum Type {

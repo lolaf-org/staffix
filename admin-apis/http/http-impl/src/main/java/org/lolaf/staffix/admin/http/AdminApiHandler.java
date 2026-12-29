@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.dto.Problem;
 import org.lolaf.staffix.admin.http.routes.*;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -85,8 +86,11 @@ public class AdminApiHandler implements HttpHandler {
     private static Route[] routes(AdminApi adminApi, ObjectMapper mapper, ProbesDocuments probes, JsonResponseBuffer json,
                                   Runnable announceAgain) {
         SessionLookup sessions = new SessionLookup(adminApi);
-        ComponentLookup components = new ComponentLookup(adminApi);
+        ProbeScopeLookup components = new ProbeScopeLookup(adminApi);
         SessionsDocumentCache documents = new SessionsDocumentCache(adminApi, mapper);
+        ComponentDocuments componentDocuments = new ComponentDocuments(List.of());
+        ChangeableComponentLookup engineComponents = new ChangeableComponentLookup(adminApi);
+        EngineComponentDocuments engineComponentDocuments = new EngineComponentDocuments(componentDocuments);
         return new Route[]{
                 new EngineInfoRoute(adminApi, json),
                 new SessionsRoute(documents),
@@ -95,6 +99,10 @@ public class AdminApiHandler implements HttpHandler {
                 new HaStatusRoute(adminApi, json),
                 new HaSessionsRoute(adminApi, json),
                 new ComponentsRoute(adminApi, json),
+                new ComponentRoute(engineComponents, engineComponentDocuments),
+                new ReplaceComponentRoute(adminApi, engineComponents, engineComponentDocuments),
+                new RemoveComponentRoute(adminApi, engineComponents),
+                new AddComponentRoute(adminApi, engineComponentDocuments),
                 new SessionComponentsRoute(adminApi, json),
                 new SessionsMetersRoute(adminApi, json),
                 new EngineMetersRoute(adminApi, json),
@@ -104,6 +112,8 @@ public class AdminApiHandler implements HttpHandler {
                 new ComponentProbesRoute(probes, components),
                 new ComponentProbeStatesRoute(adminApi, components, json),
                 new SessionSettingsSchemaRoute(),
+                new ComponentTypesRoute(componentDocuments, json),
+                new ComponentSchemaRoute(adminApi, componentDocuments),
                 new SessionSettingsStoresRoute(adminApi, json),
                 new AddSessionRoute(adminApi),
                 new ReloadSessionSettingsStoreRoute(adminApi),
@@ -175,7 +185,7 @@ public class AdminApiHandler implements HttpHandler {
             sendProblem(exchange, json, new HttpProblemException(400, e.getMessage()));
         } catch (IllegalStateException e) {
             sendProblem(exchange, json, new HttpProblemException(409, e.getMessage()));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             log.error("Admin API request {} {} failed", exchange.getRequestMethod(), exchange.getRequestURI(), e);
             sendProblem(exchange, json, new HttpProblemException(500, "The engine failed to serve the request; see its log"));
         } finally {

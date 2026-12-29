@@ -15,9 +15,11 @@
  */
 package org.lolaf.staffix.stores.sessions.file;
 
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
 import java.io.File;
@@ -105,7 +107,7 @@ class TestUriSessionSettingsSources {
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)
                         .fixSessionSettingsUri(one)
-                        .build()))
+                        .build(), ObjectRegistry.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not both");
     }
@@ -113,7 +115,7 @@ class TestUriSessionSettingsSources {
     @Test
     void refusesNeitherADirectoryNorUris() {
         assertThatThrownBy(() -> new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
-                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").build()))
+                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").build(), ObjectRegistry.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("neither");
     }
@@ -166,6 +168,16 @@ class TestUriSessionSettingsSources {
         assertThat(ids(Set.copyOf(store.getSettings()))).containsExactly("one");
     }
 
+    @Test
+    void aSecretIsNotShownWhenTheYamlIsWrong() throws IOException {
+        URI uri = write("bad.yaml", session("one") + "logonFields: { Password: secret\n");
+
+        assertThatThrownBy(() -> load(uri))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(uri + " is not valid YAML, at line ")
+                .satisfies(failure -> assertThat(Throwables.getStackTrace(failure)).doesNotContain("secret"));
+    }
+
     private Set<FixSessionSettings> load(URI... uris) {
         return store(List.of(uris)).load();
     }
@@ -175,7 +187,7 @@ class TestUriSessionSettingsSources {
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsUris(uris)
-                        .build());
+                        .build(), ObjectRegistry.empty());
     }
 
     private List<String> ids(Set<FixSessionSettings> loaded) {

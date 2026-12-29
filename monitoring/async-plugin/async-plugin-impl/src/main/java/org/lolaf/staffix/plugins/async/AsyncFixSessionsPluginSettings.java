@@ -18,21 +18,26 @@ package org.lolaf.staffix.plugins.async;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.ringos.idling.IdleStrategy;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
+import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Wrapped;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Settings for {@link AsyncFixSessionsPlugin}, the wrapper that runs another plugin's fire-and-forget
  * callbacks on a dedicated consumer thread pool off the latency-critical path.
  *
- * <p>Register this <em>instead of</em> the wrapped plugin's own settings on the engine builder, passing
+ * <p>Register this <em>instead of</em> the wrapped plugin's own settings in the components store, passing
  * the wrapped plugin's settings as {@link #delegateSettings}. The wrapper is transparent to session
  * configuration: it reports the delegate's {@code instanceId} and matches the delegate's plugin class,
  * so existing {@code fixSessionPluginsInstanceId(DelegatePlugin.class, id)} references keep working
@@ -59,12 +64,15 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     /**
      * Number of consumer threads draining per-session queues, round-robin-assigned. Defaults to {@code 1}.
      */
+    @Positive
     @Builder.Default
     private final int consumerThreadPoolSize = 1;
 
     /**
      * Capacity of each per-session ring buffer. Must be a power of two. Defaults to {@code 1024}.
      */
+    @Min(2)
+    @PowerOfTwo
     @Builder.Default
     private final int queueSize = 1024;
 
@@ -75,19 +83,16 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     private final BackpressurePolicy backpressurePolicy = BackpressurePolicy.DROP;
 
     /**
-     * Idle strategy for the consumer threads.
+     * Idle strategy for the consumer threads. Null, the default, is a {@link TimerSlackAwareBackoffIdleStrategy}.
      */
-    @Builder.Default
-    private final Supplier<IdleStrategy> consumerIdleStrategySupplier = TimerSlackAwareBackoffIdleStrategy::new;
+    private final @Nullable ObjectRef<IdleStrategyFactory> consumerIdleStrategy;
 
     /**
      * Idle strategy used by a producing thread to wait for a free slot. Used for every publish under the
      * {@link BackpressurePolicy#BLOCK} policy, and always for the terminal {@code onSessionDestroyed}
-     * event (which must never be dropped). Defaults to a backoff strategy.
+     * event (which must never be dropped). Null, the default, is a {@link TimerSlackAwareBackoffIdleStrategy}.
      */
-    @Builder.Default
-    private final Supplier<IdleStrategy> producerIdleStrategySupplier = TimerSlackAwareBackoffIdleStrategy::new;
-
+    private final @Nullable ObjectRef<IdleStrategyFactory> producerIdleStrategy;
 
     /**
      * A session naming the delegate's type resolves to this wrapper, as {@link AsyncFixSessionsPlugin} matches it.
@@ -115,8 +120,8 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings) {
-            return new AsyncFixSessionsPlugin<>(settings);
+        public FixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
+            return new AsyncFixSessionsPlugin<>(settings, objects);
         }
     }
 }

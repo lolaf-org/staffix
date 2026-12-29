@@ -21,8 +21,11 @@ import java.sql.SQLException;
 import java.sql.ResultSet;
 import java.sql.Connection;
 import javax.sql.DataSource;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.sessions.jdbc.JdbcSessionsSettingsStoreSettings;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -41,6 +44,7 @@ import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
@@ -79,6 +83,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -119,6 +124,7 @@ class TestSwitchover {
     private boolean asyncPipeline;
     private SettingsStorage settingsStorage;
     private Map<String, Duration> timeoutPerNode;
+    private static final ObjectRef<DataSource> SETTINGS_DATABASE = ObjectRef.of("settings-database", DataSource.class);
     private HikariDataSource settingsDataSource;
     private Duration switchoverTimeout = Duration.ofSeconds(30);
     private Duration followerStallTimeout = Duration.ofSeconds(10);
@@ -157,8 +163,10 @@ class TestSwitchover {
                                                                    FixSessionSettings settings, FixMessagesStoreSettings store) {
         return FixEngineBuilder.builder()
                 .instanceId(name)
-                .fixMessagesStore(store)
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(store)
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId("app").application("app", application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build());
     }
@@ -244,14 +252,17 @@ class TestSwitchover {
         }
         FixEngineBuilder.FixEngineBuilderBuilder builder = engine(nodeId, new TestingLogger(nodeId), echo, settings[0], storeOf(nodeId));
         if (asyncPipeline) {
-            builder.messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                    .queue(AsyncQueueSettings.builder().directory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
+            builder.componentsStore(MemoryComponentsStoreSettings.builder().instanceId("pipeline")
+                    .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                            .queue(AsyncQueueSettings.builder().directory(storageDirectory.resolve("queues-" + nodeId).toString()).build())
+                            .build())
                     .build());
         }
         FixEngine engine = start(builder
                 .instanceId(engineIdOf(nodeId))
                 .clearFixSessionsSettingsStores()
                 .fixSessionsSettingsStore(settingsStoreOf(nodeId, settings))
+                .objectRegistry(settingsObjects())
                 .highAvailability(ReplicationHaSettings.builder()
                         .sessionSettingsReplicated(sessionSettingsReplicated)
                         .nodeId(nodeId)
@@ -283,9 +294,8 @@ class TestSwitchover {
     }
 
     private FixSessionsSettingsStoreSettings settingsStoreOf(String nodeId, FixSessionSettings... settings) {
-        if (settingsStorage == SettingsStorage.JDBC_ROWS_PER_NODE || settingsStorage == SettingsStorage.JDBC_SHARED_ROWS
-                || settingsStorage == SettingsStorage.JDBC_SAME_ENGINE_ID) {
-            return seeded(engineIdOf(nodeId), JdbcSessionsSettingsStoreSettings.builder().dataSource(settingsDataSource())
+        if (usesSettingsDatabase()) {
+            return seeded(engineIdOf(nodeId), JdbcSessionsSettingsStoreSettings.builder().dataSource(SETTINGS_DATABASE)
                     .engineIdOverride(settingsStorage == SettingsStorage.JDBC_SHARED_ROWS ? "pair" : null).build(), settings);
         }
         if (!fileSettingsStores) {
@@ -300,7 +310,7 @@ class TestSwitchover {
     }
 
     private FixSessionsSettingsStoreSettings seeded(String nodeId, FixSessionsSettingsStoreSettings storeSettings, FixSessionSettings... settings) {
-        FixSessionsSettingsStore seeding = storeSettings.instance();
+        FixSessionsSettingsStore seeding = storeSettings.instance(settingsObjects());
         seeding.bind(nodeId);
         seeding.start();
         for (FixSessionSettings session : settings) {
@@ -310,6 +320,15 @@ class TestSwitchover {
         }
         seeding.stop(Deadline.of(Duration.ofSeconds(5)));
         return storeSettings;
+    }
+
+    private ObjectRegistry settingsObjects() {
+        return usesSettingsDatabase() ? ObjectRegistry.of(Map.of(SETTINGS_DATABASE.getName(), settingsDataSource())) : ObjectRegistry.empty();
+    }
+
+    private boolean usesSettingsDatabase() {
+        return settingsStorage == SettingsStorage.JDBC_ROWS_PER_NODE || settingsStorage == SettingsStorage.JDBC_SHARED_ROWS
+                || settingsStorage == SettingsStorage.JDBC_SAME_ENGINE_ID;
     }
 
     private DataSource settingsDataSource() {
@@ -651,6 +670,42 @@ class TestSwitchover {
                 .until(() -> ((AdminApi) leader).getOutgoingSeqNum(added.getFixSessionId()) == 1);
     }
 
+    @org.junit.jupiter.api.Test
+    void aSessionRefusedForLackOfAComponentReachesTheFollowerOnceItHasIt() {
+        fileSettingsStores = true;
+        startPair(Pair.ACCEPTORS, ReplicationMode.ASYNC);
+        awaitNoSettingsDifference();
+        addLogger(leader, "audit");
+        FixSessionSettings added = addedSession(leaderSettings().getSettings().iterator().next()).toBuilder()
+                .fixMessageLoggerInstanceId("audit").build();
+        leaderSettings().add(added);
+        await().untilAsserted(() -> assertThat(b.getStatus().getSessionSettingsDifferences()).singleElement()
+                .satisfies(difference -> assertThat(difference.getKind()).isEqualTo(HaStatus.SessionSettingsDifference.Kind.MISSING_HERE)));
+        await().during(Duration.ofMillis(300)).until(() -> !followerHolds(added));
+
+        addLogger(follower, "audit");
+
+        await().until(() -> followerHolds(added));
+        awaitNoSettingsDifference();
+    }
+
+    private static void addLogger(FixEngine engine, String instanceId) {
+        AdminApi admin = (AdminApi) engine;
+        TestingFixMessagesLoggerSettings logger = TestingFixMessagesLoggerSettings.builder().instanceId(instanceId)
+                .testingLogger(new TestingLogger(instanceId)).build();
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), new ComponentDefinition() {
+            @Override
+            public InstanceProvider<?> getSettings() {
+                return logger;
+            }
+
+            @Override
+            public Optional<String> getDocument() {
+                return Optional.empty();
+            }
+        });
+    }
+
     private FixSessionSettings addedAndReplicated() {
         FixSessionSettings added = addedSession(leaderSettings().getSettings().iterator().next());
         leaderSettings().add(added);
@@ -706,7 +761,7 @@ class TestSwitchover {
 
     private static HoldableStore holdableStore(String name) {
         return new HoldableStore(new MemoryMessagesStore.MemoryStoreFactoryImpl()
-                .newInstance(MemoryMessageStoreSettings.builder().build()).getStore(ACCEPTOR_ID, new ProbesImpl(ProbeScope.builder().type("session").name(name).build())));
+                .newInstance(MemoryMessageStoreSettings.builder().build(), ObjectRegistry.empty()).getStore(ACCEPTOR_ID, new ProbesImpl(ProbeScope.builder().type("session").name(name).build())));
     }
 
     private FixMessagesStoreSettings storeOf(String nodeId) {
@@ -1095,8 +1150,10 @@ class TestSwitchover {
         haEngine("b", replicationA, replicationB, pairSessions).newAcceptor(FixAcceptorBuilder.builder().bindAddress(fixB).build()).start();
         FixEngine counterpartyFixEngine = start(FixEngineBuilder.builder()
                 .instanceId("counterparty")
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
-                .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger("counterparty")).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger("counterparty")).build())
+                        .build())
                 .fixApplicationFactory(applications.build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSettings(List.of(counterpartySessions)).build())
                 .build().instance());

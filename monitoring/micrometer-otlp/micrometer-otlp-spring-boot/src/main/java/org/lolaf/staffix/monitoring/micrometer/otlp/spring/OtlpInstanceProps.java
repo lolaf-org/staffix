@@ -19,6 +19,7 @@ import io.micrometer.registry.otlp.AggregationTemporality;
 import io.micrometer.registry.otlp.HistogramFlavor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.monitoring.micrometer.spring.MicrometerInstanceBaseProps;
 import org.springframework.boot.context.properties.ConfigurationPropertiesSource;
 
@@ -57,6 +58,7 @@ public class OtlpInstanceProps extends MicrometerInstanceBaseProps {
     /**
      * Headers sent with every export request to the collector, such as an authorization token.
      */
+    @Secret
     private Map<String, String> headers = new LinkedHashMap<>();
     /**
      * Attributes attached to everything this process exports, such as service name and environment.
@@ -77,7 +79,7 @@ public class OtlpInstanceProps extends MicrometerInstanceBaseProps {
     private Duration requestTimeout;
 
     /**
-     * Spring bean name of a Function from HttpSenderSettings to HttpSender building the HTTP sender.
+     * Spring bean name of the HttpSenderFactory building the HTTP sender.
      * Defaults to the JDK client, which needs no dependency but is the most expensive of them over TLS;
      * point this at OkHttpSender::new for an HTTPS collector.
      */

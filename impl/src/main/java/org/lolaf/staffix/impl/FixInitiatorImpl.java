@@ -28,11 +28,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi.ResetFixSessionMode;
 import org.lolaf.staffix.api.admin.FixInitiatorTargets;
-import org.lolaf.staffix.api.session.FixSession;
-import org.lolaf.staffix.api.session.FixSessionDesiredState;
-import org.lolaf.staffix.api.session.FixSessionId;
-import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.impl.executor.MessageExecutorsRuntime;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 
@@ -80,6 +76,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
      * true only after {@code startMe} returns, too late for what runs under the lock in between.
      */
     private boolean startedUnderLock;
+    private volatile boolean sessionFailedToStart;
 
     /**
      * @param engineActive false while the engine does not lead: the session is not even built until it is true
@@ -162,8 +159,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
 
     private FixSessionSettings settingsOf(FixInitiatorTarget target) {
         return target.getFixSessionId().equals(fixInitiatorBuilder.getMainTarget().getFixSessionId())
-                ? mainSettings
-                : mainSettings.toBuilder().fixSessionId(target.getFixSessionId()).build();
+                ? mainSettings : mainSettings.toBuilder().fixSessionId(target.getFixSessionId()).build();
     }
 
     @Override
@@ -191,7 +187,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("FIX session " + fixSessionId + " is not a target of initiator '"
                         + fixInitiatorBuilder.getInstanceId() + "', its targets are: " + getFixSessionIds()));
-        synchronized (lifecycleLock) {
+        stopIfSessionFailsToStart(() -> {
             if (activeFixInitiatorTarget.getFixSessionId().equals(fixSessionId)) {
                 return;
             }
@@ -210,18 +206,36 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             fixSessionsObserver.onInitiatorTargetsChanged();
             fixSessionSettings = settingsOf(target);
             if (running) {
-                startTargetOrStop(fixSessionSettings.getDesiredSessionState(), "after a switch");
+                restartTarget(fixSessionSettings.getDesiredSessionState(), "after a switch");
             }
+        });
+    }
+
+    /**
+     * Runs a change under the lifecycle lock, but stops out of it: a stop takes the lock of {@link Startable.SimpleStartable}
+     * first, so stopping under this one could deadlock with another stop.
+     */
+    private void stopIfSessionFailsToStart(Runnable change) {
+        try {
+            synchronized (lifecycleLock) {
+                change.run();
+            }
+        } catch (RuntimeException | Error failure) {
+            if (sessionFailedToStart) {
+                stop(Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay()));
+            }
+            throw failure;
         }
     }
 
-    private void startTargetOrStop(FixSessionDesiredState desiredState, String cause) {
+    private void restartTarget(FixSessionDesiredState desiredState, String cause) {
         try {
             startTarget(desiredState);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             log.warn("Initiator '{}' failed to start FIX session {} {}, stopping it", fixInitiatorBuilder.getInstanceId(),
                     fixSessionSettings.getFixSessionId(), cause);
-            stop(Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay()));
+            sessionFailedToStart = true;
+            startedUnderLock = false;
             throw failure;
         }
     }
@@ -247,8 +261,16 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
     protected void startMe() throws StartStopException {
         synchronized (lifecycleLock) {
             log.info("Starting initiator for FIX session {}", fixSessionSettings.getFixSessionId());
+            sessionFailedToStart = false;
             checkNoBackupHasStoredSettings(fixInitiatorBuilder, fixSessionsSettingsStores);
             startInitiatorResources();
+            readMainSettings();
+            if (mainSettings == null) {
+                log.warn("Started initiator for FIX session {}, whose settings were removed from its store: it connects once they are added back",
+                        fixSessionSettings.getFixSessionId());
+                startedUnderLock = true;
+                return;
+            }
             if (!engineActive.getAsBoolean()) {
                 log.info("Started initiator for FIX session {} on an engine that does not lead: it connects once the engine leads",
                         fixSessionSettings.getFixSessionId());
@@ -257,7 +279,7 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             }
             try {
                 startTarget();
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | Error failure) {
                 // a failed start() never reaches stopMe
                 fixSessionsSettingsStores.forEach(s -> s.unregister(this));
                 stopInitiatorResources(Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay()));
@@ -307,6 +329,13 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
         fixSessionsSettingsStores.forEach(store -> store.register(this));
     }
 
+    private void readMainSettings() {
+        mainSettings = findSettings(fixInitiatorBuilder.getMainTarget().getFixSessionId(), fixSessionsSettingsStores).orElse(null);
+        if (mainSettings != null) {
+            fixSessionSettings = settingsOf(activeFixInitiatorTarget);
+        }
+    }
+
     private void startTarget() {
         startTarget(fixSessionSettings.getDesiredSessionState());
     }
@@ -324,14 +353,14 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
             fixSessionsObserver.onSessionRegistered(fixSession);
             registered = true;
             ioClient.start();
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             releaseFailedTarget(registered, failure);
             throw failure;
         }
         targetRunning = true;
     }
 
-    private void releaseFailedTarget(boolean registered, RuntimeException failure) {
+    private void releaseFailedTarget(boolean registered, Throwable failure) {
         Deadline releaseDeadline = Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay());
         try {
             if (registered) {
@@ -341,14 +370,14 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
                 ioClient.stop(releaseDeadline.fromRemainingTime(0.5));
             }
             fixSession.stopProtocol("Fix initiator failed to start", releaseDeadline.fromRemainingTime(0.7));
-        } catch (RuntimeException stopFailure) {
+        } catch (RuntimeException | Error stopFailure) {
             failure.addSuppressed(stopFailure);
         } finally {
             ioClient = null;
         }
         try {
             fixSession.releaseResources(releaseDeadline);
-        } catch (RuntimeException releaseFailure) {
+        } catch (RuntimeException | Error releaseFailure) {
             failure.addSuppressed(releaseFailure);
         }
     }
@@ -458,18 +487,18 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
 
     @Override
     public void onAddedSession(FixSessionSettings settings) {
-        synchronized (lifecycleLock) {
-            // the main target's settings are resolved at build time, so an add is a re-add of a removed one
+        stopIfSessionFailsToStart(() -> {
+            // the main target's settings are required at build time, so an add is a re-add of a removed one
             if (isMain(settings)) {
                 mainSettings = settings;
                 fixSessionSettings = settingsOf(activeFixInitiatorTarget);
                 if (targetRunning) {
                     fixSession.markPendingSettingsUpdate();
                 } else if (startedUnderLock && engineActive.getAsBoolean()) {
-                    startTargetOrStop(fixSessionSettings.getDesiredSessionState(), "after its settings were added back");
+                    restartTarget(fixSessionSettings.getDesiredSessionState(), "after its settings were added back");
                 }
             }
-        }
+        });
     }
 
     @Override
@@ -492,51 +521,69 @@ public class FixInitiatorImpl extends Startable.SimpleStartable<FixInitiator> im
      */
     @Override
     public void onUpdatedSession(FixSessionSettings oldSettings, FixSessionSettings newSettings) {
-        synchronized (lifecycleLock) {
-            if (!isMain(oldSettings)) {
-                return;
+        stopIfSessionFailsToStart(() -> {
+            if (isMain(oldSettings)) {
+                moveTo(newSettings);
             }
-            mainSettings = newSettings;
-            fixSessionSettings = settingsOf(activeFixInitiatorTarget);
-            if (!targetRunning) {
-                return;
-            }
-            if (fixSession.isConnected()) {
-                fixSession.markPendingSettingsUpdate();
-            } else {
-                rebuildTarget("Rebuilt on updated settings");
-            }
+        });
+    }
+
+    private void moveTo(FixSessionSettings settings) {
+        mainSettings = settings;
+        fixSessionSettings = settingsOf(activeFixInitiatorTarget);
+        if (!targetRunning) {
+            return;
         }
+        if (fixSession.isConnected()) {
+            fixSession.markPendingSettingsUpdate();
+        } else {
+            rebuildTarget("Rebuilt on updated settings");
+        }
+    }
+
+    @Override
+    public void refreshSessionComponents(FixSessionId fixSessionId) {
+        stopIfSessionFailsToStart(() -> {
+            if (mainSettings == null || !mainSettings.getFixSessionId().equals(fixSessionId)) {
+                return;
+            }
+            if (sessionFailedToStart) {
+                throw new IllegalStateException("Initiator '" + fixInitiatorBuilder.getInstanceId() + "' stopped when FIX session "
+                        + fixSessionSettings.getFixSessionId() + " failed to start: start it again to run the session");
+            }
+            if (targetRunning) {
+                moveTo(mainSettings);
+            }
+        });
     }
 
     private void rebuildTarget(String event) {
         FixSessionDesiredState desiredState = fixSession.desiredStateAfterUpdateTo(fixSessionSettings);
         stopTarget("FIX session settings updated", Deadline.of(fixInitiatorBuilder.getShutdownMaxDelay()),
                 fixSession.isConnected());
-        startTargetOrStop(desiredState, "after a settings update");
+        restartTarget(desiredState, "after a settings update");
         fixSession.logEvent(event);
     }
 
     @Override
     public void applyPendingSettings(FixSessionSettings settings) {
-        synchronized (lifecycleLock) {
+        stopIfSessionFailsToStart(() -> {
             if (isMain(settings) && targetRunning && fixSession.hasPendingSettingsUpdate()) {
                 rebuildTarget("Restarted by the admin API on its pending settings");
             }
-        }
+        });
     }
 
     private void applyPendingSettingsBeforeDialling() {
-        synchronized (lifecycleLock) {
-            if (!targetRunning || fixSession.isConnected() || !fixSession.hasPendingSettingsUpdate()) {
-                return;
-            }
-            try {
-                rebuildTarget("Rebuilt on its pending settings");
-            } catch (RuntimeException failure) {
-                log.error("Initiator '{}' failed to apply the pending settings of FIX session {}",
-                        fixInitiatorBuilder.getInstanceId(), fixSessionSettings.getFixSessionId(), failure);
-            }
+        try {
+            stopIfSessionFailsToStart(() -> {
+                if (targetRunning && !fixSession.isConnected() && fixSession.hasPendingSettingsUpdate()) {
+                    rebuildTarget("Rebuilt on its pending settings");
+                }
+            });
+        } catch (RuntimeException | Error failure) {
+            log.error("Initiator '{}' failed to apply the pending settings of FIX session {}",
+                    fixInitiatorBuilder.getInstanceId(), fixSessionSettings.getFixSessionId(), failure);
         }
     }
 

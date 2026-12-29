@@ -16,6 +16,7 @@
 package org.lolaf.staffix.examples.plugins;
 
 import lombok.extern.slf4j.Slf4j;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.codec.FixFieldsEncoder;
 import org.lolaf.staffix.api.fields.FieldLocation;
 import org.lolaf.staffix.api.fields.FieldType;
@@ -30,7 +31,6 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Adds one user defined field to every outbound message of a chosen type, without the application that produced the
@@ -49,9 +49,11 @@ import java.util.function.Supplier;
 public class StampingFixSessionsPlugin implements FixSessionsPlugin<PluginContext.VoidPluginContext> {
 
     private final StampingFixSessionsPluginSettings settings;
+    private final StampSource stampSource;
 
-    public StampingFixSessionsPlugin(StampingFixSessionsPluginSettings settings) {
+    public StampingFixSessionsPlugin(StampingFixSessionsPluginSettings settings, ObjectRegistry objects) {
         this.settings = settings;
+        this.stampSource = objects.get(settings.getStampSource());
     }
 
     @Override
@@ -72,17 +74,19 @@ public class StampingFixSessionsPlugin implements FixSessionsPlugin<PluginContex
     public Optional<? extends FixSessionPlugin<PluginContext.VoidPluginContext, ?>> onSessionCreated(
             String fixEngineId, String fixInstanceId, FixSession fixSession,
             Collection<MessageType> incomingMessageTypes, Collection<MessageType> outgoingMessageTypes) {
-        if (!outgoingMessageTypes.contains(settings.getStampedMessageType())) {
+        Optional<MessageType> stampedMessageType = outgoingMessageTypes.stream()
+                .filter(messageType -> messageType.code().equals(settings.getStampedMessageType()))
+                .findFirst();
+        if (stampedMessageType.isEmpty()) {
             log.info("stamping plugin: session {} does not send {}, declining it",
-                    fixSession.getFixSessionId().getName(), settings.getStampedMessageType().code());
+                    fixSession.getFixSessionId().getName(), settings.getStampedMessageType());
             return Optional.empty();
         }
         // The field has to exist in the session's registry before it can be encoded. Registering it here, rather
         // than in the application, is what keeps the application unaware of the stamp.
         FixField stampField = fixSession.getFieldsRegistry()
                 .addUserDefinedField(settings.getStampFieldCode(), FieldType.STRING, FieldLocation.BODY);
-        return Optional.of(new StampingFixSessionPlugin(settings.getStampedMessageType(), stampField,
-                settings.getStampSupplier()));
+        return Optional.of(new StampingFixSessionPlugin(stampedMessageType.get(), stampField, stampSource));
     }
 
     /**
@@ -95,13 +99,13 @@ public class StampingFixSessionsPlugin implements FixSessionsPlugin<PluginContex
 
         private final MessageType stampedMessageType;
         private final FixField stampField;
-        private final Supplier<String> stampSupplier;
+        private final StampSource stampSource;
         private long stamped;
 
-        StampingFixSessionPlugin(MessageType stampedMessageType, FixField stampField, Supplier<String> stampSupplier) {
+        StampingFixSessionPlugin(MessageType stampedMessageType, FixField stampField, StampSource stampSource) {
             this.stampedMessageType = stampedMessageType;
             this.stampField = stampField;
-            this.stampSupplier = stampSupplier;
+            this.stampSource = stampSource;
         }
 
         /**
@@ -120,7 +124,7 @@ public class StampingFixSessionsPlugin implements FixSessionsPlugin<PluginContex
          */
         @Override
         public String getMessageEncodingToken(MessageType messageType, long encodingStartTimeInNanos) {
-            return stampedMessageType.equals(messageType) ? stampSupplier.get() : null;
+            return stampedMessageType.equals(messageType) ? stampSource.stamp() : null;
         }
 
         /**

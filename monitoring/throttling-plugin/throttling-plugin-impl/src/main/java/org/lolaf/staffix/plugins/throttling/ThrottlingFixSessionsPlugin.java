@@ -17,6 +17,7 @@ package org.lolaf.staffix.plugins.throttling;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -53,7 +54,7 @@ public final class ThrottlingFixSessionsPlugin<C extends PluginContext>
     private final long windowNanos;
 
     @SuppressWarnings("unchecked")
-    public ThrottlingFixSessionsPlugin(ThrottlingFixSessionsPluginSettings settings) {
+    public ThrottlingFixSessionsPlugin(ThrottlingFixSessionsPluginSettings settings, ObjectRegistry objects) {
         if (settings.getDelegateSettings() == null) {
             throw new IllegalArgumentException("ThrottlingFixSessionsPluginSettings.delegateSettings must not be null");
         }
@@ -61,7 +62,7 @@ public final class ThrottlingFixSessionsPlugin<C extends PluginContext>
             throw new IllegalArgumentException("ThrottlingFixSessionsPluginSettings.window must be strictly positive");
         }
         this.settings = settings;
-        this.delegate = (FixSessionsPlugin<C>) settings.getDelegateSettings().instance();
+        this.delegate = (FixSessionsPlugin<C>) settings.getDelegateSettings().instance(objects);
         this.windowNanos = settings.getWindow().toNanos();
     }
 

@@ -19,11 +19,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 
 import java.util.List;
-import java.util.function.BiFunction;
 
 /**
  * The sessions an in-memory settings store serves.
@@ -39,20 +40,9 @@ public class MemorySessionsSettingsStoreSettings implements FixSessionsSettingsS
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
     /**
-     * Hook applied to every {@link FixSessionSettings} stored in this instance — both the ones declared via
-     * {@link MemorySessionsSettingsStoreSettingsBuilder#fixSessionSetting} at construction time and the ones added at
-     * runtime via {@link MemoryFixSessionsSettingsStore#onAdd}. The function receives the user-defined settings and a
-     * builder pre-loaded with those settings (via {@code toBuilder()}) and returns the builder to be {@code build()}-ed.
-     * Inspect the first arg to decide whether a default should be applied.
-     * <p>
-     * Note on collection/map fields: {@code @Singular} adders append to the user-defined entries; for maps with
-     * colliding keys the last write wins, so default entries written here will override user-supplied ones unless the
-     * function checks {@code existing} first.
+     * Applied to every session, those declared here and those added or changed at runtime. Unset, they are used as they are.
      */
-    @Builder.Default
-    private final BiFunction<FixSessionSettings,
-            FixSessionSettings.FixSessionSettingsBuilder<?, ?>,
-            FixSessionSettings.FixSessionSettingsBuilder<?, ?>> defaultFixSessionSettings = (existing, b) -> b;
+    private final @Nullable ObjectRef<FixSessionSettingsDefaults> defaultFixSessionSettings;
     /**
      * The sessions this store serves.
      */

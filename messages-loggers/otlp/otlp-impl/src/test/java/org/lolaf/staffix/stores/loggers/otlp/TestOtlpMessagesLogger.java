@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.*;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.FixtMessageTypeRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -127,7 +128,7 @@ class TestOtlpMessagesLogger {
         otlpMessagesLogger = new OtlpMessagesLogger(settingsBuilder
                 .logsFlushDelay(Duration.ofMillis(250))
                 .otlpEndpointUrl("http://" + otelExporter.getHost() + ":" + otelExporter.getMappedPort(4318))
-                .build());
+                .build(), ObjectRegistry.empty());
         otlpMessagesLogger.start();
 
         FixtMessageTypeRegistry registry = mock(FixtMessageTypeRegistry.class);

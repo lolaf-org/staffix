@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 
 /**
  * Settings for a {@link LeaderElection}, resolved through the {@link org.lolaf.staffix.api.Factory} SPI, so the
@@ -38,7 +39,7 @@ public abstract class LeaderElectionSettings implements InstanceProvider<LeaderE
 
     @SuppressWarnings("unchecked")
     @Override
-    public LeaderElection instance() {
-        return (LeaderElection) InstanceProvider.getSpiInstance(this, LeaderElection.LeaderElectionFactory.class);
+    public LeaderElection instance(ObjectRegistry objects) {
+        return (LeaderElection) InstanceProvider.getSpiInstance(this, LeaderElection.LeaderElectionFactory.class, objects);
     }
 }

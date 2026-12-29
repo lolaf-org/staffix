@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.session;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -34,8 +35,8 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
 public interface FixSessionsSettingsStoreSettings extends InstanceProvider<FixSessionsSettingsStore> {
 
     @Override
-    default FixSessionsSettingsStore instance() {
-        return (FixSessionsSettingsStore) InstanceProvider.getSpiInstance(this, FixSessionsStoreFactory.class);
+    default FixSessionsSettingsStore instance(ObjectRegistry objects) {
+        return (FixSessionsSettingsStore) InstanceProvider.getSpiInstance(this, FixSessionsStoreFactory.class, objects);
     }
 
 

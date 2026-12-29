@@ -23,7 +23,7 @@ import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.springframework.context.ApplicationContext;
 
 /**
- * The bean name or type each session's application is resolved by.
+ * Where the {@code FixApplication} beans that sessions name are looked up.
  */
 @NullMarked
 @Getter

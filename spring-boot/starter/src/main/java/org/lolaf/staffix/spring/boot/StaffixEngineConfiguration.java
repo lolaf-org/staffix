@@ -17,18 +17,12 @@ package org.lolaf.staffix.spring.boot;
 
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
-import org.lolaf.staffix.api.ha.HaSettings;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.application.factories.spring.SpringApplicationFactorySettings;
 import org.lolaf.staffix.spring.boot.props.StaffixProperties;
 import org.lolaf.staffix.spring.boot.spi.*;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +30,10 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
+import java.util.stream.Stream;
 
 /**
  * Assembles the engine itself, gathering the stores, loggers, messages pipelines, alerts publishers, plugins, admin
@@ -47,94 +45,83 @@ import java.util.concurrent.ExecutorService;
 @Configuration(proxyBeanMethods = false)
 public class StaffixEngineConfiguration {
 
-    @Bean
-    public ManagedFixEngine staffixManagedFixEngine(StaffixProperties props,
-                                                    ApplicationContext ctx,
-                                                    SpringApplicationFactorySettings springApplicationFactorySettings,
-                                                    ObjectProvider<FixSessionsSettingsStoreSettingsContributor> sessionsSettingsStoreContributors,
-                                                    ObjectProvider<FixMessagesLoggerSettingsContributor> loggerContributors,
-                                                    ObjectProvider<FixMessagesStoreSettingsContributor> storeContributors,
-                                                    ObjectProvider<MessagesPipelineSettingsContributor> pipelineContributors,
-                                                    ObjectProvider<FixAlertsPublisherSettingsContributor> alertsPublisherContributors,
-                                                    ObjectProvider<FixSessionsPluginSettingsContributor> pluginContributors,
-                                                    ObjectProvider<AdminApiExporterSettingsContributor> adminContributors,
-                                                    ObjectProvider<HaSettingsContributor> haContributors,
-                                                    ObjectProvider<FixSessionSettingsPostProcessor> sessionSettingsPostProcessors) {
+    /**
+     * Names the bean that stops the engine as the context closes.
+     */
+    static final String MANAGED_FIX_ENGINE_BEAN = "staffixManagedFixEngine";
 
-        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> b = FixEngineBuilder.builder().instanceId(props.getEngine().getInstanceId());
+    @Bean(MANAGED_FIX_ENGINE_BEAN)
+    public ManagedFixEngine managedFixEngine(StaffixProperties props,
+                                             ApplicationContext ctx,
+                                             SpringApplicationFactorySettings springApplicationFactorySettings,
+                                             ObjectProvider<FixSessionsSettingsStoreSettingsContributor> sessionsSettingsStoreContributors,
+                                             ObjectProvider<ComponentsStoreSettingsContributor> componentsStoreContributors,
+                                             ObjectProvider<FixMessagesLoggerSettingsContributor> loggerContributors,
+                                             ObjectProvider<FixMessagesStoreSettingsContributor> storeContributors,
+                                             ObjectProvider<MessagesPipelineSettingsContributor> pipelineContributors,
+                                             ObjectProvider<FixAlertsPublisherSettingsContributor> alertsPublisherContributors,
+                                             ObjectProvider<FixSessionsPluginSettingsContributor> pluginContributors,
+                                             ObjectProvider<AdminApiExporterSettingsContributor> adminContributors,
+                                             ObjectProvider<HaSettingsContributor> haContributors,
+                                             ObjectProvider<FixSessionSettingsPostProcessor> sessionSettingsPostProcessors,
+                                             ObjectProvider<SslBundles> sslBundles) {
+
+        FixEngineBuilder.FixEngineBuilderBuilder<?, ?> b = FixEngineBuilder.builder()
+                .instanceId(props.getEngine().getInstanceId())
+                .objectRegistry(new SpringObjectRegistry(ctx, sslBundles.getIfAvailable()));
 
         BeanRef.<ExecutorService>resolveOptional(ctx, props.getEngine().getDisconnectedSessionsExecutorBean(),
                         ExecutorService.class, "staffix.engine.disconnected-sessions-executor-bean")
                 .ifPresent(b::disconnectedSessionsExecutor);
 
-        List<AdminApiExporterSettings> collectedAdmin = new ArrayList<>();
-        adminContributors.orderedStream()
-                .sorted(Comparator.comparingInt(AdminApiExporterSettingsContributor::order))
-                .forEach(c -> c.contribute(collectedAdmin::add));
-        if (collectedAdmin.size() > 1) {
-            throw new IllegalStateException("Multiple admin API contributors registered (" + collectedAdmin.size()
-                    + "); FixEngine accepts at most one. Disable all but one.");
-        }
-        if (!collectedAdmin.isEmpty()) {
-            b.adminApiExporter(collectedAdmin.get(0));
-        }
-
-        List<HaSettings> collectedHa = new ArrayList<>();
-        haContributors.orderedStream().forEach(c -> c.contribute(collectedHa::add));
-        if (collectedHa.size() > 1) {
-            throw new IllegalStateException("Multiple high availability contributors registered (" + collectedHa.size()
-                    + "); FixEngine accepts at most one. Disable all but one.");
-        }
-        if (!collectedHa.isEmpty()) {
-            b.highAvailability(collectedHa.get(0));
-        }
+        onlyOne(adminContributors, AdminApiExporterSettingsContributor::order, AdminApiExporterSettingsContributor::contribute, "admin API")
+                .ifPresent(b::adminApiExporter);
+        onlyOne(haContributors, contributor -> 0, HaSettingsContributor::contribute, "high availability").ifPresent(b::highAvailability);
 
         b.fixApplicationFactory(springApplicationFactorySettings);
 
-        Map<String, FixSessionsSettingsStoreSettings> sessionsSettingsStores = new LinkedHashMap<>();
-        sessionsSettingsStoreContributors.orderedStream()
-                .sorted(Comparator.comparingInt(FixSessionsSettingsStoreSettingsContributor::order))
-                .forEach(c -> c.contribute(sessionsSettingsStores));
+        List<FixSessionSettingsPostProcessor> postProcessors = ordered(sessionSettingsPostProcessors, FixSessionSettingsPostProcessor::order).toList();
+        all(sessionsSettingsStoreContributors, FixSessionsSettingsStoreSettingsContributor::order, FixSessionsSettingsStoreSettingsContributor::contribute)
+                .forEach(store -> b.fixSessionsSettingsStore(
+                        postProcessors.isEmpty() ? store : new PostProcessingSessionsSettingsStore.Settings(store, postProcessors)));
 
-        List<FixSessionSettingsPostProcessor> orderedPostProcessors = sessionSettingsPostProcessors.orderedStream()
-                .sorted(Comparator.comparingInt(FixSessionSettingsPostProcessor::order))
-                .toList();
-        sessionsSettingsStores.values().forEach(s -> {
-            FixSessionsSettingsStoreSettings wrapped = orderedPostProcessors.isEmpty()
-                    ? s : new PostProcessingSessionsSettingsStore.Settings(s, orderedPostProcessors);
-            b.fixSessionsSettingsStore(wrapped);
-        });
-
-        Map<String, FixMessagesStoreSettings> stores = new LinkedHashMap<>();
-        storeContributors.orderedStream()
-                .sorted(Comparator.comparingInt(FixMessagesStoreSettingsContributor::order))
-                .forEach(c -> c.contribute(stores));
-        stores.values().forEach(b::fixMessagesStore);
-
-        Map<String, FixMessagesLoggerSettings> loggers = new LinkedHashMap<>();
-        loggerContributors.orderedStream()
-                .sorted(Comparator.comparingInt(FixMessagesLoggerSettingsContributor::order))
-                .forEach(c -> c.contribute(loggers));
-        loggers.values().forEach(b::fixMessagesLogger);
-
-        Map<String, MessagesPipelineSettings> pipelines = new LinkedHashMap<>();
-        pipelineContributors.orderedStream().forEach(c -> c.contribute(pipelines));
-        pipelines.values().forEach(b::messagesPipeline);
-
-        Map<String, FixAlertsPublisherSettings> alertsPublishers = new LinkedHashMap<>();
-        alertsPublisherContributors.orderedStream()
-                .sorted(Comparator.comparingInt(FixAlertsPublisherSettingsContributor::order))
-                .forEach(c -> c.contribute(alertsPublishers));
-        alertsPublishers.values().forEach(b::fixAlertsPublisher);
-
-        Map<String, FixSessionsPluginSettings<?>> plugins = new LinkedHashMap<>();
-        pluginContributors.orderedStream()
-                .sorted(Comparator.comparingInt(FixSessionsPluginSettingsContributor::order))
-                .forEach(c -> c.contribute(plugins));
-
-        plugins.values().forEach(b::fixSessionsPlugin);
+        MemoryComponentsStoreSettings.MemoryComponentsStoreSettingsBuilder components = MemoryComponentsStoreSettings.builder()
+                .configValueResolvers(SpringConfigValueResolvers.of(ctx, ctx.getEnvironment(), List.of()));
+        all(storeContributors, FixMessagesStoreSettingsContributor::order, FixMessagesStoreSettingsContributor::contribute)
+                .forEach(components::fixMessagesStore);
+        all(loggerContributors, FixMessagesLoggerSettingsContributor::order, FixMessagesLoggerSettingsContributor::contribute)
+                .forEach(components::fixMessagesLogger);
+        all(pipelineContributors, contributor -> 0, MessagesPipelineSettingsContributor::contribute)
+                .forEach(components::messagesPipeline);
+        all(alertsPublisherContributors, FixAlertsPublisherSettingsContributor::order, FixAlertsPublisherSettingsContributor::contribute)
+                .forEach(components::fixAlertsPublisher);
+        all(pluginContributors, FixSessionsPluginSettingsContributor::order, FixSessionsPluginSettingsContributor::contribute)
+                .forEach(components::fixSessionsPlugin);
+        b.componentsStore(components.build());
+        all(componentsStoreContributors, ComponentsStoreSettingsContributor::order, ComponentsStoreSettingsContributor::contribute)
+                .forEach(b::componentsStore);
 
         return new ManagedFixEngine(b.build().instance().start(), Duration.ofSeconds(20));
+    }
+
+    private static <C> Stream<C> ordered(ObjectProvider<C> contributors, ToIntFunction<C> order) {
+        return contributors.orderedStream().sorted(Comparator.comparingInt(order));
+    }
+
+    private static <C, S> Collection<S> all(ObjectProvider<C> contributors, ToIntFunction<C> order, BiConsumer<C, Map<String, S>> contribution) {
+        Map<String, S> contributed = new LinkedHashMap<>();
+        ordered(contributors, order).forEach(contributor -> contribution.accept(contributor, contributed));
+        return contributed.values();
+    }
+
+    private static <C, S> Optional<S> onlyOne(ObjectProvider<C> contributors, ToIntFunction<C> order, BiConsumer<C, Consumer<S>> contribution, String name) {
+        List<S> contributed = new ArrayList<>();
+        ordered(contributors, order).forEach(contributor -> contribution.accept(contributor, contributed::add));
+        if (contributed.size() > 1) {
+            throw new IllegalStateException("Multiple " + name + " contributors registered (" + contributed.size()
+                    + "); FixEngine accepts at most one. Disable all but one.");
+        }
+        return contributed.stream().findFirst();
     }
 
     @Bean

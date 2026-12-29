@@ -21,6 +21,8 @@ forced onto a management protocol you do not use.
 | `switchInitiatorSession(FixSessionId)` | move an initiator to another of its [targets](#switching-an-initiator-to-a-backup) |
 | `getInitiatorsTargets()` | each initiator's sessions, and the one it runs |
 | `getAcceptorsSessions()` | each acceptor's sessions |
+| `getChangeableComponents()`, `addComponent`, `replaceComponent`, `removeComponent` | see and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
+| `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | what uses a component |
 | `registerSessionLifecycleListener` / `unregister…` | be told as sessions come and go |
 
 **`AdminApiExporter`** is the SPI that publishes that contract over a transport. `JmxAdminApi` and `HttpAdminApi`
@@ -108,7 +110,7 @@ own token. `GET /engines/{instanceId}/` gives the engine's id, its staffix versi
 every other request is under one of them, `v1` today, so a later incompatible version can be served next to it.
 
 A request has 30 seconds to arrive before its connection is closed, as requests are served one at a time (a
-switchover, which can take long, does not hold the others). This is the JDK HTTP server's
+switchover or a change of components, which can take long, does not hold the others). This is the JDK HTTP server's
 `sun.net.httpserver.maxReqTime`, in seconds, which applies to every such server of the JVM; set it on the command line to
 choose another limit, or `-1` for none.
 
@@ -126,7 +128,7 @@ has every request and response body.
 | `GET sessions` | the running sessions: their configs (an initiator's main one, then its backups, with their addresses), identities, dictionaries, logger, monitoring plugin and settings store. Its `ETag` changes only when the sessions or their settings do |
 | `GET status` | each session's `status` (`LOGGED_IN`, `LOGGED_OUT_BY_OPERATOR`, `LOGGED_OUT_OUTSIDE_SESSION_TIME`, `LOGGED_OUT_INSIDE_SESSION_TIME`), running config, sequence numbers, `pendingSettingsUpdate` and worst ongoing alert; the same for the engine's components with probes; `sessionsVersion` and `alertsVersion` say when to fetch `sessions` or `alerts` again |
 | `POST sessions/{session}/logon`, `logout` | logs the session on or out |
-| `POST sessions/{session}/reset` | `{"mode": "RESET_SEQUENCE"}` |
+| `POST sessions/{session}/reset` | `{"mode": "RESET_SEQUENCE"}`. `LOGOUT_LOGON_RESET_NUM_FLAG`, for an initiator, resets on the next Logon when the session is logged out, and `RESET_SEQUENCE_IN_SESSION` answers 409 then |
 | `PUT sessions/{session}/seqnums` | `{"incoming": 1, "outgoing": 1}`, either left out to keep it |
 | `POST sessions/{session}/messages` | `{"messages": ["35=B|148=hello|"], "separator": "|", "possDup": false}`: sent in order, stopping at the first refused |
 | `POST sessions/{session}/activate` | `{"config": "main-dr"}`: switches an initiator session to one of its configs |
@@ -136,14 +138,44 @@ has every request and response body.
 | request | does |
 |---|---|
 | `GET schemas/session-settings` | the JSON Schema of a session's settings document, every field described with its default |
-| `GET sessions/{session}/settings` | the settings as such a document; secret application settings, and names that look secret, are masked |
-| `PUT sessions/{session}/settings?restart=` | replaces them in their store; a masked value keeps the session's. `restart` is required: `true` restarts a live session now, `false` at its next connection; a disconnected one is rebuilt at once. An acceptor session's CompIDs may change, with `restart=true`; an initiator's are set by its targets |
+| `GET sessions/{session}/settings` | the settings as such a document, a `${...}` placeholder shown as it is and not as what it resolves to; secret application settings, and names that look secret, are masked, unless they are a placeholder without a default |
+| `PUT sessions/{session}/settings?restart=` | replaces them in their store; a masked value, or a placeholder sent back as it was, keeps the session's. `restart` is required: `true` restarts a live session now, `false` at its next connection; a disconnected one is rebuilt at once. An acceptor session's CompIDs may change, with `restart=true`; an initiator's are set by its targets |
 | `DELETE sessions/{session}/settings` | removes the session from its store, which logs it out and stops it |
 | `GET sessions/{session}/application-settings` | the [settings the application declares](fix-application.md#settings-the-application-needs) |
 | `GET session-settings-stores` | the stores, each saying whether a change survives a restart (`persistent`) |
 | `POST session-settings-stores/{id}/reload?restart=` | rereads a store; `restart` as for `PUT settings` |
 | `POST session-settings-stores/{id}/sessions` | adds a session, a settings document, which starts it; `201` with its `Location` |
 | `GET session-components` | what settings can name: application factories and their application ids, stores, loggers, messages pipelines, alerts publishers, plugins and the plugin types they serve |
+
+**Components**
+
+| request | does |
+|---|---|
+| `GET components` | every component the engine has now, by kind, with its type and settings; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); `usedBy` lists the sessions whose settings choose it, by name or by default, and `usedByHighAvailability` says whether high availability uses it, which stops it from being replaced or removed; a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
+| `GET components/{kind}/{id}` | the document of one that can change, as its [components store](components-stores.md#the-file-store) holds it but in JSON; secrets are masked and a `${...}` placeholder shown as it is, as for a session's settings |
+| `PUT components/{kind}/{id}?restart=&acceptMessagesLoss=` | replaces it with the document sent; a masked secret, or a placeholder sent back as it was, keeps the component's value. `restart` is required: `true` restarts the live sessions using it now, `false` moves each at its next connection. `acceptMessagesLoss`, `false` by default, is needed for a message store that does not store in the same place |
+| `DELETE components/{kind}/{id}` | removes it; 409 while something uses it |
+| `POST components-stores/{storeId}/components` | starts a new component and saves it to that store; `201` with its `Location` |
+| `GET schemas/components` | the types of component the engine can add while it runs, those of your own jars included, each with its `kind`, a `summary` and whether its settings are `described` |
+| `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide, also for a component set when the engine is built, such as an application factory; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the ones it can name in `x-staffix-objects`, each with its `name` and, if it was given one, its `description`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
+
+A component is addressed by its kind (`messages-store`, `messages-logger`, `messages-pipeline`, `alerts-publisher` or
+`session-plugin`) and its `instanceId`. Session plugins of different types can share an id: `?type=` with the plugin's type
+then tells which one, and a request without it answers 400.
+
+A document is what a [component file](components-stores.md#writing-the-settings) holds, in JSON. This one, sent to
+`POST components-stores/default/components`, adds a message store that sessions can then name:
+
+```json
+{"schemaVersion": 1, "type": "JdbcMessageStoreSettings", "instanceId": "orders", "dataSource": "ordersDb"}
+```
+
+[Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) has the rules
+for what can be replaced or removed, and for placeholders, which this API applies whatever the store. A change that breaks
+them answers 409, as does a component that fails to start or cannot be saved, with the reason in its `detail`; an invalid
+document answers 400. The engine then keeps what it had. One 409 differs, and its `detail` says so: the
+component has changed, but the sessions it names failed to restart on it. With high availability, change the components
+[on every node](high-availability.md#components-on-every-node): they are not replicated.
 
 **Alerts and meters**
 
@@ -169,7 +201,6 @@ has every request and response body.
 
 | request | does |
 |---|---|
-| `GET components` | the loggers and plugins the engine was built with, their types and plain settings (credentials masked); follows the settings classes, so may change with them |
 | `GET dictionaries/{id}` | a dictionary a session config lists, with its SHA-256 as `ETag` |
 | `POST announce` | announces the engine to its console again, at once and then on every interval; 202, the engine logs the console's answer; 409 without an `announcement` |
 
@@ -275,7 +306,8 @@ store this is how a YAML change reaches a running engine: edit the file, call re
 settings without a restart.
 
 The engine reconciles what it read against what it manages, keyed by `FixSessionId`, and applies the difference
-through the store's `add`, `remove` and `update`, which is what initiators and acceptors react to.
+through the store's `add`, `forget` and `update`, which is what initiators and acceptors react to. It writes and deletes
+nothing in the files or the table.
 
 **Reloading is not a read-only operation.** Each difference is applied as the admin API's own calls apply it:
 
@@ -288,6 +320,11 @@ through the store's `add`, `remove` and `update`, which is what initiators and a
 
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.
+
+**A session whose id was edited is another session**: the old one is stopped, then the new one is started, also when only
+a CompID changed. With the same name and group, it goes on with the old one's stored messages and sequence numbers in the
+file and JDBC message stores, which know a session by these two. When the old file or row is still there beside the new
+one, both sessions run; the reload is refused if they have the same name and group.
 
 Calling `add`, `remove` or `update` on a store directly, or `updateFixSessionSettings(sessionId, settings, restart)` on
 the admin API, applies the same rules. A live session waiting for its next connection reports it:

@@ -17,6 +17,7 @@ package org.lolaf.staffix.tests;
 
 import lombok.AllArgsConstructor;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -57,7 +58,7 @@ public class TestingFixMessagesLogger extends Startable.SimpleStartable<FixMessa
     public static class TestingFixMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<TestingFixMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(TestingFixMessagesLoggerSettings settings) {
+        public FixMessagesLogger newInstance(TestingFixMessagesLoggerSettings settings, ObjectRegistry objects) {
             return new TestingFixMessagesLogger(settings);
         }
 

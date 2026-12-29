@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.ha.it;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.awaitility.core.ConditionTimeoutException;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -47,6 +49,7 @@ import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.ha.ReplicationFixEngineHa;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestPorts;
@@ -113,7 +116,9 @@ class TestReplicationAllocation {
                                                                    FixSessionSettings settings) {
         return FixEngineBuilder.builder()
                 .instanceId(name)
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
+                        .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().instanceId("app").application("app", application).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build());
     }
@@ -201,8 +206,12 @@ class TestReplicationAllocation {
         if (mode != ReplicationMode.NONE) {
             ReplicationHaSettings.ReplicationHaSettingsBuilder<?, ?> leader = ha("a", Role.LEADER, leaderReplication, followerReplication);
             if (meters) {
-                acceptorEngine.fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
-                        .instanceId("monitoring").meterRegistrySupplier(() -> registry).build());
+                ObjectRef<MeterRegistry> meterRegistry = ObjectRef.of("meters", MeterRegistry.class);
+                acceptorEngine.registerObject(meterRegistry, registry);
+                acceptorEngine.componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(MicrometerMonitoringManagerSettings.builder()
+                                .instanceId("monitoring").meterRegistry(meterRegistry).build())
+                        .build());
                 leader.monitoringInstanceId("monitoring");
             }
             acceptorEngine.highAvailability(leader.build());
@@ -262,7 +271,7 @@ class TestReplicationAllocation {
     private ReplicationFixEngineHa follower(FixSessionSettings settings, InetSocketAddress a, InetSocketAddress b) {
         FixMessagesStore memory = MemoryMessageStoreSettings.builder().build().instance();
         memory.start();
-        ReplicationFixEngineHa follower = new ReplicationFixEngineHa(ha("b", Role.FOLLOWER, a, b).build());
+        ReplicationFixEngineHa follower = new ReplicationFixEngineHa(ha("b", Role.FOLLOWER, a, b).build(), ObjectRegistry.empty());
         follower.bind(new EngineAccess() {
             @Override
             public List<FixSessionSettings> getFixSessionsSettings() {

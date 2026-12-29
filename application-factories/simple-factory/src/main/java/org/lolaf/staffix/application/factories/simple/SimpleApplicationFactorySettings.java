@@ -25,7 +25,7 @@ import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import java.util.Map;
 
 /**
- * The application class each session id maps to.
+ * The applications that sessions can name.
  */
 @NullMarked
 @Getter
@@ -39,7 +39,7 @@ public class SimpleApplicationFactorySettings implements FixApplicationFactorySe
     private final String instanceId = DEFAULT_INSTANCE_ID;
 
     /**
-     * Registry of application instance per application ids
+     * The applications by the id that a session's {@code fixApplicationInstanceId} names.
      */
     @Singular
     private final Map<String, FixApplication> applications;

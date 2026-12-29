@@ -17,6 +17,7 @@ package org.lolaf.staffix.spring.boot.actuator;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -39,12 +40,12 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
     private final ActuatorMonitoringManagerSettings settings;
     private final ActuatorSessionsRegistry registry;
 
-    public ActuatorMonitoringManager(ActuatorMonitoringManagerSettings settings) {
-        this.settings = settings;
-        this.registry = settings.getRegistry();
-        if (this.registry == null) {
+    public ActuatorMonitoringManager(ActuatorMonitoringManagerSettings settings, ObjectRegistry objects) {
+        if (settings.getRegistry() == null) {
             throw new IllegalArgumentException("ActuatorMonitoringManagerSettings.registry must not be null");
         }
+        this.settings = settings;
+        this.registry = objects.get(settings.getRegistry());
     }
 
     @Override
@@ -85,8 +86,8 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
         }
 
         @Override
-        public ActuatorMonitoringManager newInstance(ActuatorMonitoringManagerSettings settings) {
-            return new ActuatorMonitoringManager(settings);
+        public ActuatorMonitoringManager newInstance(ActuatorMonitoringManagerSettings settings, ObjectRegistry objects) {
+            return new ActuatorMonitoringManager(settings, objects);
         }
     }
 }

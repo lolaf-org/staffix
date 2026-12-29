@@ -31,8 +31,8 @@ Below, `<catalogue>` is `target/staffix-catalogue/META-INF/staffix` or the bundl
 `<catalogue>/catalogue.v1.json` is small: read it whole before choosing anything.
 
 **`kinds`**, one entry per kind of component (`messages-store`, `messages-logger`, `sessions-settings-store`,
-`messages-pipeline`, `session-plugin`, `alerts-publisher`, `admin-api-exporter`, `application-factory`,
-`high-availability`):
+`messages-pipeline`, `session-plugin`, `alerts-publisher`, `components-store`, `admin-api-exporter`,
+`application-factory`, `high-availability`):
 
 - `cardinality`: how many the engine takes. `AT_LEAST_ONE`: the engine refuses to start without one, so a component
   is replaced, never only removed. `AT_MOST_ONE`: adding a second fails; with Spring Boot, two such modules on the
@@ -71,8 +71,16 @@ Once the components to add or change are chosen, read their `file`, relative to 
 property per builder method:
 
 - `required` lists what must be set; `default` is the value when left out.
+- `writeOnly`: the value is a secret, such as a token: take it from the environment, never write it in a file. On a map's
+  values, the keys are not secret.
+- `minimum`, `exclusiveMinimum`, `maximum`, `minItems` and `pattern` bound a value; `x-staffix-minimum` and
+  `x-staffix-exclusiveMinimum` bound a duration, and `x-staffix-powerOfTwo` asks for a power of two. The engine refuses to
+  be built with a value outside them.
 - `x-staffix-codeDefault`: the default is code, such as an executor the component creates.
-- `x-staffix-javaType`: the setting is Java code (a `DataSource`, a callback), set in code, never in a file.
+- `x-staffix-nullable`: null is a value too, which the description explains, and not the default.
+- `x-staffix-ref`: the setting names an object of that Java type (a `DataSource`, a callback): register it with
+  `FixEngineBuilder.registerObject(ref, object)`, and give the settings the same `ObjectRef.of("<name>", <type>.class)`.
+- `x-staffix-javaType`: the setting is Java code, set in code, never in a file.
 - `x-staffix-kind`: the setting holds another component's settings, of that kind.
 - `x-staffix` holds what is not one property: `kind`, `artifact`, `cardinality` and `selectedBy` (as in the index),
   `instanceIdFrom` (the wrapped setting whose instance id it takes over), `jvmFlags` (the literal flags),

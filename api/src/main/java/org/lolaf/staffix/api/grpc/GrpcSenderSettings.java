@@ -18,6 +18,10 @@ package org.lolaf.staffix.api.grpc;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.Secret;
 
 import javax.net.ssl.SSLContext;
 import java.net.Authenticator;
@@ -67,6 +71,7 @@ public class GrpcSenderSettings {
      * {@link GrpcSender#send(byte[], int, int, org.lolaf.staffix.api.http.Header[], GrpcReply)} instead.
      */
     @Singular("header")
+    @Secret
     private final Map<String, String> headers;
 
     /**
@@ -79,12 +84,14 @@ public class GrpcSenderSettings {
     /**
      * How long to wait for the connection itself.
      */
+    @Positive
     @Builder.Default
     private final Duration connectTimeout = Duration.ofSeconds(1);
 
     /**
      * Deadline for one call, sent to the server as {@code grpc-timeout} as well as applied locally.
      */
+    @Positive
     @Builder.Default
     private final Duration requestTimeout = Duration.ofSeconds(10);
 
@@ -92,20 +99,17 @@ public class GrpcSenderSettings {
      * TLS for the collector connection; null uses the JVM's default, which is what a collector with a
      * publicly-trusted certificate needs.
      */
-    @Builder.Default
-    private final SSLContext sslContext = null;
+    private final @Nullable ObjectRef<SSLContext> sslContext;
 
     /**
      * Proxy to reach the collector through; null connects directly.
      */
-    @Builder.Default
-    private final ProxySelector proxySelector = null;
+    private final @Nullable ObjectRef<ProxySelector> proxySelector;
 
     /**
      * Credentials for the collector, if it requires them.
      */
-    @Builder.Default
-    private final Authenticator authenticator = null;
+    private final @Nullable ObjectRef<Authenticator> authenticator;
 
     /**
      * @return the method path with its leading slash, whether or not the caller supplied one

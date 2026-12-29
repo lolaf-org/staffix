@@ -17,6 +17,7 @@ package org.lolaf.staffix.tests;
 
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaSettings;
 
@@ -34,7 +35,7 @@ public class TestingHaSettings extends HaSettings {
         }
 
         @Override
-        public FixEngineHa newInstance(TestingHaSettings settings) {
+        public FixEngineHa newInstance(TestingHaSettings settings, ObjectRegistry objects) {
             return settings.getMock();
         }
     }

@@ -15,9 +15,11 @@
  */
 package org.lolaf.staffix.spring.boot.actuator.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.spring.boot.actuator.ActuatorMonitoringManagerSettings;
 import org.lolaf.staffix.spring.boot.actuator.ActuatorSessionsRegistry;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsPluginSettingsContributor;
 
 import java.util.Map;
@@ -28,9 +30,9 @@ import java.util.Map;
 public class ActuatorMonitoringContributor implements FixSessionsPluginSettingsContributor {
 
     private final ActuatorMonitoringProps props;
-    private final ActuatorSessionsRegistry registry;
+    private final ObjectRef<ActuatorSessionsRegistry> registry;
 
-    public ActuatorMonitoringContributor(ActuatorMonitoringProps props, ActuatorSessionsRegistry registry) {
+    public ActuatorMonitoringContributor(ActuatorMonitoringProps props, ObjectRef<ActuatorSessionsRegistry> registry) {
         this.props = props;
         this.registry = registry;
     }
@@ -44,9 +46,6 @@ public class ActuatorMonitoringContributor implements FixSessionsPluginSettingsC
                 .instanceId(props.getInstanceId())
                 .registry(registry)
                 .build();
-        if (registryMap.putIfAbsent(props.getInstanceId(), settings) != null) {
-            throw new IllegalStateException("staffix.actuator.instance-id=" + props.getInstanceId()
-                    + " collides with another sessions plugin contributor for the same key");
-        }
+        Contributions.add(registryMap, props.getInstanceId(), settings, "staffix.actuator.instance-id=" + props.getInstanceId());
     }
 }

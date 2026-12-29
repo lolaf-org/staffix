@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.loggers.slf4j;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.fields.CoreFields;
@@ -38,15 +39,17 @@ import java.util.function.Consumer;
 public class Slf4jMessagesLogger extends MessagesCoreLogger {
 
     private final Slf4jMessagesLoggerSettings settings;
+    private final SessionLoggerNaming loggerNaming;
 
-    protected Slf4jMessagesLogger(Slf4jMessagesLoggerSettings settings) {
-        super(settings);
+    protected Slf4jMessagesLogger(Slf4jMessagesLoggerSettings settings, ObjectRegistry objects) {
+        super(settings, objects);
         this.settings = settings;
+        this.loggerNaming = objects.getOptional(settings.getLoggerNameForFixSession()).orElse(SessionLoggerNaming.DEFAULT);
     }
 
     @Override
     public Logger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
-        return new LoggerImpl(settings, fixSessionId);
+        return new LoggerImpl(settings, loggerNaming.loggerNameOf(fixSessionId), fixSessionId);
     }
 
     @Override
@@ -71,9 +74,9 @@ public class Slf4jMessagesLogger extends MessagesCoreLogger {
         private final Consumer<FixSessionId> mdcRemove;
         private final byte messageFieldsDelimiter;
 
-        private LoggerImpl(Slf4jMessagesLoggerSettings settings, FixSessionId fixSessionId) {
+        private LoggerImpl(Slf4jMessagesLoggerSettings settings, String loggerName, FixSessionId fixSessionId) {
             super(settings, fixSessionId);
-            this.logger = LoggerFactory.getLogger(settings.getLoggerNameForFixSession().apply(fixSessionId));
+            this.logger = LoggerFactory.getLogger(loggerName);
             this.mdcAdd = settings.isUseMDC() ? sid -> putMdc(fixSessionId) : this::doNotMdc;
             this.mdcRemove = settings.isUseMDC() ? sid -> removeMdc() : this::doNotMdc;
             this.logEventTemplate = settings.getLogEventTemplate();
@@ -146,8 +149,8 @@ public class Slf4jMessagesLogger extends MessagesCoreLogger {
     public static class Slf4jMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<Slf4jMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(Slf4jMessagesLoggerSettings settings) {
-            return new Slf4jMessagesLogger(settings);
+        public FixMessagesLogger newInstance(Slf4jMessagesLoggerSettings settings, ObjectRegistry objects) {
+            return new Slf4jMessagesLogger(settings, objects);
         }
 
         @Override

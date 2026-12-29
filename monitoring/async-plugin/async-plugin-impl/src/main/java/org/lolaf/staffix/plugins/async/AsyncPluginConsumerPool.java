@@ -20,11 +20,11 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Pool of consumer threads that drain per-session {@link AsyncPluginEvent} ring buffers and replay the
@@ -41,14 +41,14 @@ final class AsyncPluginConsumerPool {
     private final int queueSize;
     private int nextRegisterIndex;
 
-    AsyncPluginConsumerPool(int poolSize, int queueSize, String instanceId, Supplier<IdleStrategy> idleStrategySupplier) {
+    AsyncPluginConsumerPool(int poolSize, int queueSize, String instanceId, IdleStrategyFactory idleStrategies) {
         if (poolSize < 1) {
             throw new IllegalArgumentException("consumerThreadPoolSize must be >= 1, got " + poolSize);
         }
         this.queueSize = queueSize;
         this.threads = new ConsumerThread[poolSize];
         for (int i = 0; i < poolSize; i++) {
-            threads[i] = new ConsumerThread(instanceId, i, idleStrategySupplier.get());
+            threads[i] = new ConsumerThread(instanceId, i, idleStrategies.newIdleStrategy());
         }
     }
 

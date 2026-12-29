@@ -22,14 +22,14 @@ The directory decides what survives and what an append costs.
 The last column is the slowest append in a thousand, as a multiple of the typical call of the file store without
 sync, whose own p99.9 is about 3×. The full figures are under [Measured](#measured).
 
-A queue is never synced per write, whatever the file system: Chronicle's `syncMode`, which `builderConfigurer` can
+A queue is never synced per write, whatever the file system: Chronicle's `syncMode`, which `queueCustomizer` can
 set, only syncs a piece of the file when Chronicle stops using it. So a queue on disk is as durable as the
 unsynced file store, and no more.
 
 **A queue on tmpfs is held in RAM.** The file of the current roll cycle keeps every message appended during the
 cycle, and the previous one stays until it is read past, so plan for up to two cycles of messages per session. With
 the default hourly cycle, 300-byte messages at 20,000 per second fill about 21 GB an hour. Size the mount for it, and
-shorten the cycle with `rollCycleProvider` (for example `RollCycles.FIVE_MINUTELY`) when the rate is high.
+shorten the cycle with `rollCycle` (for example `RollCycles.FIVE_MINUTELY`) when the rate is high.
 
 ## Huge pages on tmpfs
 
@@ -76,7 +76,7 @@ of each queue's writer so they are ready when it gets there. It is on by default
 | `pretouchMinAheadBytes` | 1 MB    | the least distance ahead, which covers a burst after an idle spell, before the rate is measured        |
 
 The distance follows each queue's own rate, so an idle session keeps 1 MB ready and a busy one more. It is capped at
-half the queue file's chunk size, 32 MB by default; to go further, raise `blockSize` through `builderConfigurer`.
+half the queue file's chunk size, 32 MB by default; to go further, raise `blockSize` through `queueCustomizer`.
 
 **What it costs:** one thread waking every millisecond, and memory provided ahead of when the queue needs it. Touching
 a page never changes a byte of it, so it is safe while the writer fills the same page.
@@ -125,7 +125,7 @@ under `storeReader` and `loggerReader`:
 | `eventsBatching`                          | 0                   | above zero, the store or logger gets the queued messages that many at a time                |
 | `batchingFlushInterval`                   | 100 ms              | the longest a message waits for a batch to fill                                             |
 | `readerThreadsCount`                      | 1                   | threads reading the queues and calling the stores or loggers; sessions are spread over them |
-| `readerThreadsIdleStrategy`               | backoff, up to 5 ms | what a reader thread does when its queues are empty                                         |
+| `readerThreadsIdleStrategy`               | backoff, up to 5 ms | names an `IdleStrategyFactory`: what a reader thread does when its queues are empty         |
 | `readerThreadMaxEventsPerSession`         | 1024                | the most messages a thread takes from one queue before moving to the next, without batching |
 
 The threads are named `Staffix-async-queue-reader-<instanceId>-store-<n>` and `...-logger-<n>`.
@@ -151,16 +151,16 @@ The other settings of `AsyncMessagesPipelineSettings`, beyond the tables above a
 |-----------------------------|------------------------------|----------------------------------------------------------------------------------------|
 | `instanceId`                | `default`                    | what sessions name it by; `default` also takes those naming none                       |
 | `queue.directory`           | none, required               | where each session's queue goes; see [Where to put the queue](#where-to-put-the-queue) |
-| `queue.rollCycleProvider`   | `RollCycles.FAST_HOURLY`     | how long a queue file covers, per session                                              |
-| `queue.builderConfigurer`   | does nothing                 | any other Chronicle queue setting, per session, such as `blockSize`                    |
-| `threadFactory`             | `FastThreadLocalThread::new` | creates the reader and pretouch threads                                                |
+| `queue.rollCycle`           | `RollCycles.FAST_HOURLY`     | how long a queue file covers                                                           |
+| `queue.queueCustomizer`     | does nothing                 | names a `QueueCustomizer`, for any other Chronicle queue setting, such as `blockSize`, or a roll cycle per session |
+| `threadFactory`             | `FastThreadLocalThread::new` | names the `ThreadFactory` creating the reader and pretouch threads                     |
 
-The directory must not be shared with another pipeline or engine.
+The directory must not be shared with another pipeline or engine. What a setting names is
+[registered on the engine](getting-started.md#objects-of-your-application).
 
 **In Spring Boot**, each pipeline takes these settings as properties, in kebab case, under
 `staffix.messages-pipelines-async.instances.<instance id>`: `queue.` followed by `directory`,
-`pretouch-interval`, `pretouch-ahead-time`, `pretouch-min-ahead-bytes` and `roll-cycle`, a `RollCycles` name applied to
-every session; `store-reader.` and `logger-reader.` followed by `events-batching`, `batching-flush-interval`,
+`pretouch-interval`, `pretouch-ahead-time`, `pretouch-min-ahead-bytes` and `roll-cycle`, a `RollCycles` name; `store-reader.` and `logger-reader.` followed by `events-batching`, `batching-flush-interval`,
 `reader-threads-count`, `reader-thread-max-events-per-session` and `flush-pending-messages-on-startup-delay`,
 plus `store-reader.find-wait-timeout`; and `message-byte-buffer-size` and `use-direct-byte-buffer`.
 
@@ -176,7 +176,7 @@ staffix:
           events-batching: 100
 ```
 
-`builderConfigurer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholds` are set in Java
+`queueCustomizer`, `threadFactory`, `readerThreadsIdleStrategy` and `queueSizeThresholds` are set in Java
 only:
 
 ```java

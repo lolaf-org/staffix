@@ -37,7 +37,9 @@ on the engine with its settings, under an id, and the session names the id it wa
 
 ```java
 FixEngineBuilder.builder()
-        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("acceptor").build())
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("acceptor").build())
+                .build())
         .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                 .instanceId("acceptor")
                 .application(sessionId.getQualifiedName(), myApplication).build())

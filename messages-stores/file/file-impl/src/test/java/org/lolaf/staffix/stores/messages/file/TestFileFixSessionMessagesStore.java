@@ -16,11 +16,13 @@
 package org.lolaf.staffix.stores.messages.file;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.stores.messages.testkit.AbstractAllocationFreeFixSessionMessagesStoreTest;
 
 import java.io.File;
@@ -30,7 +32,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -41,17 +42,16 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
 
     File storeFile;
 
-    protected FileFixSessionMessagesStore createSessionStore(FixSessionId sessionId, BiPredicate<MessageType, ByteBuffer> messagesFilter) {
+    protected FileFixSessionMessagesStore createSessionStore(FixSessionId sessionId, StoredMessageFilter messagesFilter) {
 
         storeFile = new File("./target/store");
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(false)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(10 * 1024)
                 .build();
-        return new FileFixSessionMessagesStore(settings, sessionId);
+        return new FileFixSessionMessagesStore(settings, messagesFilter, sessionId);
     }
 
     @Override
@@ -77,11 +77,10 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(false)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(16)
                 .build();
-        messageStore = new FileFixSessionMessagesStore(settings, sessionId);
+        messageStore = new FileFixSessionMessagesStore(settings, messagesFilter, sessionId);
 
         messageStore.start();
         // block size = 32, blocks count = 16
@@ -130,11 +129,10 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(false)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(16)
                 .build();
-        messageStore = new FileFixSessionMessagesStore(settings, sessionId);
+        messageStore = new FileFixSessionMessagesStore(settings, messagesFilter, sessionId);
 
         messageStore.start();
 
@@ -158,10 +156,9 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
         messageStore = new FileFixSessionMessagesStore(FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .syncWrites(syncWrites)
-                .messageFilter(messagesFilter)
                 .blockSize(32)
                 .blocksCount(blocksCount)
-                .build(), sessionId);
+                .build(), messagesFilter, sessionId);
         messageStore.start();
         return messageStore;
     }
@@ -358,9 +355,72 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
                 .blockSize(36)
                 .build();
 
-        assertThatThrownBy(() -> new FileFixSessionMessagesStore(settings, sessionId))
+        assertThatThrownBy(() -> new FileFixSessionMessagesStore(settings, messagesFilter, sessionId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("multiple of 8");
+    }
+
+    private FileFixSessionMessagesStore startedWithBlocks(int blockSize, int blocksCount) {
+        messageStore = new FileFixSessionMessagesStore(FileMessageStoreSettings.builder()
+                .storageDirectoryPath(storeFile.getPath())
+                .syncWrites(false)
+                .blockSize(blockSize)
+                .blocksCount(blocksCount)
+                .build(), messagesFilter, sessionId);
+        messageStore.start();
+        return messageStore;
+    }
+
+    /**
+     * 130 messages of one block each in 100 blocks, so that the file lapped.
+     */
+    private void storeMessagesThenStop() {
+        FileFixSessionMessagesStore store = startedWithBlocks(32, 100);
+        for (long seqNum = 1; seqNum <= 130; seqNum++) {
+            store.storeMessageSent(seqNum, message(seqNum));
+        }
+        store.storeNextIncomingSeqNum(77);
+        store.stop(Deadline.unlimited());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"256, 100, 31", "32, 400, 31", "32, 40, 91", "64, 20, 111"})
+    void aFileSetToOtherBlocksKeepsTheMessagesThatFitThem(int blockSize, int blocksCount, long oldestKept) {
+        storeMessagesThenStop();
+
+        FileFixSessionMessagesStore store = startedWithBlocks(blockSize, blocksCount);
+
+        assertThat(store.getIncomingSeqNum()).isEqualTo(77);
+        assertThat(store.getOutgoingSeqNum()).isEqualTo(131);
+        assertThat(seqNums(store.find(1, 200))).isEqualTo(range(oldestKept, 130));
+        store.storeMessageSent(131, message(131));
+        store.stop(Deadline.unlimited());
+        store = startedWithBlocks(blockSize, blocksCount);
+        assertThat(seqNums(store.find(125, 200))).as("its next start").isEqualTo(range(125, 131));
+        assertThat(storeFile.list()).containsExactly(sessionFile().getFileName().toString());
+    }
+
+    @Test
+    void aFileWrittenBeforeItsBlocksWereRecordedIsReadAsConfigured() throws IOException {
+        storeMessagesThenStop();
+        ByteBuffer file = ByteBuffer.wrap(Files.readAllBytes(sessionFile()));
+        Files.write(sessionFile(), file.putInt(36, 0).putInt(40, 0).array());
+
+        assertThat(seqNums(startedWithBlocks(32, 100).find(1, 200))).isEqualTo(range(31, 130));
+    }
+
+    @Test
+    void aFileIsLeftAsItIsWhenItsMessagesDoNotFitTheNewBlocks() throws IOException {
+        FileFixSessionMessagesStore store = startedWithBlocks(32, 100);
+        store.storeMessageSent(1, ByteBuffer.wrap("m".repeat(500).getBytes()));
+        store.stop(Deadline.unlimited());
+        byte[] before = Files.readAllBytes(sessionFile());
+
+        assertThatThrownBy(() -> startedWithBlocks(32, 10)).isInstanceOf(Startable.StartStopException.class)
+                .hasMessageContaining(sessionFile().toString()).hasMessageContaining("10 blocks of 32 bytes");
+
+        assertThat(Files.readAllBytes(sessionFile())).isEqualTo(before);
+        assertThat(storeFile.list()).containsExactly(sessionFile().getFileName().toString());
     }
 
     private Path sessionFile() {

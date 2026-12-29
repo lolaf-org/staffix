@@ -64,7 +64,7 @@ public class Slf4jLoggerEntryProps {
     private Character messageFieldsDelimiter;
 
     /**
-     * Spring bean name of Function from FixSessionId to String that derives the SLF4J logger name per session.
+     * Spring bean name of a SessionLoggerNaming, which gives each session its SLF4J logger name.
      */
     private String loggerNameForFixSessionBean;
     /**

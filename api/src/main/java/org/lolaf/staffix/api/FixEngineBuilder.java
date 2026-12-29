@@ -15,38 +15,39 @@
  */
 package org.lolaf.staffix.api;
 
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.ha.HaSettings;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Declares what a {@link FixEngine} owns before it is built: the session settings stores it reads sessions from,
- * and the message stores, message loggers, application factories and session plugins its sessions may name.
+ * Declares what a {@link FixEngine} owns before it is built: the session settings stores it reads sessions from, the
+ * application factories, and the components stores holding the message stores, message loggers, messages pipelines, alerts
+ * publishers and session plugins its sessions may name.
  *
- * <p>Each of those is a list rather than a single value because a session names the one it wants by instance id,
- * so an engine can run a file store for one counterparty and an in-memory store for another.
+ * <p>There can be several of each because a session names the one it wants by instance id, so an engine can run a file
+ * store for one counterparty and an in-memory store for another.
  */
 @Getter
 @SuperBuilder(toBuilder = true)
-public class FixEngineBuilder implements InstanceProvider<FixEngine> {
+public class FixEngineBuilder implements InstanceIdSupplier {
     /**
      * Names this engine, so more than one can run in a process and be told apart in metrics and logs.
      */
     @Builder.Default
-    private final String instanceId = DEFAULT_INSTANCE_ID;
+    private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
     /**
      * The admin API to expose the engine through, if any. JMX is the shipped implementation.
      */
@@ -63,38 +64,16 @@ public class FixEngineBuilder implements InstanceProvider<FixEngine> {
     @Singular
     private List<FixSessionsSettingsStoreSettings> fixSessionsSettingsStores;
     /**
-     * The message stores available to sessions. A list, because a session names the one it wants by instance id -
-     * which is what lets one engine persist one counterparty to disk and another to memory.
+     * Where the message stores, message loggers, messages pipelines, alerts publishers and session plugins come from,
+     * which sessions name by instance id. With more than one store, an instance id is unique across them all.
      */
     @Singular
-    private List<FixMessagesStoreSettings> fixMessagesStores;
-    /**
-     * The message loggers available to sessions, named the same way.
-     */
-    @Singular
-    private List<FixMessagesLoggerSettings> fixMessagesLoggers;
-    /**
-     * The messages pipelines available to sessions, named the same way. Without one named {@code default}, the sessions
-     * naming none store and log on their own thread.
-     */
-    @Singular
-    private List<MessagesPipelineSettings> messagesPipelines;
-    /**
-     * The alerts publishers available to sessions, named the same way. Without any, alerts are evaluated but go
-     * nowhere.
-     */
-    @Singular
-    private List<FixAlertsPublisherSettings> fixAlertsPublishers;
+    private List<ComponentsStoreSettings> componentsStores;
     /**
      * The application factories available to sessions, named the same way.
      */
     @Singular
     private List<FixApplicationFactorySettings> fixApplicationFactories;
-    /**
-     * The session plugins available to sessions - metrics, tracing, throttling - named the same way.
-     */
-    @Singular
-    private List<FixSessionsPluginSettings<?>> fixSessionsPlugins;
     /**
      * Runs the work of sessions that are disconnected, for every initiator and acceptor of this engine.
      *
@@ -111,9 +90,58 @@ public class FixEngineBuilder implements InstanceProvider<FixEngine> {
      * this exists to remove: sequence numbers taken twice, state written from both sides.
      */
     private ExecutorService disconnectedSessionsExecutor;
+    /**
+     * The objects that components' settings name with an {@link ObjectRef}. See
+     * {@link FixEngineBuilderBuilder#registerObject}.
+     */
+    @Getter(AccessLevel.NONE)
+    private Map<ObjectRef<?>, Object> registeredObjects;
+    /**
+     * Gives the objects that are not registered on this builder, such as an application context's beans.
+     */
+    @Builder.Default
+    private ObjectRegistry objectRegistry = ObjectRegistry.empty();
 
-    @Override
+    /**
+     * Everything components' settings may name.
+     *
+     * @return the objects registered on this builder, then those of the registry it was given
+     */
+    public ObjectRegistry getObjectRegistry() {
+        return registeredObjects == null ? objectRegistry : ObjectRegistry.ofRefs(registeredObjects).orElse(objectRegistry);
+    }
+
+    /**
+     * Builds the engine, which is not started.
+     *
+     * @throws IllegalArgumentException if a component's settings are not valid
+     * @throws IllegalStateException    if a kind of component the engine needs is missing
+     */
     public FixEngine instance() {
-        return InstanceProvider.getSpiInstance(this, FixEngine.FixEngineFactory.class);
+        return InstanceProvider.getSpiInstance(this, FixEngine.FixEngineFactory.class, getObjectRegistry());
+    }
+
+    public abstract static class FixEngineBuilderBuilder<C extends FixEngineBuilder, B extends FixEngineBuilderBuilder<C, B>> {
+
+        /**
+         * Registers an object that components' settings may name.
+         *
+         * @param ref    what the settings name it by, with its description and the components it is for, if any
+         * @param object the object, which the engine never closes
+         * @throws IllegalArgumentException if another object has that name
+         */
+        public <T> B registerObject(ObjectRef<T> ref, T object) {
+            Map<ObjectRef<?>, Object> objects = registeredObjects == null ? new HashMap<>() : new HashMap<>(registeredObjects);
+            if (objects.keySet().stream().anyMatch(registered -> registered.getName().equals(ref.getName()))) {
+                throw new IllegalArgumentException("Two objects are registered as '" + ref.getName() + "'");
+            }
+            objects.put(ref, Objects.requireNonNull(object, ref.getName()));
+            return registeredObjects(objects);
+        }
+
+        private B registeredObjects(Map<ObjectRef<?>, Object> registeredObjects) {
+            this.registeredObjects = registeredObjects;
+            return self();
+        }
     }
 }

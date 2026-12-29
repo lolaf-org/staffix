@@ -25,6 +25,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestFixSessionSettingsMapper {
 
@@ -58,6 +59,15 @@ class TestFixSessionSettingsMapper {
         return props;
     }
 
+    @Test
+    void aBlankAllowedAddressIsRefusedRatherThanReadAsTheLoopbackOne() {
+        FixSessionSettingsProps props = sessionProps();
+        props.setAllowedAddresses(List.of("localhost", ""));
+
+        assertThatThrownBy(() -> FixSessionSettingsMapper.toSettings(props)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid allowed-address ''");
+    }
+
     /**
      * Two non-stop days rolling at different times, which is the whole reason the entries are held per day rather
      * than once per session.
@@ -65,8 +75,8 @@ class TestFixSessionSettingsMapper {
     @Test
     void mapsNonStopDaysWithTheirOwnResetTimes() {
         FixSessionSettingsProps.ScheduleProps schedule = new FixSessionSettingsProps.ScheduleProps();
-        schedule.getNonStopSchedules().add(nonStopProps(DayOfWeek.MONDAY, "17:00", true));
-        schedule.getNonStopSchedules().add(nonStopProps(DayOfWeek.TUESDAY, "18:30", false));
+        schedule.setNonStopSchedules(List.of(nonStopProps(DayOfWeek.MONDAY, "17:00", true),
+                nonStopProps(DayOfWeek.TUESDAY, "18:30", false)));
 
         FixSessionSettings.SessionScheduleSettings mapped = mapSchedule(schedule);
 
@@ -94,7 +104,7 @@ class TestFixSessionSettingsMapper {
         entry.setEndTime("18:00");
 
         FixSessionSettingsProps.ScheduleProps schedule = new FixSessionSettingsProps.ScheduleProps();
-        schedule.getSessionSchedules().add(entry);
+        schedule.setSessionSchedules(List.of(entry));
 
         FixSessionSettings.SessionScheduleSettings mapped = mapSchedule(schedule);
 

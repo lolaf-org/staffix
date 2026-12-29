@@ -18,11 +18,11 @@ package org.lolaf.staffix.api.session;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.betty.api.settings.IOSettings;
-import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.codec.FixMessageEncodersPool;
+import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.executor.MessageExecutor;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
@@ -206,7 +206,7 @@ public interface FixSession {
 
     /**
      * Retrieves a plugin context for a given plugin class, you must setup your plugin for your session first,
-     * see {@link FixEngineBuilder#getFixSessionsPlugins()} and {@link FixSessionSettings#getFixSessionPluginsInstanceIds()}
+     * see {@link ComponentsStore} and {@link FixSessionSettings#getFixSessionPluginsInstanceIds()}
      *
      * @param pluginContextClass the plugin context class to lookup
      * @param <C>                the plugin context class to cast

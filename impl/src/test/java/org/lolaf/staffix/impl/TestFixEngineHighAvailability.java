@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
+import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertEvent;
@@ -29,6 +30,8 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
@@ -44,10 +47,14 @@ import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
 import org.lolaf.staffix.fix44.fields.Subject;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
+import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
+import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingHaSettings;
+import org.lolaf.staffix.tests.TestingLogger;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
@@ -58,6 +65,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -125,6 +133,11 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
                 .highAvailability(TestingHaSettings.builder().mock(ha).build())
                 .build();
+    }
+
+    private static EngineComponent component(AdminApi admin, String instanceId) {
+        return admin.getChangeableComponents().stream()
+                .filter(component -> component.getSettings().getInstanceId().equals(instanceId)).findFirst().orElseThrow();
     }
 
     private static boolean listening(InetSocketAddress address) {
@@ -417,7 +430,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         when(((FixEngineMonitoringManager) monitoring).engineContext(any())).thenReturn(engineMeters);
         when(engineMeters.getMeterDescriptors()).thenReturn(List.of(role));
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                        .build())
                 .build();
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.build());
@@ -428,12 +443,19 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         assertThat(((AdminApi) initiatorFixEngine).getEngineMeters()).containsExactly(role);
         assertThatThrownBy(() -> engine.monitoring("elsewhere")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("has no engine monitoring manager elsewhere");
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        EngineComponent plugin = component(admin, "monitoring");
+        assertThat(admin.isUsedByHighAvailability(plugin)).isTrue();
+        assertThatThrownBy(() -> admin.removeComponent(plugin)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("[high availability]");
     }
 
     @Test
     void theHighAvailabilityGetsComponentProbesTheEngineEvaluatesAndPublishesToThePublisherItNames() {
         TestingFixAlertsPublisherSettings alerts = TestingFixAlertsPublisherSettings.builder().instanceId("alerts").build();
-        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder().fixAlertsPublisher(alerts).build();
+        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("alerting").fixAlertsPublisher(alerts).build())
+                .build();
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.fixAlertsPublisherInstanceId("alerts").build());
         AdminApi admin = (AdminApi) initiatorFixEngine;
@@ -459,8 +481,35 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(alerts.getEvents())
                 .filteredOn(event -> event.getProbeId().getScope().equals(haScope))
                 .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED, AlertEvent.Type.CLEARED));
+        EngineComponent publisher = component(admin, "alerts");
+        assertThat(admin.isUsedByHighAvailability(publisher)).isTrue();
+        assertThat(admin.getSessionsUsing(publisher)).containsExactly(fixInitiatorBuilder.getMainTarget().getFixSessionId());
+        assertThatThrownBy(() -> admin.removeComponent(publisher)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("component ha");
+        assertThatThrownBy(() -> admin.replaceComponent(publisher, true, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("component ha");
         assertThatThrownBy(() -> engine.probes("other", "elsewhere", () -> true)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> admin.getProbeStates(ComponentProbeScope.of("other"))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theHighAvailabilityAlertsReachThePublisherItNamesOnceAdded() {
+        withHighAvailability();
+        setupInitiatorSessionSettings(b -> b.fixAlertsPublisherInstanceId("alerts").build());
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        ProbeScope haScope = ComponentProbeScope.of("ha");
+        Probes probes = engine.probes("ha", "alerts", () -> true);
+        probes.add(Probe.builder().name("followers").description("No follower").evaluator(() -> Optional.of(Alert.major("none"))).build());
+        await().untilAsserted(() -> assertThat(admin.getActiveAlerts()).extracting(ScopedProbeState::getScope).contains(haScope));
+        TestingFixAlertsPublisherSettings alerts = TestingFixAlertsPublisherSettings.builder().instanceId("alerts").build();
+
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), definition(alerts));
+
+        await().untilAsserted(() -> assertThat(alerts.getEvents())
+                .filteredOn(event -> event.getProbeId().equals(ProbeId.of(haScope, "followers")))
+                .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED));
+        assertThat(engine.probes("ha", "alerts", () -> true)).isSameAs(probes);
+        assertThat(admin.getComponentProbeScopes()).containsExactly(haScope);
     }
 
     @Test
@@ -512,7 +561,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         when(monitoring.matchesPluginClass(FixSessionsMonitoringManager.class)).thenReturn(true);
         doReturn(Optional.of(plugin)).when(monitoring).onSessionCreated(any(), any(), any(), any(), any());
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("monitoring")
+                        .fixSessionsPlugin(TestingFixSessionMonitoringManagerSettings.builder().instanceId("monitoring").mock(monitoring).build())
+                        .build())
                 .build();
         withHighAvailability();
 
@@ -607,11 +658,14 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     @Test
     void theProbesOfAStoreOpenedForAReplicaAreEvaluatedWhileItRuns() {
         initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
-                .clearFixMessagesStores()
-                .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                        .testingFixSessionMessagesStore(initiatorMessagesStore)
-                        .probe(Probe.builder().name("store-queue").description("Store queue full")
-                                .evaluator(() -> Optional.of(Alert.major("full"))).build())
+                .clearComponentsStores()
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                .testingFixSessionMessagesStore(initiatorMessagesStore)
+                                .probe(Probe.builder().name("store-queue").description("Store queue full")
+                                        .evaluator(() -> Optional.of(Alert.major("full"))).build())
+                                .build())
+                        .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().testingLogger(initiatorLogger).build())
                         .build())
                 .build();
         withStandbyHighAvailability();
@@ -629,6 +683,85 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         store.stop(Deadline.unlimited());
 
         assertThat(admin.getActiveAlerts()).isEmpty();
+    }
+
+    @Test
+    void aFollowersMessageStoreIsNotReplacedByOneStoringElsewhereWhileAReplicaWritesToIt() {
+        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("replicated").fixMessagesStore(storeOn("here")).build())
+                .build();
+        withStandbyHighAvailability();
+        setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        FixSessionMessagesStore replica = engine.openStore(engine.getFixSessionsSettings().get(0)).start();
+        ComponentDefinition elsewhere = definition(storeOn("elsewhere"));
+
+        assertThatThrownBy(() -> admin.replaceComponent(elsewhere, false, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("this node follows");
+
+        admin.replaceComponent(definition(storeOn("here")), false, false);
+        replica.stop(Deadline.unlimited());
+        admin.replaceComponent(elsewhere, false, true);
+        assertThat(component(admin, "replicated").getSettings()).isSameAs(elsewhere.getSettings());
+    }
+
+    @Test
+    void anEngineThatStopsLeadingWhileItsNewMessageStoreStartsKeepsTheOldOne() {
+        initiatorFixEngineBuilder = initiatorFixEngineBuilder.toBuilder()
+                .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("replicated").fixMessagesStore(storeOn("here")).build())
+                .build();
+        withHighAvailability();
+        setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        InstanceProvider<?> old = component(admin, "replicated").getSettings();
+        List<FixSessionMessagesStore> replicas = new ArrayList<>();
+        ComponentDefinition elsewhere = definition(storeOn("elsewhere").toBuilder().onStart(() -> {
+            engine.deactivate();
+            replicas.add(engine.openStore(engine.getFixSessionsSettings().get(0)).start());
+        }).build());
+
+        assertThatThrownBy(() -> admin.replaceComponent(elsewhere, false, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("this node follows");
+
+        assertThat(component(admin, "replicated").getSettings()).isSameAs(old);
+        replicas.forEach(replica -> replica.stop(Deadline.unlimited()));
+    }
+
+    private static TestingFixMessagesStoreSettings storeOn(String storageIdentity) {
+        return TestingFixMessagesStoreSettings.builder().instanceId("replicated")
+                .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore() {
+                    @Override
+                    public Optional<String> getStorageIdentity() {
+                        return Optional.of(storageIdentity);
+                    }
+                }).build();
+    }
+
+    @Test
+    void theHighAvailabilityIsToldOfAnAddedComponent() {
+        withStandbyHighAvailability();
+        setupInitiatorSessionSettings(FixSessionSettings.FixSessionSettingsBuilder::build);
+        AdminApi admin = (AdminApi) initiatorFixEngine;
+        verify(ha, never()).onComponentAdded();
+
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0),
+                definition(TestingFixMessagesLoggerSettings.builder().instanceId("late").testingLogger(new TestingLogger("late")).build()));
+
+        verify(ha).onComponentAdded();
+    }
+
+    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+        return new ComponentDefinition() {
+            @Override
+            public InstanceProvider<?> getSettings() {
+                return settings;
+            }
+
+            @Override
+            public Optional<String> getDocument() {
+                return Optional.empty();
+            }
+        };
     }
 
     @Test

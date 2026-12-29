@@ -18,38 +18,29 @@ package org.lolaf.staffix.monitoring.micrometer.otlp;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.Header;
 import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
+import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OtlpMicrometerMonitoringManagerTest {
 
+    private final List<String> senderCalls = new CopyOnWriteArrayList<>();
+    private final AtomicReference<MeterRegistry> registry = new AtomicReference<>();
+
     @Test
     void closesTheRegistryItBuiltWithALastPushBeforeItsSenderCloses() {
-        List<String> senderCalls = new CopyOnWriteArrayList<>();
-        AtomicReference<MeterRegistry> registry = new AtomicReference<>();
-        OtlpMicrometerMonitoringManager manager = new OtlpMicrometerMonitoringManager(
-                OtlpMicrometerMonitoringManagerSettings.builder()
-                        .otlpEndpointUrl("http://localhost:4318")
-                        .httpSenderFactory(senderSettings -> new HttpSender() {
-                            @Override
-                            public int send(byte[] data, int offset, int length, Header[] extraHeaders) {
-                                senderCalls.add("send");
-                                return 200;
-                            }
-
-                            @Override
-                            public void close() {
-                                senderCalls.add("close");
-                            }
-                        })
-                        .startedMeterRegistryConsumer(registry::set)
-                        .build());
+        OtlpMicrometerMonitoringManager manager = newManager(registry::set, MeterRegistryConsumer.NONE);
         manager.start();
         registry.get().counter("orders").increment();
 
@@ -57,5 +48,54 @@ class OtlpMicrometerMonitoringManagerTest {
 
         assertThat(registry.get().isClosed()).isTrue();
         assertThat(senderCalls).containsExactly("send", "close");
+    }
+
+    @Test
+    void closesTheRegistryAndItsSenderWhenTheStartedConsumerFails() {
+        OtlpMicrometerMonitoringManager manager = newManager(meterRegistry -> {
+            registry.set(meterRegistry);
+            throw new IllegalStateException("cannot bind");
+        }, MeterRegistryConsumer.NONE);
+
+        assertThatThrownBy(manager::start).hasMessage("cannot bind");
+
+        assertThat(manager.isStarted()).isFalse();
+        assertThat(registry.get().isClosed()).isTrue();
+        assertThat(senderCalls).endsWith("close");
+    }
+
+    @Test
+    void closesTheRegistryAndItsSenderWhenTheStoppingConsumerFails() {
+        OtlpMicrometerMonitoringManager manager = newManager(registry::set, meterRegistry -> {
+            throw new IllegalStateException("cannot unbind");
+        });
+        manager.start();
+        Deadline deadline = Deadline.unlimited();
+
+        assertThatThrownBy(() -> manager.stop(deadline)).hasMessage("cannot unbind");
+
+        assertThat(registry.get().isClosed()).isTrue();
+        assertThat(senderCalls).endsWith("close");
+    }
+
+    private OtlpMicrometerMonitoringManager newManager(MeterRegistryConsumer started, MeterRegistryConsumer stopping) {
+        HttpSenderFactory senders = (senderSettings, objects) -> new HttpSender() {
+            @Override
+            public int send(byte[] data, int offset, int length, Header[] extraHeaders) {
+                senderCalls.add("send");
+                return 200;
+            }
+
+            @Override
+            public void close() {
+                senderCalls.add("close");
+            }
+        };
+        return new OtlpMicrometerMonitoringManager(OtlpMicrometerMonitoringManagerSettings.builder()
+                .otlpEndpointUrl("http://localhost:4318")
+                .httpSenderFactory(ObjectRef.of("senders", HttpSenderFactory.class))
+                .startedMeterRegistryConsumer(ObjectRef.of("started", MeterRegistryConsumer.class))
+                .stoppingMeterRegistryConsumer(ObjectRef.of("stopping", MeterRegistryConsumer.class))
+                .build(), ObjectRegistry.of(Map.of("senders", senders, "started", started, "stopping", stopping)));
     }
 }

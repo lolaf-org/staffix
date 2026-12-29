@@ -17,6 +17,7 @@ package org.lolaf.staffix.tests;
 
 import lombok.AllArgsConstructor;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -58,7 +59,7 @@ public class TestingFixMessagesStore extends Startable.SimpleStartable<FixMessag
     public static class TestingFixMessagesStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<TestingFixMessagesStoreSettings> {
 
         @Override
-        public FixMessagesStore newInstance(TestingFixMessagesStoreSettings settings) {
+        public FixMessagesStore newInstance(TestingFixMessagesStoreSettings settings, ObjectRegistry objects) {
             return new TestingFixMessagesStore(settings);
         }
 

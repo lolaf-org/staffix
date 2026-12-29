@@ -1,6 +1,16 @@
 summary: >-
-  Resolves each session's application from the Spring context. Registered by the Spring Boot starter, never declared by
-  hand: a session's fix-application-instance-id is the bean name of a FixApplication.
-production:
+  Binds each FIX session to the FixApplication that handles its messages: a bean of your application, which the session
+  names in fix-application-instance-id. The Spring Boot starter registers this factory, never declare it by hand.
+behaviour:
   - >-
-    Make each session's fix-version the one of its application bean's dictionary.
+    Sessions naming the same bean share one instance, unless the bean has the prototype scope.
+failures:
+  - symptom: >-
+      A session is refused with "FIX application ... speaks ..., FIX session ... is on ...".
+    fix: >-
+      The bean's dictionary is for another FIX version than the session's. Correct the session's fix-version, or have it name
+      a bean whose dictionary is for that version.
+  - symptom: >-
+      A session is refused with "Unable to find any FIX application for id ...".
+    fix: >-
+      Declare a FixApplication bean of that name, or correct the session's fix-application-instance-id.

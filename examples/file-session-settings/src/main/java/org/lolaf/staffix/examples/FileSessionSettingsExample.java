@@ -34,6 +34,7 @@ import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
@@ -104,10 +105,12 @@ public final class FileSessionSettingsExample {
                         .instanceId(INITIATOR)
                         .application("initiatorApp", new LoggingFixApplication(INITIATOR))
                         .build())
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(ACCEPTOR).maxEntriesInMemory(1024).build())
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(INITIATOR).maxEntriesInMemory(1024).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(ACCEPTOR).messageFieldsDelimiter('|').build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(INITIATOR).messageFieldsDelimiter('|').build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(ACCEPTOR).maxEntriesInMemory(1024).build())
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId(INITIATOR).maxEntriesInMemory(1024).build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(ACCEPTOR).messageFieldsDelimiter('|').build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId(INITIATOR).messageFieldsDelimiter('|').build())
+                        .build())
                 .fixSessionsSettingsStore(FileSessionsSettingsStoreSettings.builder()
                         .instanceId(ACCEPTOR)
                         .fixSessionSettingsDirectory(acceptorSessionsDir)

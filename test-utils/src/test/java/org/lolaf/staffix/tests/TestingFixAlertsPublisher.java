@@ -16,6 +16,7 @@
 package org.lolaf.staffix.tests;
 
 import lombok.RequiredArgsConstructor;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
@@ -44,7 +45,7 @@ public class TestingFixAlertsPublisher extends Startable.VoidStartable<FixAlerts
         }
 
         @Override
-        public FixAlertsPublisher newInstance(TestingFixAlertsPublisherSettings settings) {
+        public FixAlertsPublisher newInstance(TestingFixAlertsPublisherSettings settings, ObjectRegistry objects) {
             return new TestingFixAlertsPublisher(settings);
         }
     }

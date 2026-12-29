@@ -23,12 +23,14 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec.ReadDocument;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentMapper;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsJsonSchema;
+import org.lolaf.staffix.settings.document.SettingsDocuments;
 
 import java.io.File;
 import java.io.IOException;
@@ -215,7 +217,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     private ReadDocument readRetaining(File file) {
         try {
-            return codec.read(mapper.readValue(file, JsonNode.class), file.getPath());
+            return read(Files.readString(file.toPath()), file.getPath());
         } catch (IOException e) {
             throw new IllegalStateException("Unable to read FIX session settings file " + file, e);
         }
@@ -223,10 +225,20 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
 
     private ReadDocument readRetaining(URI uri) {
         try (InputStream in = uri.toURL().openStream()) {
-            return codec.read(mapper.readValue(in, JsonNode.class), uri.toString());
+            return read(new String(in.readAllBytes(), StandardCharsets.UTF_8), uri.toString());
         } catch (IOException | IllegalArgumentException e) {
             throw new IllegalStateException("Unable to read FIX session settings from " + uri, e);
         }
+    }
+
+    private ReadDocument read(String document, String source) {
+        JsonNode parsed;
+        try {
+            parsed = SettingsDocuments.parse(mapper, document, source);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Unable to read FIX session settings: " + e.getMessage(), e);
+        }
+        return codec.read(parsed, source);
     }
 
     private void ensureDirectory() {
@@ -283,6 +295,11 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         files.remove(settings.getFixSessionId());
     }
 
+    @Override
+    protected void onForget(FixSessionSettings settings) {
+        files.remove(settings.getFixSessionId());
+    }
+
     /**
      * Written first: a write the file refuses, such as a change to a placeholder's value, leaves the store as it was.
      */
@@ -305,7 +322,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
                 find(settings.getFixSessionId(), settings.getFixSessionType()), file.getPath());
         try {
             String content = SCHEMA_HEADER + mapper.writeValueAsString(written.getTree());
-            Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
+            SettingsDocuments.write(file.toPath(), content);
         } catch (IOException e) {
             throw new IllegalStateException("Unable to write FIX session settings file " + file, e);
         }
@@ -326,7 +343,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
     public static class FileStoreFactoryImpl implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<FileSessionsSettingsStoreSettings> {
 
         @Override
-        public FileFixSessionsSettingsStore newInstance(FileSessionsSettingsStoreSettings settings) {
+        public FileFixSessionsSettingsStore newInstance(FileSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
             return new FileFixSessionsSettingsStore(settings);
         }
 

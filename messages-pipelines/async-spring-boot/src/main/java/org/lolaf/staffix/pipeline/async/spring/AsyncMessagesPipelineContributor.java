@@ -15,11 +15,11 @@
  */
 package org.lolaf.staffix.pipeline.async.spring;
 
-import net.openhft.chronicle.queue.RollCycle;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.MessagesPipelineSettingsContributor;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.pipeline.async.AsyncReaderSettings;
@@ -53,17 +53,14 @@ public class AsyncMessagesPipelineContributor implements MessagesPipelineSetting
             if (p.getLoggerReader() != null) b.loggerReader(loggerReader(p.getLoggerReader()));
             if (p.getMessageByteBufferSize() != null) b.messageByteBufferSize(p.getMessageByteBufferSize());
             if (p.getUseDirectByteBuffer() != null) b.useDirectByteBuffer(p.getUseDirectByteBuffer());
-            if (registry.putIfAbsent(instanceId, b.build()) != null) {
-                throw new IllegalStateException(INSTANCES + instanceId + " collides with another messages pipeline contributor for the same key");
-            }
+            Contributions.add(registry, instanceId, b.build(), INSTANCES + instanceId);
         });
     }
 
     private static AsyncQueueSettings queue(AsyncQueueProps p) {
         AsyncQueueSettings.AsyncQueueSettingsBuilder<?, ?> b = AsyncQueueSettings.builder()
                 .directory(p.getDirectory());
-        RollCycle rollCycle = p.getRollCycle();
-        if (rollCycle != null) b.rollCycleProvider(sid -> rollCycle);
+        if (p.getRollCycle() != null) b.rollCycle(p.getRollCycle());
         if (p.getPretouchInterval() != null) b.pretouchInterval(p.getPretouchInterval());
         if (p.getPretouchAheadTime() != null) b.pretouchAheadTime(p.getPretouchAheadTime());
         if (p.getPretouchMinAheadBytes() != null) b.pretouchMinAheadBytes(p.getPretouchMinAheadBytes());

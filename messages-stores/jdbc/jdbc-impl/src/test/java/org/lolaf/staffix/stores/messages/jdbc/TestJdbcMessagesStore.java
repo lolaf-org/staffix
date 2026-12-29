@@ -16,36 +16,62 @@
 package org.lolaf.staffix.stores.messages.jdbc;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.stores.messages.testkit.AbstractMessagesStoreTest;
 
+import java.util.Map;
 import javax.sql.DataSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class TestJdbcMessagesStore extends AbstractMessagesStoreTest {
 
+    private static final ObjectRef<DataSource> DATA_SOURCE = ObjectRef.of("orders", DataSource.class);
+    private static final ObjectRef<DataSource> OTHER_DATA_SOURCE = ObjectRef.of("archive", DataSource.class);
+    private static final ObjectRegistry OBJECTS = ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), mock(DataSource.class),
+            OTHER_DATA_SOURCE.getName(), mock(DataSource.class)));
+
     @Override
     protected FixMessagesStore createStore() {
-        DataSource dataSource = mock(DataSource.class);
-
         JdbcMessageStoreSettings settings = JdbcMessageStoreSettings.builder()
                 .instanceId("test-instance")
-                .dataSource(dataSource)
+                .dataSource(DATA_SOURCE)
                 .tablePrefix("")
                 .build();
 
-        return new JdbcMessagesStore(settings);
+        return new JdbcMessagesStore(settings, OBJECTS);
+    }
+
+    private static JdbcMessagesStore storeNamed(String storageIdentity, ObjectRef<DataSource> dataSource, String tablePrefix) {
+        return new JdbcMessagesStore(JdbcMessageStoreSettings.builder().storageIdentity(storageIdentity)
+                .dataSource(dataSource).tablePrefix(tablePrefix).build(), OBJECTS);
+    }
+
+    @Test
+    void aStorageIdentitySetByHandDoesNotHideOtherTablesOrAnotherDatabase() {
+        JdbcMessagesStore replaced = storeNamed("node 1", DATA_SOURCE, "a_");
+
+        assertThat(storeNamed("node 1", DATA_SOURCE, "a_").isSameStorageAs(replaced)).isTrue();
+        assertThat(storeNamed("node 1", DATA_SOURCE, "b_").isSameStorageAs(replaced)).isFalse();
+        assertThat(storeNamed("node 1", OTHER_DATA_SOURCE, "a_").isSameStorageAs(replaced)).isFalse();
+    }
+
+    @Test
+    void theStorageIdentityReadFromTheDatabaseIsEnough() {
+        assertThat(storeNamed(null, OTHER_DATA_SOURCE, "").isSameStorageAs(storeNamed(null, DATA_SOURCE, ""))).isTrue();
     }
 
     @Test
     void aTablePrefixThatIsNotAPlainIdentifierIsRefused() {
         JdbcMessageStoreSettings settings = JdbcMessageStoreSettings.builder()
-                .dataSource(mock(DataSource.class))
+                .dataSource(DATA_SOURCE)
                 .tablePrefix("fix; DROP TABLE accounts; --")
                 .build();
 
-        assertThatThrownBy(() -> new JdbcMessagesStore(settings)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JdbcMessagesStore(settings, OBJECTS)).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -17,8 +17,11 @@ package org.lolaf.staffix.pipeline.async;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
+import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.pipeline.async.thread.StoppableThread;
 
 import java.nio.ByteBuffer;
@@ -26,6 +29,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -36,6 +40,10 @@ import java.util.function.Supplier;
  */
 @Slf4j
 class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
+
+    static final IdleStrategyFactory DEFAULT_IDLE_STRATEGIES = () -> new TimerSlackAwareBackoffIdleStrategy(
+            BackoffIdleStrategy.DEFAULT_MAX_SPINS, BackoffIdleStrategy.DEFAULT_MAX_YIELDS, TimeUnit.MICROSECONDS.toNanos(100),
+            TimeUnit.MILLISECONDS.toNanos(5));
 
     private static final long NOT_REGISTERED = -1;
     private static final Duration MIN_UNREGISTRATION_WAIT = Duration.ofSeconds(1);
@@ -48,16 +56,16 @@ class QueueReaderThreads extends Startable.SimpleStartable<QueueReaderThreads> {
     /**
      * Creates {@code readerThreadsCount} reader threads, named after {@code threadNamePrefix}, which run only once started.
      *
-     * @param entryBuffers what each entry read into gets as its buffer
+     * @param idleStrategies what each thread does when it finds nothing to read
+     * @param entryBuffers   what each entry read into gets as its buffer
      */
-    QueueReaderThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, String threadNamePrefix,
-                       Supplier<ByteBuffer> entryBuffers) {
+    QueueReaderThreads(AsyncReaderSettings readerSettings, ThreadFactory threadFactory, IdleStrategyFactory idleStrategies,
+                       String threadNamePrefix, Supplier<ByteBuffer> entryBuffers) {
         this.readerSettings = readerSettings;
         this.entryBuffers = entryBuffers;
         this.readerThreads = new QueueReaderThread[readerSettings.getReaderThreadsCount()];
         for (int i = 0; i < readerThreads.length; i++) {
-            readerThreads[i] = new QueueReaderThread(threadNamePrefix + "-" + i, readerSettings.getReaderThreadsIdleStrategy().get(),
-                    threadFactory);
+            readerThreads[i] = new QueueReaderThread(threadNamePrefix + "-" + i, idleStrategies.newIdleStrategy(), threadFactory);
         }
     }
 

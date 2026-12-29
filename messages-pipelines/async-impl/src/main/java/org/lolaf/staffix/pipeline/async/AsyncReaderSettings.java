@@ -19,13 +19,13 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.ringos.idling.BackoffIdleStrategy;
-import org.lolaf.ringos.idling.IdleStrategy;
-import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 
 /**
  * The threads reading the sessions' queues for one target, and the depths at which it is reported as falling behind.
@@ -39,29 +39,31 @@ public abstract class AsyncReaderSettings {
      * How many events are handed over in one write, to a store or a logger that takes batches. Zero, the default, hands
      * them over one by one.
      */
+    @PositiveOrZero
     @Builder.Default
     private int eventsBatching = 0;
     /**
      * The longest an event waits for its batch to reach {@link #eventsBatching}.
      */
+    @PositiveOrZero
     @Builder.Default
     private Duration batchingFlushInterval = Duration.ofMillis(100);
     /**
      * The threads sharing the sessions between them, each session being read by one of them. Raise it when a slow write for
      * one session holds back the others.
      */
+    @Positive
     @Builder.Default
     private int readerThreadsCount = 1;
     /**
-     * What a thread does when it finds nothing to read.
+     * What a thread does when it finds nothing to read. Null, the default, backs off up to a few milliseconds.
      */
-    @Builder.Default
-    private Supplier<IdleStrategy> readerThreadsIdleStrategy = () -> new TimerSlackAwareBackoffIdleStrategy(
-            BackoffIdleStrategy.DEFAULT_MAX_SPINS, BackoffIdleStrategy.DEFAULT_MAX_YIELDS, TimeUnit.MICROSECONDS.toNanos(100), TimeUnit.MILLISECONDS.toNanos(5));
+    private @Nullable ObjectRef<IdleStrategyFactory> readerThreadsIdleStrategy;
 
     /**
      * The most events a thread reads from one session before it moves to the next, when they are not batched.
      */
+    @Positive
     @Builder.Default
     private int readerThreadMaxEventsPerSession = 1024;
 

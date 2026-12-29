@@ -19,6 +19,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -41,6 +42,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
@@ -53,11 +56,29 @@ import java.util.zip.GZIPOutputStream;
 public class FileMessagesLogger extends MessagesCoreBatchingLogger {
 
     private static final String BASE_DATE_FORMAT = "yyyyMMdd";
+    private static final Set<TimeUnit> COMPRESSION_UNITS = EnumSet.range(TimeUnit.MILLISECONDS, TimeUnit.DAYS);
+    private static final Set<TimeUnit> TIME_PRECISIONS = EnumSet.range(TimeUnit.NANOSECONDS, TimeUnit.SECONDS);
     private final FileMessagesLoggerSettings settings;
+    private final FileLogLineFormat lineFormat;
+    private final LogFileNaming logFileNaming;
 
-    protected FileMessagesLogger(FileMessagesLoggerSettings settings) {
-        super(settings);
+    /**
+     * @throws IllegalArgumentException if a time unit is not one the logger can use, or if a named object is not registered
+     */
+    protected FileMessagesLogger(FileMessagesLoggerSettings settings, ObjectRegistry objects) {
+        super(settings, objects);
+        requireOneOf(COMPRESSION_UNITS, settings.getCompressFileTimeUnit(), "compressFileTimeUnit");
+        requireOneOf(TIME_PRECISIONS, settings.getLogTimePrecision(), "logTimePrecision");
         this.settings = settings;
+        this.lineFormat = objects.getOptional(settings.getCustomLineFormat())
+                .orElse(settings.getLineFormat() == FileMessagesLoggerSettings.LineFormat.LOGFMT ? settings.getLogfmt() : settings.getPlain());
+        this.logFileNaming = objects.getOptional(settings.getLogFileName()).orElse(LogFileNaming.DEFAULT);
+    }
+
+    private static void requireOneOf(Set<TimeUnit> supported, TimeUnit unit, String setting) {
+        if (!supported.contains(unit)) {
+            throw new IllegalArgumentException(setting + " is " + unit + ", but can only be one of " + supported);
+        }
     }
 
     @Override
@@ -72,13 +93,14 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
 
     @Override
     public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
-        return new LoggerImpl(settings, settings.getLineFormat().newFormatter(fixEngineId, fixInstanceId, fixSessionId,
+        return new LoggerImpl(settings, logFileNaming, lineFormat.newFormatter(fixEngineId, fixInstanceId, fixSessionId,
                 messageTypeRegistry, settings.getLogTimePrecision()), fixSessionId);
     }
 
     static final class LoggerImpl extends AbstractLogger implements BatchingLogger {
 
         private final FileLogLineFormatter formatter;
+        private final LogFileNaming logFileNaming;
         private final FileMessagesLoggerSettings settings;
         private final File logsDir;
         private final LogFileName logFileNameFormatter;
@@ -92,9 +114,10 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
          */
         private final ByteBuffer[] lineBuffers = new ByteBuffer[Line.values().length];
 
-        private LoggerImpl(FileMessagesLoggerSettings settings, FileLogLineFormatter formatter, FixSessionId fixSessionId) {
+        private LoggerImpl(FileMessagesLoggerSettings settings, LogFileNaming logFileNaming, FileLogLineFormatter formatter, FixSessionId fixSessionId) {
             super(settings, fixSessionId);
             this.settings = settings;
+            this.logFileNaming = logFileNaming;
             this.formatter = formatter;
             this.logsDir = new File(settings.getLogDirectory());
             this.logFileNameFormatter = LogFileName.from(settings.getCompressFileTimeUnit());
@@ -157,7 +180,7 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
         }
 
         private void openFileChannel() {
-            logFile = settings.getLogFileName().apply(getFixSessionId(), logsDir);
+            logFile = logFileNaming.fileOf(getFixSessionId(), logsDir);
             try {
                 logFileAccess = new RandomAccessFile(logFile, settings.getWriteMode());
                 logFileAccess.seek(logFileAccess.length());
@@ -361,8 +384,8 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
     public static class FileMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<FileMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(FileMessagesLoggerSettings settings) {
-            return new FileMessagesLogger(settings);
+        public FixMessagesLogger newInstance(FileMessagesLoggerSettings settings, ObjectRegistry objects) {
+            return new FileMessagesLogger(settings, objects);
         }
 
         @Override

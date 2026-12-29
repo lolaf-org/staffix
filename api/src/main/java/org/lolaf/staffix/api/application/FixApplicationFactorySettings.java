@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.application;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -30,8 +31,8 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
 public interface FixApplicationFactorySettings extends InstanceProvider<FixApplicationFactory> {
 
     @Override
-    default FixApplicationFactory instance() {
-        return (FixApplicationFactory) InstanceProvider.getSpiInstance(this, FixApplicationFactoryFactory.class);
+    default FixApplicationFactory instance(ObjectRegistry objects) {
+        return (FixApplicationFactory) InstanceProvider.getSpiInstance(this, FixApplicationFactoryFactory.class, objects);
     }
 
     /**

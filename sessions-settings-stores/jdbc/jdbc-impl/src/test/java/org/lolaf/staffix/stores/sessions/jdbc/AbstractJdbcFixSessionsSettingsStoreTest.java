@@ -15,15 +15,21 @@
  */
 package org.lolaf.staffix.stores.sessions.jdbc;
 
+import org.assertj.core.util.Throwables;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.staffix.stores.sessions.testkit.AbstractPersistentSettingsStorePlaceholdersTest;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
+import javax.sql.DataSource;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -45,7 +51,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-abstract class AbstractJdbcFixSessionsSettingsStoreTest {
+abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersistentSettingsStorePlaceholdersTest {
 
     private static final String ENGINE = "engine-a";
     private static final String STORE = "test";
@@ -53,6 +59,8 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
     private static final String PLACEHOLDER_PROPERTY = "staffix.test.jdbc.settings.timeout";
     private static final String EXPRESSION = "${sysprop:" + PLACEHOLDER_PROPERTY + "}";
     private static final String TIMEOUT_POINTER = "/logInOrOutResponseTimeout";
+
+    private static final ObjectRef<DataSource> DATA_SOURCE = ObjectRef.of("sessions", DataSource.class);
 
     private HikariDataSource dataSource;
 
@@ -93,6 +101,16 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
                 .collect(Collectors.joining("\n"));
     }
 
+    @Override
+    protected FixSessionsSettingsStore openStore() {
+        return startedStore();
+    }
+
+    @Override
+    protected String savedSessions() throws SQLException {
+        return rowJson();
+    }
+
     private JdbcFixSessionsSettingsStore newStore(String engineId) {
         return newStore(engineId, STORE);
     }
@@ -101,8 +119,8 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
         JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(storeInstanceId)
-                        .dataSource(dataSource)
-                        .build());
+                        .dataSource(DATA_SOURCE)
+                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource)));
         store.bind(engineId);
         return store;
     }
@@ -131,62 +149,6 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
         setRowTimeout(EXPRESSION);
 
         assertThatThrownBy(this::startedStore).hasMessageContaining(PLACEHOLDER_PROPERTY);
-    }
-
-    @Test
-    void settingsArrivingWithAPlaceholderStoreTheExpressionAndNeverTheValue() throws SQLException {
-        System.setProperty(PLACEHOLDER_PROPERTY, "PT45S");
-        JdbcFixSessionsSettingsStore store = startedStore();
-
-        store.add(withPlaceholder(session("placeholder", Duration.ofSeconds(45))));
-
-        assertThat(rowJson()).contains(EXPRESSION).doesNotContain("PT45S");
-        assertThat(store.getSettings()).singleElement()
-                .satisfies(settings -> assertThat(settings.getPlaceholders()).containsEntry(TIMEOUT_POINTER, EXPRESSION));
-        System.setProperty(PLACEHOLDER_PROPERTY, "PT50S");
-        assertThat(startedStore().getSettings()).singleElement()
-                .satisfies(settings -> assertThat(settings.getLogInOrOutResponseTimeout()).isEqualTo(Duration.ofSeconds(50)));
-    }
-
-    @Test
-    void anUpdateWithoutPlaceholdersKeepsTheExpressionWhileItsValueIsUnchanged() throws SQLException {
-        System.setProperty(PLACEHOLDER_PROPERTY, "PT45S");
-        JdbcFixSessionsSettingsStore store = startedStore();
-        store.add(withPlaceholder(session("placeholder", Duration.ofSeconds(45))));
-
-        store.update(session("placeholder", Duration.ofSeconds(45)).toBuilder().testingMode(true).build());
-
-        assertThat(rowJson()).contains(EXPRESSION).doesNotContain("PT45S");
-    }
-
-    @Test
-    void changingTheValueOfAPlaceholderIsRefusedAndLeavesTheRowAsItWas() throws SQLException {
-        System.setProperty(PLACEHOLDER_PROPERTY, "PT45S");
-        JdbcFixSessionsSettingsStore store = startedStore();
-        store.add(withPlaceholder(session("placeholder", Duration.ofSeconds(45))));
-        String before = rowJson();
-
-        assertThatThrownBy(() -> store.update(session("placeholder", Duration.ofSeconds(99))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("cannot be changed through the store")
-                .hasMessageNotContaining("PT45S")
-                .hasMessageNotContaining("PT1M39S");
-
-        assertThat(rowJson()).isEqualTo(before);
-        assertThat(store.getSettings()).singleElement()
-                .satisfies(settings -> assertThat(settings.getLogInOrOutResponseTimeout()).isEqualTo(Duration.ofSeconds(45)));
-    }
-
-    @Test
-    void anUpdateBringingANewExpressionReplacesTheOneHeld() throws SQLException {
-        System.setProperty(PLACEHOLDER_PROPERTY, "PT45S");
-        JdbcFixSessionsSettingsStore store = startedStore();
-        store.add(withPlaceholder(session("placeholder", Duration.ofSeconds(45))));
-        String other = "${sysprop:" + PLACEHOLDER_PROPERTY + ":PT45S}";
-
-        store.update(session("placeholder", Duration.ofSeconds(45)).toBuilder().placeholders(Map.of(TIMEOUT_POINTER, other)).build());
-
-        assertThat(rowJson()).contains(other);
     }
 
     @Test
@@ -229,6 +191,10 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
     private void setRowTimeout(String timeout) throws SQLException {
         String json = rowJson().replaceFirst("\"logInOrOutResponseTimeout\":\"[^\"]*\"",
                 Matcher.quoteReplacement("\"logInOrOutResponseTimeout\":\"" + timeout + "\""));
+        setRow(json);
+    }
+
+    private void setRow(String json) throws SQLException {
         try (Connection connection = dataSource.getConnection();
              var update = connection.prepareStatement("UPDATE fix_sessions_settings SET settings = ?")) {
             update.setString(1, json);
@@ -262,9 +228,9 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
         JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(STORE)
-                        .dataSource(dataSource)
+                        .dataSource(DATA_SOURCE)
                         .engineIdOverride(engineIdOverride)
-                        .build());
+                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource)));
         store.bind(engineId);
         return store;
     }
@@ -387,6 +353,22 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
     }
 
     @Test
+    void aRowWhoseCompIdWasEditedIsKeptWhenAReloadReplacesItsSession() throws SQLException {
+        JdbcFixSessionsSettingsStore store = startedStore();
+        FixSessionSettings old = session("alpha");
+        store.add(old);
+        setRow(rowJson().replace("TARGET-alpha", "TARGET-new"));
+        FixSessionSettings edited = store.load().iterator().next();
+
+        store.forget(old);
+        store.add(edited);
+
+        assertThat(startedStore().getSettings()).containsExactly(edited);
+        store.update(edited.toBuilder().logInOrOutResponseTimeout(Duration.ofSeconds(5)).build());
+        assertThat(rowJson()).contains("TARGET-new", "PT5S");
+    }
+
+    @Test
     void enginesSharingTheTableSeeOnlyTheirOwnSessions() {
         FixSessionSettings forA = session("alpha");
         FixSessionSettings forB = session("alpha", Duration.ofSeconds(10));
@@ -427,6 +409,15 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
     }
 
     @Test
+    void aSecretIsNotShownWhenTheJsonIsWrong() throws SQLException {
+        insertRow("desk.alpha", "{\"schemaVersion\": 1, \"password\": secret}");
+
+        assertThatThrownBy(this::startedStore)
+                .hasMessageContaining("row engine-a/test/desk.alpha is not valid JSON, at line ")
+                .satisfies(failure -> assertThat(Throwables.getStackTrace(failure)).doesNotContain("secret"));
+    }
+
+    @Test
     void rowKeyedForAnotherSessionIsRefused() throws SQLException {
         JdbcFixSessionsSettingsStore writer = startedStore();
         writer.add(session("alpha"));
@@ -448,9 +439,9 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest {
     void tablePrefixThatIsNotAnIdentifierIsRefused() {
         assertThatThrownBy(() -> new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
-                        .dataSource(dataSource)
+                        .dataSource(DATA_SOURCE)
                         .tablePrefix("x; drop table y")
-                        .build()))
+                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

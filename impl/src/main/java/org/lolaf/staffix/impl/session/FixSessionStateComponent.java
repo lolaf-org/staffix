@@ -110,6 +110,10 @@ public class FixSessionStateComponent implements FixSessionLayerComponent {
         return isLoggedIn() && !logoutSent.get();
     }
 
+    public boolean isAwaitingLogonAnswer() {
+        return isState(FixSessionState.CONNECTED) && logonSent.get();
+    }
+
     public boolean isLoggedOutConnectionOpen() {
         return loggedOutConnectionOpen.get();
     }

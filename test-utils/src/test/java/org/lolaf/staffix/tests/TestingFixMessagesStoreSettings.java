@@ -17,13 +17,12 @@ package org.lolaf.staffix.tests;
 
 import lombok.Builder;
 import lombok.Getter;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.Probe;
-import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
-import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
 
 @Getter
 @Builder(toBuilder = true)
@@ -34,8 +33,7 @@ public class TestingFixMessagesStoreSettings implements FixMessagesStoreSettings
 
     private FixMessagesStore.FixSessionMessagesStore testingFixSessionMessagesStore;
 
-    @Builder.Default
-    private BiPredicate<MessageType, ByteBuffer> messageFilter = (messageType, direction) -> false;
+    private ObjectRef<StoredMessageFilter> messageFilter;
 
     /**
      * Added to each session the store is asked for, when set.

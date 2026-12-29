@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.replicos.FollowerLaneStatus;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.alerting.Probe;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -69,7 +70,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     void thereIsAtLeastOneReplicationLane() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().replicationLanes(0).build();
 
-        assertThatThrownBy(() -> new ReplicationFixEngineHa(settings)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> new ReplicationFixEngineHa(settings, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("replicationLanes");
     }
 
@@ -823,7 +824,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         ReplicationFixEngineHa unknown = new ReplicationFixEngineHa(ReplicationHaSettings.builder()
                 .nodeId("a").peer("a", addressA).alertsPublisherInstanceId("elsewhere")
                 .leaderElection(FakeLeaderElection.Settings.builder().election(new FakeLeaderElection()).build())
-                .build());
+                .build(), ObjectRegistry.empty());
         unknown.bind(new RecordingEngine());
 
         assertThatThrownBy(unknown::start).hasMessageContaining("No alerts publisher elsewhere");
@@ -834,7 +835,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         ReplicationFixEngineHa unknown = new ReplicationFixEngineHa(ReplicationHaSettings.builder()
                 .nodeId("a").peer("a", addressA).monitoringInstanceId("elsewhere")
                 .leaderElection(FakeLeaderElection.Settings.builder().election(new FakeLeaderElection()).build())
-                .build());
+                .build(), ObjectRegistry.empty());
         unknown.bind(new RecordingEngine());
 
         assertThatThrownBy(unknown::start).hasMessageContaining("No monitoring manager elsewhere");
@@ -872,7 +873,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         ReplicationFixEngineHa ha = new ReplicationFixEngineHa(ReplicationHaSettings.builder()
                 .nodeId("c").peer("a", addressA)
                 .leaderElection(FakeLeaderElection.Settings.builder().election(new FakeLeaderElection()).build())
-                .build());
+                .build(), ObjectRegistry.empty());
 
         assertThatThrownBy(() -> ha.bind(new RecordingEngine()))
                 .isInstanceOf(IllegalStateException.class)
@@ -883,7 +884,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
         ReplicationFixEngineHa ha = new ReplicationFixEngineHa(ReplicationHaSettings.builder()
                 .nodeId("a").peer("a", addressA).replicatedSettingsStore(settingsStore)
                 .leaderElection(FakeLeaderElection.Settings.builder().election(new FakeLeaderElection()).build())
-                .build());
+                .build(), ObjectRegistry.empty());
         ha.bind(engine);
         return ha;
     }
@@ -918,7 +919,7 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     @Test
     void anEngineWithoutLeaderElectionIsRefused() {
         ReplicationFixEngineHa withoutElection = new ReplicationFixEngineHa(ReplicationHaSettings.builder()
-                .nodeId("a").peer("a", addressA).build());
+                .nodeId("a").peer("a", addressA).build(), ObjectRegistry.empty());
         withoutElection.bind(new RecordingEngine());
 
         assertThatThrownBy(withoutElection::start).hasMessageContaining("needs a leaderElection");

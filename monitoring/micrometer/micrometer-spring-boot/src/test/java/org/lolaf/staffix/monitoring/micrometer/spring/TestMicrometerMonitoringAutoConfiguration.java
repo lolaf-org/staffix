@@ -15,9 +15,13 @@
  */
 package org.lolaf.staffix.monitoring.micrometer.spring;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
+import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -26,11 +30,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestMicrometerMonitoringAutoConfiguration {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(MicrometerMonitoringAutoConfiguration.class));
+            .withConfiguration(AutoConfigurations.of(MicrometerMonitoringAutoConfiguration.class))
+            .withBean("meters", MeterRegistry.class, SimpleMeterRegistry::new);
 
     @Test
     void bindsTheRttAndClockOffsetMeters() {
@@ -83,10 +89,32 @@ class TestMicrometerMonitoringAutoConfiguration {
                     MicrometerMonitoringManagerSettings settings = contribute(context.getBean(MicrometerMonitoringContributor.class));
 
                     assertThat(settings.getBuiltInTimerSettings().entrySet()).singleElement().satisfies(entry -> {
-                        assertThat(entry.getKey().code()).isEqualTo("D");
+                        assertThat(entry.getKey()).isEqualTo("D");
                         assertThat(entry.getValue().getMaxExpectedValue()).isEqualTo(Duration.ofSeconds(1));
                     });
                 });
+    }
+
+    @Test
+    void namesTheOnlyMeterRegistryUnlessToldWhichOne() {
+        runner.withPropertyValues("staffix.monitoring.instances.METRICS.read-latency-enabled=true")
+                .run(context -> assertThat(contribute(context.getBean(MicrometerMonitoringContributor.class)).getMeterRegistry())
+                        .isEqualTo(ObjectRef.of("meters", MeterRegistry.class)));
+        runner.withPropertyValues("staffix.monitoring.instances.METRICS.read-latency-enabled=true", "staffix.monitoring.meter-registry-bean=other")
+                .run(context -> assertThat(contribute(context.getBean(MicrometerMonitoringContributor.class)).getMeterRegistry())
+                        .isEqualTo(ObjectRef.of("other", MeterRegistry.class)));
+    }
+
+    @Test
+    void refusesToGuessBetweenSeveralMeterRegistriesOrToGoWithoutOne() {
+        String enabled = "staffix.monitoring.instances.METRICS.read-latency-enabled=true";
+        runner.withPropertyValues(enabled).withBean("others", MeterRegistry.class, SimpleMeterRegistry::new)
+                .run(context -> assertThatThrownBy(() -> contribute(context.getBean(MicrometerMonitoringContributor.class)))
+                        .isInstanceOf(NoUniqueBeanDefinitionException.class));
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(MicrometerMonitoringAutoConfiguration.class))
+                .withPropertyValues(enabled)
+                .run(context -> assertThatThrownBy(() -> contribute(context.getBean(MicrometerMonitoringContributor.class)))
+                        .hasMessageContaining("no MeterRegistry bean was found"));
     }
 
     private static MicrometerMonitoringManagerSettings contribute(MicrometerMonitoringContributor contributor) {

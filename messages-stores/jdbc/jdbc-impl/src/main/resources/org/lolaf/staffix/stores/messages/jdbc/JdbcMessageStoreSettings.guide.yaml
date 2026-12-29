@@ -11,6 +11,8 @@ production:
     tablePrefix must match the store's. Its parameters: mvn help:describe
     -Dplugin=org.lolaf.staffix:staffix-jdbc-ddl-generator-maven-plugin -Ddetail.
   - >-
+    Register the DataSource on the engine with registerObject, and name it with dataSource.
+  - >-
     Use a pool with a short connection timeout (HikariCP, about 1 s), the URL, user and password from environment
     variables, and the database driver at runtime scope.
   - >-

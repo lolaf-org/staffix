@@ -20,6 +20,7 @@ import org.lolaf.primos.*;
 import org.lolaf.primos.store.FileStateStore;
 import org.lolaf.primos.transport.UdpTransport;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.LeaderElection;
 
 import java.time.Duration;
@@ -264,7 +265,7 @@ public final class PrimosLeaderElection implements LeaderElection {
          *                                  state directory and bind address
          */
         @Override
-        public LeaderElection newInstance(PrimosLeaderElectionSettings settings) {
+        public LeaderElection newInstance(PrimosLeaderElectionSettings settings, ObjectRegistry objects) {
             if ((settings.getNode() == null) == (settings.getCluster() == null)) {
                 throw new IllegalArgumentException("A primos leader election takes exactly one of a node, which the "
                         + "application runs, or a cluster, for a node staffix runs");

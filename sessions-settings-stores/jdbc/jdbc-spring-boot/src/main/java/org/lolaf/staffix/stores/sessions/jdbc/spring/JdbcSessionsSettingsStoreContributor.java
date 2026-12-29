@@ -15,7 +15,9 @@
  */
 package org.lolaf.staffix.stores.sessions.jdbc.spring;
 
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
+import org.lolaf.staffix.spring.boot.spi.Contributions;
 import org.lolaf.staffix.spring.boot.spi.FixSessionsSettingsStoreSettingsContributor;
 import org.lolaf.staffix.spring.boot.spi.SpringConfigValueResolvers;
 import org.lolaf.staffix.stores.sessions.jdbc.JdbcSessionsSettingsStoreSettings;
@@ -45,12 +47,8 @@ public class JdbcSessionsSettingsStoreContributor implements FixSessionsSettings
 
     @Override
     public void contribute(Map<String, FixSessionsSettingsStoreSettings> registry) {
-        props.getInstances().forEach((mapKey, ip) -> {
-            if (registry.putIfAbsent(mapKey, build(mapKey, ip)) != null) {
-                throw new IllegalStateException(PREFIX + mapKey
-                        + " collides with another sessions-settings-store contributor for the same key");
-            }
-        });
+        props.getInstances().forEach((mapKey, ip) ->
+                Contributions.add(registry, mapKey, build(mapKey, ip), PREFIX + mapKey));
     }
 
     private JdbcSessionsSettingsStoreSettings build(String mapKey, JdbcStoreInstanceProps ip) {
@@ -59,7 +57,7 @@ public class JdbcSessionsSettingsStoreContributor implements FixSessionsSettings
         }
         JdbcSessionsSettingsStoreSettings.JdbcSessionsSettingsStoreSettingsBuilder builder = JdbcSessionsSettingsStoreSettings.builder()
                 .instanceId(mapKey)
-                .dataSource(ctx.getBean(ip.getDataSourceBean(), DataSource.class))
+                .dataSource(ObjectRef.of(ip.getDataSourceBean(), DataSource.class))
                 .configValueResolvers(SpringConfigValueResolvers.of(ctx, environment, ip.getConfigValueResolverBeans()));
         if (ip.getTablePrefix() != null) {
             builder.tablePrefix(ip.getTablePrefix());

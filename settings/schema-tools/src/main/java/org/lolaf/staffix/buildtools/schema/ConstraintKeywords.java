@@ -1,0 +1,140 @@
+/*
+ * Copyright © 2024-2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.staffix.buildtools.schema;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.experimental.UtilityClass;
+
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Field;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
+/**
+ * Writes the constraint annotations of a setting as JSON Schema keywords, or as {@code x-staffix-} ones where JSON Schema
+ * has none: a bound on a duration, a power of two.
+ */
+@UtilityClass
+public class ConstraintKeywords {
+
+    public static final String DURATION_MINIMUM = "x-staffix-minimum";
+    public static final String DURATION_EXCLUSIVE_MINIMUM = "x-staffix-exclusiveMinimum";
+    public static final String POWER_OF_TWO = "x-staffix-powerOfTwo";
+
+    private static final String METADATA = "org.lolaf.staffix.api.metadata.";
+    private static final String EXCLUSIVE_MINIMUM = "exclusiveMinimum";
+    private static final String MINIMUM = "minimum";
+    private static final String NOT_BLANK = "\\S";
+    private static final List<String> KEYWORDS = List.of(MINIMUM, EXCLUSIVE_MINIMUM, "maximum", "minLength", "minItems",
+            "minProperties", DURATION_MINIMUM, DURATION_EXCLUSIVE_MINIMUM, POWER_OF_TWO);
+
+    /**
+     * @param property the setting's schema, which gets the keywords
+     * @param field    the setting, whose annotations may come from another class loader
+     */
+    public static void put(ObjectNode property, Field field) {
+        for (Annotation annotation : field.getAnnotations()) {
+            String name = annotation.annotationType().getName();
+            if (name.startsWith(METADATA)) {
+                put(property, field, annotation, name.substring(METADATA.length()));
+            }
+        }
+    }
+
+    private static void put(ObjectNode property, Field field, Annotation annotation, String constraint) {
+        switch (constraint) {
+            case "Positive":
+                putZeroBound(property, field, EXCLUSIVE_MINIMUM, DURATION_EXCLUSIVE_MINIMUM);
+                break;
+            case "PositiveOrZero":
+                putZeroBound(property, field, MINIMUM, DURATION_MINIMUM);
+                break;
+            case "Min":
+                property.put(MINIMUM, (Long) value(annotation, "value"));
+                break;
+            case "Max":
+                property.put("maximum", (Long) value(annotation, "value"));
+                break;
+            case "PowerOfTwo":
+                property.put(POWER_OF_TWO, true);
+                break;
+            case "NotBlank":
+                property.put("minLength", 1).put("pattern", NOT_BLANK);
+                break;
+            case "NotEmpty":
+                property.put("array".equals(property.path("type").asText()) ? "minItems" : "minProperties", 1);
+                break;
+            case "Pattern":
+                property.put("pattern", "^(?:" + value(annotation, "regexp") + ")$");
+                break;
+            default:
+        }
+    }
+
+    private static void putZeroBound(ObjectNode property, Field field, String keyword, String durationKeyword) {
+        if (field.getType() == Duration.class) {
+            property.put(durationKeyword, Duration.ZERO.toString());
+        } else {
+            property.put(keyword, 0);
+        }
+    }
+
+    /**
+     * Copies the constraints of the setting a property fills, which has its name, so they are declared once. A name the
+     * component gives to settings with different constraints copies none.
+     */
+    public static void copyFromSetting(ObjectNode property, String settingName, JsonNode componentSchema) {
+        List<ObjectNode> settings = new ArrayList<>();
+        Stream.concat(Stream.of(componentSchema), stream(componentSchema.path("$defs")))
+                .map(object -> object.path("properties").path(settingName))
+                .filter(JsonNode::isObject)
+                .filter(setting -> setting.path("type").equals(property.path("type"))
+                        && setting.path("format").equals(property.path("format")))
+                .map(setting -> constraints((ObjectNode) setting))
+                .distinct()
+                .forEach(settings::add);
+        if (settings.size() == 1) {
+            property.setAll(settings.get(0));
+        }
+    }
+
+    private static ObjectNode constraints(ObjectNode setting) {
+        ObjectNode constraints = JsonNodeFactory.instance.objectNode();
+        KEYWORDS.stream().filter(setting::has).forEach(keyword -> constraints.set(keyword, setting.get(keyword)));
+        if (!setting.has("format") && setting.has("pattern")) {
+            constraints.set("pattern", setting.get("pattern"));
+        }
+        return constraints;
+    }
+
+    private static Stream<JsonNode> stream(JsonNode object) {
+        List<JsonNode> values = new ArrayList<>();
+        object.forEach(values::add);
+        return values.stream();
+    }
+
+    private static Object value(Annotation annotation, String attribute) {
+        try {
+            return annotation.annotationType().getMethod(attribute).invoke(annotation);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to read " + attribute + " of " + annotation, e);
+        }
+    }
+}

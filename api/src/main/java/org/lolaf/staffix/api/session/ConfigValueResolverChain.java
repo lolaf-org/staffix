@@ -16,6 +16,7 @@
 package org.lolaf.staffix.api.session;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * Replaces every {@code ${...}} in a configured value, asking each {@link ConfigValueResolver} in turn and
@@ -33,6 +34,7 @@ public final class ConfigValueResolverChain {
 
     private static final String OPEN = "${";
     private static final char CLOSE = '}';
+    private static final Pattern LONE_WITHOUT_DEFAULT = Pattern.compile("\\$\\{(?:(?:env|sysprop):)?[^:}]+}");
 
     private final List<ConfigValueResolver> resolvers;
     private final Set<String> sourceNames;
@@ -73,6 +75,23 @@ public final class ConfigValueResolverChain {
         return value != null && value.contains(OPEN);
     }
 
+    /**
+     * Tells whether an expression can be shown for a secret: a default, or the text around a placeholder, may be the secret.
+     */
+    public static boolean isLoneAndWithoutDefault(String expression) {
+        return LONE_WITHOUT_DEFAULT.matcher(expression).matches();
+    }
+
+    /**
+     * Names an expression in a message that reaches logs or admin clients.
+     *
+     * @param expression a value holding a placeholder
+     * @return the expression, or only "a placeholder" when its text may tell a secret
+     */
+    public static String describe(String expression) {
+        return isLoneAndWithoutDefault(expression) ? expression : "a placeholder";
+    }
+
     private static boolean answers(ConfigValueResolver resolver, ConfigValuePlaceholder placeholder) {
         Optional<String> name = resolver.sourceName();
         // A named resolver keeps to its own placeholders; an unnamed one is offered everything.
@@ -107,7 +126,7 @@ public final class ConfigValueResolverChain {
             }
             int close = value.indexOf(CLOSE, open);
             if (close < 0) {
-                throw new IllegalStateException("Unterminated placeholder in " + where + ": " + value);
+                throw new IllegalStateException("Unterminated placeholder in " + where);
             }
             resolved.append(value, cursor, open)
                     .append(valueOf(value.substring(open + OPEN.length(), close), where));

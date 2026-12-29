@@ -22,7 +22,9 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.HttpSender;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.http.jetty.JettyHttpSender;
@@ -35,7 +37,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 
 /**
  * What one span export costs on the tracing path, published through this library's HTTP clients against
@@ -98,30 +99,30 @@ public class OtlpTracingExportBenchmark {
      * Named by {@link StaffixHttpSenderProvider#FACTORY_PROPERTY}, so each must be public with a public
      * no-argument constructor.
      */
-    public static final class JdkFactory implements Function<HttpSenderSettings, HttpSender> {
+    public static final class JdkFactory implements HttpSenderFactory {
         @Override
-        public HttpSender apply(HttpSenderSettings settings) {
-            return new JdkHttpSender(settings);
+        public HttpSender newSender(HttpSenderSettings settings, ObjectRegistry objects) {
+            return new JdkHttpSender(settings, objects);
         }
     }
 
     /**
      * @see JdkFactory
      */
-    public static final class OkHttpFactory implements Function<HttpSenderSettings, HttpSender> {
+    public static final class OkHttpFactory implements HttpSenderFactory {
         @Override
-        public HttpSender apply(HttpSenderSettings settings) {
-            return new org.lolaf.staffix.http.okhttp.OkHttpSender(settings);
+        public HttpSender newSender(HttpSenderSettings settings, ObjectRegistry objects) {
+            return new org.lolaf.staffix.http.okhttp.OkHttpSender(settings, objects);
         }
     }
 
     /**
      * @see JdkFactory
      */
-    public static final class JettyFactory implements Function<HttpSenderSettings, HttpSender> {
+    public static final class JettyFactory implements HttpSenderFactory {
         @Override
-        public HttpSender apply(HttpSenderSettings settings) {
-            return new JettyHttpSender(settings);
+        public HttpSender newSender(HttpSenderSettings settings, ObjectRegistry objects) {
+            return new JettyHttpSender(settings, objects);
         }
     }
 

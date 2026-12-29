@@ -36,6 +36,10 @@ public interface Factory<T, S> {
 
     /**
      * Builds a new instance from the settings.
+     *
+     * @param settings what to build
+     * @param objects  gives the objects the settings name with an {@link ObjectRef}
+     * @return the new instance
      */
-    T newInstance(S settings);
+    T newInstance(S settings, ObjectRegistry objects);
 }

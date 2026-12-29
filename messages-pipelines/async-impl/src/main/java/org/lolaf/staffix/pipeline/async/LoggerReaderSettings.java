@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.metadata.PositiveOrZero;
 
 import java.time.Duration;
 
@@ -37,5 +38,6 @@ public class LoggerReaderSettings extends AsyncReaderSettings {
      */
     @Builder.Default
     @Nullable
+    @PositiveOrZero
     private Duration flushPendingMessagesOnStartupDelay = Duration.ofSeconds(60);
 }

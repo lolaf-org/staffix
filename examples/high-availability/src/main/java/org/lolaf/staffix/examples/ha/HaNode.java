@@ -44,6 +44,7 @@ import org.lolaf.staffix.fix44.fields.Subject;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.ha.primos.PrimosLeaderElectionSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 
@@ -71,8 +72,10 @@ public final class HaNode {
 
         FixEngine engine = FixEngineBuilder.builder()
                 .instanceId("node-" + nodeId)
-                .fixMessagesStore(FileMessageStoreSettings.builder()
-                        .storageDirectoryPath(directory.resolve("store").toString())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(FileMessageStoreSettings.builder()
+                                .storageDirectoryPath(directory.resolve("store").toString())
+                                .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                         .instanceId("app")

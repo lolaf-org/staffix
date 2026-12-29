@@ -18,6 +18,7 @@ package org.lolaf.staffix.spring.boot.actuator;
 import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 /**
@@ -35,7 +36,7 @@ public class ActuatorMonitoringManagerSettings implements FixSessionsPluginSetti
     private final String instanceId = "actuator-monitoring";
 
     /**
-     * The Micrometer registry the Actuator integration publishes through.
+     * Where the sessions' statistics are kept for the Actuator endpoint, health and info. Required.
      */
-    private final ActuatorSessionsRegistry registry;
+    private final ObjectRef<ActuatorSessionsRegistry> registry;
 }

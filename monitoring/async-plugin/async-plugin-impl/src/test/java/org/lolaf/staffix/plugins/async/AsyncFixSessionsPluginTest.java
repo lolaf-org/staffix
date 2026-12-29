@@ -19,7 +19,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -34,13 +37,17 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -49,6 +56,8 @@ class AsyncFixSessionsPluginTest {
     private static final FixSessionId SESSION = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "TARGET");
     private static final FixSessionId UNMEASURED_SESSION = FixSessionId.of("test", FixRegularVersion.VERSION_44, "SENDER", "OTHER");
     private static final int BUFFERED_LOGONS = 50;
+    private static final IdleStrategyFactory SPIN = BusySpinIdleStrategy::getInstance;
+    private static final ObjectRegistry OBJECTS = ObjectRegistry.of(Map.of("spin", SPIN));
 
     private final RecordingSessionsPlugin delegate;
     private final AsyncFixSessionsPluginSettings settings;
@@ -58,10 +67,10 @@ class AsyncFixSessionsPluginTest {
         this.delegate = new RecordingSessionsPlugin();
         this.settings = AsyncFixSessionsPluginSettings.builder()
                 .delegateSettings(new RecordingSessionsPluginSettings(delegate))
-                .consumerIdleStrategySupplier(BusySpinIdleStrategy::getInstance)
-                .producerIdleStrategySupplier(BusySpinIdleStrategy::getInstance)
+                .consumerIdleStrategy(ObjectRef.of("spin", IdleStrategyFactory.class))
+                .producerIdleStrategy(ObjectRef.of("spin", IdleStrategyFactory.class))
                 .build();
-        this.async = new AsyncFixSessionsPlugin<>(settings);
+        this.async = new AsyncFixSessionsPlugin<>(settings, OBJECTS);
     }
 
     @SuppressWarnings("unchecked")
@@ -81,10 +90,10 @@ class AsyncFixSessionsPluginTest {
         FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
         when(monitoring.unwrap(FixSessionsMonitoringManager.class)).thenCallRealMethod();
         FixSessionsPluginSettings<?> delegateSettings = mock(FixSessionsPluginSettings.class);
-        when(delegateSettings.instance()).thenAnswer(invocation -> monitoring);
+        when(delegateSettings.instance(any())).thenAnswer(invocation -> monitoring);
 
         AsyncFixSessionsPlugin<?> asyncFixSessionsPlugin = new AsyncFixSessionsPlugin<>(AsyncFixSessionsPluginSettings.builder()
-                .delegateSettings(delegateSettings).build());
+                .delegateSettings(delegateSettings).build(), ObjectRegistry.empty());
 
         assertThat(asyncFixSessionsPlugin.unwrap(FixSessionsMonitoringManager.class)).containsSame(monitoring);
         assertThat(asyncFixSessionsPlugin.unwrap(AsyncFixSessionsPlugin.class)).containsSame(asyncFixSessionsPlugin);
@@ -95,12 +104,12 @@ class AsyncFixSessionsPluginTest {
     void refusesSettingsWithoutAPluginToWrap() {
         AsyncFixSessionsPluginSettings noDelegate = AsyncFixSessionsPluginSettings.builder().build();
 
-        assertThatThrownBy(() -> new AsyncFixSessionsPlugin<>(noDelegate)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AsyncFixSessionsPlugin<>(noDelegate, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void theEngineFindsTheWrapperFromItsSettings() {
-        assertThat(settings.instance()).isInstanceOf(AsyncFixSessionsPlugin.class);
+        assertThat(settings.instance(OBJECTS)).isInstanceOf(AsyncFixSessionsPlugin.class);
     }
 
     @Test
@@ -156,6 +165,44 @@ class AsyncFixSessionsPluginTest {
                 .first().isEqualTo("started");
     }
 
+    @Test
+    void theWrappedPluginLearnsThatASessionIsDestroyedBeforeItsNextOneIsCreated() {
+        delegate.slowCallbacks = true;
+        async.start();
+        FixSessionPlugin<PluginContext, Object> sessionPlugin = sessionCreated(SESSION).orElseThrow();
+        for (int i = 0; i < BUFFERED_LOGONS; i++) {
+            sessionPlugin.onLogon();
+        }
+
+        sessionPlugin.onSessionDestroyed("acceptor", SESSION);
+
+        assertThat(delegate.events).endsWith("onSessionDestroyed");
+    }
+
+    @Test
+    void aStuckWrappedPluginDoesNotHoldASessionsDestructionForEver() {
+        CountDownLatch stuck = new CountDownLatch(1);
+        delegate.beforeLogon = () -> awaitUninterruptibly(stuck);
+        async.start();
+        FixSessionPlugin<PluginContext, Object> sessionPlugin = sessionCreated(SESSION).orElseThrow();
+        sessionPlugin.onLogon();
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> sessionPlugin.onSessionDestroyed("acceptor", SESSION));
+            assertThat(delegate.events).doesNotContain("onSessionDestroyed");
+        } finally {
+            stuck.countDown();
+        }
+        await().atMost(Duration.ofSeconds(5)).until(() -> delegate.events.contains("onSessionDestroyed"));
+    }
+
+    private static void awaitUninterruptibly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private Optional<FixSessionPlugin<PluginContext, Object>> sessionCreated(FixSessionId sessionId) {
         FixSession session = mock(FixSession.class);
         when(session.getFixSessionId()).thenReturn(sessionId);
@@ -178,7 +225,7 @@ class AsyncFixSessionsPluginTest {
         }
 
         @Override
-        public RecordingSessionsPlugin instance() {
+        public RecordingSessionsPlugin instance(ObjectRegistry objects) {
             return plugin;
         }
     }
@@ -189,11 +236,13 @@ class AsyncFixSessionsPluginTest {
         private final ConcurrentLinkedQueue<String> events;
         private final ConcurrentLinkedQueue<Thread> callbackThreads;
         private volatile boolean slowCallbacks;
+        private volatile Runnable beforeLogon;
 
         RecordingSessionsPlugin() {
             this.events = new ConcurrentLinkedQueue<>();
             this.callbackThreads = new ConcurrentLinkedQueue<>();
             this.slowCallbacks = false;
+            this.beforeLogon = () -> { };
         }
 
         @Override
@@ -244,6 +293,7 @@ class AsyncFixSessionsPluginTest {
 
         @Override
         public void onLogon() {
+            plugin.beforeLogon.run();
             if (plugin.slowCallbacks) {
                 LockSupport.parkNanos(Duration.ofMillis(1).toNanos());
             }

@@ -16,15 +16,17 @@
 package org.lolaf.staffix.benchmarks.stores;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.nio.ByteBuffer;
-import java.util.function.BiPredicate;
 
 /**
  * Drops every write, so that only what is in front of it is measured.
@@ -59,12 +61,12 @@ class NoOpMessagesStore extends Startable.SimpleStartable<FixMessagesStore> impl
         static final Settings INSTANCE = new Settings();
 
         @Override
-        public BiPredicate<MessageType, ByteBuffer> getMessageFilter() {
-            return (messageType, message) -> false;
+        public ObjectRef<StoredMessageFilter> getMessageFilter() {
+            return null;
         }
 
         @Override
-        public FixMessagesStore instance() {
+        public FixMessagesStore instance(ObjectRegistry objects) {
             return new NoOpMessagesStore();
         }
 

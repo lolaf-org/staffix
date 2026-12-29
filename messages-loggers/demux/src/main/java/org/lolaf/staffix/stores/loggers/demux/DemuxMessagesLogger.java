@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.loggers.demux;
 
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -25,6 +26,8 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.UTCTime;
+import org.lolaf.staffix.stores.loggers.core.AbstractLogger;
+import org.lolaf.staffix.stores.loggers.core.SessionLoggerWrapper;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -37,17 +40,19 @@ import java.util.stream.Collectors;
  */
 public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLogger> implements FixMessagesLogger {
 
+    private final DemuxMessagesLoggerSettings settings;
+    private final SessionLoggerWrapper wrapper;
     private final List<FixMessagesLogger> loggers;
-    private final String instanceId;
 
-    protected DemuxMessagesLogger(DemuxMessagesLoggerSettings settings) {
-        this.instanceId = settings.getInstanceId();
-        this.loggers = settings.getDemuxedLoggers();
+    protected DemuxMessagesLogger(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {
+        this.settings = settings;
+        this.wrapper = new SessionLoggerWrapper(settings, objects);
+        this.loggers = settings.getDemuxedLoggers().stream().map(logger -> logger.instance(objects)).collect(Collectors.toList());
     }
 
     @Override
     public String getInstanceId() {
-        return instanceId;
+        return settings.getInstanceId();
     }
 
     @Override
@@ -63,49 +68,60 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
     @Override
     public Logger getLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry,
                             Probes probes) {
-        List<Logger> wrappedLoggers = loggers.stream().map(l -> l.getLogger(fixEngineId, fixInstanceId, fixSessionId, messageTypeRegistry, probes)).collect(Collectors.toList());
-        if (wrappedLoggers.stream().allMatch(BatchingLogger.class::isInstance)) {
-            return new BatchingLoggerImpl(wrappedLoggers);
-        }
-        return new LoggerImpl(wrappedLoggers);
+        List<Logger> sessionLoggers = loggers.stream()
+                .map(l -> l.getLogger(fixEngineId, fixInstanceId, fixSessionId, messageTypeRegistry, probes))
+                .collect(Collectors.toList());
+        Logger demuxLogger = sessionLoggers.stream().allMatch(BatchingLogger.class::isInstance)
+                ? new BatchingLoggerImpl(settings, fixSessionId, sessionLoggers)
+                : new LoggerImpl(settings, fixSessionId, sessionLoggers);
+        return wrapper.wrap(fixSessionId, demuxLogger, (sid, stopped) -> { });
     }
 
     private static class BatchingLoggerImpl extends LoggerImpl implements BatchingLogger {
 
         private final BatchingLogger[] batchingLoggers;
+        private int[] messagePositions;
 
-        public BatchingLoggerImpl(List<Logger> wrappedLoggers) {
-            super(wrappedLoggers);
-            this.batchingLoggers = wrappedLoggers.stream().filter(BatchingLogger.class::isInstance)
-                    .map(l -> (BatchingLogger) l).toArray(BatchingLogger[]::new);
+        BatchingLoggerImpl(DemuxMessagesLoggerSettings settings, FixSessionId fixSessionId, List<Logger> sessionLoggers) {
+            super(settings, fixSessionId, sessionLoggers);
+            this.batchingLoggers = sessionLoggers.toArray(BatchingLogger[]::new);
+            this.messagePositions = new int[0];
         }
-
 
         @Override
         public void logEvents(LogEvent[] logEvents, int eventsCount) throws LoggingException {
+            if (messagePositions.length < eventsCount) {
+                messagePositions = new int[logEvents.length];
+            }
+            for (int i = 0; i < eventsCount; i++) {
+                messagePositions[i] = logEvents[i].getMessage().position();
+            }
             for (BatchingLogger l : batchingLoggers) {
+                for (int i = 0; i < eventsCount; i++) {
+                    logEvents[i].getMessage().position(messagePositions[i]);
+                }
                 l.logEvents(logEvents, eventsCount);
             }
         }
     }
 
-    private static class LoggerImpl extends SimpleStartable<Logger> implements Logger {
+    /**
+     * Gives each logger the message from its start, as the one before may have read it to its end.
+     */
+    private static class LoggerImpl extends AbstractLogger {
         private final Logger[] loggers;
         private final Logger[] incomingLoggers;
         private final Logger[] outgoingLoggers;
         private final Logger[] eventsLoggers;
-        private final boolean loggingOutgoing;
-        private final boolean loggingIncoming;
-        private final boolean loggingEvents;
 
-        public LoggerImpl(List<Logger> wrappedLoggers) {
-            this.loggers = wrappedLoggers.toArray(Logger[]::new);
-            incomingLoggers = wrappedLoggers.stream().filter(Logger::isLoggingIncoming).toArray(Logger[]::new);
-            loggingIncoming = incomingLoggers.length > 0;
-            outgoingLoggers = wrappedLoggers.stream().filter(Logger::isLoggingOutgoing).toArray(Logger[]::new);
-            loggingOutgoing = outgoingLoggers.length > 0;
-            eventsLoggers = wrappedLoggers.stream().filter(Logger::isLoggingEvents).toArray(Logger[]::new);
-            loggingEvents = eventsLoggers.length > 0;
+        LoggerImpl(DemuxMessagesLoggerSettings settings, FixSessionId fixSessionId, List<Logger> sessionLoggers) {
+            super(settings.isLogIncoming() && sessionLoggers.stream().anyMatch(Logger::isLoggingIncoming),
+                    settings.isLogOutgoing() && sessionLoggers.stream().anyMatch(Logger::isLoggingOutgoing),
+                    settings.isLogEvents() && sessionLoggers.stream().anyMatch(Logger::isLoggingEvents), fixSessionId);
+            this.loggers = sessionLoggers.toArray(Logger[]::new);
+            this.incomingLoggers = sessionLoggers.stream().filter(Logger::isLoggingIncoming).toArray(Logger[]::new);
+            this.outgoingLoggers = sessionLoggers.stream().filter(Logger::isLoggingOutgoing).toArray(Logger[]::new);
+            this.eventsLoggers = sessionLoggers.stream().filter(Logger::isLoggingEvents).toArray(Logger[]::new);
         }
 
         @Override
@@ -134,9 +150,10 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         @Override
         public void logIncoming(UTCTime logTime, MessageType messageType, ByteBuffer message) throws LoggingException {
             LoggingException ex = null;
+            int position = message.position();
             for (Logger l : incomingLoggers) {
                 try {
-                    l.logIncoming(logTime, messageType, message);
+                    l.logIncoming(logTime, messageType, message.position(position));
                 } catch (LoggingException e) {
                     ex = e;
                 }
@@ -149,9 +166,10 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         @Override
         public void logOutgoing(UTCTime logTime, MessageType messageType, ByteBuffer message) throws LoggingException {
             LoggingException ex = null;
+            int position = message.position();
             for (Logger l : outgoingLoggers) {
                 try {
-                    l.logOutgoing(logTime, messageType, message);
+                    l.logOutgoing(logTime, messageType, message.position(position));
                 } catch (LoggingException e) {
                     ex = e;
                 }
@@ -192,22 +210,6 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         }
 
         @Override
-        public boolean isLoggingOutgoing() {
-            return loggingOutgoing;
-        }
-
-        @Override
-        public boolean isLoggingIncoming() {
-            return loggingIncoming;
-        }
-
-        @Override
-        public boolean isLoggingEvents() {
-            return loggingEvents;
-        }
-
-
-        @Override
         protected void startMe() throws StartStopException {
             for (Logger l : loggers) {
                 l.start();
@@ -225,8 +227,8 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
     public static class DemuxMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<DemuxMessagesLoggerSettings> {
 
         @Override
-        public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings) {
-            return new DemuxMessagesLogger(settings);
+        public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {
+            return new DemuxMessagesLogger(settings, objects);
         }
 
         @Override

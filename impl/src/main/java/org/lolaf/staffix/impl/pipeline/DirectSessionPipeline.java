@@ -104,8 +104,11 @@ final class DirectSessionPipeline implements SessionPipeline {
 
     @Override
     public SessionPipeline stop(Deadline stopDeadline) {
-        logger.stop(stopDeadline);
-        store.stop(stopDeadline);
+        try {
+            logger.stop(stopDeadline);
+        } finally {
+            store.stop(stopDeadline);
+        }
         return this;
     }
 

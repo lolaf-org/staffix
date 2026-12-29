@@ -21,16 +21,20 @@ import io.micrometer.core.instrument.search.Search;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.monitoring.FixMonitoringAttributes;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.benchmarks.otlp.StubServerProcess;
+import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
-import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
 /**
@@ -46,10 +50,14 @@ public final class RunningMonitoring implements AutoCloseable {
      */
     public static final String INSTANCE_ID = "metrics";
 
+    static final ObjectRef<MeterRegistry> METERS = ObjectRef.of("meters", MeterRegistry.class);
+    static final ObjectRef<MeterRegistryConsumer> STARTED_METERS = ObjectRef.of("started-meters", MeterRegistryConsumer.class);
+
     private static final double TOLERATED_LOSS = 0.001;
     private static final long DRAIN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     private final Optional<FixSessionsPluginSettings<?>> pluginSettings;
+    private final ObjectRegistry objects;
     /**
      * Counts the recordings of a message type, given by its code.
      */
@@ -58,22 +66,25 @@ public final class RunningMonitoring implements AutoCloseable {
     private final Runnable stop;
 
     static RunningMonitoring none() {
-        return new RunningMonitoring(Optional.empty(), Optional.empty(), Optional.empty(), () -> { });
+        return new RunningMonitoring(Optional.empty(), ObjectRegistry.empty(), Optional.empty(), Optional.empty(), () -> { });
     }
 
-    static RunningMonitoring uncounted(FixSessionsPluginSettings<?> pluginSettings) {
-        return new RunningMonitoring(Optional.of(pluginSettings), Optional.empty(), Optional.empty(), () -> { });
+    static RunningMonitoring uncounted(FixSessionsPluginSettings<?> pluginSettings, MeterRegistry registry) {
+        return new RunningMonitoring(Optional.of(pluginSettings), ObjectRegistry.of(Map.of(METERS.getName(), registry)),
+                Optional.empty(), Optional.empty(), () -> { });
     }
 
-    static RunningMonitoring counted(FixSessionsPluginSettings<?> pluginSettings, Supplier<MeterRegistry> registry,
-                                     StubServerProcess collector) {
-        return new RunningMonitoring(Optional.of(pluginSettings),
+    static RunningMonitoring counted(FixSessionsPluginSettings<?> pluginSettings, StubServerProcess collector) {
+        AtomicReference<MeterRegistry> registry = new AtomicReference<>();
+        MeterRegistryConsumer startedMeters = registry::set;
+        return new RunningMonitoring(Optional.of(pluginSettings), ObjectRegistry.of(Map.of(STARTED_METERS.getName(), startedMeters)),
                 Optional.of(messageType -> recordings(registry.get(), messageType)), Optional.empty(), collector::close);
     }
 
     static RunningMonitoring consumed(FixSessionsPluginSettings<?> pluginSettings, MeterRegistry registry,
                                       MicrometrosConsumerProcess consumer, StubServerProcess collector) {
-        return new RunningMonitoring(Optional.of(pluginSettings), Optional.of(consumer::recordings), Optional.of(consumer), () -> {
+        return new RunningMonitoring(Optional.of(pluginSettings), ObjectRegistry.of(Map.of(METERS.getName(), registry)),
+                Optional.of(consumer::recordings), Optional.of(consumer), () -> {
             registry.close();
             consumer.close();
             collector.close();
@@ -85,6 +96,13 @@ public final class RunningMonitoring implements AutoCloseable {
      */
     public Optional<FixSessionsPluginSettings<?>> getPluginSettings() {
         return pluginSettings;
+    }
+
+    /**
+     * What the plugin's settings name, to give to the engine.
+     */
+    public ObjectRegistry getObjects() {
+        return objects;
     }
 
     /**

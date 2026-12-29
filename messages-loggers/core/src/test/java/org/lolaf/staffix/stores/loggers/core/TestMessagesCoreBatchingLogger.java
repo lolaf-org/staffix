@@ -17,6 +17,8 @@ package org.lolaf.staffix.stores.loggers.core;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger;
@@ -24,6 +26,7 @@ import org.lolaf.staffix.api.logging.FixMessagesLogger.BatchingLogger.LogEvent;
 import org.lolaf.staffix.api.logging.FixMessagesLogger.LogEventType;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
+import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -35,13 +38,17 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.function.BiPredicate;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TestMessagesCoreBatchingLogger {
 
@@ -53,9 +60,11 @@ class TestMessagesCoreBatchingLogger {
     private static final String HEARTBEAT_MESSAGE = "8=FIX.4.4\u00019=5\u000135=0\u000110=163\u0001";
 
     private final List<BatchingLogger> instantiated;
+    private boolean loggingOutgoing;
 
     TestMessagesCoreBatchingLogger() {
         this.instantiated = new ArrayList<>();
+        this.loggingOutgoing = true;
     }
 
     private static FixMessagesLogger.Logger sessionLogger(MessagesCoreBatchingLogger logger) {
@@ -63,7 +72,7 @@ class TestMessagesCoreBatchingLogger {
     }
 
     private static LogEvent event(MessageType messageType, String message) {
-        return new TestingLogEvent(messageType, ByteBuffer.wrap(message.getBytes(StandardCharsets.US_ASCII)));
+        return new TestingLogEvent(messageType, ByteBuffer.wrap(message.getBytes(StandardCharsets.US_ASCII)), LogEventType.INCOMING_MSG);
     }
 
     private static String text(ByteBuffer message) {
@@ -133,12 +142,54 @@ class TestMessagesCoreBatchingLogger {
         assertThat(batch).containsExactly(heartbeat, logon);
     }
 
+    @Test
+    void leavesOutOfABatchWhatTheFilterExcludes() throws FixMessagesLogger.LoggingException {
+        LogEvent logon = event(LOGON, LOGON_MESSAGE);
+        LogEvent[] batch = {event(HEARTBEAT, HEARTBEAT_MESSAGE), logon, event(HEARTBEAT, HEARTBEAT_MESSAGE)};
+        BatchingLogger sessionLogger = (BatchingLogger) sessionLogger(
+                batchingLogger(List.of(), (messageType, eventType) -> messageType.equals(HEARTBEAT)));
+
+        sessionLogger.logEvents(batch, 3);
+        sessionLogger.logEvents(new LogEvent[]{event(HEARTBEAT, HEARTBEAT_MESSAGE)}, 1);
+
+        assertThat(loggedBatch(1)).containsExactly(logon);
+    }
+
+    @Test
+    void leavesOutOfABatchTheDirectionThatIsNotLogged() throws FixMessagesLogger.LoggingException {
+        loggingOutgoing = false;
+        LogEvent received = event(HEARTBEAT, HEARTBEAT_MESSAGE);
+        LogEvent sent = new TestingLogEvent(HEARTBEAT, received.getMessage(), LogEventType.OUTGOING_MSG);
+
+        ((BatchingLogger) sessionLogger(batchingLogger(List.of()))).logEvents(new LogEvent[]{sent, received}, 2);
+
+        assertThat(loggedBatch(1)).containsExactly(received);
+    }
+
+    private List<LogEvent> loggedBatch(int expectedCount) throws FixMessagesLogger.LoggingException {
+        ArgumentCaptor<LogEvent[]> logged = ArgumentCaptor.forClass(LogEvent[].class);
+        verify(instantiated.get(0)).logEvents(logged.capture(), eq(expectedCount));
+        return Arrays.asList(logged.getValue()).subList(0, expectedCount);
+    }
+
     private MessagesCoreBatchingLogger batchingLogger(List<LogObfuscator> obfuscators) {
-        return new MessagesCoreBatchingLogger(new TestingSettings(obfuscators)) {
+        return batchingLogger(obfuscators, LoggedMessageFilter.NONE);
+    }
+
+    private MessagesCoreBatchingLogger batchingLogger(List<LogObfuscator> obfuscators, LoggedMessageFilter filter) {
+        Map<String, Object> byName = new LinkedHashMap<>();
+        obfuscators.forEach(obfuscator -> byName.put("obfuscator-" + byName.size(), obfuscator));
+        List<ObjectRef<LogObfuscator>> refs = byName.keySet().stream()
+                .map(name -> ObjectRef.of(name, LogObfuscator.class))
+                .collect(Collectors.toList());
+        byName.put("filter", filter);
+        return new MessagesCoreBatchingLogger(new TestingSettings(refs), ObjectRegistry.of(byName)) {
             @Override
             public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId,
                                                     MessageTypeRegistry messageTypeRegistry) {
                 BatchingLogger sessionLogger = mock(BatchingLogger.class);
+                when(sessionLogger.isLoggingIncoming()).thenReturn(true);
+                when(sessionLogger.isLoggingOutgoing()).thenReturn(loggingOutgoing);
                 instantiated.add(sessionLogger);
                 return sessionLogger;
             }
@@ -157,9 +208,9 @@ class TestMessagesCoreBatchingLogger {
 
     private static class TestingSettings implements FixMessagesLoggerSettings {
 
-        private final List<LogObfuscator> obfuscators;
+        private final List<ObjectRef<LogObfuscator>> obfuscators;
 
-        TestingSettings(List<LogObfuscator> obfuscators) {
+        TestingSettings(List<ObjectRef<LogObfuscator>> obfuscators) {
             this.obfuscators = obfuscators;
         }
 
@@ -169,13 +220,13 @@ class TestMessagesCoreBatchingLogger {
         }
 
         @Override
-        public List<LogObfuscator> getLogObfuscators() {
+        public List<ObjectRef<LogObfuscator>> getLogObfuscators() {
             return obfuscators;
         }
 
         @Override
-        public BiPredicate<MessageType, LogEventType> getMessageFilter() {
-            return null;
+        public ObjectRef<LoggedMessageFilter> getMessageFilter() {
+            return ObjectRef.of("filter", LoggedMessageFilter.class);
         }
     }
 
@@ -202,8 +253,10 @@ class TestMessagesCoreBatchingLogger {
 
         private final MessageType messageType;
         private final ByteBuffer message;
+        private final LogEventType logEventType;
 
-        TestingLogEvent(MessageType messageType, ByteBuffer message) {
+        TestingLogEvent(MessageType messageType, ByteBuffer message, LogEventType logEventType) {
+            this.logEventType = logEventType;
             this.messageType = messageType;
             this.message = message;
         }
@@ -225,7 +278,7 @@ class TestMessagesCoreBatchingLogger {
 
         @Override
         public LogEventType getLogEventType() {
-            return LogEventType.INCOMING_MSG;
+            return logEventType;
         }
 
         @Override

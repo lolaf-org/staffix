@@ -16,8 +16,9 @@ They are configured the same way, and the session reaches both through the same
 
 ## Message stores
 
-All are registered on the engine and selected per session by `fixMessageStoreInstanceId`. Every implementation passes
-one shared contract test suite, which [your own store](writing-components.md#testing-it) can run too.
+All are declared in [a components store](getting-started.md#the-engine) of the engine and selected per session by
+`fixMessageStoreInstanceId`. Every implementation passes one shared contract test suite, which
+[your own store](writing-components.md#testing-it) can run too.
 
 | store | settings | module |
 |---|---|---|
@@ -66,24 +67,27 @@ write to disk before the session continues, so it survives an OS crash or a powe
 process crashing but not the machine. Rather than turn it off for latency, keep it on and store through the
 [async pipeline](#taking-io-off-the-session-thread).
 
+`blocksCount` and `blockSize` can change on a store that has messages. Each session's file is rewritten when the session
+next starts, and keeps its sequence numbers and its messages, or the most recent ones if they no longer all fit.
+
 ### Over JDBC
 
 ```java
 JdbcMessageStoreSettings.builder()
         .instanceId("acceptor")
-        .dataSource(myDataSource)
+        .dataSource(ObjectRef.of("orders-db", DataSource.class))
         .maxMessagesPerSession(1_000_000)
         .build()
 ```
 
 | setting                    | default            |
 |----------------------------|--------------------|
-| `dataSource`               | *required*         |
+| `dataSource`               | *required*, [the name of a `DataSource` registered on the engine](getting-started.md#objects-of-your-application) |
 | `tablePrefix`              | `""`               |
 | `maxMessagesPerSession`    | `0` (unlimited)    |
 | `pruningCheckInterval`     | 5 minutes          |
 | `findFetchSize`            | 500                |
-| `scheduledExecutorService` | supplied if absent |
+| `scheduledExecutorService` | supplied if absent; named the same way |
 
 Create the tables with the [DDL generator plugin](../jdbc-ddl-generator-maven-plugin/README.md),
 `<schema>MESSAGES</schema>`, which writes the script for your database; its `tablePrefix` must match the store's.
@@ -102,8 +106,8 @@ trip. Store through the [async pipeline](#taking-io-off-the-session-thread) inst
 
 ### Filtering what is stored
 
-Every store takes a `messageFilter`, a `BiPredicate<MessageType, ByteBuffer>` that decides what *not* to keep. The
-default keeps everything. Dropping high-volume message types you will never resend is the cheapest way to make
+Every store takes a `messageFilter`, [the name](getting-started.md#objects-of-your-application) of a `StoredMessageFilter` that decides what
+*not* to keep. The default keeps everything. Dropping high-volume message types you will never resend is the cheapest way to make
 persistence affordable.
 
 ## Message loggers
@@ -125,10 +129,10 @@ The quickstart uses the SLF4J logger with both directions on, which is why you c
 
 `lineFormat` decides what each line of the file logger holds:
 
-| format                    | line                                                                                        |
-|---------------------------|---------------------------------------------------------------------------------------------|
-| `PlainFileLogLineFormat`  | the default: the time, a prefix for the direction or the event, then the message as is      |
-| `LogfmtFileLogLineFormat` | logfmt pairs a log shipper reads, then the message, for an ingester feeding the admin UI    |
+| format   | line                                                                                     |
+|----------|------------------------------------------------------------------------------------------|
+| `PLAIN`  | the default: the time, a prefix for the direction or the event, then the message as is   |
+| `LOGFMT` | logfmt pairs a log shipper reads, then the message, for an ingester feeding the admin UI |
 
 ```
 20261016-10:15:30.123456 <-: 8=FIX.4.4^A9=148^A35=D^A...
@@ -147,13 +151,13 @@ byte by byte copy of each message. `null` writes the message as is. Through the
 ```java
 FileMessagesLoggerSettings.builder()
         .logDirectory(logs)
-        .lineFormat(LogfmtFileLogLineFormat.builder().build())
+        .lineFormat(LineFormat.LOGFMT)
         .build();
 ```
 
-With Spring Boot, `line-format=logfmt`, with `logfmt.fix-message-fields-delimiter` (empty keeps the SOH); the plain
-format's prefixes are under `plain.`. A format of your own implements `FileLogLineFormat`, set in Java or named by
-`line-format-bean`.
+The settings of each format are under `logfmt` and `plain`, such as the plain format's prefixes. With Spring Boot,
+`line-format=logfmt`, with `logfmt.fix-message-fields-delimiter` (empty keeps the SOH). A format of your own implements
+`FileLogLineFormat`, [named](getting-started.md#objects-of-your-application) by `customLineFormat`, or by `line-format-bean` in Spring Boot.
 
 ## When a store or logger fails
 
@@ -198,14 +202,19 @@ of its own then hand it to the session's store and logger, whatever they are. Ea
 slow or failing one holds back neither the session nor the other.
 
 ```java
+ObjectRef<DataSource> ordersDb = ObjectRef.of("orders-db", DataSource.class);
+
 FixEngineBuilder.builder()
-        .fixMessagesStore(JdbcMessageStoreSettings.builder()
-                .instanceId("acceptor")
-                .dataSource(myDataSource)
-                .build())
-        .messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                .queue(AsyncQueueSettings.builder()
-                        .directory("/var/lib/my-app/queues")
+        .registerObject(ordersDb, dataSource)
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(JdbcMessageStoreSettings.builder()
+                        .instanceId("acceptor")
+                        .dataSource(ordersDb)
+                        .build())
+                .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                        .queue(AsyncQueueSettings.builder()
+                                .directory("/var/lib/my-app/queues")
+                                .build())
                         .build())
                 .build())
 ```

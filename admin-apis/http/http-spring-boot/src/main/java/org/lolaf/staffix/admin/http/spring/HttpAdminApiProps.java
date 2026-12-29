@@ -18,6 +18,8 @@ package org.lolaf.staffix.admin.http.spring;
 import lombok.Data;
 import org.lolaf.staffix.admin.http.HttpAdminApiSettings;
 import org.lolaf.staffix.api.metadata.ConfiguresComponent;
+import org.lolaf.staffix.api.metadata.Positive;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -50,11 +52,13 @@ public class HttpAdminApiProps {
      * The bearer token every API request must carry; unset generates a random one at start, known only to the
      * console it is announced to.
      */
+    @Secret
     private String apiToken;
 
     /**
      * A second bearer token that may only read, for monitoring tools; unset serves none.
      */
+    @Secret
     private String readOnlyApiToken;
 
     /**
@@ -75,6 +79,7 @@ public class HttpAdminApiProps {
     /**
      * That user's password.
      */
+    @Secret
     private String announcePassword;
 
     /**
@@ -86,5 +91,6 @@ public class HttpAdminApiProps {
     /**
      * How often the engine announces itself again; keep it well under the console's heartbeat timeout.
      */
+    @Positive
     private Duration announceInterval = Duration.ofSeconds(30);
 }

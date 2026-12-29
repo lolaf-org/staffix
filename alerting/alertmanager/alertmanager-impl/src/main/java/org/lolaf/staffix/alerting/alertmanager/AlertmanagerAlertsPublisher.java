@@ -17,10 +17,13 @@ package org.lolaf.staffix.alerting.alertmanager;
 
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.http.HttpSenderFactory;
+import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -39,17 +42,19 @@ import java.util.function.Supplier;
 public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAlertsPublisher> implements FixAlertsPublisher {
 
     private final AlertmanagerAlertsPublisherSettings settings;
+    private final ObjectRegistry objects;
+    private final HttpSenderFactory httpSenderFactory;
     private final Clock clock;
     private final BlockingQueue<AlertEvent> events = new LinkedBlockingQueue<>();
     private final AlertmanagerAlerts alerts;
     private AlertmanagerClient client;
     private volatile Thread sender;
 
-    protected AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings settings) {
-        this(settings, Clock.systemUTC());
+    protected AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects) {
+        this(settings, objects, Clock.systemUTC());
     }
 
-    AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings settings, Clock clock) {
+    AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects, Clock clock) {
         if (settings.getAlertmanagerUrls().isEmpty()) {
             throw new IllegalArgumentException("Alertmanager alerts publisher " + settings.getInstanceId() + " has no Alertmanager URL");
         }
@@ -57,6 +62,8 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
             throw new IllegalArgumentException("Alertmanager alerts publisher " + settings.getInstanceId() + " resend interval must be positive");
         }
         this.settings = settings;
+        this.objects = objects;
+        this.httpSenderFactory = objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new);
         this.clock = clock;
         this.alerts = new AlertmanagerAlerts(settings.getStaticLabels(), settings.getResendInterval());
     }
@@ -73,7 +80,7 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
 
     @Override
     protected void startMe() {
-        client = new AlertmanagerClient(settings.getAlertmanagerUrls(), settings.getHttpSenderSettings(), settings.getHttpSenderFactory());
+        client = new AlertmanagerClient(settings.getAlertmanagerUrls(), settings.getHttpSenderSettings(), httpSenderFactory, objects);
         Thread thread = new Thread(this::sendUntilInterrupted, "Staffix-alertmanager-" + settings.getInstanceId());
         thread.setDaemon(true);
         sender = thread;
@@ -132,8 +139,8 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
     public static class AlertmanagerAlertsPublisherFactoryImpl implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<AlertmanagerAlertsPublisherSettings> {
 
         @Override
-        public FixAlertsPublisher newInstance(AlertmanagerAlertsPublisherSettings settings) {
-            return new AlertmanagerAlertsPublisher(settings);
+        public FixAlertsPublisher newInstance(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects) {
+            return new AlertmanagerAlertsPublisher(settings, objects);
         }
 
         @Override

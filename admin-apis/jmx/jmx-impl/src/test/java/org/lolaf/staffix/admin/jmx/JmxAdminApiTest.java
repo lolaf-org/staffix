@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
 import org.lolaf.staffix.api.FixInitiatorTarget;
+import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.FixSessionComponents;
 import org.lolaf.staffix.api.admin.FixAcceptorSessions;
@@ -32,19 +34,20 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
 import javax.management.JMX;
@@ -566,12 +569,62 @@ class JmxAdminApiTest {
         }
 
         @Override
-        public List<FixMessagesLoggerSettings> getFixMessagesLoggersSettings() {
+        public List<InstanceProvider<?>> getComponentsSettings() {
             return List.of();
         }
 
         @Override
-        public List<FixSessionsPluginSettings<?>> getFixSessionsPluginsSettings() {
+        public List<EngineComponent> getChangeableComponents() {
+            return List.of();
+        }
+
+        @Override
+        public List<FixSessionId> getSessionsUsing(ComponentDefinition component) {
+            return List.of();
+        }
+
+        @Override
+        public boolean isUsedByHighAvailability(ComponentDefinition component) {
+            return false;
+        }
+
+        @Override
+        public List<String> getComponentsStoresInstanceIds() {
+            return List.of();
+        }
+
+        @Override
+        public boolean isComponentsStorePersistent(String instanceId) {
+            return false;
+        }
+
+        @Override
+        public List<ConfigValueResolver> getFixSessionsSettingsStoreConfigValueResolvers(String instanceId) {
+            return List.of();
+        }
+
+        @Override
+        public List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId) {
+            return List.of();
+        }
+
+        @Override
+        public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void removeComponent(ComponentDefinition component) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<ObjectRef<?>> getObjectRefs(Class<?> type, Class<?> settingsClass) {
             return List.of();
         }
 

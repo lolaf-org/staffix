@@ -76,10 +76,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
   /v1/components:
     get:
-      summary: The messages loggers and session plugins the engine was built with
+      summary: The components the engine has now, by kind, and the stores holding those that can change
       description: >
         Introspection, not a stable contract: each settings object has its simple class name as type and the plain
-        values of that class, which change with it. Values that look secret, and every headers value, are masked.
+        values of that class, which change with it. Values that look secret, and every headers value, are masked. A value
+        its components store holds as a ${...} placeholder is that placeholder, not what it resolves to, except for the
+        instanceId, which the other requests take; a secret's is only shown when it has no default, which may be the secret.
       operationId: getComponents
       responses:
         '200':
@@ -90,10 +92,139 @@ paths:
                 $ref: '#/components/schemas/Components'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/components/{kind}/{id}:
+    get:
+      summary: The document of a component that can change while the engine runs, secrets masked
+      description: >
+        Settings left at their default are not in it. A value the document holds as a ${...} placeholder is that placeholder, not
+        what it resolves to; a secret's is only shown when it has no default, which may be the secret.
+      operationId: getComponent
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    put:
+      summary: Replaces a component, in the engine and in the components store holding it
+      description: >
+        The new one starts and is saved first, so the old one stays if that fails. Disconnected sessions move to it at once,
+        connected ones when they next connect, unless restart asks for it now. A masked secret, or a placeholder sent back as it
+        was, keeps the value the component has. A secret's placeholder can be replaced by another one, not by a plain value. The type
+        and the instance id cannot change. A 409 whose detail says that the component has changed
+        names sessions that failed to restart on it.
+      operationId: replaceComponent
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+        - $ref: '#/components/parameters/restart'
+        - name: acceptMessagesLoss
+          in: query
+          required: false
+          description: >
+            true replaces a message store by one that does not store in the same place: its sessions then start without
+            their stored messages and sequence numbers. Refused with 409 otherwise.
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentDocument'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Removes a component from the engine and from the components store holding it, and stops it
+      description: Refused while a session names it or still runs on it, or when the engine cannot do without it.
+      operationId: removeComponent
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/components-stores/{storeId}/components:
+    post:
+      summary: Starts a component and saves it to a components store
+      description: >
+        Sessions can name it from then on. Those that already do move to it: a 409 whose detail says that the component has
+        changed names those that failed to.
+      operationId: addComponent
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          description: One of the componentsStores of GET /v1/components.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentDocument'
+      responses:
+        '201':
+          description: Added.
+          headers:
+            Location:
+              description: The new component, under components/{kind}/{id}.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/schemas/session-settings:
     get:
       summary: The JSON Schema of a session's settings document, each field described, with its default
-      description: Values are resolved; no ${...} placeholder may stand in for one.
+      description: >
+        It types each setting as its value, for a form. A ${...} placeholder may stand in for any of them, which the schema
+        does not say.
       operationId: getSessionSettingsSchema
       responses:
         '200':
@@ -104,6 +235,50 @@ paths:
                 type: object
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/schemas/components:
+    get:
+      summary: The types of component the engine can add while it runs, by kind then name
+      description: Those of the jars the engine has, the application's own included.
+      operationId: getComponentTypes
+      responses:
+        '200':
+          description: The types.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComponentType'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/schemas/components/{type}:
+    get:
+      summary: The JSON Schema of the documents of one type of component, for a form
+      description: >
+        It types each setting as its value. A ${...} placeholder may stand in for any of them, which the schema does not say.
+        A setting naming an object of the application, such as a data source, has the ones to choose from in
+        x-staffix-objects, each with its name, which the document holds, and a description if it was given one. x-staffix holds what a schema cannot say, such as the component's guide.
+      operationId: getComponentSchema
+      parameters:
+        - name: type
+          in: path
+          required: true
+          description: >
+            As GET /v1/schemas/components names it, or the type of a component of GET /v1/components: one the engine only takes
+            when it is built has a schema too.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The schema.
+          content:
+            application/schema+json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/session-settings-stores:
     get:
       summary: The engine's session settings stores
@@ -533,6 +708,9 @@ paths:
   /v1/session-settings-stores/{storeId}/sessions:
     post:
       summary: Adds a session to a session settings store, which starts it
+      description: >
+        A session lacking an application setting its application declares is refused with 400. Nothing is kept of one that
+        cannot start.
       operationId: addSession
       parameters:
         - name: storeId
@@ -617,7 +795,10 @@ paths:
   /v1/sessions/{group}/{name}/settings:
     get:
       summary: The session's settings as stored, secret application settings masked
-      description: An initiator running a backup answers its main config's settings, which every config runs on.
+      description: >
+        An initiator running a backup answers its main config's settings, which every config runs on. A value the store holds
+        as a ${...} placeholder is that placeholder, not what it resolves to; a secret's is only shown when it has no default,
+        which may be the secret.
       operationId: getSessionSettings
       parameters:
         - $ref: '#/components/parameters/group'
@@ -638,7 +819,8 @@ paths:
       description: >
         A disconnected session is rebuilt on the new settings at once. A live one keeps running on its old settings
         until it next connects (a reconnection, its session time window reopening, an operator's logout and logon),
-        unless restart asks for it now. A masked application setting keeps the value the session has. An acceptor
+        unless restart asks for it now. A masked application setting, or a placeholder sent back as it was, keeps the value
+        the session has. An acceptor
         session's id (CompIDs, FIX version, name) may change, which replaces the session and so needs restart=true; an
         initiator's is set by its targets.
       operationId: updateSessionSettings
@@ -667,7 +849,9 @@ paths:
           $ref: '#/components/responses/Conflict'
     delete:
       summary: Removes the session from the store holding it, which stops it
-      description: A live session is logged out and disconnected.
+      description: >
+        A live session is logged out and disconnected. Refused with 409 on a node that does not lead, when its store is
+        replicated from the leader.
       operationId: removeSession
       parameters:
         - $ref: '#/components/parameters/group'
@@ -683,6 +867,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sessions/{group}/{name}/application-settings:
     get:
       summary: The application settings the session's application declares
@@ -742,6 +928,7 @@ paths:
   /v1/sessions/{group}/{name}/reset:
     post:
       summary: Resets the session's sequence numbers
+      description: Refused with 409 when the mode does not apply to the session as it is.
       operationId: reset
       parameters:
         - $ref: '#/components/parameters/group'
@@ -867,6 +1054,27 @@ components:
       description: The session's name, its main config's for an initiator, as in sessions.
       schema:
         type: string
+    componentKind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [messages-store, messages-logger, messages-pipeline, alerts-publisher, session-plugin]
+    componentId:
+      name: id
+      in: path
+      required: true
+      description: The component's instanceId.
+      schema:
+        type: string
+    componentType:
+      name: type
+      in: query
+      required: false
+      description: The component's type, needed only to tell apart session plugins of different types sharing an instance id.
+      schema:
+        type: string
     restart:
       name: restart
       in: query
@@ -903,13 +1111,16 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: No such session, config, dictionary or API version, or no high availability.
+      description: >
+        No such session, config, component, component type, store, probe, dictionary or API version, or no high availability.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: Refused in the session's current state.
+      description: >
+        Refused in the current state of the engine, the session or the component, or a component failed to start or to be saved,
+        as the detail says.
       content:
         application/problem+json:
           schema:
@@ -1571,17 +1782,58 @@ components:
           description: Its value is masked in the session's settings.
     Components:
       type: object
-      required: [messagesLoggers, sessionsPlugins]
+      description: Every kind is present, an empty list for one without a component.
+      required: [applicationFactories, sessionsSettingsStores, messagesStores, messagesLoggers, messagesPipelines, alertsPublishers, sessionsPlugins, adminApiExporters, highAvailability, componentsStores]
       properties:
+        applicationFactories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        sessionsSettingsStores:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        messagesStores:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        messagesPipelines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        alertsPublishers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        adminApiExporters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        highAvailability:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentSettings'
+        componentsStores:
+          type: array
+          description: The stores a change to the components goes to.
+          items:
+            type: object
+            required: [instanceId, persistent]
+            properties:
+              instanceId:
+                type: string
+              persistent:
+                type: boolean
+                description: False when a change is lost once the engine restarts.
         messagesLoggers:
           type: array
           items:
-            $ref: '#/components/schemas/EmitterSettings'
+            $ref: '#/components/schemas/ComponentSettings'
         sessionsPlugins:
           type: array
           items:
             allOf:
-              - $ref: '#/components/schemas/EmitterSettings'
+              - $ref: '#/components/schemas/ComponentSettings'
               - type: object
                 required: [pluginTypes]
                 properties:
@@ -1590,13 +1842,72 @@ components:
                     description: The simple class names of the plugin types it serves, a wrapper's delegates included.
                     items:
                       type: string
-    EmitterSettings:
+    ComponentType:
+      type: object
+      required: [type, kind, described]
+      properties:
+        type:
+          type: string
+          description: The settings class, as a component's document names it.
+        kind:
+          type: string
+          enum: [messages-store, messages-logger, messages-pipeline, alerts-publisher, session-plugin]
+        summary:
+          type: string
+          description: What it is and when to pick it; absent when its jar does not say.
+        described:
+          type: boolean
+          description: Whether it has a schema. A component built without staffix-component-metadata-maven-plugin has none.
+    ComponentDocument:
+      type: object
+      description: The document a components store holds for a component. Its settings are those of GET /v1/schemas/components/{type}.
+      required: [schemaVersion, type]
+      properties:
+        schemaVersion:
+          type: integer
+          enum: [1]
+        type:
+          type: string
+          description: The settings class, as GET /v1/schemas/components names it.
+        instanceId:
+          type: string
+          default: default
+      additionalProperties: true
+    ComponentSettings:
       type: object
       required: [type]
       properties:
         type:
           type: string
           description: The settings' simple class name.
+        componentsStore:
+          type: string
+          description: The components store holding it; absent from a component that cannot change while the engine runs.
+        usedBy:
+          type: array
+          description: >
+            The sessions whose settings choose it, by naming it or by leaving it to the default. Those of the settings stores
+            that no initiator or acceptor runs are included. A connected session whose settings update is pending may still
+            run on another one. Absent as componentsStore is.
+          items:
+            type: object
+            required: [group, name]
+            properties:
+              group:
+                type: string
+              name:
+                type: string
+        usedByHighAvailability:
+          type: boolean
+          description: >
+            Whether the engine's high availability uses it: it can then be neither replaced nor removed while the engine runs.
+            Absent as componentsStore is.
+        resolvedTelemetry:
+          type: object
+          description: >
+            What the placeholders of otlpEndpointUrl, baseTimeUnit and step resolve to, for a tool to find the component's
+            telemetry. Absent when none of them is a placeholder. Also in the settings of a wrapped component.
+          additionalProperties: true
       additionalProperties: true
     ResetRequest:
       type: object
@@ -1605,6 +1916,11 @@ components:
         mode:
           type: string
           enum: [LOGOUT_LOGON_RESET_NUM_FLAG, RESET_SEQUENCE, RESET_SEQUENCE_IN_SESSION]
+          description: >
+            LOGOUT_LOGON_RESET_NUM_FLAG logs an initiator's session out and back on with ResetSeqNumFlag(141)=Y, or resets
+            a session already logged out on its next Logon; refused on an acceptor's. RESET_SEQUENCE_IN_SESSION resets both
+            sides over the live connection; refused when the session is not logged in. RESET_SEQUENCE only resets this side,
+            without telling the peer.
     SeqNumsRequest:
       type: object
       description: Either may be left out.
@@ -1621,9 +1937,9 @@ components:
       properties:
         outcome:
           type: string
-          enum: [TRANSFERRED, NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND, NOT_HANDED_OVER, NOT_TRANSFERRED]
-          description: TRANSFERRED, this node now follows; NO_FOLLOWER_IN_SYNC and FOLLOWER_STORE_BEHIND, nothing was changed; NOT_HANDED_OVER
-            and NOT_TRANSFERRED, this node leads its sessions again.
+          enum: [TRANSFERRED, NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND, ELECTION_REFUSES_SUCCESSOR, NOT_HANDED_OVER, NOT_TRANSFERRED]
+          description: TRANSFERRED, this node now follows; NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND and ELECTION_REFUSES_SUCCESSOR,
+            nothing was changed; NOT_HANDED_OVER and NOT_TRANSFERRED, this node leads its sessions again.
     ElectableRequest:
       type: object
       required: [electable]

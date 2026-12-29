@@ -85,7 +85,7 @@
 
     <modules>
         <module>bom</module>
-        <module>build-tools</module>
+        <module>settings</module>
         <module>api</module>
         <module>collections</module>
         <module>test-utils</module>
@@ -98,6 +98,7 @@
         <module>http-clients</module>
         <module>messages-loggers</module>
         <module>alerting</module>
+        <module>components-stores</module>
         <module>sessions-settings-stores</module>
         <module>monitoring</module>
         <module>admin-apis</module>
@@ -144,6 +145,9 @@
                     <groupId>org.lolaf.staffix</groupId>
                     <artifactId>staffix-component-metadata-maven-plugin</artifactId>
                     <version>${project.version}</version>
+                    <configuration>
+                        <strict>true</strict>
+                    </configuration>
                     <executions>
                         <execution>
                             <goals>
@@ -182,7 +186,6 @@
                     <configuration>
                         <excludeArtifacts>
                             <excludeArtifact>staffix-benchmarks</excludeArtifact>
-                            <excludeArtifact>staffix-component-metadata-maven-plugin</excludeArtifact>
                             <excludeArtifact>staffix-compatibility-tests</excludeArtifact>
                             <excludeArtifact>staffix-compatibility-tests-quickfixj</excludeArtifact>
                             <excludeArtifact>staffix-fix-conformance-tests</excludeArtifact>

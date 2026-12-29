@@ -17,5 +17,9 @@
  * Facts about a component that its code cannot show, read by the build to describe each component in machine-readable
  * metadata. Required settings are not declared here: a settings class is {@code @NullMarked}, and a field that is
  * neither {@code @Nullable} nor defaulted is required.
+ *
+ * <p>The constraints, such as {@link org.lolaf.staffix.api.metadata.Positive}, are the ones the settings need of Jakarta
+ * Validation, under the same names, without depending on it. Unlike the other facts they are enforced: the engine checks
+ * them on every component's settings before it creates any.
  */
 package org.lolaf.staffix.api.metadata;

@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.Startable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.function.Consumer;
 
 /**
  * Holds the {@link FixSessionSettings} the engine manages and acts as the bridge between an external configuration
@@ -34,7 +35,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
  * <p>
  * {@link #load()} is deliberately kept separate from those mutators: it only <em>reads</em> the backing source and
  * returns what it finds, leaving reconciliation against the managed collection to the caller (the engine), which
- * computes the difference keyed by {@link FixSessionId} and applies it through {@link #add}/{@link #remove}/
+ * computes the difference keyed by {@link FixSessionId} and applies it through {@link #add}/{@link #forget}/
  * {@link #update}.
  * <p>
  * Each store is identified by its {@link #getInstanceId() instance id} and follows the {@link Startable} lifecycle;
@@ -77,6 +78,15 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
     void remove(FixSessionSettings settings);
 
     /**
+     * Removes settings the last {@link #load} no longer found from the managed collection, as {@link #remove} does but
+     * leaving the backing source alone: what held them there may hold another session by now, as when a session's id was
+     * edited in its file.
+     *
+     * @param settings the settings to remove
+     */
+    void forget(FixSessionSettings settings);
+
+    /**
      * Replaces the managed settings sharing the same {@link FixSessionId} as the given value, persisting the change to
      * the backing source where applicable, and notifies registered {@link Listener}s via
      * {@link Listener#onUpdatedSession(FixSessionSettings, FixSessionSettings)}.
@@ -93,7 +103,7 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
      * {@link #getSettings()}, and <strong>must not</strong> fire any {@link Listener} callbacks. Reconciling the
      * returned set against the currently managed settings (adding, removing or updating entries) is the
      * responsibility of the caller, which applies the differences through {@link #add(FixSessionSettings)},
-     * {@link #remove(FixSessionSettings)} and {@link #update(FixSessionSettings)} so that listeners are notified.
+     * {@link #forget(FixSessionSettings)} and {@link #update(FixSessionSettings)} so that listeners are notified.
      *
      * @return the settings read from the backing source; never {@code null}
      */
@@ -188,6 +198,7 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
 
         private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
         private final Map<HeldKey, FixSessionSettings> held = new ConcurrentHashMap<>();
+        private final Map<HeldKey, FixSessionSettings> lastLoaded = new ConcurrentHashMap<>();
         private String engineId;
 
         @Override
@@ -237,7 +248,7 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
         }
 
         /**
-         * Persists new settings, where applicable.
+         * Persists new settings, where applicable. Not called for settings the last load read, see {@link #onAdopt}.
          *
          * @return the settings to manage, which listeners are given
          */
@@ -249,11 +260,40 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
         protected abstract void onRemove(FixSessionSettings settings);
 
         /**
-         * Persists the replacement of the managed entry with the same id and type, where applicable.
+         * Called instead of {@link #onRemove} for settings the last load no longer found. It does nothing by default.
+         *
+         * @param settings the settings managed no more
+         */
+        protected void onForget(FixSessionSettings settings) {
+            // nothing to delete
+        }
+
+        /**
+         * Persists the replacement of the managed entry with the same id and type, where applicable. Not called for settings
+         * the last load read, see {@link #onAdopt}.
          *
          * @return the settings to manage, which listeners are given
          */
         protected abstract FixSessionSettings onUpdate(FixSessionSettings settings);
+
+        /**
+         * Called instead of {@link #onAdd} and {@link #onUpdate} for settings the last load read, which the backing source
+         * has already. It does nothing by default.
+         *
+         * @param settings the settings to manage from now on
+         */
+        protected void onAdopt(FixSessionSettings settings) {
+            // nothing to persist
+        }
+
+        private boolean adoptLoaded(FixSessionSettings settings) {
+            FixSessionSettings loaded = lastLoaded.remove(HeldKey.of(settings));
+            if (!settings.equals(loaded) || !settings.getPlaceholders().equals(loaded.getPlaceholders())) {
+                return false;
+            }
+            onAdopt(settings);
+            return true;
+        }
 
         /**
          * Reads the backing source, without changing the managed settings or notifying anyone.
@@ -262,7 +302,7 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
 
         @Override
         public void add(FixSessionSettings settings) {
-            FixSessionSettings added = onAdd(settings);
+            FixSessionSettings added = adoptLoaded(settings) ? settings : onAdd(settings);
             hold(added);
             for (Listener l : listeners) {
                 l.onAddedSession(added);
@@ -271,9 +311,19 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
 
         @Override
         public void remove(FixSessionSettings settings) {
+            remove(settings, this::onRemove);
+        }
+
+        @Override
+        public void forget(FixSessionSettings settings) {
+            remove(settings, this::onForget);
+        }
+
+        private void remove(FixSessionSettings settings, Consumer<FixSessionSettings> fromSource) {
             if (settings.equals(held.get(HeldKey.of(settings)))) {
-                onRemove(settings);
+                fromSource.accept(settings);
                 held.remove(HeldKey.of(settings));
+                lastLoaded.remove(HeldKey.of(settings));
             }
             for (Listener l : listeners) {
                 l.onRemovedSession(settings);
@@ -285,7 +335,7 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
             FixSessionSettings oldSettings = find(settings.getFixSessionId(), settings.getFixSessionType())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Cannot update unknown FIX session settings " + settings.getFixSessionId()));
-            FixSessionSettings updated = onUpdate(settings);
+            FixSessionSettings updated = adoptLoaded(settings) ? settings : onUpdate(settings);
             hold(updated);
             for (Listener l : listeners) {
                 l.onUpdatedSession(oldSettings, updated);
@@ -298,6 +348,8 @@ public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<
         @Override
         public Set<FixSessionSettings> load() {
             Set<FixSessionSettings> loaded = onLoad();
+            lastLoaded.clear();
+            loaded.forEach(settings -> lastLoaded.put(HeldKey.of(settings), settings));
             loaded.forEach(settings -> held.computeIfPresent(HeldKey.of(settings), (key, current) -> current.equals(settings) ? settings : current));
             return loaded;
         }

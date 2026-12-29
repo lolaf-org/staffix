@@ -18,6 +18,7 @@ package org.lolaf.staffix.ha;
 import org.junit.jupiter.api.AfterEach;
 import org.lolaf.replicos.FollowerLaneStatus;
 import org.lolaf.ringos.Deadline;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.session.FixSession.FixSessionType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -114,7 +115,7 @@ abstract class HaPairFixture {
                     .leaderElection(FakeLeaderElection.Settings.builder().election(election).build())
                     .monitoringInstanceId("monitoring")
                     .alertsPublisherInstanceId("alerts"))
-                    .build());
+                    .build(), ObjectRegistry.empty());
             ha.bind(engine);
             store = ReplicatingTestStore.of(ha, MAIN, new RecordingEngine.RecordingStore(), sessionProbes);
             store.start();

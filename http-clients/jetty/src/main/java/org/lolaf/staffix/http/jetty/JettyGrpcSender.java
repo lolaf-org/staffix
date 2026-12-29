@@ -22,7 +22,7 @@ import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http2.client.HTTP2Client;
 import org.eclipse.jetty.http2.client.transport.HttpClientTransportOverHTTP2;
 import org.eclipse.jetty.io.ClientConnector;
-import org.eclipse.jetty.util.ssl.SslContextFactory;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcFraming;
 import org.lolaf.staffix.api.grpc.GrpcReply;
 import org.lolaf.staffix.api.grpc.GrpcSender;
@@ -32,13 +32,9 @@ import org.lolaf.staffix.api.http.Header;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InterruptedIOException;
-import java.net.InetSocketAddress;
-import java.net.Proxy;
-import java.net.ProxySelector;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -85,9 +81,10 @@ public class JettyGrpcSender implements GrpcSender {
      * A sender on the given settings.
      *
      * @param settings which method to call, and how
+     * @param objects  gives what the settings name
      * @throws IllegalStateException if the Jetty client cannot be started
      */
-    public JettyGrpcSender(GrpcSenderSettings settings) {
+    public JettyGrpcSender(GrpcSenderSettings settings, ObjectRegistry objects) {
         URI base = URI.create(settings.getEndpointUrl());
         this.endpoint = base.resolve(settings.getFullMethodName());
         this.requestTimeoutMillis = settings.getRequestTimeout().toMillis();
@@ -95,23 +92,9 @@ public class JettyGrpcSender implements GrpcSender {
 
         this.boundHeaders = boundHeaders(settings);
 
-        ClientConnector connector = new ClientConnector();
-        if (settings.getSslContext() != null) {
-            SslContextFactory.Client sslContextFactory = new SslContextFactory.Client();
-            sslContextFactory.setSslContext(settings.getSslContext());
-            connector.setSslContextFactory(sslContextFactory);
-        }
-        this.client = new HttpClient(new HttpClientTransportOverHTTP2(new HTTP2Client(connector)));
-        this.client.setConnectTimeout(settings.getConnectTimeout().toMillis());
-        HttpProxy proxy = proxyOf(settings.getProxySelector(), endpoint);
-        if (proxy != null) {
-            client.getProxyConfiguration().getProxies().add(proxy);
-        }
-        try {
-            this.client.start();
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to start the Jetty HTTP/2 client", e);
-        }
+        ClientConnector connector = JettyClients.newConnector(objects.getOptional(settings.getSslContext()));
+        this.client = JettyClients.start(new HttpClientTransportOverHTTP2(new HTTP2Client(connector)), endpoint, settings.getConnectTimeout(),
+                objects.getOptional(settings.getProxySelector()), objects.getOptional(settings.getAuthenticator()));
     }
 
     private static Header[] boundHeaders(GrpcSenderSettings settings) {
@@ -129,25 +112,6 @@ public class JettyGrpcSender implements GrpcSender {
             headers[i++] = new Header(header.getKey(), header.getValue());
         }
         return headers;
-    }
-
-    private static HttpProxy proxyOf(ProxySelector proxySelector, URI endpoint) {
-        if (proxySelector == null) {
-            return null;
-        }
-        List<Proxy> proxies = proxySelector.select(endpoint);
-        for (Proxy proxy : proxies) {
-            if (proxy.type() == Proxy.Type.DIRECT) {
-                return null;
-            }
-            if (proxy.type() == Proxy.Type.HTTP && proxy.address() instanceof InetSocketAddress) {
-                InetSocketAddress address = (InetSocketAddress) proxy.address();
-                return new HttpProxy(address.getHostString(), address.getPort());
-            }
-            log.warn("Ignoring the {} proxy selected for {}: this sender only supports an HTTP proxy.",
-                    proxy.type(), endpoint);
-        }
-        return null;
     }
 
     @Override

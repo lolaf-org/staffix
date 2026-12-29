@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.staffix.alerting.slf4j.Slf4jAlertsPublisherSettings;
 import org.lolaf.staffix.api.FixEngineBuilder;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
@@ -28,7 +30,9 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
 import org.lolaf.staffix.pipeline.async.LoggerReaderSettings;
+import org.lolaf.staffix.pipeline.async.QueueCustomizer;
 import org.lolaf.staffix.pipeline.async.StoreReaderSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.loggers.slf4j.Slf4jMessagesLoggerSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.tests.TestPorts;
@@ -78,10 +82,12 @@ class JvmWarmupTest {
     @Test
     void runsWithFixEngineBuilderStoresAndLoggers() throws Exception {
         FixEngineBuilder sourceBuilder = FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store-a").maxEntriesInMemory(16).build())
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store-b").maxEntriesInMemory(16).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("logger-a")
-                        .logIncoming(false).logOutgoing(false).build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store-a").maxEntriesInMemory(16).build())
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store-b").maxEntriesInMemory(16).build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("logger-a")
+                                .logIncoming(false).logOutgoing(false).build())
+                        .build())
                 .build();
 
         JvmWarmupOptions options = JvmWarmupOptions.builder()
@@ -102,8 +108,10 @@ class JvmWarmupTest {
     @Test
     void runsWithAnAlertsPublisherNotNamedDefault() throws Exception {
         FixEngineBuilder sourceBuilder = FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store").maxEntriesInMemory(16).build())
-                .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId("alerts").build())
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store").maxEntriesInMemory(16).build())
+                        .fixAlertsPublisher(Slf4jAlertsPublisherSettings.builder().instanceId("alerts").build())
+                        .build())
                 .build();
 
         JvmWarmupOptions options = JvmWarmupOptions.builder()
@@ -123,18 +131,22 @@ class JvmWarmupTest {
      */
     @Test
     void sendsMessagesThroughAPipelineNotNamedDefault(@TempDir Path queues) throws Exception {
+        QueueCustomizer smallBlocks = (sessionId, queue) -> queue.blockSize(QUEUE_BLOCK_SIZE);
         FixEngineBuilder sourceBuilder = FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store").maxEntriesInMemory(16).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("logger")
-                        .logIncoming(false).logOutgoing(false).build())
-                .messagesPipeline(AsyncMessagesPipelineSettings.builder()
-                        .instanceId("async")
-                        .queue(AsyncQueueSettings.builder()
-                                .directory(queues.toString())
-                                .builderConfigurer((sessionId, queue) -> queue.blockSize(QUEUE_BLOCK_SIZE))
+                .registerObject(ObjectRef.of("small-blocks", QueueCustomizer.class), smallBlocks)
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().instanceId("store").maxEntriesInMemory(16).build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder().instanceId("logger")
+                                .logIncoming(false).logOutgoing(false).build())
+                        .messagesPipeline(AsyncMessagesPipelineSettings.builder()
+                                .instanceId("async")
+                                .queue(AsyncQueueSettings.builder()
+                                        .directory(queues.toString())
+                                        .queueCustomizer(ObjectRef.of("small-blocks", QueueCustomizer.class))
+                                        .build())
+                                .storeReader(StoreReaderSettings.builder().eventsBatching(10).build())
+                                .loggerReader(LoggerReaderSettings.builder().eventsBatching(10).build())
                                 .build())
-                        .storeReader(StoreReaderSettings.builder().eventsBatching(10).build())
-                        .loggerReader(LoggerReaderSettings.builder().eventsBatching(10).build())
                         .build())
                 .build();
 
@@ -166,10 +178,12 @@ class JvmWarmupTest {
     @Test
     void runsWithFixEngineBuilderPlugins() throws Exception {
         FixEngineBuilder sourceBuilder = FixEngineBuilder.builder()
-                .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build())
-                .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder()
-                        .logIncoming(false).logOutgoing(false).build())
-                .fixSessionsPlugin(new NoOpPluginSettings("plugin-a"))
+                .componentsStore(MemoryComponentsStoreSettings.builder()
+                        .fixMessagesStore(MemoryMessageStoreSettings.builder().maxEntriesInMemory(0).build())
+                        .fixMessagesLogger(Slf4jMessagesLoggerSettings.builder()
+                                .logIncoming(false).logOutgoing(false).build())
+                        .fixSessionsPlugin(new NoOpPluginSettings("plugin-a"))
+                        .build())
                 .build();
 
         JvmWarmupOptions options = JvmWarmupOptions.builder()
@@ -271,7 +285,7 @@ class JvmWarmupTest {
         }
 
         @Override
-        public NoOpPlugin instance() {
+        public NoOpPlugin instance(ObjectRegistry objects) {
             return new NoOpPlugin(instanceId);
         }
     }

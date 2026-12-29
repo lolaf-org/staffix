@@ -22,8 +22,6 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 
 import java.io.IOException;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +31,7 @@ import java.util.Optional;
  * all is a conflict.
  */
 @Slf4j
-public final class HaSwitchoverRoute extends Route {
+public final class HaSwitchoverRoute extends BlockingRoute {
 
     private final AdminApi adminApi;
     private final ObjectMapper mapper;
@@ -45,13 +43,8 @@ public final class HaSwitchoverRoute extends Route {
     }
 
     @Override
-    public boolean isBlocking() {
-        return true;
-    }
-
-    @Override
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
-        Optional<String> successor = queryParameter(exchange, "to").map(nodeId -> URLDecoder.decode(nodeId, StandardCharsets.UTF_8));
+        Optional<String> successor = queryParameter(exchange, "to");
         log.info("Admin API: switch over{}", successor.map(nodeId -> " to " + nodeId).orElse(""));
         SwitchoverOutcome outcome = successor.isPresent() ? haAdmin(adminApi).switchover(successor.get()) : haAdmin(adminApi).switchover();
         log.info("Admin API: switchover {}", outcome);

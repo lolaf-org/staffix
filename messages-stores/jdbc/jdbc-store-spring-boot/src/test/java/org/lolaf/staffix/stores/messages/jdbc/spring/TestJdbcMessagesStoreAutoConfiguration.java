@@ -16,7 +16,9 @@
 package org.lolaf.staffix.stores.messages.jdbc.spring;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.stores.messages.jdbc.JdbcMessageStoreSettings;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -56,6 +58,13 @@ class TestJdbcMessagesStoreAutoConfiguration {
                     assertThat(settings.getResourceCheckInterval()).isEqualTo(FixMessagesStoreSettings.DEFAULT_RESOURCE_CHECK_INTERVAL);
                     assertThat(settings.getAlertClearDelay()).isEqualTo(FixMessagesStoreSettings.DEFAULT_ALERT_CLEAR_DELAY);
                 });
+    }
+
+    @Test
+    void namesTheDataSourceBean() {
+        runner.withPropertyValues("staffix.messages-stores-jdbc.instances.MAIN.data-source-bean=dataSource")
+                .run(context -> assertThat(((JdbcMessageStoreSettings) contribute(context.getBean(JdbcMessagesStoreContributor.class))).getDataSource())
+                        .isEqualTo(ObjectRef.of("dataSource", DataSource.class)));
     }
 
     private static FixMessagesStoreSettings contribute(JdbcMessagesStoreContributor contributor) {

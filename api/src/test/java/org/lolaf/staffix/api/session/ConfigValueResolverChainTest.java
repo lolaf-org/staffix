@@ -17,6 +17,8 @@ package org.lolaf.staffix.api.session;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.Optional;
@@ -152,5 +154,23 @@ class ConfigValueResolverChainTest {
         assertThat(ConfigValueResolverChain.holdsPlaceholder("${a}")).isTrue();
         assertThat(ConfigValueResolverChain.holdsPlaceholder("plain")).isFalse();
         assertThat(ConfigValueResolverChain.holdsPlaceholder(null)).isFalse();
+    }
+
+    @Test
+    void anUnterminatedPlaceholderIsNotShownAsItsTextMayBeASecret() {
+        assertThatThrownBy(() -> chain.resolve("hunter${2", "session.yaml")).hasMessageNotContaining("hunter");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"${KEY},true", "${env:KEY},true", "${sysprop:a.key},true", "${KEY:default},false", "${env:KEY:default},false",
+            "prefix${KEY},false", "${A}${B},false", "plain,false"})
+    void onlyALonePlaceholderWithoutADefaultTellsNothingOfItsValue(String expression, boolean tellsNothing) {
+        assertThat(ConfigValueResolverChain.isLoneAndWithoutDefault(expression)).isEqualTo(tellsNothing);
+    }
+
+    @Test
+    void aPlaceholderIsNamedUnlessItsTextMayTellASecret() {
+        assertThat(ConfigValueResolverChain.describe("${env:KEY}")).isEqualTo("${env:KEY}");
+        assertThat(ConfigValueResolverChain.describe("${env:KEY:hunter2}")).isEqualTo("a placeholder");
     }
 }

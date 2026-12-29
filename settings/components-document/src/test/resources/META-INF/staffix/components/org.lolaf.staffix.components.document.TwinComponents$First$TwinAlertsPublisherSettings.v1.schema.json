@@ -1,0 +1,21 @@
+{
+  "title": "TwinAlertsPublisherSettings",
+  "type": "object",
+  "properties": {
+    "instanceId": {"type": "string", "default": "default"},
+    "kafka": {"$ref": "#/$defs/Settings"},
+    "tls": {"$ref": "#/$defs/org.lolaf.staffix.components.document.TwinComponents$Tls$Settings"}
+  },
+  "$defs": {
+    "Settings": {
+      "type": "object",
+      "required": ["topic"],
+      "properties": {"topic": {"type": "string"}}
+    },
+    "org.lolaf.staffix.components.document.TwinComponents$Tls$Settings": {
+      "type": "object",
+      "required": ["certificate"],
+      "properties": {"certificate": {"type": "string"}}
+    }
+  }
+}

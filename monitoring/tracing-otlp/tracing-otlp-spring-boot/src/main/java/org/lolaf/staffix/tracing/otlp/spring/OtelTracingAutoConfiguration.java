@@ -20,7 +20,6 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -33,7 +32,7 @@ import org.springframework.context.annotation.Bean;
 public class OtelTracingAutoConfiguration {
 
     @Bean
-    public OtelTracingContributor staffixOtelTracingContributor(OtelTracingProps props, ApplicationContext ctx) {
-        return new OtelTracingContributor(props, ctx);
+    public OtelTracingContributor staffixOtelTracingContributor(OtelTracingProps props) {
+        return new OtelTracingContributor(props);
     }
 }

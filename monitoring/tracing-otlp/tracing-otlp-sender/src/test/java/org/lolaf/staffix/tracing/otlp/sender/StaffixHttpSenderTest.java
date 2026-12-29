@@ -21,6 +21,7 @@ import io.opentelemetry.sdk.common.export.MessageWriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.Header;
 import org.lolaf.staffix.api.http.HttpResponseException;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
@@ -115,7 +116,7 @@ class StaffixHttpSenderTest {
 
     private StaffixHttpSender senderOnTheStub() {
         return new StaffixHttpSender(
-                new JdkHttpSender(HttpSenderSettings.builder().endpointUrl(server.url()).build()), config);
+                new JdkHttpSender(HttpSenderSettings.builder().endpointUrl(server.url()).build(), ObjectRegistry.empty()), config);
     }
 
     private StaffixHttpSender senderOn(org.lolaf.staffix.api.http.HttpSender delegate) {

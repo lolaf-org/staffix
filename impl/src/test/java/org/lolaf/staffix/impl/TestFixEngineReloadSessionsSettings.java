@@ -26,8 +26,10 @@ import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
+import org.mockito.InOrder;
 
 import java.net.InetSocketAddress;
 import java.util.List;
@@ -58,8 +60,10 @@ class TestFixEngineReloadSessionsSettings {
             when(application.getFixApiVersion()).thenReturn(FixApiVersion.of("test app", SemVer.of(1, 0, 0), "test vendor"));
             when(application.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
             fixEngine = FixEngineBuilder.builder()
-                    .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
-                            .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                    .componentsStore(MemoryComponentsStoreSettings.builder()
+                            .fixMessagesStore(TestingFixMessagesStoreSettings.builder()
+                                    .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore())
+                                    .build())
                             .build())
                     .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
                             .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
@@ -150,6 +154,25 @@ class TestFixEngineReloadSessionsSettings {
         verify(listener).onRemovedSession(b);
         verify(listener).onAddedSession(c);
         verifyNoMoreInteractions(listener); // unchanged 'd' triggers nothing
+    }
+
+    @Test
+    void aSessionWhoseIdChangedInTheSourceIsReplacedWithoutDeletingWhatTheSourceHolds() {
+        FixSessionSettings old = session("SENDER_A", "TARGET_A");
+        FixSessionSettings renumbered = old.toBuilder().fixSessionId(
+                FixSessionId.of("SENDER_A", FixRegularVersion.VERSION_44, "SENDER_A", "TARGET_B")).build();
+        store.add(old);
+        FixSessionsSettingsStore.Listener listener = mock(FixSessionsSettingsStore.Listener.class);
+        store.register(listener);
+        store.setSource(renumbered);
+
+        adminApi().reloadFixSessionsSettingsStore(STORE_ID, false);
+
+        assertThat(store.getSettings()).containsExactly(renumbered);
+        assertThat(store.deleted()).isEmpty();
+        InOrder oldFirst = inOrder(listener);
+        oldFirst.verify(listener).onRemovedSession(old);
+        oldFirst.verify(listener).onAddedSession(renumbered);
     }
 
     @Test

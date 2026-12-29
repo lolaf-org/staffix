@@ -316,11 +316,11 @@ public class ResendRecovery {
     }
 
     /**
-     * The session has logged out: the answer that may still have been arriving belonged to the connection that just
-     * ended, and so do the messages held waiting for a gap to be filled. The next session starts from whatever the
+     * The answer that may still have been arriving belonged to the connection that just ended, logged on or refused,
+     * and so do the messages held waiting for a gap to be filled. The next session starts from whatever the
      * stores say, and replaying these later would inject messages out of nowhere.
      */
-    void onSessionEnded() {
+    void onConnectionEnded() {
         pendingResendRequest = null;
         retransmissionRequested = false;
         resendRequestRetried = false;

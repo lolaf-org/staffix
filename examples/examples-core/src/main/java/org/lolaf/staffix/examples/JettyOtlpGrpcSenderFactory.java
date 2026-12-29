@@ -15,11 +15,12 @@
  */
 package org.lolaf.staffix.examples;
 
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.grpc.GrpcSender;
+import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.http.jetty.JettyGrpcSender;
 
-import java.util.function.Function;
 
 /**
  * Points the OTLP tracing exporter at the Jetty gRPC client, for {@code -otr GRPC}.
@@ -37,17 +38,17 @@ import java.util.function.Function;
  * default</strong>: the tracing sender module depends on no client that can serve gRPC, so it refuses to
  * construct rather than pretending. That refusal surfaces as a startup failure naming the property.
  */
-public final class JettyOtlpGrpcSenderFactory implements Function<GrpcSenderSettings, GrpcSender> {
+public final class JettyOtlpGrpcSenderFactory implements GrpcSenderFactory {
 
     /**
      * Called reflectively, so this constructor must stay public and take no arguments.
      */
     public JettyOtlpGrpcSenderFactory() {
-        // Nothing to configure: the settings arrive with every call to apply.
+        // Nothing to configure: the settings arrive with every call to newSender.
     }
 
     @Override
-    public GrpcSender apply(GrpcSenderSettings settings) {
-        return new JettyGrpcSender(settings);
+    public GrpcSender newSender(GrpcSenderSettings settings, ObjectRegistry objects) {
+        return new JettyGrpcSender(settings, objects);
     }
 }
