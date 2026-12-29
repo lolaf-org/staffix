@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.impl;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -117,14 +118,10 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     }
 
     private void stopReplaced(RegisteredComponent<T, S> old, Deadline deadline) {
-        synchronized (old) {
-            if (replaced.contains(old)) {
-                try {
-                    stop(old.getComponent(), deadline);
-                } finally {
-                    replaced.remove(old);
-                }
-            }
+        try {
+            old.stopOnce(deadline);
+        } finally {
+            replaced.remove(old);
         }
     }
 
@@ -294,10 +291,22 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
 
     @Getter
     @RequiredArgsConstructor
-    static class RegisteredComponent<T, S> {
+    static class RegisteredComponent<T extends InstanceIdSupplier, S> {
 
         private final T component;
         private final S settings;
         private final EngineComponent definition;
+        @Getter(AccessLevel.NONE)
+        private boolean stopped;
+
+        /**
+         * A second caller waits for the first to have stopped it.
+         */
+        synchronized void stopOnce(Deadline deadline) {
+            if (!stopped) {
+                stopped = true;
+                stop(component, deadline);
+            }
+        }
     }
 }

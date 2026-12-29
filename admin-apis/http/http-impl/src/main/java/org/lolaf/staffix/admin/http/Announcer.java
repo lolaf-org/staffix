@@ -69,7 +69,7 @@ class Announcer {
     Announcer(HttpAdminApiSettings.AnnouncementSettings settings, String instanceId, URI baseUrl, String apiToken) throws IOException {
         this.instanceId = instanceId;
         this.baseUrl = baseUrl;
-        this.announceUri = URI.create(settings.getUrl().replaceAll("/+$", "") + ANNOUNCE_PATH);
+        this.announceUri = URI.create(withoutTrailingSlashes(settings.getUrl()) + ANNOUNCE_PATH);
         if (!"https".equalsIgnoreCase(announceUri.getScheme())) {
             log.warn("Instance {} announces to {} without TLS: its API token and the console password travel in clear",
                     instanceId, announceUri);
@@ -96,6 +96,14 @@ class Announcer {
                     return thread;
                 })
                 : settings.getScheduler();
+    }
+
+    private static String withoutTrailingSlashes(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 
     synchronized void start() {

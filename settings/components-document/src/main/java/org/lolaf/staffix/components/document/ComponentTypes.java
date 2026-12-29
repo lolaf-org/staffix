@@ -128,9 +128,9 @@ final class ComponentTypes {
             throw new IllegalArgumentException(settingsClass.getName() + " is not the settings class of a component on the"
                     + " classpath, which has " + names(null));
         }
-        boolean shared = settingsClasses.stream()
-                .anyMatch(other -> other != settingsClass && other.getSimpleName().equals(settingsClass.getSimpleName()));
-        return shared ? settingsClass.getName() : settingsClass.getSimpleName();
+        String simpleName = settingsClass.getSimpleName();
+        boolean shared = settingsClasses.stream().filter(settings -> isNamed(settings, simpleName)).count() > 1;
+        return shared ? settingsClass.getName() : simpleName;
     }
 
     List<ComponentType> all() {

@@ -128,7 +128,7 @@ public final class ComponentDocuments {
 
     /**
      * Writes settings built in code as the document that {@link #toSettings} reads equal ones from. What has its default
-     * value is left out, and secrets are written in clear: {@link #mask} hides them.
+     * value is left out, and secrets are written in clear: {@link #maskSecrets} hides them.
      *
      * @param settings the settings of a component documents describe
      * @throws IllegalArgumentException when a document cannot hold them: settings of an unknown component, or a text
@@ -176,7 +176,7 @@ public final class ComponentDocuments {
      * @return a copy with {@link #MASK} in place of each secret, at the current version
      * @throws IllegalArgumentException when it names no known component, or is of a version this staffix cannot read
      */
-    public ObjectNode mask(JsonNode document) {
+    public ObjectNode maskSecrets(JsonNode document) {
         return new DocumentSecrets(types).mask(UPGRADER.upgrade(document, "the document"));
     }
 

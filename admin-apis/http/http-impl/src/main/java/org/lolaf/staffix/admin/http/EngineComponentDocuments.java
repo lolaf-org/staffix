@@ -61,7 +61,7 @@ public final class EngineComponentDocuments {
      */
     public byte[] write(ComponentDefinition component) {
         try {
-            return JSON.writeValueAsBytes(documents.mask(storedDocument(component)));
+            return JSON.writeValueAsBytes(documents.maskSecrets(storedDocument(component)));
         } catch (JsonProcessingException e) {
             throw new UncheckedIOException(e);
         }

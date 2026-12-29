@@ -362,7 +362,7 @@ class TestComponentDocuments {
         JsonNode document = YAML.readTree("schemaVersion: 2\ntype: MemoryMessageStoreSettings");
 
         for (ThrowingCallable use : List.<ThrowingCallable>of(() -> documents.toSettings(document, "doc"),
-                () -> documents.mask(document), () -> documents.restoreSecrets(document, document, "doc"))) {
+                () -> documents.maskSecrets(document), () -> documents.restoreSecrets(document, document, "doc"))) {
             assertThatThrownBy(use).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("is of schemaVersion 2");
         }
     }
@@ -394,7 +394,7 @@ class TestComponentDocuments {
         JsonNode stored = document("type: AsyncFixSessionsPluginSettings\ndelegateSettings:\n  type: OtlpMicrometerMonitoringManagerSettings"
                 + "\n  otlpEndpointUrl: http://collector:4318\n  headers: { Authorization: Bearer abc, Tenant: '${env:TENANT}', Key: '${env:KEY:abc}' }");
 
-        ObjectNode masked = documents.mask(stored);
+        ObjectNode masked = documents.maskSecrets(stored);
 
         assertThat(masked.at("/delegateSettings/headers")).isEqualTo(tree("{ Authorization: '******', Tenant: '${env:TENANT}', Key: '******' }"));
         assertThat(masked.at("/delegateSettings/otlpEndpointUrl").textValue()).isEqualTo("http://collector:4318");

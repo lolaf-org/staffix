@@ -16,18 +16,25 @@
 package org.lolaf.staffix.impl;
 
 import org.junit.jupiter.api.Test;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestComponentRegistry {
@@ -92,5 +99,34 @@ class TestComponentRegistry {
         assertThat(components.getSettings()).containsExactly(first, second);
         assertThatThrownBy(() -> components.settingsOf(builtIn))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("built-in");
+    }
+
+    @Test
+    void anEngineStoppingWaitsForAReplacedComponentBeingStopped() throws InterruptedException {
+        MessagesPipelines old = components.find("first").orElseThrow();
+        MessagesPipelines replacement = pipelines("first");
+        components.replace(old, replacement, stored(settingsOf(replacement)));
+        CountDownLatch stopping = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            stopping.countDown();
+            stopped.await();
+            return null;
+        }).when(old).stop(any());
+        Deadline deadline = Deadline.of(Duration.ofSeconds(10));
+        Thread lastUseEnded = new Thread(() -> components.stopReplaced(old, deadline));
+        Thread engineStopping = new Thread(() -> components.stop(deadline));
+
+        lastUseEnded.start();
+        stopping.await();
+        engineStopping.start();
+        await().until(() -> engineStopping.getState() == Thread.State.BLOCKED);
+        verify(replacement, never()).stop(any());
+        stopped.countDown();
+        lastUseEnded.join();
+        engineStopping.join();
+
+        verify(old).stop(any());
+        verify(replacement).stop(any());
     }
 }
