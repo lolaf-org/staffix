@@ -5,16 +5,16 @@ Every pluggable part of Staffix is built the same way. You write a settings clas
 The engine is handed the settings, finds the factory whose `getSettingsClass()` is exactly the settings' class, and
 builds the component. Sessions then select it by its instance id.
 
-| component              | settings interface                 | `META-INF/services/` file                                                                  | Spring Boot contributor                       | start from                                                                    |
-|------------------------|------------------------------------|--------------------------------------------------------------------------------------------|-----------------------------------------------|-------------------------------------------------------------------------------|
-| message store          | `FixMessagesStoreSettings`         | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory`            | `FixMessagesStoreSettingsContributor`         | `MemoryMessagesStore`, below                                                  |
-| message logger         | `FixMessagesLoggerSettings`        | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory`         | `FixMessagesLoggerSettingsContributor`        | `Slf4jMessagesLogger`                                                         |
-| messages pipeline      | `MessagesPipelineSettings`         | `org.lolaf.staffix.api.pipeline.MessagesPipelines$MessagesPipelinesFactory`                | `MessagesPipelineSettingsContributor`         | `AsyncMessagesPipelines`                                                      |
-| session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory`   | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store)  |
-| components store       | `ComponentsStoreSettings`          | `org.lolaf.staffix.api.components.ComponentsStoreSettings$ComponentsStoreFactory`          | `ComponentsStoreSettingsContributor`          | `MemoryComponentsStore`                                                       |
-| session plugin         | `FixSessionsPluginSettings`        | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor`        | [Session plugins](session-plugins.md)                                         |
-| alerts publisher       | `FixAlertsPublisherSettings`       | `org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory`      | `FixAlertsPublisherSettingsContributor`       | [Alerting](alerting.md#writing-a-publisher)                                   |
-| admin API exporter     | `AdminApiExporterSettings`         | `org.lolaf.staffix.api.admin.AdminApiExporter$AdminApiExporterFactory`                     | `AdminApiExporterSettingsContributor`         | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
+| component | settings interface | `META-INF/services/` file | Spring Boot contributor | start from |
+|---|---|---|---|---|
+| message store | `FixMessagesStoreSettings` | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
+| message logger | `FixMessagesLoggerSettings` | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
+| messages pipeline | `MessagesPipelineSettings` | `org.lolaf.staffix.api.pipeline.MessagesPipelines$MessagesPipelinesFactory` | `MessagesPipelineSettingsContributor` | `AsyncMessagesPipelines` |
+| session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
+| components store | `ComponentsStoreSettings` | `org.lolaf.staffix.api.components.ComponentsStoreSettings$ComponentsStoreFactory` | `ComponentsStoreSettingsContributor` | `MemoryComponentsStore` |
+| session plugin | `FixSessionsPluginSettings` | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
+| alerts publisher | `FixAlertsPublisherSettings` | `org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
+| admin API exporter | `AdminApiExporterSettings` | `org.lolaf.staffix.api.admin.AdminApiExporter$AdminApiExporterFactory` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
 
 **Forget the services file and the engine fails at start** with `Unable to find any SPI instance for target settings
 class`. The match is exact, so a subclass of your settings needs a factory of its own.
@@ -97,11 +97,9 @@ and `src/main/resources/META-INF/services/org.lolaf.staffix.api.stores.FixMessag
 holds the line `com.example.RedisMessagesStore$Factory`.
 
 `objects` gives the objects of the application that settings name with an `ObjectRef`, such as a `DataSource`:
-`objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. Look
-them
-up here, once, rather than for each message. They
-are [registered on the engine](getting-started.md#objects-of-your-application)
-with `FixEngineBuilder.registerObject`; in Spring Boot, a bean is
+`objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. Look them
+up here, once, rather than for each message. They are [registered on the
+engine](getting-started.md#objects-of-your-application) with `FixEngineBuilder.registerObject`; in Spring Boot, a bean is
 named by its bean name and an SSL bundle by `ssl-bundle:<name>`. In a test,
 `ObjectRegistry.of(Map.of("orders-db", dataSource))` holds what the settings name, and `ObjectRegistry.empty()` nothing.
 
@@ -129,14 +127,14 @@ it. Resend requests read it on a thread of their own:
 
 Optional methods, all with defaults:
 
-| method                                     | override it when                                                                                                                                                                                                     |
-|--------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `getShortName`                             | the class name does not tell what the store is: a short name for the logs and alerts, such as `JDBC`                                                                                                                 |
-| `getUnderlyingStorageResourceDescription`  | to name the resource in alerts and logs                                                                                                                                                                              |
-| `getStorageIdentity`                       | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage; or [replaced](#changing-it-while-the-engine-runs) without losing messages |
-| `isSameStorageAs`, on the store as a whole | that identity can be set by hand, and may then hide that a replacement stores elsewhere                                                                                                                              |
-| `getPendingWrites`, `getLostWrites`        | the store accepts writes it has not persisted yet, or may give up on some                                                                                                                                            |
-| `onSessionMeters`                          | the store records meters of its own                                                                                                                                                                                  |
+| method | override it when |
+|---|---|
+| `getShortName` | the class name does not tell what the store is: a short name for the logs and alerts, such as `JDBC` |
+| `getUnderlyingStorageResourceDescription` | to name the resource in alerts and logs |
+| `getStorageIdentity` | the store should be [replicated in a high availability pair](high-availability.md): equal on two engines only when they share the storage; or [replaced](#changing-it-while-the-engine-runs) without losing messages |
+| `isSameStorageAs`, on the store as a whole | that identity can be set by hand, and may then hide that a replacement stores elsewhere |
+| `getPendingWrites`, `getLostWrites` | the store accepts writes it has not persisted yet, or may give up on some |
+| `onSessionMeters` | the store records meters of its own |
 
 To be batched by the [async pipeline](async-queue-tuning.md#reading-the-queue), implement
 `BatchingFixSessionMessagesStore` as well: `storeSentFixMessages` takes many messages at once and, unlike
@@ -156,11 +154,11 @@ one transaction.
 </dependency>
 ```
 
-| extend                                                 | implement                                       | checks                                                                                                                         |
-|--------------------------------------------------------|-------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
-| `AbstractMessagesStoreTest`                            | `createStore()`                                 | starting, stopping, a store per session                                                                                        |
-| `AbstractFixSessionMessagesStoreTest<T>`               | `createSessionStore(sessionId, messagesFilter)` | sequence numbers, storing, ranges, resets, restarts, filtering, batching, reads while the session writes                       |
-| `AbstractAllocationFreeFixSessionMessagesStoreTest<T>` | the same                                        | that storing a message and moving either sequence number allocate nothing once warm; for a store written on the session thread |
+| extend | implement | checks |
+|---|---|---|
+| `AbstractMessagesStoreTest` | `createStore()` | starting, stopping, a store per session |
+| `AbstractFixSessionMessagesStoreTest<T>` | `createSessionStore(sessionId, messagesFilter)` | sequence numbers, storing, ranges, resets, restarts, filtering, batching, reads while the session writes |
+| `AbstractAllocationFreeFixSessionMessagesStoreTest<T>` | the same | that storing a message and moving either sequence number allocate nothing once warm; for a store written on the session thread |
 
 ```java
 class TestRedisFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTest<RedisFixSessionMessagesStore> {
@@ -194,8 +192,7 @@ with a method per field, named as the field, which Lombok's `@Builder` gives. An
 ### Describing it for tools
 
 `staffix-component-metadata-maven-plugin` describes your settings in your jar, as Staffix does for its own components:
-each setting's type, limits, default, whether it is required or a secret, and its javadoc as the help text. A tool can
-then
+each setting's type, limits, default, whether it is required or a secret, and its javadoc as the help text. A tool can then
 offer a form for it. A component without this description works the same, but no form can be made for it.
 
 ```xml
@@ -213,10 +210,8 @@ offer a form for it. A component without this description works the same, but no
 </plugin>
 ```
 
-Building with it needs Java 17 or later; the component can still target Java 11. The build fails if a setting holds
-code,
-which no form can edit, is named `type` or `schemaVersion`, which a component's document uses itself, or if a default
-breaks
+Building with it needs Java 17 or later; the component can still target Java 11. The build fails if a setting holds code,
+which no form can edit, is named `type` or `schemaVersion`, which a component's document uses itself, or if a default breaks
 its own limits. A setting is required when it has no default and is
 `@NotNull`, `@NotBlank` or `@NotEmpty`, or when its package is `@NullMarked` (JSpecify) and it is not `@Nullable`.
 
@@ -240,33 +235,17 @@ publishers and session plugins are, then by instance id on the sessions:
 
 ```java
 FixEngineBuilder.builder()
-        .
-
-componentsStore(MemoryComponentsStoreSettings.builder()
-                .
-
-fixMessagesStore(RedisMessageStoreSettings.builder()
-                        .
-
-instanceId("redis")
-                        .
-
-redisUrl("redis://localhost:6379")
-                        .
-
-build())
-        .
-
-build())
+        .componentsStore(MemoryComponentsStoreSettings.builder()
+                .fixMessagesStore(RedisMessageStoreSettings.builder()
+                        .instanceId("redis")
+                        .redisUrl("redis://localhost:6379")
+                        .build())
+                .build())
         // …
 
-        FixSessionSettings.
-
-builder()
-        .
-
-fixMessageStoreInstanceId("redis")
-// …
+FixSessionSettings.builder()
+        .fixMessageStoreInstanceId("redis")
+        // …
 ```
 
 ### In Spring Boot
@@ -306,8 +285,7 @@ Declare the contributor as a `@Bean` of an `@AutoConfiguration` listed in
 properties to the settings class for Staffix's tooling. Put `@Secret`, from the same package, on a field holding a
 password or a token, in both classes: the admin API then masks it. A contributor wrapping other stores returns a higher
 `order()`, so the stores it wraps are already registered. The
-[
-`memory-spring-boot`](../messages-stores/memory/memory-spring-boot/src/main/java/org/lolaf/staffix/stores/messages/memory/spring)
+[`memory-spring-boot`](../messages-stores/memory/memory-spring-boot/src/main/java/org/lolaf/staffix/stores/messages/memory/spring)
 module is the whole pattern in four classes.
 
 The other contributors work the same way; [Spring Boot](spring-boot.md#extending-it) lists them.
