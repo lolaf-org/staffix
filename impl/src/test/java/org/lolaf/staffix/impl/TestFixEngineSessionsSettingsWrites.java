@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi;
@@ -66,12 +67,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -86,6 +89,7 @@ class TestFixEngineSessionsSettingsWrites {
 
     private final ControllableSettingsStore store = new ControllableSettingsStore(STORE_ID);
     private final TestingFixAlertsPublisherSettings alertsPublisher = TestingFixAlertsPublisherSettings.builder().build();
+    private final FixApplication application = mock(FixApplication.class);
     private FixEngine fixEngine;
     private AdminApi adminApi;
 
@@ -100,7 +104,6 @@ class TestFixEngineSessionsSettingsWrites {
 
     @BeforeEach
     void startEngineWithAnAcceptorOnTheStore() {
-        FixApplication application = mock(FixApplication.class);
         when(application.getFixApiVersion()).thenReturn(FixApiVersion.of("test app", SemVer.of(1, 0, 0), "test vendor"));
         when(application.getDictionaryId()).thenReturn(FixDictionaryId.of(FixRegularVersion.VERSION_44));
         when(application.getRequiredFixSessionSettings()).thenReturn(List.of(ACCOUNT));
@@ -307,6 +310,75 @@ class TestFixEngineSessionsSettingsWrites {
         adminApi.addFixSessionSettings(STORE_ID, alpha);
 
         assertThat(store.getSettings()).containsExactly(alpha);
+    }
+
+    @Test
+    void aSessionLackingASettingItsApplicationDeclaresIsRefusedAndCanBeAddedOnceItHasIt() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+
+        assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, withoutAccount(alpha)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("default.alpha")
+                .hasMessageContaining("writes.account");
+        assertThat(store.getSettings()).isEmpty();
+
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
+    }
+
+    @Test
+    void aSessionReloadedWithoutASettingItsApplicationDeclaresDoesNotStart() {
+        store.setSource(withoutAccount(session("alpha", "ALPHA")));
+
+        assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, false))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Session default.alpha lacks application settings its application declares: 'writes.account'");
+    }
+
+    @Test
+    void aSessionThatCannotStartIsNotAdded() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        when(application.setup(any(), any(), any())).thenThrow(new IllegalStateException("application down")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, alpha)).hasMessageContaining("application down");
+        assertThat(store.getSettings()).isEmpty();
+
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ALPHA", "ALPHA2"})
+    void anUpdateLackingASettingTheApplicationDeclaresLeavesTheSessionAsItWas(String target) {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
+
+        assertThatThrownBy(() -> adminApi.updateFixSessionSettings(alpha.getFixSessionId(), withoutAccount(session("alpha", target)), true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("writes.account");
+
+        assertThat(store.getSettings()).containsExactly(alpha);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ALPHA", "ALPHA2"})
+    void anUpdateTheSessionCannotStartOnIsTakenBack(String target) {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
+        FixSessionSettings changed = session("alpha", target).toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
+        when(application.setup(any(), any(), any())).thenThrow(new IllegalStateException("application down")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> adminApi.updateFixSessionSettings(alpha.getFixSessionId(), changed, true))
+                .hasMessageContaining("application down");
+
+        assertThat(store.getSettings()).containsExactly(alpha);
+        assertThat(adminApi.getManagedFixSessionsSettings()).containsExactly(alpha);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
+    }
+
+    private static FixSessionSettings withoutAccount(FixSessionSettings settings) {
+        return settings.toBuilder().clearFixApplicationSessionSettings().build();
     }
 
     @Test

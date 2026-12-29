@@ -558,10 +558,38 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         settingsChangesLock.lock();
         try {
             requireResolvableComponents(settings);
+            requireApplicationSettings(settings);
             requireUnusedName(settings.getFixSessionId(), null);
-            store.add(settings);
+            try {
+                store.add(settings);
+            } catch (RuntimeException | Error failure) {
+                takeBack(failure, () -> removeHeld(store, settings));
+                throw failure;
+            }
         } finally {
             settingsChangesLock.unlock();
+        }
+    }
+
+    private static void takeBack(Throwable failure, Runnable undo) {
+        try {
+            undo.run();
+        } catch (RuntimeException | Error undoFailure) {
+            failure.addSuppressed(undoFailure);
+        }
+    }
+
+    private static void removeHeld(FixSessionsSettingsStore store, FixSessionSettings settings) {
+        store.find(settings.getFixSessionId(), settings.getFixSessionType()).ifPresent(store::remove);
+    }
+
+    private static void replaceHeld(FixSessionsSettingsStore store, FixSessionSettings current, FixSessionSettings settings) {
+        if (settings.getPlaceholders().keySet().containsAll(current.getPlaceholders().keySet())) {
+            store.update(settings);
+        } else {
+            // an update keeps the expression of a placeholder it does not mention, here one the settings dropped
+            store.remove(current);
+            store.add(settings);
         }
     }
 
@@ -583,14 +611,22 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         settingsChangesLock.lock();
         try {
             requireResolvableComponents(settings);
+            requireApplicationSettings(settings);
             FixSessionSettings current = store.find(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
-            if (!idChanges) {
-                store.update(settings);
-            } else {
-                // a store updates by id, so a session whose id changes is replaced
+            if (idChanges) {
                 requireUnusedName(settings.getFixSessionId(), fixSessionId);
-                store.remove(current);
-                store.add(settings);
+            }
+            try {
+                if (!idChanges) {
+                    store.update(settings);
+                } else {
+                    // a store updates by id, so a session whose id changes is replaced
+                    store.remove(current);
+                    store.add(settings);
+                }
+            } catch (RuntimeException | Error failure) {
+                takeBack(failure, () -> restore(store, current, settings));
+                throw failure;
             }
         } finally {
             settingsChangesLock.unlock();
@@ -614,6 +650,18 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             store.find(fixSessionId, fixSessionType).ifPresent(store::remove);
         } finally {
             settingsChangesLock.unlock();
+        }
+    }
+
+    private static void restore(FixSessionsSettingsStore store, FixSessionSettings previous, FixSessionSettings failed) {
+        if (!failed.getFixSessionId().equals(previous.getFixSessionId())) {
+            removeHeld(store, failed);
+        }
+        Optional<FixSessionSettings> held = store.find(previous.getFixSessionId(), previous.getFixSessionType());
+        if (held.isEmpty()) {
+            store.add(previous);
+        } else if (held.get() != previous) {
+            replaceHeld(store, held.get(), previous);
         }
     }
 
@@ -1082,6 +1130,14 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         requireDictionaryId(settings);
     }
 
+    private void requireApplicationSettings(FixSessionSettings settings) {
+        FixSessionSettingsValidator.missingApplicationSettings(settings,
+                        applicationFactoryOf(settings).getRequiredFixSessionSettings(settings.getFixApplicationInstanceId()))
+                .ifPresent(missing -> {
+                    throw new IllegalArgumentException(missing);
+                });
+    }
+
     private FixDictionaryId requireDictionaryId(FixSessionSettings settings) {
         String applicationId = settings.getFixApplicationInstanceId();
         FixApplicationFactory factory = applicationFactoryOf(settings);
@@ -1186,12 +1242,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 if (current.isEmpty()) {
                     requireUnusedName(settings.getFixSessionId(), null);
                     store.add(settings);
-                } else if (settings.getPlaceholders().keySet().containsAll(current.get().getPlaceholders().keySet())) {
-                    store.update(settings);
                 } else {
-                    // an update keeps the expression of a placeholder it does not mention, here one the leader dropped
-                    store.remove(current.get());
-                    store.add(settings);
+                    replaceHeld(store, current.get(), settings);
                 }
             } finally {
                 settingsChangesLock.unlock();

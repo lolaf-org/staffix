@@ -207,6 +207,10 @@ could mean.
 
 ### Fixed
 
+- **A session that could not be added or changed at runtime no longer blocks its name or disappears.** When a session failed to
+  start on the settings given through the admin API, such as without a setting its application declares, the store kept them:
+  adding it again was refused as already there, and a changed session was gone. A missing application setting is now refused
+  before anything changes, and any other failure to start puts back what was there.
 - **Resetting the sequence numbers of a session that is logged out.** `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing then, without an
   error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
   the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an

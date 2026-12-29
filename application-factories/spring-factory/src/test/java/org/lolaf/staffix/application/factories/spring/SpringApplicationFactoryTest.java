@@ -67,10 +67,12 @@ class SpringApplicationFactoryTest {
 
         assertThat(factory.getDictionaryId("orders")).isEqualTo(CountedApplication.DICTIONARY_ID);
         assertThat(factory.getDictionaryId("orders")).isEqualTo(CountedApplication.DICTIONARY_ID);
+        assertThat(factory.getRequiredFixSessionSettings("orders")).isEmpty();
+        assertThat(factory.getRequiredFixSessionSettings("orders")).isEmpty();
         factory.getInstance("orders");
         factory.stop(Deadline.unlimited());
 
-        assertThat(CountedApplication.CREATED).hasValue(2);
+        assertThat(CountedApplication.CREATED).as("one per check, then the session's own").hasValue(3);
         assertThat(CountedApplication.DESTROYED).hasValue(1);
     }
 

@@ -20,6 +20,7 @@ import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
+import java.util.Collection;
 import java.util.Set;
 
 /**
@@ -47,5 +48,15 @@ public interface FixApplicationFactory extends InstanceIdSupplier, Startable<Fix
      */
     default FixDictionaryId getDictionaryId(String applicationId) {
         return getInstance(applicationId).getDictionaryId();
+    }
+
+    /**
+     * The settings the application registered under the given id declares, which a session's are checked against before it
+     * is added or changed. Override it as {@link #getDictionaryId(String)}.
+     *
+     * @param applicationId one of {@link #getApplicationIds()}
+     */
+    default Collection<FixApplicationSessionSettingDescriptor> getRequiredFixSessionSettings(String applicationId) {
+        return getInstance(applicationId).getRequiredFixSessionSettings();
     }
 }

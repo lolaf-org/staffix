@@ -25,7 +25,6 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.application.FixApplication;
-import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.codec.FixMessageEncodersPool;
@@ -188,11 +187,10 @@ public class FixSessionImpl implements FixSession {
     }
 
     private void startComponents(FixSessionRuntimeDependencies fixSessionRuntimeDependencies) {
-        for (FixApplicationSessionSettingDescriptor d : fixApplication.getRequiredFixSessionSettings()) {
-            if (!fixSessionSettings.getFixApplicationSessionSettings().containsKey(d)) {
-                throw new IllegalStateException("Fix session application settings " + d + " is missing for session " + fixSessionId.getQualifiedName());
-            }
-        }
+        FixSessionSettingsValidator.missingApplicationSettings(fixSessionSettings, fixApplication.getRequiredFixSessionSettings())
+                .ifPresent(missing -> {
+                    throw new IllegalStateException(missing);
+                });
         sessionPipeline.start();
         // important setup encoders clock first, this.fixApplication.setup may create encoders that need the right clock
         codecs.setupEncodersClock();

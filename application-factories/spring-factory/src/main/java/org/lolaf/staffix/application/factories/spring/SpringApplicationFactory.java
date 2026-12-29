@@ -24,8 +24,11 @@ import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.springframework.context.ApplicationContext;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,12 +45,14 @@ public class SpringApplicationFactory extends Startable.SimpleStartable<FixAppli
     private final ApplicationContext applicationContext;
     private final Set<FixApplication> usedApps;
     private final Map<String, FixDictionaryId> dictionaryIds;
+    private final Map<String, Collection<FixApplicationSessionSettingDescriptor>> requiredSettings;
 
     private SpringApplicationFactory(SpringApplicationFactorySettings springApplicationFactorySettings) {
         this.instanceId = springApplicationFactorySettings.getInstanceId();
         this.applicationContext = springApplicationFactorySettings.getApplicationContext();
         this.usedApps = ConcurrentHashMap.newKeySet();
         this.dictionaryIds = new ConcurrentHashMap<>();
+        this.requiredSettings = new ConcurrentHashMap<>();
     }
 
     @Override
@@ -80,6 +85,14 @@ public class SpringApplicationFactory extends Startable.SimpleStartable<FixAppli
     @Override
     public FixDictionaryId getDictionaryId(String applicationId) {
         return dictionaryIds.computeIfAbsent(applicationId, id -> bean(id).getDictionaryId());
+    }
+
+    /**
+     * Remembered as {@link #getDictionaryId(String)} is.
+     */
+    @Override
+    public Collection<FixApplicationSessionSettingDescriptor> getRequiredFixSessionSettings(String applicationId) {
+        return requiredSettings.computeIfAbsent(applicationId, id -> List.copyOf(bean(id).getRequiredFixSessionSettings()));
     }
 
     private FixApplication bean(String applicationId) {

@@ -16,6 +16,7 @@
 package org.lolaf.staffix.impl.session;
 
 import lombok.experimental.UtilityClass;
+import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -25,6 +26,7 @@ import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Validates the semantic, cross-field invariants of a {@link FixSessionSettings} regardless of where the settings come
@@ -166,6 +168,19 @@ public class FixSessionSettingsValidator {
         if (unencrypted.stream().anyMatch(code -> code == null || code.isBlank())) {
             violations.add("highAvailability.unencryptedMessageTypes must not hold a blank code");
         }
+    }
+
+    /**
+     * @param declared what the session's application requires
+     * @return what the session lacks, or empty if it has every setting declared
+     */
+    public static Optional<String> missingApplicationSettings(FixSessionSettings settings, Collection<FixApplicationSessionSettingDescriptor> declared) {
+        String missing = declared.stream()
+                .filter(descriptor -> !settings.getFixApplicationSessionSettings().containsKey(descriptor))
+                .map(descriptor -> "'" + descriptor.getId() + "'")
+                .collect(Collectors.joining(", "));
+        return missing.isEmpty() ? Optional.empty() : Optional.of("Session " + settings.getFixSessionId().getQualifiedName()
+                + " lacks application settings its application declares: " + missing);
     }
 
     /**
