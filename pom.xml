@@ -55,7 +55,7 @@
         <!-- at least the gencode version of opentelemetry-proto; declared in each module that pulls it, so it wins -->
         <protobuf-java.version>4.37.1</protobuf-java.version>
         <okhttp.version>5.5.1</okhttp.version>
-        <okio.version>3.18.2</okio.version>
+        <okio.version>3.19.0</okio.version>
         <jetty.version>12.1.16</jetty.version>
         <!-- not 3.x due to java 11 support -->
         <jackson.version>2.23.1</jackson.version>
