@@ -127,9 +127,9 @@ class TestSettingsConstraints {
 
         assertThat(SettingsConstraints.violations(settings, Map.of("/timeout", "${env:TIMEOUT}", "/size", "${env:SIZE:-1}",
                 "/elements/1/name", "${NAME}"))).containsExactlyInAnyOrder(
-                "timeout must be positive, got what ${env:TIMEOUT} resolves to",
-                "size must be positive, got what a placeholder resolves to",
-                "elements[1].name must be set, got what ${NAME} resolves to");
+                "timeout must be positive, got the value of ${env:TIMEOUT}, not shown as it may be a secret",
+                "size must be positive, got the value of a placeholder, not shown as it may be a secret",
+                "elements[1].name must be set, got the value of ${NAME}, not shown as it may be a secret");
     }
 
     @Test
@@ -137,7 +137,7 @@ class TestSettingsConstraints {
         Component settings = new Component(ObjectRef.of("hunter2", String.class), null, null);
 
         assertThat(SettingsConstraints.unusableObjects(settings, Map.of("/ref", "${env:NAME}"), ObjectRegistry.of(Map.of("text", ""))))
-                .containsExactly("ref: what ${env:NAME} resolves to is not an object it can name, which are [text]");
+                .containsExactly("ref: the value of ${env:NAME} is not an object it can name, which are [text]");
     }
 
     private static Outer.OuterBuilder valid() {

@@ -72,7 +72,7 @@ public class SettingsConstraints {
             if (broken != null) {
                 String expression = expressions.get(comparable(name));
                 violations.add(name + " must " + broken + (value == null || field.isAnnotationPresent(Secret.class) ? ""
-                        : ", got " + (expression == null ? describe(value) : resolvedFrom(expression))));
+                        : ", got " + (expression == null ? describe(value) : resolvedFrom(expression) + ", not shown as it may be a secret")));
             }
         });
         return violations;
@@ -130,7 +130,7 @@ public class SettingsConstraints {
     }
 
     private static String resolvedFrom(String expression) {
-        return "what " + ConfigValueResolverChain.describe(expression) + " resolves to";
+        return "the value of " + ConfigValueResolverChain.describe(expression);
     }
 
     private static Map<String, String> byComparablePath(Map<String, String> placeholders) {

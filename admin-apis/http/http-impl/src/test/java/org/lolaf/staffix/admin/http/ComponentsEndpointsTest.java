@@ -259,7 +259,7 @@ class ComponentsEndpointsTest {
         for (HttpResponse<String> response : List.of(replace(PUBLISHER, invalid),
                 add("files", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\",\"instanceId\":\"second\",\"timeout\":\"" + TYPED + "\"}"))) {
             assertStatus(response, 400);
-            assertThat(response.body()).contains("timeout must be positive, got what " + TYPED + " resolves to").doesNotContain("PT-7S");
+            assertThat(response.body()).contains("timeout must be positive, got the value of " + TYPED + ", not shown as it may be a secret").doesNotContain("PT-7S");
         }
     }
 

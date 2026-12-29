@@ -1130,7 +1130,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
      */
     private static String describeChoice(FixSessionSettings settings, String place, String plain) {
         String expression = settings.getPlaceholders().get(place);
-        return expression == null ? plain : "named what " + ConfigValueResolverChain.describe(expression) + " resolves to";
+        return expression == null ? plain : "named by the value of " + ConfigValueResolverChain.describe(expression);
     }
 
     private FixAlertsPublisher alertsPublisher(String instanceId) {

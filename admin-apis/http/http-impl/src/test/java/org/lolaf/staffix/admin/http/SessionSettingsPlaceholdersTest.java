@@ -235,7 +235,7 @@ class SessionSettingsPlaceholdersTest {
             HttpResponse<String> response = updateAlpha(readAlpha().put(setting, TYPED));
 
             assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
-            assertThat(response.body()).contains("what " + TYPED + " resolves to").doesNotContain("typed-value");
+            assertThat(response.body()).contains("the value of " + TYPED).doesNotContain("typed-value");
         }
     }
 
@@ -353,7 +353,7 @@ class SessionSettingsPlaceholdersTest {
         HttpResponse<String> response = updateAlpha(readAlpha().put(TIMEOUT, TYPED));
 
         assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(response.body()).contains(TIMEOUT + " must be positive, got what " + TYPED + " resolves to").doesNotContain("PT-7S");
+        assertThat(response.body()).contains(TIMEOUT + " must be positive, got the value of " + TYPED + ", not shown as it may be a secret").doesNotContain("PT-7S");
     }
 
     @Test

@@ -252,10 +252,10 @@ class TestFixEngineSessionsSettingsWrites {
     void aComponentTheEngineDoesNotHaveIsNamedByItsPlaceholder(String place, FixSessionSettings.FixSessionSettingsBuilder<?, ?> naming) {
         assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, naming.placeholders(Map.of(place, "${env:NAME}")).build()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("what ${env:NAME} resolves to")
+                .hasMessageContaining("the value of ${env:NAME}")
                 .hasMessageNotContaining(RESOLVED);
         assertThatThrownBy(() -> adminApi.addFixSessionSettings(STORE_ID, naming.placeholders(Map.of(place, "${env:NAME:hunter2}")).build()))
-                .hasMessageContaining("what a placeholder resolves to")
+                .hasMessageContaining("the value of a placeholder")
                 .hasMessageNotContaining("hunter2");
     }
 
