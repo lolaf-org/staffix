@@ -15,8 +15,6 @@
  */
 package org.lolaf.staffix.api.session.plugins;
 
-import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
@@ -24,7 +22,7 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
 import java.util.Set;
 
 /**
- * Settings for a session plugin, resolved through the {@link org.lolaf.staffix.api.Factory} SPI.
+ * Settings for a session plugin, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI.
  *
  * <p>The async and throttling wrappers implement this too, reporting the delegate's instance id and plugin
  * class, which is how they stay invisible to a session's configuration.
@@ -49,19 +47,5 @@ public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> exten
     @Override
     default boolean isSameComponent(ComponentSettings<?> other) {
         return getClass() == other.getClass() && getInstanceId().equals(other.getInstanceId());
-    }
-
-    @Override
-    default T instance(ObjectRegistry objects) {
-        return (T) ComponentSettings.getSpiInstance(this, FixSessionsPluginFactory.class, objects);
-    }
-
-    /**
-     * The service provider that builds a sessions plugin from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixSessionsPluginFactory<S> extends Factory<FixSessionsPlugin<?>, S> {
-
     }
 }

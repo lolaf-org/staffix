@@ -17,7 +17,6 @@
 package org.lolaf.staffix.api.alerting;
 
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
@@ -29,19 +28,4 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
 @SelectedBy(setting = "fixAlertsPublisherInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED_ONCE_ANY_REGISTERED)
 public interface FixAlertsPublisherSettings extends ComponentSettings<FixAlertsPublisher> {
-
-    @Override
-    @SuppressWarnings("unchecked")
-    default FixAlertsPublisher instance(ObjectRegistry objects) {
-        return (FixAlertsPublisher) ComponentSettings.getSpiInstance(this, FixAlertsPublisherFactory.class, objects);
-    }
-
-    /**
-     * The service provider that builds an alerts publisher from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixAlertsPublisherFactory<S> extends Factory<FixAlertsPublisher, S> {
-
-    }
 }

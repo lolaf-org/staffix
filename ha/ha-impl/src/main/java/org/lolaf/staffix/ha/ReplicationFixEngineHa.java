@@ -23,6 +23,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.ha.*;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.monitoring.Timer;
@@ -641,7 +642,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
     }
 
-    public static class ReplicationFixEngineHaFactory implements FixEngineHa.FixEngineHaFactory<ReplicationHaSettings> {
+    public static class ReplicationFixEngineHaFactory implements ComponentFactory<FixEngineHa, ReplicationHaSettings> {
 
         @Override
         public Class<ReplicationHaSettings> getSettingsClass() {

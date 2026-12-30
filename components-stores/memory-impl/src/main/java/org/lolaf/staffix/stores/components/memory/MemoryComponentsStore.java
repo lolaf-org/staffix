@@ -18,9 +18,9 @@ package org.lolaf.staffix.stores.components.memory;
 import lombok.Getter;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
-import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 
 import java.util.ArrayList;
@@ -76,7 +76,7 @@ public class MemoryComponentsStore implements ComponentsStore {
         return false;
     }
 
-    public static class MemoryComponentsStoreFactory implements ComponentsStoreSettings.ComponentsStoreFactory<MemoryComponentsStoreSettings> {
+    public static class MemoryComponentsStoreFactory implements ComponentFactory<ComponentsStore, MemoryComponentsStoreSettings> {
 
         @Override
         public ComponentsStore newInstance(MemoryComponentsStoreSettings settings, ObjectRegistry objects) {

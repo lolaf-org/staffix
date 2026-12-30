@@ -21,8 +21,8 @@ import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.AlertLevel;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.alerting.ProbeScope;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -83,7 +83,7 @@ public class Slf4jAlertsPublisher extends Startable.SimpleStartable<FixAlertsPub
         // nothing to do
     }
 
-    public static class Slf4jAlertsPublisherFactoryImpl implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<Slf4jAlertsPublisherSettings> {
+    public static class Slf4jAlertsPublisherFactoryImpl implements ComponentFactory<FixAlertsPublisher, Slf4jAlertsPublisherSettings> {
 
         @Override
         public FixAlertsPublisher newInstance(Slf4jAlertsPublisherSettings settings, ObjectRegistry objects) {

@@ -17,7 +17,6 @@ package org.lolaf.staffix.api.ha;
 
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.components.Component;
@@ -219,13 +218,5 @@ public interface FixEngineHa extends Component, Startable<FixEngineHa>, HaAdmin 
          * is in sync, so that a lost follower never stops the session sending.
          */
         void awaitReplicated();
-    }
-
-    /**
-     * The service provider that builds an engine's high availability from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixEngineHaFactory<S> extends Factory<FixEngineHa, S> {
     }
 }

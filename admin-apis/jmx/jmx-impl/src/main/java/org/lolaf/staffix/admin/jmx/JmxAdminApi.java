@@ -20,6 +20,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 
@@ -140,7 +141,7 @@ public class JmxAdminApi implements AdminApiExporter, AdminApi.SessionLifecycleL
         }
     }
 
-    public static class JmxAdminApiFactoryImpl implements AdminApiExporter.AdminApiExporterFactory<JmxAdminApiSettings> {
+    public static class JmxAdminApiFactoryImpl implements ComponentFactory<AdminApiExporter, JmxAdminApiSettings> {
 
         @Override
         public Class<JmxAdminApiSettings> getSettingsClass() {

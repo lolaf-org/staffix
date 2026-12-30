@@ -23,8 +23,8 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
-import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.springframework.context.ApplicationContext;
 
 import java.util.Collection;
@@ -108,7 +108,7 @@ public class SpringApplicationFactory extends Startable.SimpleStartable<FixAppli
         return Set.of(applicationContext.getBeanNamesForType(FixApplication.class));
     }
 
-    public static class SpringApplicationFactoryImpl implements FixApplicationFactorySettings.FixApplicationFactoryFactory<SpringApplicationFactorySettings> {
+    public static class SpringApplicationFactoryImpl implements ComponentFactory<FixApplicationFactory, SpringApplicationFactorySettings> {
 
         @Override
         public FixApplicationFactory newInstance(SpringApplicationFactorySettings settings, ObjectRegistry objects) {

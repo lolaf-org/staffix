@@ -19,12 +19,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
- * Settings for an admin API, resolved through the {@link org.lolaf.staffix.api.Factory} SPI - JMX is the shipped
+ * Settings for an admin API, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI: JMX is the shipped
  * implementation.
  */
 @ComponentKind(value = "admin-api-exporter", cardinality = ComponentKind.Cardinality.AT_MOST_ONE)
@@ -38,10 +37,4 @@ public abstract class AdminApiExporterSettings implements ComponentSettings<Admi
      */
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public AdminApiExporter instance(ObjectRegistry objects) {
-        return (AdminApiExporter) ComponentSettings.getSpiInstance(this, AdminApiExporter.AdminApiExporterFactory.class, objects);
-    }
 }

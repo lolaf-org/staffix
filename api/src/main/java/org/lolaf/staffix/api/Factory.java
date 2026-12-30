@@ -15,6 +15,9 @@
  */
 package org.lolaf.staffix.api;
 
+import java.util.List;
+import java.util.ServiceLoader;
+
 /**
  * How a settings object becomes the thing it configures. Implementations are found through {@link java.util.ServiceLoader},
  * and {@link #getSettingsClass()} is what the lookup matches on, so a settings class chooses its implementation
@@ -27,6 +30,29 @@ package org.lolaf.staffix.api;
  * @param <S> the settings that describe it
  */
 public interface Factory<T, S> {
+
+    /**
+     * Builds through the first registered factory whose settings class is the settings' own.
+     *
+     * @param settings what to build
+     * @param spiClass the kind of factory to look for
+     * @param objects  gives the objects the settings name with an {@link ObjectRef}
+     * @param <T>      what is built
+     * @param <S>      the settings that describe it
+     * @param <F>      the kind of factory
+     * @return the new instance
+     * @throws IllegalStateException if no implementation on the classpath serves these settings
+     */
+    static <T, S, F extends Factory<T, S>> T build(S settings, Class<F> spiClass, ObjectRegistry objects) {
+        for (ServiceLoader<F> loader : List.of(ServiceLoader.load(spiClass), ServiceLoader.load(spiClass, spiClass.getClassLoader()))) {
+            for (F factory : loader) {
+                if (factory.getSettingsClass().equals(settings.getClass())) {
+                    return factory.newInstance(settings, objects);
+                }
+            }
+        }
+        throw new IllegalStateException("Unable to find any SPI instance for target settings class " + settings.getClass());
+    }
 
     /**
      * The settings class this factory builds from. The lookup matches it exactly, so a subclass of it needs a factory

@@ -18,6 +18,7 @@ package org.lolaf.staffix.stores.sessions.memory;
 import lombok.Getter;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.*;
 
 import java.util.*;
@@ -78,7 +79,7 @@ public class MemoryFixSessionsSettingsStore extends FixSessionsSettingsStore.Abs
         return withDefaults(settings);
     }
 
-    public static class MemoryStoreFactoryImpl implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<MemorySessionsSettingsStoreSettings> {
+    public static class MemoryStoreFactoryImpl implements ComponentFactory<FixSessionsSettingsStore, MemorySessionsSettingsStoreSettings> {
 
         @Override
         public FixSessionsSettingsStore newInstance(MemorySessionsSettingsStoreSettings settings, ObjectRegistry objects) {

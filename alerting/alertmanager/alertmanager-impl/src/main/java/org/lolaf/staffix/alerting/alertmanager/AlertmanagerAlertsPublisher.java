@@ -21,7 +21,7 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
@@ -136,7 +136,7 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
         }
     }
 
-    public static class AlertmanagerAlertsPublisherFactoryImpl implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<AlertmanagerAlertsPublisherSettings> {
+    public static class AlertmanagerAlertsPublisherFactoryImpl implements ComponentFactory<FixAlertsPublisher, AlertmanagerAlertsPublisherSettings> {
 
         @Override
         public FixAlertsPublisher newInstance(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects) {

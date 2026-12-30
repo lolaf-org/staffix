@@ -16,7 +16,6 @@
 package org.lolaf.staffix.api.admin;
 
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.components.Component;
 
 /**
@@ -39,12 +38,4 @@ public interface AdminApiExporter extends Component {
      * stops, so no admin operation reaches a session being torn down.
      */
     void shutdown(Deadline deadline);
-
-    /**
-     * The service provider that builds an admin API exporter from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface AdminApiExporterFactory<S> extends Factory<AdminApiExporter, S> {
-    }
 }

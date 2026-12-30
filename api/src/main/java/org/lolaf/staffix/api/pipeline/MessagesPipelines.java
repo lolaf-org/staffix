@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.pipeline;
 
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.components.Component;
@@ -50,13 +49,5 @@ public interface MessagesPipelines extends Component, Startable<MessagesPipeline
     default FixSessionMessagesStore newStore(FixSessionId fixSessionId, FixSessionMessagesStore store,
                                              FixMessagesStoreSettings storeSettings, Probes probes) {
         return store;
-    }
-
-    /**
-     * The service provider that makes the pipelines from their settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface MessagesPipelinesFactory<S extends MessagesPipelineSettings> extends Factory<MessagesPipelines, S> {
     }
 }

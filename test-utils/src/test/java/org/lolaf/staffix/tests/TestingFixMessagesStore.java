@@ -20,9 +20,9 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
 @AllArgsConstructor
 public class TestingFixMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
@@ -56,7 +56,7 @@ public class TestingFixMessagesStore extends Startable.SimpleStartable<FixMessag
         return settings.getInstanceId();
     }
 
-    public static class TestingFixMessagesStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<TestingFixMessagesStoreSettings> {
+    public static class TestingFixMessagesStoreFactoryImpl implements ComponentFactory<FixMessagesStore, TestingFixMessagesStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(TestingFixMessagesStoreSettings settings, ObjectRegistry objects) {

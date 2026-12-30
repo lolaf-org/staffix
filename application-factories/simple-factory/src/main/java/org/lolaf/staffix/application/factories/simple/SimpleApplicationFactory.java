@@ -22,7 +22,7 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
-import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.components.ComponentFactory;
 
 import java.util.Collections;
 import java.util.Map;
@@ -75,7 +75,7 @@ public class SimpleApplicationFactory extends Startable.SimpleStartable<FixAppli
         return Collections.unmodifiableSet(applications.keySet());
     }
 
-    public static class SimpleApplicationFactoryImpl implements FixApplicationFactorySettings.FixApplicationFactoryFactory<SimpleApplicationFactorySettings> {
+    public static class SimpleApplicationFactoryImpl implements ComponentFactory<FixApplicationFactory, SimpleApplicationFactorySettings> {
 
         @Override
         public FixApplicationFactory newInstance(SimpleApplicationFactorySettings settings, ObjectRegistry objects) {

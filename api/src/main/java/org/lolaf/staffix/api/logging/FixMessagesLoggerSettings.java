@@ -16,9 +16,7 @@
 package org.lolaf.staffix.api.logging;
 
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.ObjectRef;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
@@ -27,7 +25,7 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Settings for a message logger, resolved through the {@link org.lolaf.staffix.api.Factory} SPI.
+ * Settings for a message logger, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI.
  *
  * <p>{@link #getLogObfuscators()} matters more than it looks: a Logon carries Username(553) and Password(554)
  * in clear, and a log of raw FIX would otherwise keep them.
@@ -88,20 +86,5 @@ public interface FixMessagesLoggerSettings extends ComponentSettings<FixMessages
      */
     default Duration getAlertClearDelay() {
         return DEFAULT_ALERT_CLEAR_DELAY;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    default FixMessagesLogger instance(ObjectRegistry objects) {
-        return (FixMessagesLogger) ComponentSettings.getSpiInstance(this, FixMessagesLoggerFactory.class, objects);
-    }
-
-    /**
-     * The service provider that builds a message logger from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixMessagesLoggerFactory<S> extends Factory<FixMessagesLogger, S> {
-
     }
 }

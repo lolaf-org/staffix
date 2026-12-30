@@ -16,8 +16,8 @@
 package org.lolaf.staffix.api.components;
 
 import lombok.Value;
+import lombok.experimental.NonFinal;
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
@@ -35,60 +35,53 @@ import static org.mockito.Mockito.mock;
 
 class TestComponentSettings {
 
-    public static class GreetingSettings {
+    @Value
+    @NonFinal
+    public static class GreeterSettings implements ComponentSettings<Greeter> {
+
+        String instanceId;
     }
 
-    public static class FormalGreetingSettings extends GreetingSettings {
-    }
+    public static class FormalGreeterSettings extends GreeterSettings {
 
-    /**
-     * An SPI of this test, registered in {@code META-INF/services} of the test resources.
-     */
-    public interface GreetingFactory extends Factory<String, GreetingSettings> {
-    }
-
-    public static class EnglishGreetingFactory implements GreetingFactory {
-
-        @Override
-        public Class<GreetingSettings> getSettingsClass() {
-            return GreetingSettings.class;
-        }
-
-        @Override
-        public String newInstance(GreetingSettings settings, ObjectRegistry objects) {
-            return "Hello";
+        FormalGreeterSettings() {
+            super("formal");
         }
     }
 
     @Value
-    static class Greeter implements Component {
+    public static class Greeter implements Component {
 
         String instanceId;
         ObjectRegistry objects;
     }
 
+    /**
+     * Registered in {@code META-INF/services} of the test resources.
+     */
+    public static class GreeterFactory implements ComponentFactory<Greeter, GreeterSettings> {
+
+        @Override
+        public Class<GreeterSettings> getSettingsClass() {
+            return GreeterSettings.class;
+        }
+
+        @Override
+        public Greeter newInstance(GreeterSettings settings, ObjectRegistry objects) {
+            return new Greeter(settings.getInstanceId(), objects);
+        }
+    }
+
     @Test
     void buildsThroughTheFactoryOfTheSettings() {
-        assertThat(ComponentSettings.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty())).isEqualTo("Hello");
+        ObjectRegistry objects = ObjectRegistry.of(Map.of("greeting", "Hello"));
+
+        assertThat(new GreeterSettings("main").instance(objects)).isEqualTo(new Greeter("main", objects));
     }
 
     @Test
     void buildsWithoutObjectsUnlessGivenSome() {
-        ComponentSettings<Greeter> settings = new ComponentSettings<>() {
-
-            @Override
-            public String getInstanceId() {
-                return DEFAULT_INSTANCE_ID;
-            }
-
-            @Override
-            public Greeter instance(ObjectRegistry objects) {
-                return new Greeter(getInstanceId(), objects);
-            }
-        };
-
-        assertThat(settings.instance().getObjects().getNames(Object.class)).isEmpty();
-        assertThat(settings.instance(ObjectRegistry.of(Map.of("greeting", "Hello"))).getObjects().getNames(Object.class)).containsExactly("greeting");
+        assertThat(new GreeterSettings("main").instance().getObjects().getNames(Object.class)).isEmpty();
     }
 
     /**
@@ -97,21 +90,21 @@ class TestComponentSettings {
      */
     @Test
     void findsTheFactoryWhenTheContextClassLoaderCannotSeeIt() throws Exception {
-        String[] built = new String[1];
-        Thread thread = new Thread(() -> built[0] = ComponentSettings.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()));
+        Greeter[] built = new Greeter[1];
+        Thread thread = new Thread(() -> built[0] = new GreeterSettings("main").instance());
         thread.setContextClassLoader(new ClassLoader(null) {
         });
         thread.start();
         thread.join();
 
-        assertThat(built[0]).isEqualTo("Hello");
+        assertThat(built[0].getInstanceId()).isEqualTo("main");
     }
 
     @Test
     void failsWhenNoFactoryServesTheSettingsClassExactly() {
-        assertThatThrownBy(() -> ComponentSettings.getSpiInstance(new FormalGreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()))
+        assertThatThrownBy(() -> new FormalGreeterSettings().instance())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Unable to find any SPI instance for target settings class " + FormalGreetingSettings.class);
+                .hasMessage("Unable to find any SPI instance for target settings class " + FormalGreeterSettings.class);
     }
 
     private interface FileStoreSettings extends FixMessagesStoreSettings {

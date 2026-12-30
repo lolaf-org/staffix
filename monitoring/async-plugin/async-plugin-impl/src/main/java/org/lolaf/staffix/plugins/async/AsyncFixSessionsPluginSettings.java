@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.Positive;
@@ -112,7 +113,7 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
         return delegateSettings.getInstanceId();
     }
 
-    public static class AsyncFixSessionsPluginFactoryImpl implements FixSessionsPluginFactory<AsyncFixSessionsPluginSettings> {
+    public static class AsyncFixSessionsPluginFactoryImpl implements ComponentFactory<AsyncFixSessionsPlugin<?>, AsyncFixSessionsPluginSettings> {
 
         @Override
         public Class<AsyncFixSessionsPluginSettings> getSettingsClass() {
@@ -120,7 +121,7 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
+        public AsyncFixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
             return new AsyncFixSessionsPlugin<>(settings, objects);
         }
     }

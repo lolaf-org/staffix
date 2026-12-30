@@ -19,8 +19,8 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -224,7 +224,7 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         }
     }
 
-    public static class DemuxMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<DemuxMessagesLoggerSettings> {
+    public static class DemuxMessagesLoggerFactoryImpl implements ComponentFactory<FixMessagesLogger, DemuxMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {

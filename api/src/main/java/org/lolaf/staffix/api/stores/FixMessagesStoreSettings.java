@@ -16,9 +16,7 @@
 package org.lolaf.staffix.api.stores;
 
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.ObjectRef;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
@@ -27,7 +25,7 @@ import java.time.Duration;
 
 /**
  * Settings for a message store, implemented by each store module and resolved through the
- * {@link org.lolaf.staffix.api.Factory} SPI.
+ * {@link org.lolaf.staffix.api.components.ComponentFactory} SPI.
  *
  * <p>{@link #getMessageFilter()} decides what is not worth keeping: a store only has to hold what could be asked
  * for again, so filtering out what will never be resent is the cheapest way to bound it.
@@ -61,19 +59,5 @@ public interface FixMessagesStoreSettings extends ComponentSettings<FixMessagesS
      */
     default Duration getAlertClearDelay() {
         return DEFAULT_ALERT_CLEAR_DELAY;
-    }
-
-    @Override
-    default FixMessagesStore instance(ObjectRegistry objects) {
-        return (FixMessagesStore) ComponentSettings.getSpiInstance(this, FixMessagesStoreFactory.class, objects);
-    }
-
-    /**
-     * The service provider that builds a message store from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixMessagesStoreFactory<S> extends Factory<FixMessagesStore, S> {
-
     }
 }

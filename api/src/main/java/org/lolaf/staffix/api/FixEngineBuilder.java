@@ -119,7 +119,7 @@ public class FixEngineBuilder implements InstanceIdSupplier {
      * @throws IllegalStateException    if a kind of component the engine needs is missing
      */
     public FixEngine instance() {
-        return ComponentSettings.getSpiInstance(this, FixEngine.FixEngineFactory.class, getObjectRegistry());
+        return Factory.build(this, FixEngine.FixEngineFactory.class, getObjectRegistry());
     }
 
     public abstract static class FixEngineBuilderBuilder<C extends FixEngineBuilder, B extends FixEngineBuilderBuilder<C, B>> {

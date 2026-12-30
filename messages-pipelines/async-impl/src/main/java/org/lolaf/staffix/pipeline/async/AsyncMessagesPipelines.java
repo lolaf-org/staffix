@@ -22,6 +22,7 @@ import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -172,7 +173,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         QueueToLoggerWriter loggerWriter;
     }
 
-    public static final class AsyncMessagesPipelinesFactoryImpl implements MessagesPipelinesFactory<AsyncMessagesPipelineSettings> {
+    public static final class AsyncMessagesPipelinesFactoryImpl implements ComponentFactory<MessagesPipelines, AsyncMessagesPipelineSettings> {
 
         @Override
         public MessagesPipelines newInstance(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {

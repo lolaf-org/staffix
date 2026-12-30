@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Wrapped;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
@@ -114,7 +115,7 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
     }
 
     public static class ThrottlingFixSessionsPluginFactoryImpl
-            implements FixSessionsPluginFactory<ThrottlingFixSessionsPluginSettings> {
+            implements ComponentFactory<ThrottlingFixSessionsPlugin<?>, ThrottlingFixSessionsPluginSettings> {
 
         @Override
         public Class<ThrottlingFixSessionsPluginSettings> getSettingsClass() {
@@ -122,7 +123,7 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(ThrottlingFixSessionsPluginSettings settings, ObjectRegistry objects) {
+        public ThrottlingFixSessionsPlugin<?> newInstance(ThrottlingFixSessionsPluginSettings settings, ObjectRegistry objects) {
             return new ThrottlingFixSessionsPlugin<>(settings, objects);
         }
     }

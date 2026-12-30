@@ -21,9 +21,9 @@ import io.micrometer.core.instrument.util.NamedThreadFactory;
 import io.micrometer.registry.otlp.*;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
-import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManager;
@@ -150,7 +150,7 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
         return new MicrometerHttpSenderAdapter(httpSenderFactory.newSender(httpSenderSettings, objects), httpSenderSettings);
     }
 
-    public static class OtlpMicrometerMonitoringManagerFactoryImpl implements FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory<OtlpMicrometerMonitoringManagerSettings> {
+    public static class OtlpMicrometerMonitoringManagerFactoryImpl implements ComponentFactory<FixSessionsMonitoringManager, OtlpMicrometerMonitoringManagerSettings> {
 
         @Override
         public Class<OtlpMicrometerMonitoringManagerSettings> getSettingsClass() {

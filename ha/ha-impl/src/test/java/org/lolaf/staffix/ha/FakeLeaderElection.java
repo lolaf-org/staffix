@@ -20,6 +20,7 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
@@ -197,7 +198,7 @@ public final class FakeLeaderElection implements LeaderElection {
         private final FakeLeaderElection election;
     }
 
-    public static class Factory implements LeaderElectionFactory<Settings> {
+    public static class Factory implements ComponentFactory<LeaderElection, Settings> {
 
         @Override
         public Class<Settings> getSettingsClass() {

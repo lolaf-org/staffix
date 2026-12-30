@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.ha;
 
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.components.Component;
 
@@ -137,13 +136,5 @@ public interface LeaderElection extends Component, Startable<LeaderElection> {
     interface Listener {
 
         void onRoleChanged(Role previous, Role current, long epoch);
-    }
-
-    /**
-     * The service provider that builds a leader election from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface LeaderElectionFactory<S> extends Factory<LeaderElection, S> {
     }
 }

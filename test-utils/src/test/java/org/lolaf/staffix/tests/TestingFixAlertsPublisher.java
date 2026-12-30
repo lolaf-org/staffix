@@ -20,7 +20,7 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentFactory;
 
 @RequiredArgsConstructor
 public class TestingFixAlertsPublisher extends Startable.VoidStartable<FixAlertsPublisher> implements FixAlertsPublisher {
@@ -37,7 +37,7 @@ public class TestingFixAlertsPublisher extends Startable.VoidStartable<FixAlerts
         settings.getEvents().add(event);
     }
 
-    public static class TestingFixAlertsPublisherFactory implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<TestingFixAlertsPublisherSettings> {
+    public static class TestingFixAlertsPublisherFactory implements ComponentFactory<FixAlertsPublisher, TestingFixAlertsPublisherSettings> {
 
         @Override
         public Class<TestingFixAlertsPublisherSettings> getSettingsClass() {

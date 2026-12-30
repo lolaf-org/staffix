@@ -26,9 +26,9 @@ import lombok.experimental.Delegate;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
-import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.components.document.ComponentDocuments;
@@ -206,7 +206,7 @@ public class FileComponentsStore implements ComponentsStore {
         Path file;
     }
 
-    public static class FileComponentsStoreFactory implements ComponentsStoreSettings.ComponentsStoreFactory<FileComponentsStoreSettings> {
+    public static class FileComponentsStoreFactory implements ComponentFactory<ComponentsStore, FileComponentsStoreSettings> {
 
         @Override
         public ComponentsStore newInstance(FileComponentsStoreSettings settings, ObjectRegistry objects) {

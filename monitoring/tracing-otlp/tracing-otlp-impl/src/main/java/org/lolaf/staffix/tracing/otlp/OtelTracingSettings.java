@@ -23,11 +23,11 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Map;
@@ -126,7 +126,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
         GRPC
     }
 
-    public static class OtelTracingFactoryImpl implements FixSessionsPluginFactory<OtelTracingSettings> {
+    public static class OtelTracingFactoryImpl implements ComponentFactory<OtelTracing, OtelTracingSettings> {
 
         @Override
         public Class<OtelTracingSettings> getSettingsClass() {
@@ -134,7 +134,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(OtelTracingSettings settings, ObjectRegistry objects) {
+        public OtelTracing newInstance(OtelTracingSettings settings, ObjectRegistry objects) {
             return new OtelTracing(settings, objects);
         }
     }

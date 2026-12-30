@@ -21,10 +21,12 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
@@ -121,7 +123,7 @@ public class JdbcMessageStoreSettings implements FixMessagesStoreSettings {
     @Builder.Default
     private final Duration alertClearDelay = DEFAULT_ALERT_CLEAR_DELAY;
 
-    public static class Factory implements FixMessagesStoreFactory<JdbcMessageStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, JdbcMessageStoreSettings> {
         @Override
         public Class<JdbcMessageStoreSettings> getSettingsClass() {
             return JdbcMessageStoreSettings.class;

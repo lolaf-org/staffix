@@ -30,13 +30,13 @@ import org.lolaf.ringos.rb.RingBuffer;
 import org.lolaf.ringos.rb.RingBufferFactory;
 import org.lolaf.ringos.threading.NamedThreadFactory;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
 import org.lolaf.staffix.api.http.FastByteArrayOutputStream;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixMessageDirection;
 import org.lolaf.staffix.api.monitoring.FixMonitoringAttributes;
 import org.lolaf.staffix.api.monitoring.FixMonitoringConstants;
@@ -501,7 +501,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         }
     }
 
-    public static class OtlpMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<OtlpMessagesLoggerSettings> {
+    public static class OtlpMessagesLoggerFactoryImpl implements ComponentFactory<FixMessagesLogger, OtlpMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(OtlpMessagesLoggerSettings settings, ObjectRegistry objects) {

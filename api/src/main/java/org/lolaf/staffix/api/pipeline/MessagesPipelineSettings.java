@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.pipeline;
 
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
@@ -32,9 +31,4 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
 @SelectedBy(setting = "fixMessagesPipelineInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE_IF_REGISTERED,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED)
 public interface MessagesPipelineSettings extends ComponentSettings<MessagesPipelines> {
-
-    @Override
-    default MessagesPipelines instance(ObjectRegistry objects) {
-        return (MessagesPipelines) ComponentSettings.getSpiInstance(this, MessagesPipelines.MessagesPipelinesFactory.class, objects);
-    }
 }

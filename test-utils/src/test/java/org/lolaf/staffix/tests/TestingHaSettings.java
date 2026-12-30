@@ -18,6 +18,7 @@ package org.lolaf.staffix.tests;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaSettings;
 
@@ -27,7 +28,7 @@ public class TestingHaSettings extends HaSettings {
 
     private final FixEngineHa mock;
 
-    public static class TestingFixEngineHaFactory implements FixEngineHa.FixEngineHaFactory<TestingHaSettings> {
+    public static class TestingFixEngineHaFactory implements ComponentFactory<FixEngineHa, TestingHaSettings> {
 
         @Override
         public Class<TestingHaSettings> getSettingsClass() {

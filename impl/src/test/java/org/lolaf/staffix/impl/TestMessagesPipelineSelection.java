@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
@@ -229,7 +230,7 @@ class TestMessagesPipelineSelection {
         }
     }
 
-    public static final class RecordingPipelinesFactory implements MessagesPipelines.MessagesPipelinesFactory<RecordingPipelinesSettings> {
+    public static final class RecordingPipelinesFactory implements ComponentFactory<MessagesPipelines, RecordingPipelinesSettings> {
 
         @Override
         public MessagesPipelines newInstance(RecordingPipelinesSettings settings, ObjectRegistry objects) {

@@ -20,6 +20,7 @@ import lombok.Value;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentFactory;
 
 /**
  * Two components of the same simple class name, the first holding settings that share one too.
@@ -68,7 +69,7 @@ public class TwinComponents {
         }
     }
 
-    public static class FirstFactory implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<First.TwinAlertsPublisherSettings> {
+    public static class FirstFactory implements ComponentFactory<FixAlertsPublisher, First.TwinAlertsPublisherSettings> {
 
         @Override
         public Class<First.TwinAlertsPublisherSettings> getSettingsClass() {
@@ -81,7 +82,7 @@ public class TwinComponents {
         }
     }
 
-    public static class SecondFactory implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<Second.TwinAlertsPublisherSettings> {
+    public static class SecondFactory implements ComponentFactory<FixAlertsPublisher, Second.TwinAlertsPublisherSettings> {
 
         @Override
         public Class<Second.TwinAlertsPublisherSettings> getSettingsClass() {

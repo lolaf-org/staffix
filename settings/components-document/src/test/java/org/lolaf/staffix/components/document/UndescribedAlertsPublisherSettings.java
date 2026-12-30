@@ -20,6 +20,7 @@ import lombok.Value;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentFactory;
 
 import java.net.InetAddress;
 import java.util.TimeZone;
@@ -36,7 +37,7 @@ public class UndescribedAlertsPublisherSettings implements FixAlertsPublisherSet
     TimeZone reportsTimeZone;
     InetAddress relay;
 
-    public static class Factory implements FixAlertsPublisherFactory<UndescribedAlertsPublisherSettings> {
+    public static class Factory implements ComponentFactory<FixAlertsPublisher, UndescribedAlertsPublisherSettings> {
 
         @Override
         public Class<UndescribedAlertsPublisherSettings> getSettingsClass() {

@@ -20,10 +20,10 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.io.File;
@@ -79,7 +79,7 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
         fileFixSessionStoreContext.clear();
     }
 
-    public static class FileStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<FileMessageStoreSettings> {
+    public static class FileStoreFactoryImpl implements ComponentFactory<FixMessagesStore, FileMessageStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(FileMessageStoreSettings settings, ObjectRegistry objects) {

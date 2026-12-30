@@ -20,9 +20,9 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.util.Map;
@@ -63,7 +63,7 @@ public class MemoryMessagesStore extends Startable.SimpleStartable<FixMessagesSt
         memoryFixSessionStoreContext.clear();
     }
 
-    public static class MemoryStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<MemoryMessageStoreSettings> {
+    public static class MemoryStoreFactoryImpl implements ComponentFactory<FixMessagesStore, MemoryMessageStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(MemoryMessageStoreSettings settings, ObjectRegistry objects) {

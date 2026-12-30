@@ -21,6 +21,7 @@ import org.lolaf.primos.store.FileStateStore;
 import org.lolaf.primos.transport.UdpTransport;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.ha.LeaderElection;
 
 import java.time.Duration;
@@ -239,7 +240,7 @@ public final class PrimosLeaderElection implements LeaderElection {
         return started;
     }
 
-    public static class PrimosLeaderElectionFactory implements LeaderElectionFactory<PrimosLeaderElectionSettings> {
+    public static class PrimosLeaderElectionFactory implements ComponentFactory<LeaderElection, PrimosLeaderElectionSettings> {
 
         private static PrimosNode ownedNode(PrimosLeaderElectionSettings settings) {
             byte[] secret = settings.getClusterSecret();
