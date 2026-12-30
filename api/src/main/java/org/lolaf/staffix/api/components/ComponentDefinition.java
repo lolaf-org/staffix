@@ -15,26 +15,26 @@
  */
 package org.lolaf.staffix.api.components;
 
-import org.lolaf.staffix.api.metadata.ComponentKind;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 /**
- * One component of a {@link ComponentsStore}.
+ * One component of a {@link ComponentsStore}: its settings, and the document they come from.
+ *
+ * @param <S> the component's settings
  */
-public interface ComponentDefinition {
+public interface ComponentDefinition<S extends ComponentSettings<?>> {
 
     /**
      * Defines a component by settings built in code.
      *
      * @param settings the component's settings
+     * @param <S>      their type
      * @return a definition without a document
      */
-    static ComponentDefinition of(ComponentSettings<?> settings) {
-        return new ComponentDefinitionImpl(settings, Optional.empty(), Map.of());
+    static <S extends ComponentSettings<?>> ComponentDefinition<S> of(S settings) {
+        return new ComponentDefinitionImpl<>(settings, Optional.empty(), Map.of());
     }
 
     /**
@@ -43,27 +43,11 @@ public interface ComponentDefinition {
      * @param settings     the component's settings, with what the placeholders resolve to
      * @param document     the document, with its placeholders
      * @param placeholders those of the document, as {@link #getPlaceholders()} gives them
+     * @param <S>          the type of the settings
      * @return a definition with that document
      */
-    static ComponentDefinition of(ComponentSettings<?> settings, String document, Map<String, String> placeholders) {
-        return new ComponentDefinitionImpl(settings, Optional.of(document), Map.copyOf(placeholders));
-    }
-
-    /**
-     * Finds the kind of component a type holds the settings of, which one of its supertypes declares.
-     *
-     * @param type a settings class, or any other type
-     * @return the kind, empty when the type holds no component's settings
-     */
-    static Optional<ComponentKind> kindOf(Class<?> type) {
-        ComponentKind kind = type.getAnnotation(ComponentKind.class);
-        if (kind != null) {
-            return Optional.of(kind);
-        }
-        return Stream.concat(Stream.ofNullable(type.getSuperclass()), Stream.of(type.getInterfaces()))
-                .map(ComponentDefinition::kindOf)
-                .flatMap(Optional::stream)
-                .findFirst();
+    static <S extends ComponentSettings<?>> ComponentDefinition<S> of(S settings, String document, Map<String, String> placeholders) {
+        return new ComponentDefinitionImpl<>(settings, Optional.of(document), Map.copyOf(placeholders));
     }
 
     /**
@@ -71,7 +55,7 @@ public interface ComponentDefinition {
      *
      * @return its settings
      */
-    ComponentSettings<?> getSettings();
+    S getSettings();
 
     /**
      * The document the settings were read from or saved as, with its placeholders.
@@ -87,25 +71,5 @@ public interface ComponentDefinition {
      */
     default Map<String, String> getPlaceholders() {
         return Map.of();
-    }
-
-    /**
-     * Tells whether both define the same component, one replacing the other. Two session plugins of different types may
-     * share an instance id; components of another kind may not.
-     *
-     * @param other the definition to compare this one with
-     * @return true when both have the same kind and instance id, and for session plugins the same type
-     */
-    default boolean isSameComponent(ComponentDefinition other) {
-        ComponentSettings<?> settings = getSettings();
-        ComponentSettings<?> otherSettings = other.getSettings();
-        if (!settings.getInstanceId().equals(otherSettings.getInstanceId())) {
-            return false;
-        }
-        if (settings.getClass() == otherSettings.getClass()) {
-            return true;
-        }
-        Optional<ComponentKind> kind = kindOf(settings.getClass());
-        return kind.isPresent() && !(settings instanceof FixSessionsPluginSettings) && kind.equals(kindOf(otherSettings.getClass()));
     }
 }

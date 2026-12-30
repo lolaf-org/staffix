@@ -21,7 +21,6 @@ import org.lolaf.staffix.admin.http.HttpProblemException;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.StoredComponentDefinition;
-import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,9 +35,9 @@ public final class ChangeableComponentLookup {
 
     private final AdminApi adminApi;
 
-    StoredComponentDefinition component(HttpExchange exchange, String kind, String instanceId) {
+    StoredComponentDefinition<?> component(HttpExchange exchange, String kind, String instanceId) {
         Optional<String> type = Route.queryParameter(exchange, "type");
-        List<StoredComponentDefinition> found = adminApi.getChangeableComponents().stream()
+        List<StoredComponentDefinition<?>> found = adminApi.getChangeableComponents().stream()
                 .filter(component -> isNamed(component.getSettings(), kind, instanceId))
                 .filter(component -> type.isEmpty() || isOfType(component.getSettings(), type.get()))
                 .collect(Collectors.toList());
@@ -47,7 +46,7 @@ public final class ChangeableComponentLookup {
                     + type.map(name -> " of type " + name).orElse("") + " that can change");
         }
         if (found.size() > 1) {
-            throw new HttpProblemException(400, "Several components are " + ComponentDocuments.describe(found.get(0))
+            throw new HttpProblemException(400, "Several components are " + found.get(0).getSettings().describe()
                     + ", name one with the query parameter type: " + found.stream()
                     .map(component -> component.getSettings().getClass().getSimpleName()).sorted().collect(Collectors.toList()));
         }
@@ -55,7 +54,7 @@ public final class ChangeableComponentLookup {
     }
 
     private static boolean isNamed(ComponentSettings<?> settings, String kind, String instanceId) {
-        return settings.getInstanceId().equals(instanceId) && ComponentDocuments.getKind(settings).equals(kind);
+        return settings.getInstanceId().equals(instanceId) && settings.kind().equals(kind);
     }
 
     private static boolean isOfType(ComponentSettings<?> settings, String type) {

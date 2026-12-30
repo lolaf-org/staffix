@@ -18,6 +18,7 @@ package org.lolaf.staffix.stores.components.memory;
 import lombok.Getter;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
@@ -35,7 +36,7 @@ public class MemoryComponentsStore implements ComponentsStore {
     private final String instanceId;
     @Getter
     private final List<ConfigValueResolver> configValueResolvers;
-    private final List<ComponentDefinition> components;
+    private final List<ComponentDefinition<?>> components;
 
     protected MemoryComponentsStore(MemoryComponentsStoreSettings settings) {
         this.instanceId = settings.getInstanceId();
@@ -44,19 +45,19 @@ public class MemoryComponentsStore implements ComponentsStore {
         Stream.of(settings.getFixMessagesStores(), settings.getFixMessagesLoggers(), settings.getMessagesPipelines(),
                         settings.getFixAlertsPublishers(), settings.getFixSessionsPlugins())
                 .flatMap(List::stream)
-                .<ComponentDefinition>map(ComponentDefinition::of)
+                .<ComponentDefinition<?>>map(ComponentDefinition::of)
                 .forEach(components::add);
     }
 
     @Override
-    public synchronized List<ComponentDefinition> load() {
+    public synchronized List<ComponentDefinition<?>> load() {
         return List.copyOf(components);
     }
 
     @Override
-    public synchronized ComponentDefinition save(ComponentDefinition component) {
+    public synchronized <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> component) {
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i).isSameComponent(component)) {
+            if (components.get(i).getSettings().isSameComponent(component.getSettings())) {
                 components.set(i, component);
                 return component;
             }
@@ -66,8 +67,8 @@ public class MemoryComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized void remove(ComponentDefinition component) {
-        components.removeIf(component::isSameComponent);
+    public synchronized void remove(ComponentDefinition<?> component) {
+        components.removeIf(held -> held.getSettings().isSameComponent(component.getSettings()));
     }
 
     @Override

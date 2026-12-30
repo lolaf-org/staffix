@@ -31,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -71,10 +70,8 @@ class TestComponentRegistry {
         assertThat(components.instanceIds()).isEqualTo("first,second");
     }
 
-    private static StoredComponent stored(MessagesPipelineSettings settings) {
-        ComponentDefinition definition = mock(ComponentDefinition.class);
-        doReturn(settings).when(definition).getSettings();
-        return new StoredComponent(definition, "store");
+    private static StoredComponent<MessagesPipelineSettings> stored(MessagesPipelineSettings settings) {
+        return new StoredComponent<>(ComponentDefinition.of(settings), "store");
     }
 
     @Test

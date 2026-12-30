@@ -135,7 +135,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
                 .build();
     }
 
-    private static StoredComponentDefinition component(AdminApi admin, String instanceId) {
+    private static StoredComponentDefinition<?> component(AdminApi admin, String instanceId) {
         return admin.getChangeableComponents().stream()
                 .filter(component -> component.getSettings().getInstanceId().equals(instanceId)).findFirst().orElseThrow();
     }
@@ -444,7 +444,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         assertThatThrownBy(() -> engine.monitoring("elsewhere")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("has no engine monitoring manager elsewhere");
         AdminApi admin = (AdminApi) initiatorFixEngine;
-        StoredComponentDefinition plugin = component(admin, "monitoring");
+        StoredComponentDefinition<?> plugin = component(admin, "monitoring");
         assertThat(admin.isUsedByHighAvailability(plugin)).isTrue();
         assertThatThrownBy(() -> admin.removeComponent(plugin)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("[high availability]");
@@ -481,7 +481,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(alerts.getEvents())
                 .filteredOn(event -> event.getProbeId().getScope().equals(haScope))
                 .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED, AlertEvent.Type.CLEARED));
-        StoredComponentDefinition publisher = component(admin, "alerts");
+        StoredComponentDefinition<?> publisher = component(admin, "alerts");
         assertThat(admin.isUsedByHighAvailability(publisher)).isTrue();
         assertThat(admin.getSessionsUsing(publisher)).containsExactly(fixInitiatorBuilder.getMainTarget().getFixSessionId());
         assertThatThrownBy(() -> admin.removeComponent(publisher)).isInstanceOf(IllegalStateException.class)
@@ -694,7 +694,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
         AdminApi admin = (AdminApi) initiatorFixEngine;
         FixSessionMessagesStore replica = engine.openStore(engine.getFixSessionsSettings().get(0)).start();
-        ComponentDefinition elsewhere = definition(storeOn("elsewhere"));
+        ComponentDefinition<?> elsewhere = definition(storeOn("elsewhere"));
 
         assertThatThrownBy(() -> admin.replaceComponent(elsewhere, false, true)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("this node follows");
@@ -715,7 +715,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         AdminApi admin = (AdminApi) initiatorFixEngine;
         ComponentSettings<?> old = component(admin, "replicated").getSettings();
         List<FixSessionMessagesStore> replicas = new ArrayList<>();
-        ComponentDefinition elsewhere = definition(storeOn("elsewhere").toBuilder().onStart(() -> {
+        ComponentDefinition<?> elsewhere = definition(storeOn("elsewhere").toBuilder().onStart(() -> {
             engine.deactivate();
             replicas.add(engine.openStore(engine.getFixSessionsSettings().get(0)).start());
         }).build());
@@ -750,7 +750,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         verify(ha).onComponentAdded();
     }
 
-    private static ComponentDefinition definition(ComponentSettings<?> settings) {
+    private static ComponentDefinition<?> definition(ComponentSettings<?> settings) {
         return new ComponentDefinition() {
             @Override
             public ComponentSettings<?> getSettings() {

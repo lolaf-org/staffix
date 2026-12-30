@@ -43,6 +43,13 @@ public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> exten
         return Set.of(PluginTypes.declaredBy(getClass()));
     }
 
+    /**
+     * Two session plugins of different types may share an instance id, as a session names a plugin by both.
+     */
+    @Override
+    default boolean isSameComponent(ComponentSettings<?> other) {
+        return getClass() == other.getClass() && getInstanceId().equals(other.getInstanceId());
+    }
 
     @Override
     default T instance(ObjectRegistry objects) {

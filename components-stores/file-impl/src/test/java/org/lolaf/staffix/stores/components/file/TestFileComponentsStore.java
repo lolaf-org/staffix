@@ -69,7 +69,7 @@ class TestFileComponentsStore {
         return store.load().stream().map(ComponentDefinition::getSettings).collect(Collectors.toList());
     }
 
-    private static ComponentDefinition definition(ComponentSettings<?> settings) {
+    private static ComponentDefinition<?> definition(ComponentSettings<?> settings) {
         return ComponentDefinition.of(settings);
     }
 
@@ -128,7 +128,7 @@ class TestFileComponentsStore {
         String document = "# the store of the orders\n" + STORE + "maxEntriesInMemory: ${sysprop:" + PROPERTY + "}\n";
         write("orders.yaml", document);
 
-        ComponentDefinition loaded = store.load().get(0);
+        ComponentDefinition<?> loaded = store.load().get(0);
 
         assertThat(((MemoryMessageStoreSettings) loaded.getSettings()).getMaxEntriesInMemory()).isEqualTo(12);
         assertThat(loaded.getDocument()).contains(document);

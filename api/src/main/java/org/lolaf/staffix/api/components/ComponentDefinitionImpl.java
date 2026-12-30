@@ -22,9 +22,9 @@ import java.util.Map;
 import java.util.Optional;
 
 @Value
-class ComponentDefinitionImpl implements ComponentDefinition {
+class ComponentDefinitionImpl<S extends ComponentSettings<?>> implements ComponentDefinition<S> {
 
-    ComponentSettings<?> settings;
+    S settings;
     /**
      * May hold secrets in clear.
      */

@@ -135,8 +135,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         }
         List<ComponentsStore> componentsStores = fixEngineBuilder.getComponentsStores().stream()
                 .map(settings -> settings.instance(objects)).collect(Collectors.toList());
-        List<StoredComponent> declared = componentsStores.stream()
-                .flatMap(store -> store.load().stream().map(definition -> new StoredComponent(definition, store.getInstanceId())))
+        List<StoredComponent<?>> declared = componentsStores.stream()
+                .flatMap(store -> store.load().stream().map(definition -> new StoredComponent<>(definition, store.getInstanceId())))
                 .collect(Collectors.toList());
         requireChangeableKinds(declared);
         ComponentsSettingsValidator.validate(componentsSettings(List.of()), declared, objects);
@@ -179,23 +179,20 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.acceptors = new ConcurrentHashMap<>();
     }
 
-    private static void requireChangeableKinds(List<StoredComponent> declared) {
+    private static void requireChangeableKinds(List<StoredComponent<?>> declared) {
         declared.stream().map(StoredComponent::getSettings)
-                .filter(settings -> ComponentDefinition.kindOf(settings.getClass()).filter(ComponentKind::changeableAtRuntime).isEmpty())
+                .filter(settings -> ComponentSettings.kindOf(settings.getClass()).filter(ComponentKind::changeableAtRuntime).isEmpty())
                 .findFirst()
                 .ifPresent(settings -> {
                     throw new IllegalArgumentException("A components store cannot hold " + settings.getClass().getName());
                 });
     }
 
-    private static void requireUniqueComponents(List<StoredComponent> declared) {
+    private static void requireUniqueComponents(List<StoredComponent<?>> declared) {
         for (int i = 0; i < declared.size(); i++) {
-            StoredComponent component = declared.get(i);
-            declared.subList(0, i).stream().filter(other -> ComponentChanges.isNamedAlike(component, other)).findFirst().ifPresent(same -> {
-                ComponentSettings<?> settings = component.getSettings();
-                throw new IllegalStateException("Two components are "
-                        + ComponentDefinition.kindOf(settings.getClass()).orElseThrow().value() + " '" + settings.getInstanceId()
-                        + "', held by the components stores "
+            StoredComponent<?> component = declared.get(i);
+            declared.subList(0, i).stream().filter(other -> ComponentChanges.isNamedAlike(component.getSettings(), other.getSettings())).findFirst().ifPresent(same -> {
+                throw new IllegalStateException("Two components are " + component.getSettings().describe() + ", held by the components stores "
                         + new TreeSet<>(List.of(same.getComponentsStoreInstanceId(), component.getComponentsStoreInstanceId())));
             });
         }
@@ -785,17 +782,17 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public List<StoredComponentDefinition> getChangeableComponents() {
+    public List<StoredComponentDefinition<?>> getChangeableComponents() {
         return componentChanges.getChangeableComponents();
     }
 
     @Override
-    public List<FixSessionId> getSessionsUsing(ComponentDefinition component) {
+    public List<FixSessionId> getSessionsUsing(ComponentDefinition<?> component) {
         return componentChanges.sessionsUsing(component, allFixSessionsSettings());
     }
 
     @Override
-    public boolean isUsedByHighAvailability(ComponentDefinition component) {
+    public boolean isUsedByHighAvailability(ComponentDefinition<?> component) {
         return componentChanges.isUsedByHighAvailability(component);
     }
 
@@ -815,7 +812,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+    public void addComponent(String componentsStoreInstanceId, ComponentDefinition<?> component) {
         List<FixSessionSettings> toMove;
         settingsChangesLock.lock();
         try {
@@ -831,7 +828,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+    public void replaceComponent(ComponentDefinition<?> component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
         ComponentChanges.Replacement replacement;
         settingsChangesLock.lock();
         try {
@@ -892,7 +889,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public void removeComponent(ComponentDefinition component) {
+    public void removeComponent(ComponentDefinition<?> component) {
         settingsChangesLock.lock();
         try {
             requireStartedToChangeComponents();
@@ -1215,7 +1212,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         String alertsPublisherInstanceId;
         BooleanSupplier active;
 
-        private boolean isPublishedTo(ComponentDefinition component) {
+        private boolean isPublishedTo(ComponentDefinition<?> component) {
             return component.getSettings() instanceof FixAlertsPublisherSettings
                     && component.getSettings().getInstanceId().equals(alertsPublisherInstanceId);
         }

@@ -66,11 +66,11 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
         System.clearProperty(OTHER_PROPERTY);
     }
 
-    protected static OtelTracingSettings settingsOf(ComponentDefinition component) {
+    protected static OtelTracingSettings settingsOf(ComponentDefinition<?> component) {
         return (OtelTracingSettings) component.getSettings();
     }
 
-    protected static JsonNode documentOf(ComponentDefinition component) throws JsonProcessingException {
+    protected static JsonNode documentOf(ComponentDefinition<?> component) throws JsonProcessingException {
         return YAML.readTree(component.getDocument().orElseThrow());
     }
 
@@ -90,7 +90,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     /**
      * Sends the component's document with one value changed, or left out if null, and the others as they resolved.
      */
-    protected static ComponentDefinition set(ComponentsStore store, ComponentDefinition current, String pointer, Object value)
+    protected static ComponentDefinition<?> set(ComponentsStore store, ComponentDefinition<?> current, String pointer, Object value)
             throws JsonProcessingException {
         ComponentDocuments documents = new ComponentDocuments(store.getConfigValueResolvers());
         ObjectNode document = documents.toDocument(current.getSettings());
@@ -107,14 +107,14 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
         return store.save(ComponentDefinition.of(settings, YAML.writeValueAsString(kept), Map.of()));
     }
 
-    protected static ComponentDefinition held(ComponentsStore store) {
+    protected static ComponentDefinition<?> held(ComponentsStore store) {
         assertThat(store.load()).hasSize(1);
         return store.load().get(0);
     }
 
     @Test
     void anAddedComponentRunsOnWhatItsPlaceholdersResolveToAndKeepsThem() throws Exception {
-        ComponentDefinition added = held(openStoreWithAComponent());
+        ComponentDefinition<?> added = held(openStoreWithAComponent());
 
         assertThat(settingsOf(added).getHeaders()).containsEntry("token", "held-value");
         assertThat(documentOf(added).at(TOKEN).asText()).isEqualTo(HELD);
@@ -124,7 +124,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     void aPlaceholderTypedOverAPlainValueIsResolvedAndKept() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
 
-        ComponentDefinition saved = set(store, held(store), URL, OTHER);
+        ComponentDefinition<?> saved = set(store, held(store), URL, OTHER);
 
         assertThat(settingsOf(saved).getOtlpEndpointUrl()).isEqualTo("other-value");
         assertThat(documentOf(saved).at(URL).asText()).isEqualTo(OTHER);
@@ -137,7 +137,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
         System.setProperty(OTHER_PROPERTY, "8888");
         ComponentsStore store = openStoreWithAComponent();
 
-        ComponentDefinition saved = set(store, held(store), FIELD_CODE, OTHER);
+        ComponentDefinition<?> saved = set(store, held(store), FIELD_CODE, OTHER);
 
         assertThat(settingsOf(saved).getW3cTraceFieldCode()).isEqualTo(8888);
         assertThat(documentOf(saved).at(FIELD_CODE).asText()).isEqualTo(OTHER);
@@ -147,7 +147,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     void aChangeElsewhereKeepsThePlaceholder() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
 
-        ComponentDefinition saved = set(store, held(store), URL, "http://other:4318");
+        ComponentDefinition<?> saved = set(store, held(store), URL, "http://other:4318");
 
         assertThat(settingsOf(saved).getOtlpEndpointUrl()).isEqualTo("http://other:4318");
         assertThat(settingsOf(saved).getHeaders()).containsEntry("token", "held-value");
@@ -158,9 +158,9 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     void aPlaceholderThatResolvesToTheDefaultIsKept() throws Exception {
         System.setProperty(OTHER_PROPERTY, "7777");
         ComponentsStore store = openStoreWithAComponent();
-        ComponentDefinition withTheDefault = set(store, held(store), FIELD_CODE, OTHER);
+        ComponentDefinition<?> withTheDefault = set(store, held(store), FIELD_CODE, OTHER);
 
-        ComponentDefinition saved = set(store, withTheDefault, URL, "http://other:4318");
+        ComponentDefinition<?> saved = set(store, withTheDefault, URL, "http://other:4318");
 
         assertThat(documentOf(saved).at(FIELD_CODE).asText()).isEqualTo(OTHER);
     }
@@ -169,7 +169,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     void aPlaceholderGivesWayToAnother() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
 
-        ComponentDefinition saved = set(store, held(store), TOKEN, OTHER);
+        ComponentDefinition<?> saved = set(store, held(store), TOKEN, OTHER);
 
         assertThat(settingsOf(saved).getHeaders()).containsEntry("token", "other-value");
         assertThat(documentOf(saved).at(TOKEN).asText()).isEqualTo(OTHER);
@@ -178,9 +178,9 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     @Test
     void aPlainValueReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
-        ComponentDefinition withPlaceholder = set(store, held(store), URL, OTHER);
+        ComponentDefinition<?> withPlaceholder = set(store, held(store), URL, OTHER);
 
-        ComponentDefinition saved = set(store, withPlaceholder, URL, "http://plain:4318");
+        ComponentDefinition<?> saved = set(store, withPlaceholder, URL, "http://plain:4318");
 
         assertThat(settingsOf(saved).getOtlpEndpointUrl()).isEqualTo("http://plain:4318");
         assertThat(documentOf(held(store)).at(URL).asText()).isEqualTo("http://plain:4318");
@@ -191,9 +191,9 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
     void aSettingLeftOutGoesBackToItsDefault() throws Exception {
         System.setProperty(OTHER_PROPERTY, "8888");
         ComponentsStore store = openStoreWithAComponent();
-        ComponentDefinition withPlaceholder = set(store, held(store), FIELD_CODE, OTHER);
+        ComponentDefinition<?> withPlaceholder = set(store, held(store), FIELD_CODE, OTHER);
 
-        ComponentDefinition saved = set(store, withPlaceholder, FIELD_CODE, null);
+        ComponentDefinition<?> saved = set(store, withPlaceholder, FIELD_CODE, null);
 
         assertThat(settingsOf(saved).getW3cTraceFieldCode()).isNotEqualTo(8888);
         assertThat(documentOf(held(store)).at(FIELD_CODE).isMissingNode()).isTrue();

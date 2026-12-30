@@ -19,7 +19,6 @@ import com.sun.net.httpserver.HttpExchange;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.StoredComponentDefinition;
-import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.IOException;
 import java.util.List;
@@ -38,8 +37,8 @@ public final class RemoveComponentRoute extends BlockingRoute {
 
     @Override
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
-        StoredComponentDefinition component = components.component(exchange, param(path, "kind"), param(path, "id"));
-        log.info("Admin API: remove {}", ComponentDocuments.describe(component));
+        StoredComponentDefinition<?> component = components.component(exchange, param(path, "kind"), param(path, "id"));
+        log.info("Admin API: remove {}", component.getSettings().describe());
         adminApi.removeComponent(component);
         sendNoContent(exchange);
     }

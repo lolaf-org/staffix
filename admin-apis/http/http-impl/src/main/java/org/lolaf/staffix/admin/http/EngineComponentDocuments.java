@@ -48,18 +48,18 @@ public final class EngineComponentDocuments {
     /**
      * The parser's own message quotes the document, secrets included, so it goes no further.
      */
-    static JsonNode parse(String document, ComponentDefinition component) {
+    static JsonNode parse(String document, ComponentDefinition<?> component) {
         try {
             return YAML.readTree(document);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unable to read the document of " + ComponentDocuments.describe(component));
+            throw new IllegalStateException("Unable to read the document of " + component.getSettings().describe());
         }
     }
 
     /**
      * @throws HttpProblemException 409 when the component was built in code with settings no document can hold
      */
-    public byte[] write(ComponentDefinition component) {
+    public byte[] write(ComponentDefinition<?> component) {
         try {
             return JSON.writeValueAsBytes(documents.maskSecrets(storedDocument(component)));
         } catch (JsonProcessingException e) {
@@ -74,7 +74,7 @@ public final class EngineComponentDocuments {
      * @throws HttpProblemException     400 when a placeholder resolves to nothing
      * @throws IllegalArgumentException when the document is invalid, or holds a masked secret
      */
-    public ComponentDefinition readNew(InputStream body, List<ConfigValueResolver> resolvers) throws IOException {
+    public ComponentDefinition<?> readNew(InputStream body, List<ConfigValueResolver> resolvers) throws IOException {
         JsonNode sent = JSON.readTree(body);
         documents.requireNoMask(sent, REQUEST);
         ComponentDocuments resolving = resolvingWith(resolvers);
@@ -91,18 +91,18 @@ public final class EngineComponentDocuments {
      * @throws IllegalArgumentException when the document is invalid, or holds a masked secret the component has not
      * @throws IllegalStateException    when a plain value replaces the placeholder of a secret
      */
-    public ComponentDefinition readReplacement(InputStream body, ComponentDefinition current, List<ConfigValueResolver> resolvers)
+    public ComponentDefinition<?> readReplacement(InputStream body, ComponentDefinition<?> current, List<ConfigValueResolver> resolvers)
             throws IOException {
         JsonNode stored = storedDocument(current);
         JsonNode sent = documents.restoreSecrets(JSON.readTree(body), stored, REQUEST);
         ComponentDocuments resolving = resolvingWith(resolvers);
         ComponentSettings<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
         requireSameComponent(settings, current.getSettings());
-        JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), ComponentDocuments.describe(current));
+        JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), current.getSettings().describe());
         return ComponentDefinition.of(settings, YAML.writeValueAsString(kept), ComponentDocuments.getPlaceholders(kept));
     }
 
-    private JsonNode storedDocument(ComponentDefinition component) {
+    private JsonNode storedDocument(ComponentDefinition<?> component) {
         if (component.getDocument().isPresent()) {
             return parse(component.getDocument().get(), component);
         }

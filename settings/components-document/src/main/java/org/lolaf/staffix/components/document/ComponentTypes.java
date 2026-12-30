@@ -22,7 +22,7 @@ import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.admin.AdminApiExporter.AdminApiExporterFactory;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings.FixAlertsPublisherFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings.FixApplicationFactoryFactory;
-import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.FixEngineHa.FixEngineHaFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings.FixMessagesLoggerFactory;
 import org.lolaf.staffix.api.metadata.ComponentKind;
@@ -63,7 +63,7 @@ final class ComponentTypes {
 
     private ComponentTypes(boolean changeableAtRuntime) {
         this.settingsClasses = FACTORIES.stream().flatMap(ComponentTypes::settingsClassesOf)
-                .filter(settings -> ComponentDefinition.kindOf(settings).filter(kind -> kind.changeableAtRuntime() == changeableAtRuntime).isPresent())
+                .filter(settings -> ComponentSettings.kindOf(settings).filter(kind -> kind.changeableAtRuntime() == changeableAtRuntime).isPresent())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -158,6 +158,6 @@ final class ComponentTypes {
      * @return the kind of component a type holds the settings of, empty when it holds none
      */
     static Optional<String> kindOf(Class<?> type) {
-        return ComponentDefinition.kindOf(type).map(ComponentKind::value);
+        return ComponentSettings.kindOf(type).map(ComponentKind::value);
     }
 }

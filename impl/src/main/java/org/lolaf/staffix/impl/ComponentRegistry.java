@@ -65,30 +65,27 @@ final class ComponentRegistry<T extends Component, S extends ComponentSettings<?
      * @param objects        gives the objects the settings name
      * @param sessionChoices what a session names of this kind, each choice accepting the components it can mean
      */
-    ComponentRegistry(Class<? super S> kind, Collection<? extends StoredComponentDefinition> definitions, ObjectRegistry objects,
+    ComponentRegistry(Class<? super S> kind, Collection<? extends StoredComponentDefinition<?>> definitions, ObjectRegistry objects,
                       Function<FixSessionSettings, List<Predicate<T>>> sessionChoices) {
         this.kind = kind;
         this.sessionChoices = sessionChoices;
         this.engineChoices = new ConcurrentHashMap<>();
         this.components = new CopyOnWriteArrayList<>();
         this.replaced = new CopyOnWriteArrayList<>();
-        definitions.stream().filter(this::holds).forEach(definition -> add(create(definition, objects), definition));
+        definitions.stream().filter(this::holds).map(this::typed)
+                .forEach(definition -> add(definition.getSettings().instance(objects), definition));
     }
 
     static <T extends Component> Predicate<T> named(String instanceId) {
         return component -> component.getInstanceId().equals(instanceId);
     }
 
-    boolean holds(ComponentDefinition definition) {
+    boolean holds(ComponentDefinition<?> definition) {
         return kind.isInstance(definition.getSettings());
     }
 
-    T create(ComponentDefinition definition, ObjectRegistry objects) {
-        return settingsIn(definition).instance(objects);
-    }
-
-    void add(T component, StoredComponentDefinition definition) {
-        components.add(new RegisteredComponent<>(component, settingsIn(definition), definition));
+    void add(T component, StoredComponentDefinition<S> definition) {
+        components.add(new RegisteredComponent<>(component, definition));
     }
 
     void remove(T component) {
@@ -98,12 +95,12 @@ final class ComponentRegistry<T extends Component, S extends ComponentSettings<?
     /**
      * Gives a new component the place of the one it replaces, which its last sessions may still use.
      */
-    void replace(T old, T component, StoredComponentDefinition definition) {
+    void replace(T old, T component, StoredComponentDefinition<S> definition) {
         for (int i = 0; i < components.size(); i++) {
             RegisteredComponent<T, S> registered = components.get(i);
             if (registered.getComponent() == old) {
                 replaced.add(registered);
-                components.set(i, new RegisteredComponent<>(component, settingsIn(definition), definition));
+                components.set(i, new RegisteredComponent<>(component, definition));
                 return;
             }
         }
@@ -159,9 +156,9 @@ final class ComponentRegistry<T extends Component, S extends ComponentSettings<?
                 "The engine has no " + getKind() + " " + described + " within: '" + instanceIds() + "'"));
     }
 
-    Optional<RegisteredComponent<T, S>> find(ComponentDefinition definition) {
+    Optional<RegisteredComponent<T, S>> find(ComponentDefinition<?> definition) {
         return components.stream()
-                .filter(registered -> registered.getDefinition().isSameComponent(definition))
+                .filter(registered -> registered.getSettings().isSameComponent(definition.getSettings()))
                 .findFirst();
     }
 
@@ -221,7 +218,7 @@ final class ComponentRegistry<T extends Component, S extends ComponentSettings<?
     /**
      * @return the definitions of the components that have one, in the order the components were added
      */
-    List<StoredComponentDefinition> getDefinitions() {
+    List<StoredComponentDefinition<S>> getDefinitions() {
         return components.stream().map(RegisteredComponent::getDefinition).collect(Collectors.toList());
     }
 
@@ -284,20 +281,32 @@ final class ComponentRegistry<T extends Component, S extends ComponentSettings<?
         return stream().iterator();
     }
 
+    /**
+     * @throws ClassCastException if it is of another kind
+     */
     @SuppressWarnings("unchecked")
-    private S settingsIn(ComponentDefinition definition) {
-        return (S) kind.cast(definition.getSettings());
+    ComponentDefinition<S> typed(ComponentDefinition<?> definition) {
+        kind.cast(definition.getSettings());
+        return (ComponentDefinition<S>) definition;
+    }
+
+    @SuppressWarnings("unchecked")
+    private StoredComponentDefinition<S> typed(StoredComponentDefinition<?> definition) {
+        return (StoredComponentDefinition<S>) typed((ComponentDefinition<?>) definition);
     }
 
     @Getter
     @RequiredArgsConstructor
-    static class RegisteredComponent<T extends Component, S> {
+    static class RegisteredComponent<T extends Component, S extends ComponentSettings<? extends T>> {
 
         private final T component;
-        private final S settings;
-        private final StoredComponentDefinition definition;
+        private final StoredComponentDefinition<S> definition;
         @Getter(AccessLevel.NONE)
         private boolean stopped;
+
+        S getSettings() {
+            return definition.getSettings();
+        }
 
         /**
          * A second caller waits for the first to have stopped it.

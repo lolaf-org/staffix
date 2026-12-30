@@ -74,35 +74,29 @@ final class ComponentChanges {
         this.requireEngineStarted = requireEngineStarted;
     }
 
-    private static String describe(ComponentRegistry<?, ?> registry, ComponentDefinition definition) {
-        return registry.getKind() + " '" + definition.getSettings().getInstanceId() + "'";
-    }
-
     /**
      * Whether a session naming one could mean the other: also two plugins of different types serving a same plugin type.
      */
-    static boolean isNamedAlike(ComponentDefinition one, ComponentDefinition other) {
+    static boolean isNamedAlike(ComponentSettings<?> one, ComponentSettings<?> other) {
         if (one.isSameComponent(other)) {
             return true;
         }
-        ComponentSettings<?> settings = one.getSettings();
-        ComponentSettings<?> otherSettings = other.getSettings();
-        return settings instanceof FixSessionsPluginSettings && otherSettings instanceof FixSessionsPluginSettings
-                && settings.getInstanceId().equals(otherSettings.getInstanceId())
-                && !Collections.disjoint(((FixSessionsPluginSettings<?>) settings).getPluginTypes(),
-                ((FixSessionsPluginSettings<?>) otherSettings).getPluginTypes());
+        return one instanceof FixSessionsPluginSettings && other instanceof FixSessionsPluginSettings
+                && one.getInstanceId().equals(other.getInstanceId())
+                && !Collections.disjoint(((FixSessionsPluginSettings<?>) one).getPluginTypes(),
+                ((FixSessionsPluginSettings<?>) other).getPluginTypes());
     }
 
-    List<StoredComponentDefinition> getChangeableComponents() {
+    List<StoredComponentDefinition<?>> getChangeableComponents() {
         return registries.stream().flatMap(registry -> registry.getDefinitions().stream()).collect(Collectors.toUnmodifiableList());
     }
 
-    List<FixSessionId> sessionsUsing(ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+    List<FixSessionId> sessionsUsing(ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
         return sessionsUsing(registryOf(definition), definition, sessions);
     }
 
     private static <T extends Component> List<FixSessionId> sessionsUsing(
-            ComponentRegistry<T, ?> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+            ComponentRegistry<T, ?> registry, ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
         return registry.find(definition).map(registered -> registry.sessionsNaming(registered.getComponent(), sessions)).orElse(List.of()).stream()
                 .map(FixSessionSettings::getFixSessionId)
                 .distinct()
@@ -110,11 +104,11 @@ final class ComponentChanges {
                 .collect(Collectors.toUnmodifiableList());
     }
 
-    boolean isUsedByHighAvailability(ComponentDefinition definition) {
+    boolean isUsedByHighAvailability(ComponentDefinition<?> definition) {
         return isUsedByHighAvailability(registryOf(definition), definition);
     }
 
-    private static <T extends Component> boolean isUsedByHighAvailability(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
+    private static <T extends Component> boolean isUsedByHighAvailability(ComponentRegistry<T, ?> registry, ComponentDefinition<?> definition) {
         return registry.find(definition).filter(registered -> !registry.engineUsersOf(registered.getComponent()).isEmpty()).isPresent();
     }
 
@@ -129,36 +123,37 @@ final class ComponentChanges {
     /**
      * @return the sessions to move to the new component: those naming it, which ran without one or on the engine's own
      */
-    List<FixSessionSettings> add(String storeInstanceId, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+    List<FixSessionSettings> add(String storeInstanceId, ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
         ComponentsStore store = componentsStore(storeInstanceId);
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
-        if (registry.getDefinitions().stream().anyMatch(existing -> isNamedAlike(existing, definition))) {
-            throw new IllegalStateException("The engine already has " + describe(registry, definition));
+        if (registry.getDefinitions().stream().anyMatch(existing -> isNamedAlike(existing.getSettings(), definition.getSettings()))) {
+            throw new IllegalStateException("The engine already has " + definition.getSettings().describe());
         }
         List<FixSessionSettings> toMove = add(registry, store, definition, sessions);
-        log.info("Added {} to components store '{}'", describe(registry, definition), storeInstanceId);
+        log.info("Added {} to components store '{}'", definition.getSettings().describe(), storeInstanceId);
         return toMove;
     }
 
     private <T extends Component, S extends ComponentSettings<? extends T>> List<FixSessionSettings> add(
-            ComponentRegistry<T, S> registry, ComponentsStore store, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
-        String name = describe(registry, definition);
-        T component = starting(name, () -> registry.create(definition, objects));
+            ComponentRegistry<T, S> registry, ComponentsStore store, ComponentDefinition<?> added, Collection<FixSessionSettings> sessions) {
+        ComponentDefinition<S> definition = registry.typed(added);
+        String name = definition.getSettings().describe();
+        T component = starting(name, () -> definition.getSettings().instance(objects));
         if (registry.isEmpty()) {
             requireEveryChoiceIs(component, registry, definition, sessions);
         }
-        ComponentDefinition saved = startAndSave(name, component, store, definition, () -> {
+        ComponentDefinition<S> saved = startAndSave(name, component, store, definition, () -> {
         });
-        registry.add(component, new StoredComponent(saved, store.getInstanceId()));
+        registry.add(component, new StoredComponent<>(saved, store.getInstanceId()));
         return registry.sessionsNaming(component, sessions);
     }
 
     /**
      * Started before it is saved, so one that does not work is neither in the engine nor in its store.
      */
-    private ComponentDefinition startAndSave(String name, Component component, ComponentsStore store,
-                                             ComponentDefinition definition, Runnable checkOnceStarted) {
+    private <S extends ComponentSettings<?>> ComponentDefinition<S> startAndSave(String name, Component component, ComponentsStore store,
+                                                                                ComponentDefinition<S> definition, Runnable checkOnceStarted) {
         starting(name, () -> ComponentRegistry.start(component));
         try {
             requireEngineStarted.run();
@@ -212,18 +207,19 @@ final class ComponentChanges {
      * @param runsSessions       false on a follower, whose replicas would go on in the old store until opened again; asked once
      *                           the new component has started, as the engine may stop leading meanwhile
      */
-    Replacement replace(ComponentDefinition definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions, Collection<FixSessionSettings> sessions) {
+    Replacement replace(ComponentDefinition<?> definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions, Collection<FixSessionSettings> sessions) {
         ComponentRegistry<?, ?> registry = registryOf(definition);
         ComponentsSettingsValidator.validate(List.of(), List.of(definition), objects);
         return replace(registry, definition, acceptMessagesLoss, runsSessions, sessions);
     }
 
     private <T extends Component, S extends ComponentSettings<? extends T>> Replacement replace(
-            ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions,
+            ComponentRegistry<T, S> registry, ComponentDefinition<?> replacement, boolean acceptMessagesLoss, BooleanSupplier runsSessions,
             Collection<FixSessionSettings> sessions) {
-        String name = describe(registry, definition);
+        ComponentDefinition<S> definition = registry.typed(replacement);
+        String name = definition.getSettings().describe();
         RegisteredComponent<T, S> current = require(registry, definition);
-        requireSameType(current.getDefinition(), definition, name);
+        requireSameType(current.getSettings(), definition.getSettings(), name);
         T old = current.getComponent();
         List<String> engineParts = registry.engineUsersOf(old);
         if (!engineParts.isEmpty()) {
@@ -231,21 +227,21 @@ final class ComponentChanges {
         }
         List<FixSessionSettings> toMove = registry.sessionsNaming(old, sessions);
         ComponentsStore store = storeOf(current);
-        T component = starting(name, () -> registry.create(definition, objects));
-        ComponentDefinition saved = startAndSave(name, component, store, definition, () -> {
+        T component = starting(name, () -> definition.getSettings().instance(objects));
+        ComponentDefinition<S> saved = startAndSave(name, component, store, definition, () -> {
             if (old instanceof FixMessagesStore && !toMove.isEmpty()) {
                 List<String> replicas = runsSessions.getAsBoolean() ? List.of() : usageTracker.usersOf(old);
                 requireMessagesKept((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
             }
         });
-        registry.replace(old, component, new StoredComponent(saved, store.getInstanceId()));
+        registry.replace(old, component, new StoredComponent<>(saved, store.getInstanceId()));
         log.info("Replaced {}", name);
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
     }
 
-    private static void requireSameType(StoredComponentDefinition current, ComponentDefinition replacement, String name) {
-        Class<?> type = current.getSettings().getClass();
-        Class<?> newType = replacement.getSettings().getClass();
+    private static void requireSameType(ComponentSettings<?> current, ComponentSettings<?> replacement, String name) {
+        Class<?> type = current.getClass();
+        Class<?> newType = replacement.getClass();
         if (type != newType) {
             throw new IllegalArgumentException("Cannot replace " + name + ", a " + type.getSimpleName() + ", by a "
                     + newType.getSimpleName() + ": add it under another instance id, for sessions to name");
@@ -297,8 +293,8 @@ final class ComponentChanges {
     }
 
     private static <T extends Component, S extends ComponentSettings<? extends T>> RegisteredComponent<T, S> require(
-            ComponentRegistry<T, S> registry, ComponentDefinition definition) {
-        return registry.find(definition).orElseThrow(() -> new IllegalArgumentException("The engine has no " + describe(registry, definition)));
+            ComponentRegistry<T, S> registry, ComponentDefinition<?> definition) {
+        return registry.find(definition).orElseThrow(() -> new IllegalArgumentException("The engine has no " + definition.getSettings().describe()));
     }
 
     /**
@@ -306,21 +302,21 @@ final class ComponentChanges {
      * the session from being built.
      */
     private static <T extends Component> void requireEveryChoiceIs(
-            T component, ComponentRegistry<T, ?> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+            T component, ComponentRegistry<T, ?> registry, ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
         List<String> namingAnother = registry.namingAnother(component, sessions);
         if (!namingAnother.isEmpty()) {
-            throw new IllegalStateException(describe(registry, definition) + " would be the engine's first " + registry.getKind()
+            throw new IllegalStateException(definition.getSettings().describe() + " would be the engine's first " + registry.getKind()
                     + ", and these name another one, ignored until now: " + namingAnother);
         }
     }
 
-    void remove(ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
+    void remove(ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
         remove(registryOf(definition), definition, sessions);
     }
 
     private <T extends Component, S extends ComponentSettings<? extends T>> void remove(
-            ComponentRegistry<T, S> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
-        String name = describe(registry, definition);
+            ComponentRegistry<T, S> registry, ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
+        String name = definition.getSettings().describe();
         RegisteredComponent<T, S> current = require(registry, definition);
         T component = current.getComponent();
         List<String> namedBy = registry.namedBy(component, sessions);
@@ -363,7 +359,7 @@ final class ComponentChanges {
         }
     }
 
-    private ComponentRegistry<?, ?> registryOf(ComponentDefinition definition) {
+    private ComponentRegistry<?, ?> registryOf(ComponentDefinition<?> definition) {
         return registries.stream()
                 .filter(registry -> registry.holds(definition))
                 .findFirst()

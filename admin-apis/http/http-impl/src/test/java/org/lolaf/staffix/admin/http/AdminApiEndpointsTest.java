@@ -494,8 +494,8 @@ class AdminApiEndpointsTest {
 
     @Test
     void pluginsSharingAnInstanceIdAreToldApartByTheirType() throws Exception {
-        StoredComponentDefinition first = plugin(new FirstPluginSettings());
-        StoredComponentDefinition second = plugin(new SecondPluginSettings());
+        StoredComponentDefinition<?> first = plugin(new FirstPluginSettings());
+        StoredComponentDefinition<?> second = plugin(new SecondPluginSettings());
         when(adminApi.getChangeableComponents()).thenReturn(List.of(first, second));
         String plugin = "/engines/alpha-engine/v1/components/session-plugin/default";
 
@@ -506,8 +506,8 @@ class AdminApiEndpointsTest {
         verify(adminApi).removeComponent(second);
     }
 
-    private static StoredComponentDefinition plugin(ComponentSettings<?> settings) {
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+    private static StoredComponentDefinition<?> plugin(ComponentSettings<?> settings) {
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(settings).when(component).getSettings();
         return component;
     }

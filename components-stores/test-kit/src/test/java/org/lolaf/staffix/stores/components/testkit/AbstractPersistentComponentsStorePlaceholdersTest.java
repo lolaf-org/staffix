@@ -36,7 +36,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
      */
     protected abstract String savedComponents() throws Exception;
 
-    private static ComponentDefinition withoutDocument(OtelTracingSettings settings) {
+    private static ComponentDefinition<?> withoutDocument(OtelTracingSettings settings) {
         return ComponentDefinition.of(settings);
     }
 
@@ -45,7 +45,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
         ComponentsStore store = openStoreWithAComponent();
         assertThat(savedComponents()).contains(HELD).doesNotContain("held-value");
 
-        ComponentDefinition saved = set(store, held(store), URL, OTHER);
+        ComponentDefinition<?> saved = set(store, held(store), URL, OTHER);
         assertThat(savedComponents()).contains(HELD, OTHER).doesNotContain("held-value", "other-value");
 
         set(store, saved, TOKEN, OTHER);
@@ -57,7 +57,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
         openStoreWithAComponent();
         System.setProperty(HELD_PROPERTY, "rotated-value");
 
-        ComponentDefinition reopened = held(openStore());
+        ComponentDefinition<?> reopened = held(openStore());
 
         assertThat(settingsOf(reopened).getHeaders()).containsEntry("token", "rotated-value");
         assertThat(documentOf(reopened).at(TOKEN).asText()).isEqualTo(HELD);
@@ -68,7 +68,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
         ComponentsStore store = openStoreWithAComponent();
         OtelTracingSettings changed = settingsOf(held(store)).toBuilder().otlpEndpointUrl("http://other:4318").build();
 
-        ComponentDefinition saved = store.save(withoutDocument(changed));
+        ComponentDefinition<?> saved = store.save(withoutDocument(changed));
 
         assertThat(documentOf(saved).at(TOKEN).asText()).isEqualTo(HELD);
         assertThat(savedComponents()).contains(HELD, "http://other:4318").doesNotContain("held-value");
@@ -88,7 +88,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
     @Test
     void theStoreItselfRefusesADocumentWithAPlainValueForTheSecretInAPlaceholder() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
-        ComponentDefinition held = held(store);
+        ComponentDefinition<?> held = held(store);
         String before = savedComponents();
         OtelTracingSettings changed = settingsOf(held).toBuilder().header("token", "plain-secret").build();
         String document = held.getDocument().orElseThrow().replace(HELD, "plain-secret");
@@ -106,7 +106,7 @@ public abstract class AbstractPersistentComponentsStorePlaceholdersTest extends 
     @Test
     void aValueChangedInCodeReplacesThePlaceholderOfASettingThatIsNoSecret() throws Exception {
         ComponentsStore store = openStoreWithAComponent();
-        ComponentDefinition withPlaceholder = set(store, held(store), URL, OTHER);
+        ComponentDefinition<?> withPlaceholder = set(store, held(store), URL, OTHER);
 
         store.save(withoutDocument(settingsOf(withPlaceholder).toBuilder().otlpEndpointUrl("http://plain:4318").build()));
 

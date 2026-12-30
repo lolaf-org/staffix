@@ -369,8 +369,8 @@ class TestComponentDocuments {
 
     @Test
     void aComponentHasAKind() {
-        assertThat(ComponentDocuments.getKind(MemoryMessageStoreSettings.builder().build())).isEqualTo("messages-store");
-        assertThat(ComponentDocuments.getKind(MicrometerMonitoringManagerSettings.builder().build())).isEqualTo("session-plugin");
+        assertThat(MemoryMessageStoreSettings.builder().build().kind()).isEqualTo("messages-store");
+        assertThat(MicrometerMonitoringManagerSettings.builder().build().kind()).isEqualTo("session-plugin");
     }
 
     @Test

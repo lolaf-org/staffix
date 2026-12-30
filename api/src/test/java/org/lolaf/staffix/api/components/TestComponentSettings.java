@@ -19,11 +19,19 @@ import lombok.Value;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
+import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
 class TestComponentSettings {
 
@@ -104,5 +112,55 @@ class TestComponentSettings {
         assertThatThrownBy(() -> ComponentSettings.getSpiInstance(new FormalGreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Unable to find any SPI instance for target settings class " + FormalGreetingSettings.class);
+    }
+
+    private interface FileStoreSettings extends FixMessagesStoreSettings {
+    }
+
+    private interface JdbcStoreSettings extends FixMessagesStoreSettings {
+    }
+
+    private static <S extends ComponentSettings<?>> S settings(Class<S> settingsClass, String instanceId) {
+        S settings = mock(settingsClass, CALLS_REAL_METHODS);
+        doReturn(instanceId).when(settings).getInstanceId();
+        return settings;
+    }
+
+    @Test
+    void theKindIsDeclaredByASupertype() {
+        assertThat(ComponentSettings.kindOf(FileStoreSettings.class)).map(ComponentKind::value).contains("messages-store");
+        assertThat(ComponentSettings.kindOf(FixSessionMonitoringManagerSettings.class)).map(ComponentKind::value).contains("session-plugin");
+        assertThat(ComponentSettings.kindOf(String.class)).isEmpty();
+    }
+
+    @Test
+    void aComponentIsDescribedByItsKindAndId() {
+        assertThat(settings(FileStoreSettings.class, "main").kind()).isEqualTo("messages-store");
+        assertThat(settings(FileStoreSettings.class, "main").describe()).isEqualTo("messages-store 'main'");
+    }
+
+    @Test
+    void settingsOfNoKindCannotBeDescribed() {
+        assertThatThrownBy(() -> settings(ComponentSettings.class, "main").describe())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageEndingWith("is not the settings class of a component");
+    }
+
+    @Test
+    void aComponentIsReplacedByAnotherTypeOfItsKind() {
+        FileStoreSettings file = settings(FileStoreSettings.class, "main");
+
+        assertThat(file.isSameComponent(settings(JdbcStoreSettings.class, "main"))).isTrue();
+        assertThat(file.isSameComponent(settings(JdbcStoreSettings.class, "backup"))).isFalse();
+        assertThat(file.isSameComponent(settings(FixMessagesLoggerSettings.class, "main"))).isFalse();
+    }
+
+    @Test
+    void pluginsOfDifferentTypesMayShareAnId() {
+        FixSessionsPluginSettings<?> plugin = settings(FixSessionsPluginSettings.class, "main");
+
+        assertThat(plugin.isSameComponent(settings(FixSessionsPluginSettings.class, "main"))).isTrue();
+        assertThat(plugin.isSameComponent(settings(FixSessionMonitoringManagerSettings.class, "main"))).isFalse();
+        assertThat(settings(FixMessagesStoreSettings.class, "main").isSameComponent(plugin)).isFalse();
     }
 }

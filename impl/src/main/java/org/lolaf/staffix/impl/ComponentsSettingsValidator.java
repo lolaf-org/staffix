@@ -40,7 +40,7 @@ class ComponentsSettingsValidator {
      * @param definitions        those of the components stores
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validate(Collection<? extends ComponentSettings<?>> componentsSettings, Collection<? extends ComponentDefinition> definitions,
+    static void validate(Collection<? extends ComponentSettings<?>> componentsSettings, Collection<? extends ComponentDefinition<?>> definitions,
                          ObjectRegistry objects) {
         requireNone(Stream.concat(
                 componentsSettings.stream().flatMap(settings -> refusals(settings, Map.of(), objects)),

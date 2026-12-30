@@ -574,17 +574,17 @@ class JmxAdminApiTest {
         }
 
         @Override
-        public List<StoredComponentDefinition> getChangeableComponents() {
+        public List<StoredComponentDefinition<?>> getChangeableComponents() {
             return List.of();
         }
 
         @Override
-        public List<FixSessionId> getSessionsUsing(ComponentDefinition component) {
+        public List<FixSessionId> getSessionsUsing(ComponentDefinition<?> component) {
             return List.of();
         }
 
         @Override
-        public boolean isUsedByHighAvailability(ComponentDefinition component) {
+        public boolean isUsedByHighAvailability(ComponentDefinition<?> component) {
             return false;
         }
 
@@ -609,17 +609,17 @@ class JmxAdminApiTest {
         }
 
         @Override
-        public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+        public void addComponent(String componentsStoreInstanceId, ComponentDefinition<?> component) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+        public void replaceComponent(ComponentDefinition<?> component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void removeComponent(ComponentDefinition component) {
+        public void removeComponent(ComponentDefinition<?> component) {
             throw new UnsupportedOperationException();
         }
 

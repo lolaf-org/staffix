@@ -106,7 +106,7 @@ public final class ComponentsJson {
     public static ObjectNode of(AdminApi adminApi) {
         ObjectNode json = MAPPER.createObjectNode();
         // read once: a component replaced between two reads would show as one that cannot change, with its placeholders resolved
-        List<StoredComponentDefinition> changeable = adminApi.getChangeableComponents();
+        List<StoredComponentDefinition<?>> changeable = adminApi.getChangeableComponents();
         List<ComponentSettings<?>> components = adminApi.getComponentsSettings();
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
@@ -138,7 +138,7 @@ public final class ComponentsJson {
         return kinds;
     }
 
-    private static JsonNode settings(ComponentSettings<?> settings, @Nullable StoredComponentDefinition stored, AdminApi adminApi) {
+    private static JsonNode settings(ComponentSettings<?> settings, @Nullable StoredComponentDefinition<?> stored, AdminApi adminApi) {
         ObjectNode masked = MAPPER.valueToTree(settings);
         redact(masked);
         ObjectNode json = stored == null ? masked : withPlaceholders(masked, stored);
@@ -157,7 +157,7 @@ public final class ComponentsJson {
         return json;
     }
 
-    private static ObjectNode withPlaceholders(ObjectNode masked, StoredComponentDefinition stored) {
+    private static ObjectNode withPlaceholders(ObjectNode masked, StoredComponentDefinition<?> stored) {
         Map<String, String> placeholders = new HashMap<>(stored.getDocument()
                 .map(document -> ComponentDocuments.getPlaceholders(EngineComponentDocuments.parse(document, stored)))
                 .orElse(Map.of()));

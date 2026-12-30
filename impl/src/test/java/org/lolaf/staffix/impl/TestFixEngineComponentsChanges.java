@@ -73,6 +73,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,6 +83,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -102,7 +104,7 @@ class TestFixEngineComponentsChanges {
     private final ControllableSettingsStore sessions;
     private final ComponentsStore changes;
     private final List<String> lifecycle;
-    private final ComponentDefinition firstStore;
+    private final ComponentDefinition<?> firstStore;
     private final FixApplication application;
     private FixEngine fixEngine;
     private AdminApi adminApi;
@@ -115,8 +117,12 @@ class TestFixEngineComponentsChanges {
         this.application = mock(FixApplication.class);
     }
 
-    private static ComponentDefinition definition(ComponentSettings<?> settings) {
+    private static <S extends ComponentSettings<?>> ComponentDefinition<S> definition(S settings) {
         return ComponentDefinition.of(settings);
+    }
+
+    private List<ComponentSettings<?>> changeableSettings() {
+        return adminApi.getChangeableComponents().stream().map(StoredComponentDefinition::getSettings).collect(Collectors.toList());
     }
 
     private static FixSessionSettings session(String name) {
@@ -136,7 +142,7 @@ class TestFixEngineComponentsChanges {
                 .build();
     }
 
-    private ComponentDefinition logger(String instanceId) {
+    private ComponentDefinition<?> logger(String instanceId) {
         return definition(TestingFixMessagesLoggerSettings.builder()
                 .instanceId(instanceId)
                 .testingLogger(new TestingLogger(instanceId))
@@ -145,7 +151,7 @@ class TestFixEngineComponentsChanges {
                 .build());
     }
 
-    private static ComponentDefinition monitoring(String instanceId) {
+    private static ComponentDefinition<?> monitoring(String instanceId) {
         FixSessionsMonitoringManager mock = mock(FixSessionsMonitoringManager.class);
         when(mock.matchesPluginClass(FixSessionsMonitoringManager.class)).thenReturn(true);
         return definition(TestingFixSessionMonitoringManagerSettings.builder().instanceId(instanceId).mock(mock).build());
@@ -201,8 +207,8 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aComponentIsListedAsItsStoreSavedIt() {
-        ComponentDefinition sent = definition(store("second"));
-        ComponentDefinition saved = ComponentDefinition.of(sent.getSettings(), "with its placeholders", Map.of());
+        ComponentDefinition<TestingFixMessagesStoreSettings> sent = definition(store("second"));
+        ComponentDefinition<TestingFixMessagesStoreSettings> saved = ComponentDefinition.of(sent.getSettings(), "with its placeholders", Map.of());
         when(changes.save(sent)).thenReturn(saved);
 
         adminApi.addComponent(CHANGES, sent);
@@ -212,7 +218,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void anAddedComponentIsStartedSavedAndCanBeNamed() {
-        ComponentDefinition second = ComponentDefinition.of(store("second"), "as written: ${env:SECRET}", Map.of());
+        ComponentDefinition<?> second = ComponentDefinition.of(store("second"), "as written: ${env:SECRET}", Map.of());
         FixSessionSettings onSecond = session("alpha").toBuilder().fixMessageStoreInstanceId("second").build();
         assertThatThrownBy(() -> adminApi.addFixSessionSettings("sessions", onSecond)).isInstanceOf(IllegalArgumentException.class);
 
@@ -231,14 +237,14 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aRemovedComponentIsStoppedAndLeavesTheStoreHoldingIt() {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
 
         adminApi.removeComponent(definition(store("second")));
 
         assertThat(lifecycle).containsExactly("start default", "start second", "stop second");
         verify(changes).remove(any());
-        assertThat(adminApi.getChangeableComponents()).extracting(StoredComponentDefinition::getSettings).containsExactly(firstStore.getSettings());
+        assertThat(changeableSettings()).containsExactly(firstStore.getSettings());
         assertThatThrownBy(() -> adminApi.removeComponent(second)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("The engine has no messages-store 'second'");
     }
@@ -253,7 +259,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void settingsNamingAnUnknownObjectAreRefused() {
-        ComponentDefinition invalid = definition(TestingFixMessagesLoggerSettings.builder()
+        ComponentDefinition<?> invalid = definition(TestingFixMessagesLoggerSettings.builder()
                 .messageFilter(ObjectRef.of("nowhere", LoggedMessageFilter.class)).build());
 
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, invalid))
@@ -266,7 +272,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void settingsNamingAnObjectForOtherComponentsAreRefused() {
-        ComponentDefinition invalid = definition(TestingFixMessagesLoggerSettings.builder().messageFilter(STORES_ONLY).build());
+        ComponentDefinition<?> invalid = definition(TestingFixMessagesLoggerSettings.builder().messageFilter(STORES_ONLY).build());
 
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, invalid)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("messageFilter: 'stores-only' is registered for FixMessagesStoreSettings, not for TestingFixMessagesLoggerSettings");
@@ -277,7 +283,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aComponentThatDoesNotStartIsNotSaved() {
-        ComponentDefinition broken = definition(store("broken").toBuilder().onStart(() -> {
+        ComponentDefinition<?> broken = definition(store("broken").toBuilder().onStart(() -> {
             throw new IllegalStateException("no disk");
         }).build());
 
@@ -295,7 +301,7 @@ class TestFixEngineComponentsChanges {
     @ParameterizedTest
     @MethodSource("startFailures")
     void whyAComponentDoesNotStartIsToldAndTheEngineKeepsWhatItHad(Throwable failure) {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
         TestingFixMessagesStoreSettings broken = store("broken").toBuilder().onStart(() -> sneakyThrow(failure)).build();
 
@@ -306,7 +312,7 @@ class TestFixEngineComponentsChanges {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("messages-store 'second' failed to start, so the engine keeps what it had");
 
-        assertThat(adminApi.getChangeableComponents()).extracting(StoredComponentDefinition::getSettings)
+        assertThat(changeableSettings())
                 .containsExactly(firstStore.getSettings(), second.getSettings());
     }
 
@@ -317,7 +323,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void whyAChangeIsNotSavedIsTold() {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
         UncheckedIOException readOnly = new UncheckedIOException("Unable to save it", new IOException("read-only file system"));
         doThrow(readOnly).when(changes).save(any());
@@ -344,7 +350,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aComponentItsStoreCannotRemoveStaysInTheEngine() {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
         doThrow(new IllegalStateException("read only")).when(changes).remove(any());
 
@@ -391,7 +397,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aComponentFailingToStopIsRemovedAllTheSame() {
-        ComponentDefinition second = definition(store("second").toBuilder().onStop(() -> {
+        ComponentDefinition<?> second = definition(store("second").toBuilder().onStop(() -> {
             throw new IllegalStateException("stuck");
         }).build());
         adminApi.addComponent(CHANGES, second);
@@ -406,7 +412,7 @@ class TestFixEngineComponentsChanges {
      */
     @Test
     void aComponentSessionsNameIsNotRemoved() {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
         for (String name : List.of("beta", "alpha")) {
             sessions.add(session(name).toBuilder().fixMessageStoreInstanceId("second").build());
@@ -419,8 +425,8 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void theSessionsUsingAComponentAreThoseChoosingItByNameOrByDefault() {
-        ComponentDefinition second = definition(store("second"));
-        ComponentDefinition monitoring = monitoring("monitoring");
+        ComponentDefinition<?> second = definition(store("second"));
+        ComponentDefinition<?> monitoring = monitoring("monitoring");
         FixSessionSettings alpha = session("alpha").toBuilder().fixMessageStoreInstanceId("second")
                 .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "monitoring").build();
         assertThat(adminApi.getSessionsUsing(second)).as("not in the engine").isEmpty();
@@ -477,7 +483,7 @@ class TestFixEngineComponentsChanges {
         FixSessionSettings alpha = session("alpha").toBuilder()
                 .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, "metrics").build();
         sessions.add(alpha);
-        ComponentDefinition metrics = monitoring("metrics");
+        ComponentDefinition<?> metrics = monitoring("metrics");
 
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, monitoring("other"))).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("[default.alpha]");
@@ -502,7 +508,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aReplacedComponentKeepsItsPlaceAndTheOldOneStops() {
-        ComponentDefinition replacement = ComponentDefinition.of(store("default").toBuilder()
+        ComponentDefinition<?> replacement = ComponentDefinition.of(store("default").toBuilder()
                 .onStart(() -> lifecycle.add("start new")).build(), "as written", Map.of());
         adminApi.addComponent(CHANGES, definition(store("second")));
 
@@ -516,7 +522,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aReplacementThatDoesNotWorkLeavesTheOldOneRunning() {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
 
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second").toBuilder().onStart(() -> {
@@ -548,7 +554,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aComponentIsNotReplacedByOneOfAnotherType() {
-        FixMessagesStoreSettings anotherType = mock(FixMessagesStoreSettings.class);
+        FixMessagesStoreSettings anotherType = mock(FixMessagesStoreSettings.class, CALLS_REAL_METHODS);
         when(anotherType.getInstanceId()).thenReturn("default");
 
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(anotherType), false, true))
@@ -669,7 +675,7 @@ class TestFixEngineComponentsChanges {
     void aDefaultPipelineTakesThePlaceOfTheEnginesOwn() {
         MessagesPipelines pipelines = mock(MessagesPipelines.class);
         when(pipelines.getInstanceId()).thenReturn("default");
-        ComponentDefinition pipeline = definition(new PipelineSettings(pipelines));
+        ComponentDefinition<?> pipeline = definition(new PipelineSettings(pipelines));
 
         adminApi.addComponent(CHANGES, pipeline);
 
@@ -682,7 +688,7 @@ class TestFixEngineComponentsChanges {
 
     @Test
     void aStoppedEngineRefusesChangesAndStopsTheComponentsAddedToIt() {
-        ComponentDefinition second = definition(store("second"));
+        ComponentDefinition<?> second = definition(store("second"));
         adminApi.addComponent(CHANGES, second);
 
         fixEngine.stop(Deadline.unlimited());

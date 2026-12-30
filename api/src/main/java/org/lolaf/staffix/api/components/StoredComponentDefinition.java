@@ -17,8 +17,10 @@ package org.lolaf.staffix.api.components;
 
 /**
  * The definition of a component a running engine can change, with the components store holding it.
+ *
+ * @param <S> the component's settings
  */
-public interface StoredComponentDefinition extends ComponentDefinition {
+public interface StoredComponentDefinition<S extends ComponentSettings<?>> extends ComponentDefinition<S> {
 
     /**
      * Names the components store that holds this component.

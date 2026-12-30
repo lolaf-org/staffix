@@ -35,13 +35,14 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class TestMemoryComponentsStore {
 
     private static <S extends ComponentSettings<?>> S settings(Class<S> kind, String instanceId) {
-        S settings = mock(kind);
+        S settings = mock(kind, CALLS_REAL_METHODS);
         when(settings.getInstanceId()).thenReturn(instanceId);
         return settings;
     }
@@ -85,7 +86,7 @@ class TestMemoryComponentsStore {
         FixMessagesLoggerSettings logger = settings(FixMessagesLoggerSettings.class, "main");
         ComponentsStore components = MemoryComponentsStoreSettings.builder()
                 .fixMessagesStore(replaced).fixMessagesStore(other).fixMessagesLogger(logger).build().instance();
-        ComponentDefinition replacement = ComponentDefinition.of(new OtherStore("main"), "type: OtherStore", Map.of());
+        ComponentDefinition<?> replacement = ComponentDefinition.of(new OtherStore("main"), "type: OtherStore", Map.of());
 
         components.save(replacement);
 

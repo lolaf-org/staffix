@@ -63,7 +63,7 @@ public class FileComponentsStore implements ComponentsStore {
     private final Path directory;
     private final ObjectMapper mapper;
     private final ComponentDocuments documents;
-    private final List<ComponentFile> components;
+    private final List<ComponentFile<?>> components;
 
     protected FileComponentsStore(FileComponentsStoreSettings settings) {
         this.instanceId = settings.getInstanceId();
@@ -79,11 +79,11 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized List<ComponentDefinition> load() {
+    public synchronized List<ComponentDefinition<?>> load() {
         configValueResolvers.forEach(ConfigValueResolver::refresh);
         components.clear();
         for (Path file : componentFiles()) {
-            ComponentFile component = read(file);
+            ComponentFile<?> component = read(file);
             find(component).ifPresent(other -> {
                 throw new IllegalArgumentException(file + " and " + other.getFile() + " define the same component: "
                         + describe(component));
@@ -112,7 +112,7 @@ public class FileComponentsStore implements ComponentsStore {
         }
     }
 
-    private ComponentFile read(Path file) {
+    private ComponentFile<?> read(Path file) {
         String document;
         try {
             document = Files.readString(file);
@@ -121,7 +121,7 @@ public class FileComponentsStore implements ComponentsStore {
         }
         JsonNode parsed = parse(document, file);
         try {
-            return new ComponentFile(ComponentDefinition.of(documents.toSettings(parsed, file.toString()), document, ComponentDocuments.getPlaceholders(parsed)), file);
+            return new ComponentFile<>(ComponentDefinition.of(documents.toSettings(parsed, file.toString()), document, ComponentDocuments.getPlaceholders(parsed)), file);
         } catch (IllegalStateException e) {
             throw new IllegalArgumentException(e.getMessage(), e);
         }
@@ -132,8 +132,8 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized ComponentDefinition save(ComponentDefinition component) {
-        Optional<ComponentFile> replaced = find(component);
+    public synchronized <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> component) {
+        Optional<ComponentFile<?>> replaced = find(component);
         Path file = replaced.map(ComponentFile::getFile).orElseGet(() -> newFile(component.getSettings()));
         String document;
         try {
@@ -143,7 +143,7 @@ public class FileComponentsStore implements ComponentsStore {
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);
         }
-        ComponentFile saved = new ComponentFile(ComponentDefinition.of(component.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file))), file);
+        ComponentFile<S> saved = new ComponentFile<>(ComponentDefinition.of(component.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file))), file);
         replaced.ifPresentOrElse(other -> components.set(components.indexOf(other), saved), () -> components.add(saved));
         return saved;
     }
@@ -151,7 +151,7 @@ public class FileComponentsStore implements ComponentsStore {
     /**
      * The document as sent, comments included, unless a placeholder is put back.
      */
-    private String documentToSave(ComponentDefinition component, Optional<ComponentFile> replaced, Path file) throws JsonProcessingException {
+    private String documentToSave(ComponentDefinition<?> component, Optional<ComponentFile<?>> replaced, Path file) throws JsonProcessingException {
         ComponentSettings<?> settings = component.getSettings();
         JsonNode sent = component.getDocument().isPresent() ? parse(component.getDocument().get(), file) : documents.toDocument(settings);
         JsonNode kept = replaced.isEmpty() ? sent
@@ -166,7 +166,7 @@ public class FileComponentsStore implements ComponentsStore {
                     + " '_' and '-' can");
         }
         String type = settings instanceof FixSessionsPluginSettings ? "." + settings.getClass().getSimpleName() : "";
-        Path file = directory.resolve(ComponentDocuments.getKind(settings) + type + "." + id + FILE_EXTENSION);
+        Path file = directory.resolve(settings.kind() + type + "." + id + FILE_EXTENSION);
         if (Files.exists(file)) {
             throw new IllegalStateException(file + " exists already and is not the file of this component");
         }
@@ -174,7 +174,7 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized void remove(ComponentDefinition component) {
+    public synchronized void remove(ComponentDefinition<?> component) {
         find(component).ifPresent(stored -> {
             try {
                 Files.deleteIfExists(stored.getFile());
@@ -185,12 +185,12 @@ public class FileComponentsStore implements ComponentsStore {
         });
     }
 
-    private Optional<ComponentFile> find(ComponentDefinition component) {
-        return components.stream().filter(component::isSameComponent).findFirst();
+    private Optional<ComponentFile<?>> find(ComponentDefinition<?> component) {
+        return components.stream().filter(held -> held.getSettings().isSameComponent(component.getSettings())).findFirst();
     }
 
-    private static String describe(ComponentDefinition component) {
-        return ComponentDocuments.describe(component) + " (" + component.getSettings().getClass().getSimpleName() + ")";
+    private static String describe(ComponentDefinition<?> component) {
+        return component.getSettings().describe() + " (" + component.getSettings().getClass().getSimpleName() + ")";
     }
 
     @Override
@@ -199,10 +199,10 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Value
-    private static class ComponentFile implements ComponentDefinition {
+    private static class ComponentFile<S extends ComponentSettings<?>> implements ComponentDefinition<S> {
 
-        @Delegate(types = ComponentDefinition.class)
-        ComponentDefinition definition;
+        @Delegate
+        ComponentDefinition<S> definition;
         Path file;
     }
 

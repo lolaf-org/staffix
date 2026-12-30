@@ -20,7 +20,6 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.lolaf.staffix.api.ObjectRef;
-import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
@@ -203,27 +202,6 @@ public final class ComponentDocuments {
      */
     public void requireNoMask(JsonNode document, String source) {
         new DocumentSecrets(types).restore(UPGRADER.upgrade(document, source), MissingNode.getInstance(), source);
-    }
-
-    /**
-     * Gives the kind of a component, such as {@code messages-store}.
-     *
-     * @param settings the component's settings
-     * @throws IllegalArgumentException when they are not the settings of a component
-     */
-    public static String getKind(ComponentSettings<?> settings) {
-        return ComponentTypes.kindOf(settings.getClass()).orElseThrow(() ->
-                new IllegalArgumentException(settings.getClass().getName() + " is not the settings class of a component"));
-    }
-
-    /**
-     * Names a component for a log or an error, such as {@code messages-store 'default'}.
-     *
-     * @param component a component of the engine or of a store
-     * @throws IllegalArgumentException when it does not have the settings of a component
-     */
-    public static String describe(ComponentDefinition component) {
-        return getKind(component.getSettings()) + " '" + component.getSettings().getInstanceId() + "'";
     }
 
     /**

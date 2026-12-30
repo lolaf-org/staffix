@@ -255,7 +255,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     @MethodSource("initiatorOrAcceptorParams")
     void theComponentsALiveSessionLeavesAreRemovableOnlyOnceItHasLeftThem(ConnectorType connectorType) {
         AtomicBoolean stopped = new AtomicBoolean();
-        ComponentDefinition component = definition(TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
+        ComponentDefinition<?> component = definition(TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
                 .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore()).build());
         AdminApi admin = adminApi(connectorType);
         admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), component);
@@ -427,7 +427,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         assertThat(replacement.getOutgoingMessages()).isNotEmpty();
     }
 
-    private static ComponentDefinition loggerFailingAsItsSessionsEnd() {
+    private static ComponentDefinition<?> loggerFailingAsItsSessionsEnd() {
         FixMessagesLogger.Logger logger = mock(FixMessagesLogger.Logger.class);
         when(logger.isLoggingEvents()).thenReturn(true);
         try {
@@ -439,11 +439,11 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build());
     }
 
-    private ComponentDefinition workingLogger(ConnectorType connectorType) {
+    private ComponentDefinition<?> workingLogger(ConnectorType connectorType) {
         return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(getLogger(connectorType)).build());
     }
 
-    private static ComponentDefinition brokenLogger(ConnectorType connectorType) {
+    private static ComponentDefinition<?> brokenLogger(ConnectorType connectorType) {
         return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger(connectorType.name()) {
             @Override
             public boolean isLoggingOutgoing() {
@@ -465,8 +465,8 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         assertThat(liveSession.isLoggedIn()).isTrue();
     }
 
-    private static ComponentDefinition definition(ComponentSettings<?> settings) {
-        ComponentDefinition definition = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
+    private static ComponentDefinition<?> definition(ComponentSettings<?> settings) {
+        ComponentDefinition<?> definition = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
         doReturn(settings).when(definition).getSettings();
         return definition;
     }

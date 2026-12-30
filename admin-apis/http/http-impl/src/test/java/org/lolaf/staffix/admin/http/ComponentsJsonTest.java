@@ -63,13 +63,13 @@ class ComponentsJsonTest {
     private JsonNode emitters(List<FixMessagesLoggerSettings> loggers, List<FixSessionsPluginSettings<?>> plugins) {
         List<ComponentSettings<?>> components = new ArrayList<>(loggers);
         components.addAll(plugins);
-        List<StoredComponentDefinition> changeable = components.stream().map(ComponentsJsonTest::component).collect(Collectors.toList());
+        List<StoredComponentDefinition<?>> changeable = components.stream().map(ComponentsJsonTest::component).collect(Collectors.toList());
         when(adminApi.getChangeableComponents()).thenReturn(changeable);
         return componentsJson(components);
     }
 
-    private static StoredComponentDefinition component(ComponentSettings<?> settings) {
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+    private static StoredComponentDefinition<?> component(ComponentSettings<?> settings) {
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(settings).when(component).getSettings();
         return component;
     }
@@ -98,7 +98,7 @@ class ComponentsJsonTest {
     @Test
     void tellsWhichStoreHoldsAComponentAndWhetherItKeepsChanges() {
         FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(held).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
@@ -116,7 +116,7 @@ class ComponentsJsonTest {
     @Test
     void tellsWhatUsesAComponentThatCanChange() {
         FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(held).when(component).getSettings();
         when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
         when(adminApi.getSessionsUsing(component)).thenReturn(List.of(
@@ -136,7 +136,7 @@ class ComponentsJsonTest {
      */
     @Test
     void aComponentReplacedMeanwhileIsStillShownAsOneThatCanChange() {
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(new AlphaOtlpLoggerSettings("held", "http://collector:4318")).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(component.getDocument()).thenReturn(Optional.of("schemaVersion: 1\ntype: AlphaOtlpLoggerSettings\notlpEndpointUrl: ${env:COLLECTOR}\n"));
@@ -150,7 +150,7 @@ class ComponentsJsonTest {
     }
 
     private JsonNode loggerWithDocument(FixMessagesLoggerSettings settings, String document) {
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(settings).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(component.getDocument()).thenReturn(Optional.of(document));
@@ -200,7 +200,7 @@ class ComponentsJsonTest {
 
     @Test
     void showsTheSecretsPlaceholderUnlessItsDefaultMayBeTheSecret() {
-        StoredComponentDefinition component = mock(StoredComponentDefinition.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         AlphaSecretsSettings settings = new AlphaSecretsSettings();
         doReturn(settings).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");

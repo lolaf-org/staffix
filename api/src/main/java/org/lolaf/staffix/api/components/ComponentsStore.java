@@ -34,25 +34,26 @@ public interface ComponentsStore extends Component {
      * @return the components, in the order the engine creates those of one kind
      * @throws IllegalArgumentException if one cannot be used, which stops the engine from being built
      */
-    List<ComponentDefinition> load();
+    List<ComponentDefinition<?>> load();
 
     /**
-     * Adds a component, or replaces the {@linkplain ComponentDefinition#isSameComponent same} one. A persistent store keeps
+     * Adds a component, or replaces the {@linkplain ComponentSettings#isSameComponent same} one. A persistent store keeps
      * the {@code ${...}} placeholders of the one it replaces where the value is unchanged, and never saves what one resolves
      * to in its place.
      *
      * @param component what to keep
+     * @param <S>       the component's settings
      * @return the component as saved, its document with the placeholders kept
      * @throws IllegalStateException if a plain value replaces the placeholder of a secret, which only another may
      */
-    ComponentDefinition save(ComponentDefinition component);
+    <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> component);
 
     /**
      * Removes a component, if the store has it.
      *
-     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     * @param component the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
      */
-    void remove(ComponentDefinition component);
+    void remove(ComponentDefinition<?> component);
 
     /**
      * Tells whether what is saved is still there once the application restarts.
