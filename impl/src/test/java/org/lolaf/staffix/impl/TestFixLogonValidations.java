@@ -15,8 +15,14 @@
  */
 package org.lolaf.staffix.impl;
 
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.FixAcceptor;
+import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixFieldsEncoder;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.CoreMessageType;
@@ -25,27 +31,41 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.fix44.fields.EmailThreadID;
+import org.lolaf.staffix.fix44.fields.EmailType;
 import org.lolaf.staffix.fix44.fields.EncryptMethod;
 import org.lolaf.staffix.fix44.fields.HeartBtInt;
+import org.lolaf.staffix.fix44.fields.NoLinesOfText;
 import org.lolaf.staffix.fix44.fields.ResetSeqNumFlag;
+import org.lolaf.staffix.fix44.fields.Subject;
+import org.lolaf.staffix.fix44.fields.TestReqID;
+import org.lolaf.staffix.fix44.fields.Text;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.impl.jaas.JaasHelper;
+import org.lolaf.staffix.impl.session.FixSessionImpl;
 import org.lolaf.staffix.impl.utils.TestingLoginModule;
 import org.lolaf.staffix.tests.FixMessageFields;
 import org.lolaf.staffix.tests.RawFixSocketClient;
 import org.mockito.Mockito;
 
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
+import static java.util.stream.Collectors.toList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.*;
@@ -63,6 +83,13 @@ import static org.mockito.Mockito.*;
  */
 @SuppressWarnings("java:S2699")
 class TestFixLogonValidations extends AbstractFixTests {
+
+    private static final Duration PEER_TIMEOUT = Duration.ofSeconds(10);
+    /**
+     * Long enough for messages sent meanwhile to be read first; a slower machine makes a test pass, never fail.
+     */
+    private static final Duration LATE_ANSWER = Duration.ofMillis(300);
+    private static final int MESSAGES_SENT_AFTER_LOGON = 3;
 
     @Test
     void testLogonRejectedWithFailedCompletedFuture() {
@@ -432,13 +459,373 @@ class TestFixLogonValidations extends AbstractFixTests {
         assertThat(fixAcceptorSession.isLoggedIn()).isFalse();
     }
 
+    @ParameterizedTest
+    @EnumSource(LogonAnswer.class)
+    void testMessagesSentRightAfterTheLogonAreReceivedOnce(LogonAnswer initiatorAnswer) {
+        initiatorAnswersFirstLogon(initiatorAnswer);
+        acceptorSendsMessagesOnFirstLogon();
+        startFixInitiatorAndAcceptor();
+
+        fixInitiatorSession.logon();
+
+        assertInitiatorReceivesEachMessageOnce();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ACCEPTED_AT_ONCE, true", "ACCEPTED_LATER, true", "REFUSED_AT_ONCE, true", "REFUSED_LATER, true",
+            "ACCEPTED_AT_ONCE, false", "ACCEPTED_LATER, false", "REFUSED_AT_ONCE, false", "REFUSED_LATER, false"})
+    void testMessagesRetransmittedRightAfterTheLogonAreReceivedOnce(LogonAnswer initiatorAnswer, boolean nextExpectedMsgSeqNum) {
+        setupInitiatorSessionSettings(s -> s.enabledLogonNextExpectedMsgSeqNum(nextExpectedMsgSeqNum).build());
+        setupAcceptorSessionSettings(s -> s.enabledLogonNextExpectedMsgSeqNum(nextExpectedMsgSeqNum).build());
+        logonThenDisconnectClient();
+        await().untilAsserted(() -> assertThat(fixAcceptorSession.isConnected()).isFalse());
+        long firstMissedSeqNum = acceptorMessagesStore.getOutgoingSeqNum();
+        sendMessagesAfterLogon(fixAcceptorSession);
+        await().untilAsserted(() -> assertThat(acceptorMessagesStore.getOutgoingSeqNum())
+                .isEqualTo(firstMissedSeqNum + MESSAGES_SENT_AFTER_LOGON));
+        when(fixAcceptorApplication.onResendRequest(any(), any(), any())).thenReturn(true);
+        initiatorLogger.clear();
+        initiatorAnswersFirstLogon(initiatorAnswer);
+
+        fixInitiatorSession.logon();
+
+        assertInitiatorReceivesEachMessageOnce();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"INITIATOR, ACCEPTED_AT_ONCE", "INITIATOR, ACCEPTED_LATER", "ACCEPTOR, ACCEPTED_AT_ONCE", "ACCEPTOR, ACCEPTED_LATER"})
+    void testMessagesSentRightAfterALogonThatResetsAreReceivedOnce(ConnectorType resettingSide, LogonAnswer initiatorAnswer) {
+        setupSessionSettings(resettingSide, s -> s.resetSeqNumOnLogon(true).build());
+        initiatorAnswersFirstLogon(initiatorAnswer);
+        acceptorSendsMessagesOnFirstLogon();
+        startFixInitiatorAndAcceptor();
+
+        fixInitiatorSession.logon();
+
+        assertInitiatorReceivesEachMessageOnce();
+    }
+
+    /**
+     * What follows a refused reset is numbered from 1 again: below, at or above what this session expects next.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 10})
+    void testMessagesFollowingARefusedResetAreIgnored(long expectedSeqNum) throws Exception {
+        setupInitiatorSessionSettings(s -> s.resetSeqNumOnLogon(false).build());
+        initiatorMessagesStore.setCurrentIncomingSeqNum(expectedSeqNum);
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(resettingLogon(peer));
+            sendMessagesFrom(peer, 2);
+
+            assertThat(readMessageTypesUpToLogout(peer)).containsExactly(CoreMessageType.LOGOUT.code());
+            peer.send(peer.message(MessageTypes.Logout, 2L + MESSAGES_SENT_AFTER_LOGON));
+
+            assertThat(peer.isClosedByPeer(PEER_TIMEOUT.dividedBy(2)))
+                    .as("the answer to the Logout ends the connection, before the timeout waiting for it")
+                    .isTrue();
+        }
+        assertThat(initiatorMessagesStore.getIncomingSeqNum()).isEqualTo(expectedSeqNum);
+        assertThat(decodedInitiatorMessages).isEmpty();
+    }
+
+    @Test
+    void testMessagesReceivedByAnAcceptorCheckingALogonAreReceivedOnce() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixAcceptorApplication);
+        startFixAcceptor();
+        try (RawFixSocketClient.Session peer = connectAs(getInitiatorFixSessionSettings().build().getFixSessionId())) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+            LockSupport.parkNanos(LATE_ANSWER.toNanos());
+
+            validation.complete(Optional.empty());
+
+            assertThat(FixMessageFields.valuesOf(peer.readMessage(PEER_TIMEOUT), CoreFields.MESSAGE_TYPE))
+                    .containsExactly(CoreMessageType.LOGON.code());
+            await().untilAsserted(() -> assertThat(receivedBy(ConnectorType.ACCEPTOR)).isEqualTo(messagesSentAfterLogon()));
+            await().untilAsserted(() -> assertThat(acceptorMessagesStore.getIncomingSeqNum()).isEqualTo(2L + MESSAGES_SENT_AFTER_LOGON));
+        }
+    }
+
+    @Test
+    void testMessagesReceivedByAnAcceptorRefusingALogonLaterAreNotCounted() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixAcceptorApplication);
+        startFixAcceptor();
+        try (RawFixSocketClient.Session peer = connectAs(getInitiatorFixSessionSettings().build().getFixSessionId())) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+            LockSupport.parkNanos(LATE_ANSWER.toNanos());
+
+            validation.complete(Optional.of("refused"));
+
+            assertThat(readMessageTypesUpToLogout(peer)).containsExactly(CoreMessageType.LOGOUT.code());
+            peer.send(peer.message(MessageTypes.Logout, 2L + MESSAGES_SENT_AFTER_LOGON));
+            assertThat(peer.isClosedByPeer(PEER_TIMEOUT.dividedBy(2)))
+                    .as("the answer to the Logout ends the connection, before the timeout waiting for it")
+                    .isTrue();
+        }
+        assertThat(acceptorMessagesStore.getIncomingSeqNum()).isEqualTo(2);
+        assertThat(decodedAcceptorMessages).isEmpty();
+    }
+
+    @Test
+    void testTestRequestReceivedWhileTheLogonIsCheckedIsAnsweredOnceLoggedOn() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixInitiatorApplication);
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+            long testRequestSeqNum = 2L + MESSAGES_SENT_AFTER_LOGON;
+            peer.send(peer.message(MessageTypes.TestRequest, testRequestSeqNum).set(TestReqID.get(), "during the check"));
+            assertThat(peer.readMessage(LATE_ANSWER)).isEmpty();
+
+            validation.complete(Optional.empty());
+
+            String answer = peer.readMessageWithField(TestReqID.get(), "during the check", PEER_TIMEOUT.dividedBy(2));
+            assertThat(FixMessageFields.valuesOf(answer, CoreFields.MESSAGE_TYPE)).containsExactly(CoreMessageType.HEARTBEAT.code());
+            await().untilAsserted(() -> assertThat(receivedBy(ConnectorType.INITIATOR)).isEqualTo(messagesSentAfterLogon()));
+            await().untilAsserted(() -> assertThat(initiatorMessagesStore.getIncomingSeqNum()).isEqualTo(testRequestSeqNum + 1));
+            assertThat(fixInitiatorSession.isLoggedIn()).isTrue();
+        }
+    }
+
+    @Test
+    void testLogoutReceivedWhileTheLogonIsCheckedEndsTheSession() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixInitiatorApplication);
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+            peer.send(peer.message(MessageTypes.Logout, 2L + MESSAGES_SENT_AFTER_LOGON));
+
+            assertThat(readMessageTypesUpToLogout(peer)).containsExactly(CoreMessageType.LOGOUT.code());
+
+            validation.complete(Optional.empty());
+
+            await().during(LATE_ANSWER).untilAsserted(() -> verify(fixInitiatorApplication, never()).onLogon(any(), any()));
+            assertThat(initiatorMessagesStore.getIncomingSeqNum())
+                    .as("the messages never handed over are still expected")
+                    .isEqualTo(2);
+        }
+    }
+
+    /**
+     * What is held is decoded with the decoder already holding the half read message: too early, it would corrupt it.
+     */
+    @Test
+    void testLogonAcceptedInTheMiddleOfAMessage() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixInitiatorApplication);
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+            byte[] splitMessage = testMessage(peer, 2L + MESSAGES_SENT_AFTER_LOGON, MESSAGES_SENT_AFTER_LOGON).build();
+
+            sendSplitAroundTheAcceptance(peer, splitMessage, validation);
+
+            List<String> expected = new ArrayList<>(messagesSentAfterLogon());
+            expected.add("test thread id " + MESSAGES_SENT_AFTER_LOGON);
+            await().untilAsserted(() -> assertThat(receivedBy(ConnectorType.INITIATOR)).isEqualTo(expected));
+            await().untilAsserted(() -> assertThat(initiatorMessagesStore.getIncomingSeqNum()).isEqualTo(3L + MESSAGES_SENT_AFTER_LOGON));
+        }
+    }
+
+    @Test
+    void testLogonAcceptedInTheMiddleOfALogout() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixInitiatorApplication);
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+
+            sendSplitAroundTheAcceptance(peer, peer.message(MessageTypes.Logout, 2L + MESSAGES_SENT_AFTER_LOGON).set(Text.get(), "bye").build(),
+                    validation);
+
+            assertThat(readMessageTypesUpToLogout(peer)).containsExactly(CoreMessageType.LOGOUT.code());
+            assertThat(receivedBy(ConnectorType.INITIATOR)).isEqualTo(messagesSentAfterLogon());
+            await().untilAsserted(() -> assertThat(initiatorMessagesStore.getIncomingSeqNum()).isEqualTo(3L + MESSAGES_SENT_AFTER_LOGON));
+        }
+    }
+
+    @Test
+    void testMessagesOverTheLimitWhileTheLogonIsCheckedAreRecovered() {
+        setupInitiatorSessionSettings(s -> s.maxOutOfSequenceMessagesQueued(MESSAGES_SENT_AFTER_LOGON - 1).build());
+        initiatorAnswersFirstLogon(LogonAnswer.ACCEPTED_LATER);
+        acceptorSendsMessagesOnFirstLogon();
+        startFixInitiatorAndAcceptor();
+        fixInitiatorSession.logon();
+        await().untilAsserted(() -> assertThat(receivedBy(ConnectorType.INITIATOR)).hasSize(MESSAGES_SENT_AFTER_LOGON - 1));
+
+        fixAcceptorSession.send(encodeTestMessage(MESSAGES_SENT_AFTER_LOGON), null);
+
+        List<String> expected = new ArrayList<>(messagesSentAfterLogon());
+        expected.add("test thread id " + MESSAGES_SENT_AFTER_LOGON);
+        await().untilAsserted(() -> assertThat(receivedBy(ConnectorType.INITIATOR)).isEqualTo(expected));
+    }
+
+    @Test
+    void testMessageWithoutDecoderReceivedWhileTheLogonIsCheckedIsRejectedOnce() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixInitiatorApplication);
+        when(fixInitiatorApplication.onNoDecoderSetupForMessage(any(), any())).thenReturn(true);
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(logon(peer));
+            peer.send(peer.message(MessageTypes.TradingSessionStatusRequest, 2));
+            assertThat(peer.readMessage(LATE_ANSWER)).isEmpty();
+
+            validation.complete(Optional.empty());
+
+            assertThat(FixMessageFields.valuesOf(peer.readMessage(PEER_TIMEOUT.dividedBy(2)), CoreFields.MESSAGE_TYPE))
+                    .containsExactly(MessageTypes.BusinessMessageReject.code());
+            verify(fixInitiatorApplication).onNoDecoderSetupForMessage(any(), any());
+        }
+    }
+
+    @Test
+    void testDisconnectionWhileProcessingHeldMessagesLeavesTheRestUncounted() throws Exception {
+        CompletableFuture<Optional<String>> validation = validationOf(fixInitiatorApplication);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            invocation.getArgument(0, FixSessionImpl.class).disconnect();
+            return null;
+        }).when(getDecoder(testMessageType, ConnectorType.INITIATOR)).onDecoded(any(), anyBoolean(), anyBoolean());
+        try (ServerSocket rawAcceptor = new ServerSocket(acceptorPort);
+             RawFixSocketClient.Session peer = acceptInitiator(rawAcceptor)) {
+            peer.send(logon(peer));
+            sendMessagesFrom(peer, 2);
+            LockSupport.parkNanos(LATE_ANSWER.toNanos());
+
+            validation.complete(Optional.empty());
+
+            assertThat(peer.isClosedByPeer(PEER_TIMEOUT)).isTrue();
+            assertThat(receivedBy(ConnectorType.INITIATOR)).containsExactly("test thread id 0");
+            assertThat(initiatorMessagesStore.getIncomingSeqNum()).isEqualTo(3);
+        }
+    }
+
+    private void sendSplitAroundTheAcceptance(RawFixSocketClient.Session peer, byte[] message,
+                                              CompletableFuture<Optional<String>> validation) throws IOException {
+        int afterMsgSeqNum = message.length - 15;
+        peer.send(Arrays.copyOf(message, afterMsgSeqNum));
+        LockSupport.parkNanos(LATE_ANSWER.toNanos());
+        validation.complete(Optional.empty());
+        await().untilAsserted(() -> assertThat(fixInitiatorSession.isLoggedIn()).isTrue());
+        assertThat(receivedBy(ConnectorType.INITIATOR)).isEmpty();
+        peer.send(Arrays.copyOfRange(message, afterMsgSeqNum, message.length));
+    }
+
+    private void initiatorAnswersFirstLogon(LogonAnswer firstAnswer) {
+        AtomicBoolean answered = new AtomicBoolean();
+        when(fixInitiatorApplication.validateLogon(any(), any(), any())).thenAnswer(invocation ->
+                answered.getAndSet(true) ? CompletableFuture.completedFuture(Optional.empty()) : firstAnswer.toFuture());
+    }
+
+    private static CompletableFuture<Optional<String>> validationOf(FixApplication application) {
+        CompletableFuture<Optional<String>> validation = new CompletableFuture<>();
+        when(application.validateLogon(any(), any(), any())).thenReturn(validation);
+        return validation;
+    }
+
+    private void acceptorSendsMessagesOnFirstLogon() {
+        AtomicBoolean sent = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (!sent.getAndSet(true)) {
+                sendMessagesAfterLogon(invocation.getArgument(0, FixSession.class));
+            }
+            return null;
+        }).when(fixAcceptorApplication).onLogon(any(), any());
+        when(fixAcceptorApplication.onResendRequest(any(), any(), any())).thenReturn(true);
+    }
+
+    private void sendMessagesAfterLogon(FixSession sender) {
+        IntStream.range(0, MESSAGES_SENT_AFTER_LOGON).forEach(i -> sender.send(encodeTestMessage(i), null));
+    }
+
+    private static void sendMessagesFrom(RawFixSocketClient.Session peer, long firstSeqNum) throws IOException {
+        for (int i = 0; i < MESSAGES_SENT_AFTER_LOGON; i++) {
+            peer.send(testMessage(peer, firstSeqNum + i, i));
+        }
+    }
+
+    private static RawFixSocketClient.Session.Message testMessage(RawFixSocketClient.Session peer, long seqNum, int index) {
+        return peer.message(MessageTypes.Email, seqNum).set(EmailThreadID.get(), "test thread id " + index)
+                .set(EmailType.get(), "0").set(Subject.get(), "test").set(NoLinesOfText.get(), "1").set(Text.get(), "test");
+    }
+
+    private static List<String> messagesSentAfterLogon() {
+        return IntStream.range(0, MESSAGES_SENT_AFTER_LOGON).mapToObj(i -> "test thread id " + i).collect(toList());
+    }
+
+    private List<String> receivedBy(ConnectorType connectorType) {
+        return getDecodedFixMessages(connectorType).stream()
+                .map(message -> message.getString(EmailThreadID.get(), ""))
+                .collect(toList());
+    }
+
+    private void assertInitiatorReceivesEachMessageOnce() {
+        await().untilAsserted(() -> assertThat(receivedBy(ConnectorType.INITIATOR)).isEqualTo(messagesSentAfterLogon()));
+        await().during(REJECTION_SETTLE_TIME).untilAsserted(() -> {
+            assertThat(fixInitiatorSession.isLoggedIn()).isTrue();
+            assertThat(initiatorMessagesStore.getIncomingSeqNum()).isEqualTo(acceptorMessagesStore.getOutgoingSeqNum());
+            assertThat(acceptorMessagesStore.getIncomingSeqNum()).isEqualTo(initiatorMessagesStore.getOutgoingSeqNum());
+        });
+        assertThat(receivedBy(ConnectorType.INITIATOR)).isEqualTo(messagesSentAfterLogon());
+        assertThat(initiatorLogger.getOutgoingMessages())
+                .flatExtracting(message -> FixMessageFields.valuesOf(message, CoreFields.MESSAGE_TYPE))
+                .doesNotContain(MessageTypes.BusinessMessageReject.code(), MessageTypes.SequenceReset.code());
+    }
+
+    private RawFixSocketClient.Session acceptInitiator(ServerSocket rawAcceptor) throws IOException {
+        fixInitiator.start();
+        trapCreatedFixSession(ConnectorType.INITIATOR);
+        fixInitiatorSession.logon();
+        FixSessionId initiator = getInitiatorFixSessionSettings().build().getFixSessionId();
+        RawFixSocketClient.Session peer = RawFixSocketClient.wrap(rawAcceptor.accept(), initiator.getFixVersion(),
+                initiator.getTargetCompID().getValue(), initiator.getSenderCompID().getValue());
+        peer.readMessageOfType(MessageTypes.Logon, PEER_TIMEOUT);
+        return peer;
+    }
+
+    /**
+     * Ends early, without a Logout, once nothing more arrives.
+     */
+    private static List<String> readMessageTypesUpToLogout(RawFixSocketClient.Session peer) throws IOException {
+        List<String> messageTypes = new ArrayList<>();
+        String message;
+        do {
+            message = peer.readMessage(PEER_TIMEOUT.dividedBy(2));
+            messageTypes.addAll(FixMessageFields.valuesOf(message, CoreFields.MESSAGE_TYPE));
+        } while (!message.isEmpty() && !messageTypes.contains(CoreMessageType.LOGOUT.code()));
+        return messageTypes;
+    }
+
     private RawFixSocketClient.Session connectAs(FixSessionId initiator) throws IOException {
         return RawFixSocketClient.connect(acceptorPort, initiator.getFixVersion(), initiator.getSenderCompID().getValue(),
                 initiator.getTargetCompID().getValue(), Duration.ofSeconds(10));
     }
 
+    private static RawFixSocketClient.Session.Message logon(RawFixSocketClient.Session peer) {
+        return peer.message(MessageTypes.Logon, 1).set(EncryptMethod.get(), "0").set(HeartBtInt.get(), "5");
+    }
+
     private static RawFixSocketClient.Session.Message resettingLogon(RawFixSocketClient.Session peer) {
-        return peer.message(MessageTypes.Logon, 1).set(EncryptMethod.get(), "0").set(HeartBtInt.get(), "5")
-                .set(ResetSeqNumFlag.get(), "Y");
+        return logon(peer).set(ResetSeqNumFlag.get(), "Y");
+    }
+
+    @RequiredArgsConstructor
+    private enum LogonAnswer {
+        ACCEPTED_AT_ONCE(Optional.empty(), Duration.ZERO),
+        ACCEPTED_LATER(Optional.empty(), LATE_ANSWER),
+        REFUSED_AT_ONCE(Optional.of("not yet"), Duration.ZERO),
+        REFUSED_LATER(Optional.of("not yet"), LATE_ANSWER);
+
+        private final Optional<String> refusal;
+        private final Duration delay;
+
+        private CompletableFuture<Optional<String>> toFuture() {
+            return delay.isZero() ? CompletableFuture.completedFuture(refusal)
+                    : CompletableFuture.supplyAsync(() -> refusal, CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS));
+        }
     }
 }

@@ -173,7 +173,8 @@ public class FixSessionSettings {
     /**
      * How many messages received ahead of a sequence gap are kept until the gap is filled, as section 4.5 requires.
      * Past it the session logs out, rather than grow the queue for a peer that never answers the ResendRequest. 0
-     * removes the limit, not the queueing.
+     * removes the limit, not the queueing. It also limits what is kept while a logon is being validated, where messages
+     * past it are asked for again once logged on.
      */
     @Builder.Default
     @PositiveOrZero

@@ -89,7 +89,6 @@ public class FixMessageParser {
     private final FixField checksumField;
     private final MessageParsingState messageParsingState;
     private final SerDe.DeserializationContext deserializationContext;
-    private final FixMessageParserEventsListener fixMessageParserEventsListener;
     private final ChecksumCalculator checksumCalculator;
     private final long maxSendingTimeInNanos;
     private final Clock clock;
@@ -117,7 +116,6 @@ public class FixMessageParser {
                 fixSessionId, MessageFieldsRegistry.Registry.getInstance(messageTypeRegistry.getTargetDictionary()), validationSettings.getMaxMessageSize(),
                 validationSettings.isValidateFieldsOutOfOrder());
         this.deserializationContext = new DeserializationContextImpl();
-        this.fixMessageParserEventsListener = fixMessageParserEventsListener;
         this.checksumCalculator = validationSettings.isValidateChecksum() ? ActiveChecksumCalculator.INSTANCE : VoidChecksumCalculator.INSTANCE;
         this.maxSendingTimeInNanos = validationSettings.getMaxSendingTime() != null ? validationSettings.getMaxSendingTime().toNanos() : 0;
         this.clock = clock;
@@ -170,6 +168,17 @@ public class FixMessageParser {
 
     public void reset() {
         messageParsingState.reset();
+    }
+    
+    public void setEventsListener(FixMessageParserEventsListener eventsListener) {
+        messageParsingState.fixMessageParserEventsListener = eventsListener;
+    }
+
+    /**
+     * @return whether a message is being decoded, or waits for the rest of it to be read: its decoder is then in use
+     */
+    public boolean isMessageInProgress() {
+        return messageParsingState.isDecoderReady();
     }
 
     public void endInputAfterCurrentMessage() {
@@ -328,7 +337,7 @@ public class FixMessageParser {
                     new DecodingException("Application level decoding exception", ex), "Application level decoding exception",
                     fieldTag, SessionRejectReasonCodes.OTHER, BusinessRejectReasonCodes.APPLICATION_NOT_AVAILABLE);
             log.error("Failed to process message {} field {} on session {}", messageParsingState.messageType, fieldTag, messageParsingState.getFixSessionId(), ex);
-            fixMessageParserEventsListener.onFieldProcessingFailed(messageParsingState.messageType, fieldTag, ex);
+            messageParsingState.fixMessageParserEventsListener.onFieldProcessingFailed(messageParsingState.messageType, fieldTag, ex);
         }
     }
 
@@ -392,7 +401,7 @@ public class FixMessageParser {
 
         int limit = message.limit();
         message.limit(nextDelimiterPosition);
-        fixMessageParserEventsListener.onMessageReceived(messageParsingState.messageType, messageParsingState.localReceiveTime, message);
+        messageParsingState.fixMessageParserEventsListener.onMessageReceived(messageParsingState.messageType, messageParsingState.localReceiveTime, message);
         messageParsingState.completeDecoding(message);
         message.limit(limit).position(nextDelimiterPosition);
         messageParsingState.onMessageDecoded(nextDelimiterPosition);
@@ -723,9 +732,9 @@ public class FixMessageParser {
         @Getter
         private final FixSessionId fixSessionId;
         private final MessageFieldsRegistry messageFieldsRegistry;
-        private final FixMessageParserEventsListener fixMessageParserEventsListener;
         private final int maxMessageSize;
         private final boolean validateFieldsOutOfOrder;
+        private FixMessageParserEventsListener fixMessageParserEventsListener;
         private FixGroupParsingState currentGroupParsingState;
         private int maxFieldLocationOrdinal;
         private int beginStringPosition = NOT_SET;

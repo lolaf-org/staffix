@@ -66,6 +66,7 @@ public class CodecsComponent implements FixSessionLayerComponent {
     private final Set<MessageType> outgoingMessageTypes;
     private final Map<String, FixMessageEncodersPool<?>> allocatedEncodersPool;
     private Clock encodersClock;
+    private HeldIncomingMessagesComponent heldIncomingMessages;
     private boolean firstMessageIsLogonOrLogoutCheck;
 
     CodecsComponent(FixSessionImpl fixSession, FixSessionSettings fixSessionSettings, FixAdminMessagesCodec fixAdminMessagesCodec,
@@ -113,6 +114,7 @@ public class CodecsComponent implements FixSessionLayerComponent {
 
     @Override
     public void onSessionStarted(FixSessionLayerComponents components) {
+        heldIncomingMessages = components.get(HeldIncomingMessagesComponent.class);
         if (!plugins.isEmpty()) {
             decoders.values().forEach(d -> ((FixMessageDecoderImpl) d).onPluginsSetup(plugins.get()));
             fixAdminMessagesCodec.getAdminMessageDecoders().values().forEach(d ->
@@ -151,7 +153,8 @@ public class CodecsComponent implements FixSessionLayerComponent {
         if (d != null) {
             return d;
         }
-        if (fixApplication.onNoDecoderSetupForMessage(fixSession, messageType)) {
+        // one held is looked up again when it is processed
+        if (!heldIncomingMessages.isHolding() && fixApplication.onNoDecoderSetupForMessage(fixSession, messageType)) {
             fixSession.sendBusinessMessageReject("Message type '" + messageType.code() + "' is not supported by application",
                     BusinessRejectReasonCodes.UNSUPPORTED_MESSAGE_TYPE.getCode(), null, messageType);
         }

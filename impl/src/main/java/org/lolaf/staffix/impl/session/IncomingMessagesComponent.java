@@ -37,7 +37,8 @@ import java.util.List;
  * the session unless it says why it is a duplicate; and a message the decoder refused still has to leave the
  * numbering somewhere sensible, which is what {@link RolledBackSequenceNumber} settles.
  *
- * <p>It is the parser's listener, so the session itself no longer stands between the two. The decoding callbacks
+ * <p>It is the parser's listener once the session is logged on, {@link HeldIncomingMessagesComponent} being it until
+ * then, so nothing here has to ask whether it is. The session itself does not stand between the two. The decoding callbacks
  * it does not decide on, the start and the end of one, go to the plugins from here.
  */
 @RequiredArgsConstructor
@@ -45,7 +46,6 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
 
     private final FixSessionImpl fixSession;
     private final FixSessionLayerComponents fixSessionLayerComponents;
-    private final FixSessionStateComponent fixSessionStateComponent;
     private final SessionPipeline sessionPipeline;
     private final IncomingMessagesPipeline incomingPipeline;
     private final RetransmissionComponent retransmission;
@@ -99,19 +99,6 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
                                  boolean possibleDuplicate, boolean possResend, long localReceiveTimeInNanos, UTCTime localReceiveTime,
                                  ByteBuffer message) {
         fixSessionLayerComponents.onMessageReceived(localReceiveTime);
-        if (fixSessionStateComponent.isAdminOnlyMessagesAllowed() && !messageType.isAdmin()) {
-            MessageReject reject = MessageReject.builder()
-                    .message("Only admin messages are allowed at this session current state")
-                    .refTagId(0)
-                    .businessRejectReasonCode(BusinessRejectReasonCodes.OTHER)
-                    .sessionRejectReasonCode(SessionRejectReasonCodes.OTHER)
-                    .build();
-            onMessageDecodingFailed(messageType, fixMessageDecoder, incomingSeqNum, new RejectedMessageException(reject.getMessage()),
-                    localReceiveTimeInNanos, localReceiveTime, message);
-            messageRejects.onMessageRejects(messageType, incomingSeqNum, List.of(reject));
-            return;
-        }
-
         // check first if we have a pending resend request, onDecoded() may clear the state of the pending request
         boolean pendingResendRequest = resendRecovery.hasPendingResendRequest();
         fixMessageDecoder.onDecoded(fixSession, possibleDuplicate, possResend);

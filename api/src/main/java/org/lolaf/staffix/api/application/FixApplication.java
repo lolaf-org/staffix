@@ -255,6 +255,8 @@ public interface FixApplication {
      * Validates a logon message, can be used to check credentials.
      * This method call does not mean that the session is ready to receive and send application message,
      * use {@link #onLogon(FixSession, DecodedFixMessage)} for such purpose.
+     * What the peer sends before the future completes is processed after {@code onLogon}, or left for it to send again if
+     * the logon is refused.
      * WARNING: this task is running in the IO thread, any blocking IO calls or long CPU consuming calls must be avoided at all cost
      * or troughput/latency of other FIX sessions bound to this IO thread could be impacted, use the provided Executor in
      * such case to process the CompletableFuture

@@ -17,6 +17,8 @@
 package org.lolaf.staffix.compat.test.quickfix;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -27,10 +29,13 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.TimeZone;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -376,6 +381,37 @@ abstract class AbstractQuickfixjInterop extends AbstractQuickfixjSmokeInterop {
 
         sendEmailFromQuickfix(MESSAGES_BEFORE_GAP + 2);
         assertStaffixReceivedEmail(MESSAGES_BEFORE_GAP + 2);
+    }
+
+    /**
+     * QuickFIX/J accepting is logged on as soon as it has answered, so what it then sends reaches staffix while the
+     * application is still checking the logon. Accepted, staffix delivers it; refused, it has not counted it, and
+     * QuickFIX/J sends it again on the next logon. Initiating, QuickFIX/J has nothing to send before staffix accepts.
+     */
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void testStaffixReceivesOnceWhatQuickfixSendsWhileTheLogonIsChecked(boolean accepted, boolean nextExpectedMsgSeqNum) {
+        quickfixEnableNextExpectedMsgSeqNum = nextExpectedMsgSeqNum;
+        quickfixEmailsOnLogon = MESSAGES_BEFORE_GAP;
+        staffixLogonAnswers.add(() -> CompletableFuture.supplyAsync(() -> accepted ? Optional.empty() : Optional.of("not yet"),
+                CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS)));
+
+        startConnectors();
+        await().untilAsserted(() -> assertThat(staffixSession).isNotNull());
+        if (staffixIsInitiator()) {
+            staffixSession.logon();
+        }
+        assertStaffixReceivedEmail(MESSAGES_BEFORE_GAP);
+        awaitLoggedBackOn();
+        sendEmailFromQuickfix(MESSAGES_BEFORE_GAP + 1);
+        assertStaffixReceivedEmail(MESSAGES_BEFORE_GAP + 1);
+        sendEmailFromStaffix(1);
+        assertQuickfixReceivedEmail(1);
+
+        assertThat(staffixReceivedEmails).extracting(ReceivedEmail::getEmailThreadId)
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, MESSAGES_BEFORE_GAP + 1)
+                        .mapToObj(AbstractQuickfixjHarness::emailThreadId).collect(Collectors.toList()));
+        awaitIncomingSequenceResynchronised();
     }
 
     @Test

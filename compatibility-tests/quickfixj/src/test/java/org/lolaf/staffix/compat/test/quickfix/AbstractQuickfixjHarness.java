@@ -67,11 +67,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -137,6 +140,10 @@ abstract class AbstractQuickfixjHarness {
      * The clock the staffix connector runs on, so that a scenario can move the session in and out of its schedule
      * rather than wait. Left at real time unless a scenario pins it.
      */
+    /**
+     * What staffix answers to its first logons, one each, before accepting every other at once.
+     */
+    final Queue<Supplier<CompletableFuture<Optional<String>>>> staffixLogonAnswers = new ConcurrentLinkedQueue<>();
     final TestingClock staffixClock = new TestingClock();
     /**
      * The port the acceptor of the pair binds and the initiator connects to. Picked free for every test so that test
@@ -164,6 +171,10 @@ abstract class AbstractQuickfixjHarness {
      * an initiator sends a Logon of its own, so this does nothing when QuickFIX/J is the acceptor. Set before
      * {@link #logon()}.
      */
+    /**
+     * How many Emails QuickFIX/J sends from its first {@code onLogon}, so right behind its Logon(35=A).
+     */
+    volatile int quickfixEmailsOnLogon;
     boolean quickfixResetOnLogon;
     /**
      * Whether the staffix side agrees to retransmit application messages, i.e. what
@@ -437,8 +448,8 @@ abstract class AbstractQuickfixjHarness {
         when(staffixApplication.getFixApiVersion()).thenReturn(staffixApiVersion());
         when(staffixApplication.getDictionaryId()).thenReturn(FixDictionaryId.of(
                 ApplicationDictionary.applicationVersion(staffixSessionSettings().getFixSessionId())));
-        when(staffixApplication.validateLogon(any(), any(), any()))
-                .thenReturn(CompletableFuture.completedFuture(Optional.empty()));
+        when(staffixApplication.validateLogon(any(), any(), any())).thenAnswer(invocation -> staffixLogonAnswers.isEmpty()
+                ? CompletableFuture.completedFuture(Optional.empty()) : staffixLogonAnswers.remove().get());
         // an Email decoder, otherwise an inbound application message is answered with onNoDecoderSetupForMessage
         when(staffixApplication.setup(any(), any(), any()))
                 .thenReturn(List.of(recordingEmailDecoder(staffixReceivedEmails::add)));
@@ -521,6 +532,13 @@ abstract class AbstractQuickfixjHarness {
             }
             return null;
         }).when(quickfixApplication).toApp(any(Message.class), any(SessionID.class));
+        doAnswer(invocation -> {
+            for (int i = 1; i <= quickfixEmailsOnLogon; i++) {
+                sendEmailFromQuickfix(i);
+            }
+            quickfixEmailsOnLogon = 0;
+            return null;
+        }).when(quickfixApplication).onLogon(any(SessionID.class));
 
         SessionSettings sessionSettings = quickfixSessionSettings();
         // a memory store, so that nothing survives a test and no two tests share a directory on disk

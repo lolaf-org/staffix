@@ -119,6 +119,15 @@ The `executor` parameter is the acceptor's or initiator's scheduler: one thread 
 heartbeats and timeouts of all its sessions. It suits a check that takes microseconds; a directory or database lookup
 needs an executor of your own, `credentialsChecks` above.
 
+The peer may send messages before the check is over, an initiator's in particular: the acceptor is logged on as soon as
+it has answered. They wait for the outcome, a TestRequest included:
+
+- **The logon is accepted**: they are processed in the order they arrived, right after `onLogon`.
+- **The logon is refused**: they are dropped without being counted, so the peer sends them again after the next logon.
+- **The peer logs out meanwhile**: the session ends, and the answer of the check is ignored.
+
+`maxOutOfSequenceMessagesQueued` limits how many wait. Those over it are asked for again once logged on.
+
 For JAAS, `JaasHelper.jaasLogin(session, logon, executor, YourLoginModule.class, options, "Invalid credentials")`
 passes Username(553) and Password(554) to the login module and, on success, sets the subject
 `session.getAuthenticatedSubject()` returns.

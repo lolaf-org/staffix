@@ -55,6 +55,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 /**
  * What a FIX session is built from, and the order its components are put in.
@@ -130,11 +131,14 @@ final class SessionWiring {
                 sessionPipeline, incomingPipeline, fixApplication, fixInstanceId, fixSessionId, scheduler, clock, messageTypeRegistry, fieldsRegistry,
                 heldOutgoingMessages, logonLogout);
         MessageRejectsComponent messageRejects = new MessageRejectsComponent(fixSession, adminMessagesCodec, sessionPipeline, clock);
-        IncomingMessagesComponent incomingMessages = new IncomingMessagesComponent(fixSession, components, state, sessionPipeline,
+        IncomingMessagesComponent incomingMessages = new IncomingMessagesComponent(fixSession, components, sessionPipeline,
                 incomingPipeline, retransmission, retransmission.getResendRecovery(), messageRejects);
         // after the component that answers it: the parser reports what it decoded straight to the sequence rules
-        this.messageParser = new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
+        Supplier<FixMessageParser> parserFactory = () -> new FixMessageParser(fixSessionId, messageTypeRegistry, fieldsRegistry,
                 settings.getValidationSettings(), clock, incomingMessages);
+        this.messageParser = parserFactory.get();
+        HeldIncomingMessagesComponent heldIncomingMessages = new HeldIncomingMessagesComponent(fixSession, components, state,
+                sessionPipeline, incomingPipeline, clock, messageParser, parserFactory, incomingMessages);
         AdminOperationsComponent adminOperations = new AdminOperationsComponent(fixSession, state, settings, adminMessagesCodec, sessionPipeline,
                 incomingPipeline, messageTypeRegistry, fieldsRegistry, clock, sendingTimeAccuracy, fixSessionId, logonLogout);
 
@@ -145,6 +149,7 @@ final class SessionWiring {
         components.register(new CancelOnDisconnectComponent(fixSession, fixApplication, state, scheduler, messageExecutors));
         components.register(heldOutgoingMessages);
         components.register(incomingMessages);
+        components.register(heldIncomingMessages);
         components.register(messageRejects);
         components.register(outgoingMessages);
         components.register(codecs);

@@ -39,6 +39,7 @@ import org.lolaf.staffix.codec.decoders.MessageReject;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 import org.lolaf.staffix.impl.session.FixSessionStateComponent;
 import org.lolaf.staffix.impl.session.FixSessionLayerComponent;
+import org.lolaf.staffix.impl.session.HeldIncomingMessagesComponent;
 import org.lolaf.staffix.impl.session.MessagesResender;
 
 import java.time.Duration;
@@ -193,25 +194,25 @@ public class LogonFixMessageDecoder extends AbstractAdminFixMessageDecoder {
             DecodedFixMessage logonMessageLocal = logonMessage.copy();
             Boolean resetSeqNumFlagLocal = resetSeqNum;
             IOSession logonConnection = fixSessionImpl.currentIOSession();
-            logonRejectionMessageFuture.whenComplete((logonRejectionMessageOptional, error) -> {
-                if (error != null) {
+            boolean loggedOutBefore = getFixSessionStateComponent().isLoggedOutConnectionOpen();
+            logonRejectionMessageFuture.whenComplete((logonRejectionMessageOptional, error) ->
                     fixSessionImpl.processTaskOnConnection(logonConnection, () -> {
-                        log.error("Error when validating logon request", error);
-                        fixSession.logEvent("Rejecting logon request due to failure: %s", error.getMessage());
-                        getLogonLogoutComponent().sendLogoutRequest("Failed to validate logon request", true);
-                        // cannot call session.logout() because need to be logged in to send message
-                    }, LOGON_VALIDATION);
-                } else {
-                    logonRejectionMessageOptional.ifPresentOrElse(logonRejectionMessage ->
-                                    fixSessionImpl.processTaskOnConnection(logonConnection, () -> {
-                                        fixSession.logEvent(REJECTING_LOGON, logonRejectionMessage);
-                                        getLogonLogoutComponent().sendLogoutRequest(logonRejectionMessage, true);
-                                    }, LOGON_VALIDATION),
-                            () -> fixSessionImpl.processTaskOnConnection(logonConnection, () -> finishLogon(wrongSeqNumException, fixSessionImpl,
-                                    heartbeatIntervalLocal, resetSeqNumFlagLocal, nextExpectedMsgSeqNum, nextExpectedIncomingSeqNum, logonMessageLocal),
-                                    LOGON_VALIDATION));
-                }
-            });
+                        if (!loggedOutBefore && getFixSessionStateComponent().isLoggedOutConnectionOpen()) {
+                            fixSession.logEvent("Dropped %s, the session has logged out", LOGON_VALIDATION);
+                        } else if (error != null) {
+                            log.error("Error when validating logon request", error);
+                            fixSession.logEvent("Rejecting logon request due to failure: %s", error.getMessage());
+                            getLogonLogoutComponent().sendLogoutRequest("Failed to validate logon request", true);
+                            // cannot call session.logout() because need to be logged in to send message
+                        } else if (logonRejectionMessageOptional.isPresent()) {
+                            fixSession.logEvent(REJECTING_LOGON, logonRejectionMessageOptional.get());
+                            getLogonLogoutComponent().sendLogoutRequest(logonRejectionMessageOptional.get(), true);
+                        } else {
+                            finishLogon(wrongSeqNumException, fixSessionImpl, heartbeatIntervalLocal, resetSeqNumFlagLocal,
+                                    nextExpectedMsgSeqNum, nextExpectedIncomingSeqNum, logonMessageLocal);
+                            getFixSessionLayerComponents().get(HeldIncomingMessagesComponent.class).releaseIfLoggedOn();
+                        }
+                    }, LOGON_VALIDATION));
         } else {
             finishLogon(wrongSeqNumException, fixSessionImpl, heartbeatInterval, resetSeqNum, nextExpectedMsgSeqNum, nextExpectedIncomingSeqNum, logonMessage);
         }

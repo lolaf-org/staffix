@@ -52,8 +52,6 @@ public class FixSessionStateComponent implements FixSessionLayerComponent {
     @Getter
     private String sentLogoutMessage;
     @Getter
-    private boolean adminOnlyMessagesAllowed;
-    @Getter
     private volatile boolean started;
     @Getter
     private boolean logonReceived;
@@ -66,7 +64,6 @@ public class FixSessionStateComponent implements FixSessionLayerComponent {
         this.logonSent = new AtomicBoolean();
         this.logoutSent = new AtomicBoolean();
         this.fixSessionScheduleManager = fixSessionScheduleManager;
-        this.adminOnlyMessagesAllowed = true;
         this.inSessionResetPending = new AtomicBoolean();
         this.sequenceResetOnNextLogon = new AtomicBoolean();
         this.loggedOutConnectionOpen = new AtomicBoolean(false);
@@ -184,7 +181,6 @@ public class FixSessionStateComponent implements FixSessionLayerComponent {
 
     @Override
     public void onLogonCompleted(LogonCompleted logon) {
-        adminOnlyMessagesAllowed = false;
         actualState.set(FixSessionState.LOGGED_IN);
         logonSent.set(false);
         logoutSent.set(false);
@@ -205,7 +201,6 @@ public class FixSessionStateComponent implements FixSessionLayerComponent {
     @Override
     public void onLoggedOutConnectionClosed(boolean cleanLogout) {
         loggedOutConnectionOpen.set(false);
-        adminOnlyMessagesAllowed = true;
         logoutSent.set(false);
         logonSent.set(false);
         sentLogoutMessage = null;

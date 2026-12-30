@@ -79,7 +79,7 @@ are saved and when it starts.
 |---------|---------|-------|
 | `resetSeqNumOnLogon` | `null` | `true` asks for a sequence reset on every logon. Convenient in development, rarely right in production |
 | `enabledLogonNextExpectedMsgSeqNum` | `true` | uses NextExpectedMsgSeqNum(789) on the Logon to synchronise, which avoids a resend round trip |
-| `maxOutOfSequenceMessagesQueued` | `10_000` | how many messages arriving ahead of the gap are held while recovering |
+| `maxOutOfSequenceMessagesQueued` | `10_000` | how many messages are held: those arriving ahead of the gap while recovering, and those arriving while [a logon is being checked](fix-application.md#checking-a-logon) |
 | `maxOutgoingMessagesHeldDuringRecovery` | `1_000` | how many of your own messages are held back while a resend is in flight |
 | `maxMessagesResentPerRequest` | `10_000` | cap on one ResendRequest's answer |
 | `resendRequestRange` | `CLOSED` | whether resend requests are asked for as a closed range or open-ended |

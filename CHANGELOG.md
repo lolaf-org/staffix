@@ -221,6 +221,12 @@ could mean.
 - **Messages no longer wait after a refused logon.** When the peer refused a logon while its messages were ahead of what the
   session expected, the application's messages could be held back after the next successful logon, until the resend
   timeout (30 seconds by default).
+- **Messages received while a logon is being checked are no longer lost.** When `validateLogon` answered later, or refused the
+  logon, the messages the peer had already sent were rejected with "Only admin messages are allowed at this session current
+  state" and never sent again, and the session could hang or log out soon after. They now reach your application after
+  `onLogon`, or are sent again after the next logon if this one is refused. This mostly concerned initiators, whose peer may
+  send as soon as it has answered the Logon. See [Checking a logon](docs/fix-application.md#checking-a-logon).
+- **A peer that logs out while its logon is being checked is no longer logged on** when the check then accepts it.
 - **Spring Boot: a session's own settings win over the `defaults` of its memory store.** The defaults replaced what the session
   set, and declaring any turned off its `advertise-...-on-logon` options. Groups such as `validation` are now merged property
   by property, and `defaults.fix-session-id.group` is no longer ignored. See [The memory

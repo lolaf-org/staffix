@@ -94,6 +94,7 @@ public class FixSessionImpl implements FixSession {
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final HeldOutgoingMessagesComponent heldOutgoingMessages;
     private final ResendRecovery resendRecovery;
+    private final HeldIncomingMessagesComponent heldIncomingMessages;
     private final MessageRejectsComponent messageRejects;
     private final CodecsComponent codecs;
     private final OutgoingMessagesComponent outgoingMessages;
@@ -162,6 +163,7 @@ public class FixSessionImpl implements FixSession {
         this.fixSessionState = fixSessionLayerComponents.get(FixSessionStateComponent.class);
         this.outgoingMessages = fixSessionLayerComponents.get(OutgoingMessagesComponent.class);
         this.resendRecovery = fixSessionLayerComponents.get(RetransmissionComponent.class).getResendRecovery();
+        this.heldIncomingMessages = fixSessionLayerComponents.get(HeldIncomingMessagesComponent.class);
         this.heldOutgoingMessages = fixSessionLayerComponents.get(HeldOutgoingMessagesComponent.class);
         this.messageRejects = fixSessionLayerComponents.get(MessageRejectsComponent.class);
         this.codecs = fixSessionLayerComponents.get(CodecsComponent.class);
@@ -586,6 +588,9 @@ public class FixSessionImpl implements FixSession {
         if (connection != null) {
             if (connection.isWithinIOThread()) {
                 stopProcessingTheReadInProgress();
+                if (heldIncomingMessages.deferDisconnection()) {
+                    return;
+                }
             }
             connection.stop(deadline);
         }
