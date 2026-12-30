@@ -18,9 +18,9 @@ package org.lolaf.staffix.admin.http.routes;
 import com.sun.net.httpserver.HttpExchange;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.admin.http.HttpProblemException;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.util.List;
@@ -36,9 +36,9 @@ public final class ChangeableComponentLookup {
 
     private final AdminApi adminApi;
 
-    EngineComponent component(HttpExchange exchange, String kind, String instanceId) {
+    StoredComponentDefinition component(HttpExchange exchange, String kind, String instanceId) {
         Optional<String> type = Route.queryParameter(exchange, "type");
-        List<EngineComponent> found = adminApi.getChangeableComponents().stream()
+        List<StoredComponentDefinition> found = adminApi.getChangeableComponents().stream()
                 .filter(component -> isNamed(component.getSettings(), kind, instanceId))
                 .filter(component -> type.isEmpty() || isOfType(component.getSettings(), type.get()))
                 .collect(Collectors.toList());
@@ -54,11 +54,11 @@ public final class ChangeableComponentLookup {
         return found.get(0);
     }
 
-    private static boolean isNamed(InstanceProvider<?> settings, String kind, String instanceId) {
+    private static boolean isNamed(ComponentSettings<?> settings, String kind, String instanceId) {
         return settings.getInstanceId().equals(instanceId) && ComponentDocuments.getKind(settings).equals(kind);
     }
 
-    private static boolean isOfType(InstanceProvider<?> settings, String type) {
+    private static boolean isOfType(ComponentSettings<?> settings, String type) {
         return settings.getClass().getSimpleName().equals(type) || settings.getClass().getName().equals(type);
     }
 }

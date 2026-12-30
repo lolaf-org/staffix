@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.impl.session.FixSessionSettingsValidator;
@@ -159,7 +159,7 @@ class TestCfgToStaffix {
         for (MemoryStoreInstanceProps store : stores.getInstances().values()) {
             store.getSessions().forEach(props -> {
                 FixSessionSettings settings = FixSessionSettingsMapper.toSettings(props).toBuilder()
-                        .fixApplicationFactoryInstanceId(InstanceProvider.DEFAULT_INSTANCE_ID).build();
+                        .fixApplicationFactoryInstanceId(ComponentSettings.DEFAULT_INSTANCE_ID).build();
                 bound.put(settings.getFixSessionId().getName(), settings);
             });
         }

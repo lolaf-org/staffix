@@ -17,9 +17,9 @@ package org.lolaf.staffix.api.logging;
 
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -35,7 +35,7 @@ import java.util.List;
 @ComponentKind(value = "messages-logger", changeableAtRuntime = true)
 @SelectedBy(setting = "fixMessageLoggerInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED_ONCE_ANY_REGISTERED)
-public interface FixMessagesLoggerSettings extends InstanceProvider<FixMessagesLogger> {
+public interface FixMessagesLoggerSettings extends ComponentSettings<FixMessagesLogger> {
 
     Duration DEFAULT_RESOURCE_CHECK_INTERVAL = Duration.ofSeconds(5);
     Duration DEFAULT_ALERT_CLEAR_DELAY = Duration.ofSeconds(30);
@@ -93,7 +93,7 @@ public interface FixMessagesLoggerSettings extends InstanceProvider<FixMessagesL
     @Override
     @SuppressWarnings("unchecked")
     default FixMessagesLogger instance(ObjectRegistry objects) {
-        return (FixMessagesLogger) InstanceProvider.getSpiInstance(this, FixMessagesLoggerFactory.class, objects);
+        return (FixMessagesLogger) ComponentSettings.getSpiInstance(this, FixMessagesLoggerFactory.class, objects);
     }
 
     /**

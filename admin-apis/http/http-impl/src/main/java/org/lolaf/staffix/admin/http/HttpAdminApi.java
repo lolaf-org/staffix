@@ -51,6 +51,11 @@ public class HttpAdminApi implements AdminApiExporter {
     }
 
     @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
+    }
+
+    @Override
     public synchronized void export(AdminApi adminApi) {
         String instanceId = adminApi.getInstanceId();
         InetSocketAddress address = new InetSocketAddress(settings.getBindAddress(), settings.getPort());

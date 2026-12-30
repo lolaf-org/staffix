@@ -16,8 +16,8 @@
 package org.lolaf.staffix.api.application;
 
 import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
 import java.util.Collection;
@@ -29,7 +29,7 @@ import java.util.Set;
  * <p>A factory rather than an instance because the application is chosen per session, by the id its settings
  * name - which is what lets one engine serve several counterparties with different logic.
  */
-public interface FixApplicationFactory extends InstanceIdSupplier, Startable<FixApplicationFactory> {
+public interface FixApplicationFactory extends Component, Startable<FixApplicationFactory> {
 
     /**
      * Get the FixApplication instance registered under the given application id.

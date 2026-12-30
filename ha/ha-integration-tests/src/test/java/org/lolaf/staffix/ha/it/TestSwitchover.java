@@ -15,23 +15,15 @@
  */
 package org.lolaf.staffix.ha.it;
 
-import java.util.Optional;
-import java.sql.Statement;
-import java.sql.SQLException;
-import java.sql.ResultSet;
-import java.sql.Connection;
-import javax.sql.DataSource;
-import org.lolaf.staffix.api.ObjectRef;
-import org.lolaf.staffix.api.ObjectRegistry;
-import org.lolaf.staffix.api.session.ConfigValueResolver;
-import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
-import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
-import org.lolaf.staffix.stores.sessions.jdbc.JdbcSessionsSettingsStoreSettings;
-import org.testcontainers.utility.DockerImageName;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import lombok.RequiredArgsConstructor;
-import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Optional;
+import javax.sql.DataSource;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,22 +33,27 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.betty.api.settings.IOSettings;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.HaAdmin;
+import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
 import org.lolaf.staffix.api.ha.SwitchoverOutcome;
+import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
+import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.api.ha.HaSessionStatus;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
@@ -64,15 +61,19 @@ import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.lolaf.staffix.impl.alerting.ProbesImpl;
 import org.lolaf.staffix.pipeline.async.AsyncMessagesPipelineSettings;
 import org.lolaf.staffix.pipeline.async.AsyncQueueSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessagesStore;
 import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
+import org.lolaf.staffix.stores.sessions.jdbc.JdbcSessionsSettingsStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestPorts;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingLogger;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import java.io.File;
 import java.io.IOException;
@@ -695,7 +696,7 @@ class TestSwitchover {
                 .testingLogger(new TestingLogger(instanceId)).build();
         admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), new ComponentDefinition() {
             @Override
-            public InstanceProvider<?> getSettings() {
+            public ComponentSettings<?> getSettings() {
                 return logger;
             }
 

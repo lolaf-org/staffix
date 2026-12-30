@@ -18,11 +18,11 @@ package org.lolaf.staffix.impl;
 import lombok.experimental.SuperBuilder;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -56,13 +56,13 @@ class TestFixEngineComponentsSettings {
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build());
     }
 
-    private static List<InstanceProvider<?>> componentsSettings(FixEngineBuilder builder) {
+    private static List<ComponentSettings<?>> componentsSettings(FixEngineBuilder builder) {
         return ((AdminApi) builder.instance()).getComponentsSettings();
     }
 
     @Test
     void listsAComponentOfEveryKind() {
-        List<InstanceProvider<?>> settings = componentsSettings(smallestEngine()
+        List<ComponentSettings<?>> settings = componentsSettings(smallestEngine()
                 .componentsStore(MemoryComponentsStoreSettings.builder().instanceId("others")
                         .fixMessagesLogger(TestingFixMessagesLoggerSettings.builder().build())
                         .messagesPipeline(new PipelineSettings())

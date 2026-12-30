@@ -21,8 +21,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import lombok.RequiredArgsConstructor;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 
@@ -96,7 +96,7 @@ public final class EngineComponentDocuments {
         JsonNode stored = storedDocument(current);
         JsonNode sent = documents.restoreSecrets(JSON.readTree(body), stored, REQUEST);
         ComponentDocuments resolving = resolvingWith(resolvers);
-        InstanceProvider<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
+        ComponentSettings<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
         requireSameComponent(settings, current.getSettings());
         JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), ComponentDocuments.describe(current));
         return ComponentDefinition.of(settings, YAML.writeValueAsString(kept), ComponentDocuments.getPlaceholders(kept));
@@ -118,7 +118,7 @@ public final class EngineComponentDocuments {
         return documents.withResolvers(resolvers);
     }
 
-    private static InstanceProvider<?> resolved(Supplier<InstanceProvider<?>> settings) {
+    private static ComponentSettings<?> resolved(Supplier<ComponentSettings<?>> settings) {
         try {
             return settings.get();
         } catch (IllegalStateException unresolvedPlaceholder) {
@@ -126,7 +126,7 @@ public final class EngineComponentDocuments {
         }
     }
 
-    private static void requireSameComponent(InstanceProvider<?> sent, InstanceProvider<?> current) {
+    private static void requireSameComponent(ComponentSettings<?> sent, ComponentSettings<?> current) {
         if (sent.getClass() != current.getClass() || !sent.getInstanceId().equals(current.getInstanceId())) {
             throw new HttpProblemException(400, "The document is that of the " + sent.getClass().getSimpleName() + " '" + sent.getInstanceId()
                     + "', which cannot replace the " + current.getClass().getSimpleName() + " '" + current.getInstanceId() + "': add it instead");

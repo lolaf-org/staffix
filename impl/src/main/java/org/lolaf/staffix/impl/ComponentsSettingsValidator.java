@@ -16,9 +16,9 @@
 package org.lolaf.staffix.impl;
 
 import lombok.experimental.UtilityClass;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
@@ -40,7 +40,7 @@ class ComponentsSettingsValidator {
      * @param definitions        those of the components stores
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validate(Collection<? extends InstanceProvider<?>> componentsSettings, Collection<? extends ComponentDefinition> definitions,
+    static void validate(Collection<? extends ComponentSettings<?>> componentsSettings, Collection<? extends ComponentDefinition> definitions,
                          ObjectRegistry objects) {
         requireNone(Stream.concat(
                 componentsSettings.stream().flatMap(settings -> refusals(settings, Map.of(), objects)),
@@ -56,12 +56,12 @@ class ComponentsSettingsValidator {
         requireNone(stores.stream().flatMap(settings -> namingComponent(settings, SettingsConstraints.unusableObjects(settings, objects))));
     }
 
-    private static Stream<String> refusals(InstanceProvider<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {
+    private static Stream<String> refusals(ComponentSettings<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {
         return Stream.concat(namingComponent(settings, SettingsConstraints.violations(settings, placeholders)),
                 namingComponent(settings, SettingsConstraints.unusableObjects(settings, placeholders, objects)));
     }
 
-    private static Stream<String> namingComponent(InstanceProvider<?> settings, List<String> reasons) {
+    private static Stream<String> namingComponent(ComponentSettings<?> settings, List<String> reasons) {
         return reasons.stream().map(reason -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + reason);
     }
 

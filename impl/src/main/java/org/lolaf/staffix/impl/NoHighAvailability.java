@@ -18,6 +18,7 @@ package org.lolaf.staffix.impl;
 import lombok.NoArgsConstructor;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -40,6 +41,11 @@ import static lombok.AccessLevel.PRIVATE;
 final class NoHighAvailability implements FixEngineHa {
 
     static final NoHighAvailability INSTANCE = new NoHighAvailability();
+
+    @Override
+    public String getInstanceId() {
+        return ComponentSettings.DEFAULT_INSTANCE_ID;
+    }
 
     @Override
     public SessionReplication newReplication(FixSessionSettings settings, FixSessionMessagesStore store, Probes probes) {

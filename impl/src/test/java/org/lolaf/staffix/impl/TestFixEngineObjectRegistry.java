@@ -17,12 +17,12 @@ package org.lolaf.staffix.impl;
 
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
-import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
@@ -146,7 +146,7 @@ class TestFixEngineObjectRegistry {
 
         @Override
         public String getInstanceId() {
-            return InstanceProvider.DEFAULT_INSTANCE_ID;
+            return ComponentSettings.DEFAULT_INSTANCE_ID;
         }
 
         @Override

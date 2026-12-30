@@ -37,6 +37,11 @@ final class StaticLeaderElection implements LeaderElection {
     }
 
     @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
+    }
+
+    @Override
     public Role getRole() {
         return settings.getRole();
     }

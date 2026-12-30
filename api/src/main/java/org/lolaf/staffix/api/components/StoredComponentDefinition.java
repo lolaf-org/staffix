@@ -16,9 +16,9 @@
 package org.lolaf.staffix.api.components;
 
 /**
- * A component of a running engine that can change while it runs.
+ * The definition of a component a running engine can change, with the components store holding it.
  */
-public interface EngineComponent extends ComponentDefinition {
+public interface StoredComponentDefinition extends ComponentDefinition {
 
     /**
      * Names the components store that holds this component.

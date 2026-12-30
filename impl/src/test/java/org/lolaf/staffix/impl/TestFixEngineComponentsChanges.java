@@ -26,16 +26,16 @@ import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
@@ -47,6 +47,8 @@ import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
+import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
@@ -54,8 +56,6 @@ import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySe
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
-import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
 import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
@@ -115,7 +115,7 @@ class TestFixEngineComponentsChanges {
         this.application = mock(FixApplication.class);
     }
 
-    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+    private static ComponentDefinition definition(ComponentSettings<?> settings) {
         return ComponentDefinition.of(settings);
     }
 
@@ -165,7 +165,7 @@ class TestFixEngineComponentsChanges {
                         .build())
                 .componentsStore(new SettingsOf(changes))
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(new ControllableSettingsStore.Settings(sessions))
                 .registerObject(STORES_ONLY.forComponents(FixMessagesStoreSettings.class), LoggedMessageFilter.NONE)
@@ -207,7 +207,7 @@ class TestFixEngineComponentsChanges {
 
         adminApi.addComponent(CHANGES, sent);
 
-        assertThat(adminApi.getChangeableComponents()).extracting(EngineComponent::getDocument).contains(saved.getDocument());
+        assertThat(adminApi.getChangeableComponents()).extracting(StoredComponentDefinition::getDocument).contains(saved.getDocument());
     }
 
     @Test
@@ -221,7 +221,7 @@ class TestFixEngineComponentsChanges {
         assertThat(lifecycle).containsExactly("start default", "start second");
         verify(changes).save(second);
         assertThat(adminApi.getChangeableComponents())
-                .extracting(EngineComponent::getSettings, EngineComponent::getDocument, EngineComponent::getComponentsStoreInstanceId)
+                .extracting(StoredComponentDefinition::getSettings, StoredComponentDefinition::getDocument, StoredComponentDefinition::getComponentsStoreInstanceId)
                 .containsExactly(tuple(firstStore.getSettings(), Optional.empty(), DECLARED),
                         tuple(second.getSettings(), second.getDocument(), CHANGES));
         assertThat(adminApi.getComponentsSettings()).contains(second.getSettings());
@@ -238,7 +238,7 @@ class TestFixEngineComponentsChanges {
 
         assertThat(lifecycle).containsExactly("start default", "start second", "stop second");
         verify(changes).remove(any());
-        assertThat(adminApi.getChangeableComponents()).extracting(EngineComponent::getSettings).containsExactly(firstStore.getSettings());
+        assertThat(adminApi.getChangeableComponents()).extracting(StoredComponentDefinition::getSettings).containsExactly(firstStore.getSettings());
         assertThatThrownBy(() -> adminApi.removeComponent(second)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("The engine has no messages-store 'second'");
     }
@@ -306,7 +306,7 @@ class TestFixEngineComponentsChanges {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("messages-store 'second' failed to start, so the engine keeps what it had");
 
-        assertThat(adminApi.getChangeableComponents()).extracting(EngineComponent::getSettings)
+        assertThat(adminApi.getChangeableComponents()).extracting(StoredComponentDefinition::getSettings)
                 .containsExactly(firstStore.getSettings(), second.getSettings());
     }
 
@@ -509,7 +509,7 @@ class TestFixEngineComponentsChanges {
         adminApi.replaceComponent(replacement, false, false);
 
         assertThat(adminApi.getChangeableComponents())
-                .extracting(component -> component.getSettings().getInstanceId(), EngineComponent::getDocument, EngineComponent::getComponentsStoreInstanceId)
+                .extracting(component -> component.getSettings().getInstanceId(), StoredComponentDefinition::getDocument, StoredComponentDefinition::getComponentsStoreInstanceId)
                 .containsExactly(tuple("default", Optional.of("as written"), DECLARED), tuple("second", Optional.empty(), CHANGES));
         await().untilAsserted(() -> assertThat(lifecycle).containsExactly("start default", "start second", "start new", "stop default"));
     }
@@ -526,7 +526,7 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("second").toBuilder()
                 .onStart(() -> lifecycle.add("start new")).onStop(() -> lifecycle.add("stop new")).build()), true, true)).hasMessage("read only");
 
-        assertThat(adminApi.getChangeableComponents()).last().extracting(EngineComponent::getSettings).isSameAs(second.getSettings());
+        assertThat(adminApi.getChangeableComponents()).last().extracting(StoredComponentDefinition::getSettings).isSameAs(second.getSettings());
         assertThat(lifecycle).containsExactly("start default", "start second", "start new", "stop new");
     }
 
@@ -564,10 +564,10 @@ class TestFixEngineComponentsChanges {
         assertThatThrownBy(() -> adminApi.replaceComponent(definition(store("default")), false, false))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("may lose the stored messages").hasMessageContaining("[default.alpha]");
         assertThat(lifecycle).as("the new one is stopped").containsExactly("start default", "start default", "stop default");
-        assertThat(adminApi.getChangeableComponents()).first().extracting(EngineComponent::getSettings).isSameAs(firstStore.getSettings());
+        assertThat(adminApi.getChangeableComponents()).first().extracting(StoredComponentDefinition::getSettings).isSameAs(firstStore.getSettings());
 
         adminApi.replaceComponent(definition(store("default")), false, true);
-        assertThat(adminApi.getChangeableComponents()).first().extracting(EngineComponent::getSettings).isNotSameAs(firstStore.getSettings());
+        assertThat(adminApi.getChangeableComponents()).first().extracting(StoredComponentDefinition::getSettings).isNotSameAs(firstStore.getSettings());
     }
 
     @Test

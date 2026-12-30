@@ -22,9 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.Component;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
@@ -134,7 +135,7 @@ class TestSettingsConstraints {
 
     @Test
     void anObjectNamedByAPlaceholderIsRefusedWithoutItsName() {
-        Component settings = new Component(ObjectRef.of("hunter2", String.class), null, null);
+        NamingSettings settings = new NamingSettings(ObjectRef.of("hunter2", String.class), null, null);
 
         assertThat(SettingsConstraints.unusableObjects(settings, Map.of("/ref", "${env:NAME}"), ObjectRegistry.of(Map.of("text", ""))))
                 .containsExactly("ref: the value of ${env:NAME} is not an object it can name, which are [text]");
@@ -147,20 +148,20 @@ class TestSettingsConstraints {
     @Test
     void anObjectIsUsableByTheNearestComponentAroundTheSettingNamingIt() {
         ObjectRef<String> ref = ObjectRef.of("text", String.class);
-        Component settings = new Component(ref, new Part(ref), new OtherComponent(ref));
+        NamingSettings settings = new NamingSettings(ref, new Part(ref), new OtherSettings(ref));
 
         assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).isEmpty();
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(Component.class), ""))))
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(NamingSettings.class), ""))))
                 .as("a kind of component").isEmpty();
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherComponent.class), "",
+        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherSettings.class), "",
                 ObjectRef.of("usable", String.class), "", ObjectRef.of("number", Integer.class), 1)))).containsExactly(
-                "ref: 'text' is registered for OtherComponent, not for Component, which can name [usable]",
-                "part.ref: 'text' is registered for OtherComponent, not for Component, which can name [usable]");
+                "ref: 'text' is registered for OtherSettings, not for NamingSettings, which can name [usable]",
+                "part.ref: 'text' is registered for OtherSettings, not for NamingSettings, which can name [usable]");
     }
 
     @Test
     void anObjectThatIsMissingOrOfAnotherTypeIsNotUsable() {
-        Component settings = new Component(ObjectRef.of("text", String.class), null, new OtherComponent(ObjectRef.of("number", String.class)));
+        NamingSettings settings = new NamingSettings(ObjectRef.of("text", String.class), null, new OtherSettings(ObjectRef.of("number", String.class)));
 
         assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
                 "ref: No object is registered as 'text', the String ones are []",
@@ -232,11 +233,11 @@ class TestSettingsConstraints {
     }
 
     @RequiredArgsConstructor
-    private static class Component implements InstanceProvider<Object> {
+    private static class NamingSettings implements ComponentSettings<Component> {
 
         private final ObjectRef<String> ref;
         private final Part part;
-        private final Component delegate;
+        private final NamingSettings delegate;
 
         @Override
         public String getInstanceId() {
@@ -244,14 +245,14 @@ class TestSettingsConstraints {
         }
 
         @Override
-        public Object instance(ObjectRegistry objects) {
-            return this;
+        public Component instance(ObjectRegistry objects) {
+            throw new UnsupportedOperationException();
         }
     }
 
-    private static final class OtherComponent extends Component {
+    private static final class OtherSettings extends NamingSettings {
 
-        private OtherComponent(ObjectRef<String> ref) {
+        private OtherSettings(ObjectRef<String> ref) {
             super(ref, null, null);
         }
     }

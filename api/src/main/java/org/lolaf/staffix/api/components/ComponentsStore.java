@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.components;
 
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 
 import java.util.List;
@@ -27,7 +26,7 @@ import java.util.List;
  * <p>The engine creates what {@link #load()} returns. It creates, starts and stops the components, which the store never
  * does.
  */
-public interface ComponentsStore extends InstanceIdSupplier {
+public interface ComponentsStore extends Component {
 
     /**
      * Reads the components, once, when the engine is built.

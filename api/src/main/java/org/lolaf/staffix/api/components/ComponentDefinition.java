@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.components;
 
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
@@ -34,7 +33,7 @@ public interface ComponentDefinition {
      * @param settings the component's settings
      * @return a definition without a document
      */
-    static ComponentDefinition of(InstanceProvider<?> settings) {
+    static ComponentDefinition of(ComponentSettings<?> settings) {
         return new ComponentDefinitionImpl(settings, Optional.empty(), Map.of());
     }
 
@@ -46,7 +45,7 @@ public interface ComponentDefinition {
      * @param placeholders those of the document, as {@link #getPlaceholders()} gives them
      * @return a definition with that document
      */
-    static ComponentDefinition of(InstanceProvider<?> settings, String document, Map<String, String> placeholders) {
+    static ComponentDefinition of(ComponentSettings<?> settings, String document, Map<String, String> placeholders) {
         return new ComponentDefinitionImpl(settings, Optional.of(document), Map.copyOf(placeholders));
     }
 
@@ -72,7 +71,7 @@ public interface ComponentDefinition {
      *
      * @return its settings
      */
-    InstanceProvider<?> getSettings();
+    ComponentSettings<?> getSettings();
 
     /**
      * The document the settings were read from or saved as, with its placeholders.
@@ -98,8 +97,8 @@ public interface ComponentDefinition {
      * @return true when both have the same kind and instance id, and for session plugins the same type
      */
     default boolean isSameComponent(ComponentDefinition other) {
-        InstanceProvider<?> settings = getSettings();
-        InstanceProvider<?> otherSettings = other.getSettings();
+        ComponentSettings<?> settings = getSettings();
+        ComponentSettings<?> otherSettings = other.getSettings();
         if (!settings.getInstanceId().equals(otherSettings.getInstanceId())) {
             return false;
         }

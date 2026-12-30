@@ -18,13 +18,13 @@ package org.lolaf.staffix.impl;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.InstanceIdSupplier;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable.StartStopException;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -85,15 +85,15 @@ final class ComponentChanges {
         if (one.isSameComponent(other)) {
             return true;
         }
-        InstanceProvider<?> settings = one.getSettings();
-        InstanceProvider<?> otherSettings = other.getSettings();
+        ComponentSettings<?> settings = one.getSettings();
+        ComponentSettings<?> otherSettings = other.getSettings();
         return settings instanceof FixSessionsPluginSettings && otherSettings instanceof FixSessionsPluginSettings
                 && settings.getInstanceId().equals(otherSettings.getInstanceId())
                 && !Collections.disjoint(((FixSessionsPluginSettings<?>) settings).getPluginTypes(),
                 ((FixSessionsPluginSettings<?>) otherSettings).getPluginTypes());
     }
 
-    List<EngineComponent> getChangeableComponents() {
+    List<StoredComponentDefinition> getChangeableComponents() {
         return registries.stream().flatMap(registry -> registry.getDefinitions().stream()).collect(Collectors.toUnmodifiableList());
     }
 
@@ -101,7 +101,7 @@ final class ComponentChanges {
         return sessionsUsing(registryOf(definition), definition, sessions);
     }
 
-    private static <T extends InstanceIdSupplier> List<FixSessionId> sessionsUsing(
+    private static <T extends Component> List<FixSessionId> sessionsUsing(
             ComponentRegistry<T, ?> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         return registry.find(definition).map(registered -> registry.sessionsNaming(registered.getComponent(), sessions)).orElse(List.of()).stream()
                 .map(FixSessionSettings::getFixSessionId)
@@ -114,7 +114,7 @@ final class ComponentChanges {
         return isUsedByHighAvailability(registryOf(definition), definition);
     }
 
-    private static <T extends InstanceIdSupplier> boolean isUsedByHighAvailability(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
+    private static <T extends Component> boolean isUsedByHighAvailability(ComponentRegistry<T, ?> registry, ComponentDefinition definition) {
         return registry.find(definition).filter(registered -> !registry.engineUsersOf(registered.getComponent()).isEmpty()).isPresent();
     }
 
@@ -141,7 +141,7 @@ final class ComponentChanges {
         return toMove;
     }
 
-    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> List<FixSessionSettings> add(
+    private <T extends Component, S extends ComponentSettings<? extends T>> List<FixSessionSettings> add(
             ComponentRegistry<T, S> registry, ComponentsStore store, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
         T component = starting(name, () -> registry.create(definition, objects));
@@ -157,7 +157,7 @@ final class ComponentChanges {
     /**
      * Started before it is saved, so one that does not work is neither in the engine nor in its store.
      */
-    private ComponentDefinition startAndSave(String name, InstanceIdSupplier component, ComponentsStore store,
+    private ComponentDefinition startAndSave(String name, Component component, ComponentsStore store,
                                              ComponentDefinition definition, Runnable checkOnceStarted) {
         starting(name, () -> ComponentRegistry.start(component));
         try {
@@ -218,7 +218,7 @@ final class ComponentChanges {
         return replace(registry, definition, acceptMessagesLoss, runsSessions, sessions);
     }
 
-    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> Replacement replace(
+    private <T extends Component, S extends ComponentSettings<? extends T>> Replacement replace(
             ComponentRegistry<T, S> registry, ComponentDefinition definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions,
             Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
@@ -243,7 +243,7 @@ final class ComponentChanges {
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
     }
 
-    private static void requireSameType(EngineComponent current, ComponentDefinition replacement, String name) {
+    private static void requireSameType(StoredComponentDefinition current, ComponentDefinition replacement, String name) {
         Class<?> type = current.getSettings().getClass();
         Class<?> newType = replacement.getSettings().getClass();
         if (type != newType) {
@@ -281,7 +281,7 @@ final class ComponentChanges {
      * Not on the thread ending the last use, which may be an IO thread. The probes thread first, as it may still have an
      * alert to clear with the component.
      */
-    private <T extends InstanceIdSupplier> void stopInBackground(ComponentRegistry<T, ?> registry, T old, String name) {
+    private <T extends Component> void stopInBackground(ComponentRegistry<T, ?> registry, T old, String name) {
         Thread stopping = new Thread(() -> {
             Deadline deadline = Deadline.of(STOP_TIMEOUT);
             probesManager.awaitQueuedTasks(deadline);
@@ -296,7 +296,7 @@ final class ComponentChanges {
         stopping.start();
     }
 
-    private static <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> RegisteredComponent<T, S> require(
+    private static <T extends Component, S extends ComponentSettings<? extends T>> RegisteredComponent<T, S> require(
             ComponentRegistry<T, S> registry, ComponentDefinition definition) {
         return registry.find(definition).orElseThrow(() -> new IllegalArgumentException("The engine has no " + describe(registry, definition)));
     }
@@ -305,7 +305,7 @@ final class ComponentChanges {
      * Without any component of a kind, what a session names of it is ignored. With one, a name that is not found stops
      * the session from being built.
      */
-    private static <T extends InstanceIdSupplier> void requireEveryChoiceIs(
+    private static <T extends Component> void requireEveryChoiceIs(
             T component, ComponentRegistry<T, ?> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         List<String> namingAnother = registry.namingAnother(component, sessions);
         if (!namingAnother.isEmpty()) {
@@ -318,7 +318,7 @@ final class ComponentChanges {
         remove(registryOf(definition), definition, sessions);
     }
 
-    private <T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> void remove(
+    private <T extends Component, S extends ComponentSettings<? extends T>> void remove(
             ComponentRegistry<T, S> registry, ComponentDefinition definition, Collection<FixSessionSettings> sessions) {
         String name = describe(registry, definition);
         RegisteredComponent<T, S> current = require(registry, definition);
@@ -352,7 +352,7 @@ final class ComponentChanges {
         return componentsStore(component.getDefinition().getComponentsStoreInstanceId());
     }
 
-    private void stopRemoved(InstanceIdSupplier component, String name) {
+    private void stopRemoved(Component component, String name) {
         Deadline deadline = Deadline.of(STOP_TIMEOUT);
         probesManager.awaitQueuedTasks(deadline);
         try {

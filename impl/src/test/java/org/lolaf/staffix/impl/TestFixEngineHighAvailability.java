@@ -18,7 +18,6 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertEvent;
@@ -29,22 +28,27 @@ import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
-import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
+import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
+import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
+import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
+import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
-import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
+import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.fix44.encoders.EmailEncoder;
 import org.lolaf.staffix.fix44.fields.Subject;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
@@ -55,10 +59,6 @@ import org.lolaf.staffix.tests.TestingFixSessionMessagesStore;
 import org.lolaf.staffix.tests.TestingFixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.tests.TestingHaSettings;
 import org.lolaf.staffix.tests.TestingLogger;
-import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
-import org.lolaf.staffix.api.monitoring.FixEngineMonitoringManager;
-import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
-import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -135,7 +135,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
                 .build();
     }
 
-    private static EngineComponent component(AdminApi admin, String instanceId) {
+    private static StoredComponentDefinition component(AdminApi admin, String instanceId) {
         return admin.getChangeableComponents().stream()
                 .filter(component -> component.getSettings().getInstanceId().equals(instanceId)).findFirst().orElseThrow();
     }
@@ -444,7 +444,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         assertThatThrownBy(() -> engine.monitoring("elsewhere")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("has no engine monitoring manager elsewhere");
         AdminApi admin = (AdminApi) initiatorFixEngine;
-        EngineComponent plugin = component(admin, "monitoring");
+        StoredComponentDefinition plugin = component(admin, "monitoring");
         assertThat(admin.isUsedByHighAvailability(plugin)).isTrue();
         assertThatThrownBy(() -> admin.removeComponent(plugin)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("[high availability]");
@@ -481,7 +481,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(alerts.getEvents())
                 .filteredOn(event -> event.getProbeId().getScope().equals(haScope))
                 .extracting(AlertEvent::getType).containsExactly(AlertEvent.Type.RAISED, AlertEvent.Type.CLEARED));
-        EngineComponent publisher = component(admin, "alerts");
+        StoredComponentDefinition publisher = component(admin, "alerts");
         assertThat(admin.isUsedByHighAvailability(publisher)).isTrue();
         assertThat(admin.getSessionsUsing(publisher)).containsExactly(fixInitiatorBuilder.getMainTarget().getFixSessionId());
         assertThatThrownBy(() -> admin.removeComponent(publisher)).isInstanceOf(IllegalStateException.class)
@@ -713,7 +713,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         withHighAvailability();
         setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
         AdminApi admin = (AdminApi) initiatorFixEngine;
-        InstanceProvider<?> old = component(admin, "replicated").getSettings();
+        ComponentSettings<?> old = component(admin, "replicated").getSettings();
         List<FixSessionMessagesStore> replicas = new ArrayList<>();
         ComponentDefinition elsewhere = definition(storeOn("elsewhere").toBuilder().onStart(() -> {
             engine.deactivate();
@@ -750,10 +750,10 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         verify(ha).onComponentAdded();
     }
 
-    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+    private static ComponentDefinition definition(ComponentSettings<?> settings) {
         return new ComponentDefinition() {
             @Override
-            public InstanceProvider<?> getSettings() {
+            public ComponentSettings<?> getSettings() {
                 return settings;
             }
 

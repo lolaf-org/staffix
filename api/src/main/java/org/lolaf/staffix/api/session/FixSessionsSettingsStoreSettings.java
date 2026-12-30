@@ -16,8 +16,8 @@
 package org.lolaf.staffix.api.session;
 
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -32,11 +32,11 @@ import org.lolaf.staffix.api.metadata.SelectedBy;
         springSetting = "staffix.acceptors.<name>.target-sessions-settings-store-instance-ids",
         whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE, whenUnknown = SelectedBy.WhenUnknown.REFUSED)
 @SelectedBy(by = SelectedBy.By.INITIATOR, whenUnnamed = SelectedBy.WhenUnnamed.ALL)
-public interface FixSessionsSettingsStoreSettings extends InstanceProvider<FixSessionsSettingsStore> {
+public interface FixSessionsSettingsStoreSettings extends ComponentSettings<FixSessionsSettingsStore> {
 
     @Override
     default FixSessionsSettingsStore instance(ObjectRegistry objects) {
-        return (FixSessionsSettingsStore) InstanceProvider.getSpiInstance(this, FixSessionsStoreFactory.class, objects);
+        return (FixSessionsSettingsStore) ComponentSettings.getSpiInstance(this, FixSessionsStoreFactory.class, objects);
     }
 
 

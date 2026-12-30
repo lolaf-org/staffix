@@ -15,7 +15,7 @@
  */
 package org.lolaf.staffix.api.session.plugins;
 
-import org.lolaf.staffix.api.InstanceIdSupplier;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -30,7 +30,7 @@ import java.util.Optional;
  * <p>Callbacks run on the session's own thread, on the message path, so a plugin that does real work belongs
  * behind the async wrapper rather than here. The context type parameter is what a plugin carries per session.
  */
-public interface FixSessionsPlugin<C extends PluginContext> extends InstanceIdSupplier {
+public interface FixSessionsPlugin<C extends PluginContext> extends Component {
 
     /**
      * Return an instance of a FixSessionPlugin or Optional.empty if the plugin implementation is not interested

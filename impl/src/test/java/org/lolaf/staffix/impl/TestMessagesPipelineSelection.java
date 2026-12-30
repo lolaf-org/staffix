@@ -24,17 +24,17 @@ import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
-import org.lolaf.staffix.api.pipeline.MessagesPipeline;
-import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
-import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.FixEngineHa;
+import org.lolaf.staffix.api.pipeline.MessagesPipeline;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
+import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -68,7 +68,7 @@ import static org.mockito.Mockito.when;
  */
 class TestMessagesPipelineSelection {
 
-    private static final String DEFAULT = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private static final String DEFAULT = ComponentSettings.DEFAULT_INSTANCE_ID;
 
     private List<String> calls;
     private AtomicReference<FixEngineHa.EngineAccess> haEngine;

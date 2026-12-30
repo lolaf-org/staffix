@@ -42,6 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Slf4j
 public final class PrimosLeaderElection implements LeaderElection {
 
+    private final String instanceId;
     private final PrimosNode node;
     private final boolean owned;
     private final boolean leadershipControl;
@@ -52,7 +53,8 @@ public final class PrimosLeaderElection implements LeaderElection {
     private volatile long lastEventTerm;
     private volatile boolean started;
 
-    PrimosLeaderElection(PrimosNode node, boolean owned, boolean leadershipControl, Duration fencingMargin) {
+    PrimosLeaderElection(String instanceId, PrimosNode node, boolean owned, boolean leadershipControl, Duration fencingMargin) {
+        this.instanceId = instanceId;
         this.node = node;
         this.owned = owned;
         this.leadershipControl = owned || leadershipControl;
@@ -94,6 +96,11 @@ public final class PrimosLeaderElection implements LeaderElection {
         Role current = roleAtLastEvent();
         long epoch = lastEventTerm;
         listeners.forEach(listener -> listener.onRoleChanged(previous, current, epoch));
+    }
+
+    @Override
+    public String getInstanceId() {
+        return instanceId;
     }
 
     @Override
@@ -271,14 +278,14 @@ public final class PrimosLeaderElection implements LeaderElection {
                         + "application runs, or a cluster, for a node staffix runs");
             }
             if (settings.getNode() != null) {
-                return new PrimosLeaderElection(settings.getNode(), false, settings.isLeadershipControl(),
-                        settings.getFencingMargin());
+                return new PrimosLeaderElection(settings.getInstanceId(), settings.getNode(), false,
+                        settings.isLeadershipControl(), settings.getFencingMargin());
             }
             if (settings.getStateDirectory() == null || settings.getBindAddress() == null) {
                 throw new IllegalArgumentException("A primos node staffix runs needs a stateDirectory, to remember its "
                         + "term and vote across restarts, and a bindAddress");
             }
-            return new PrimosLeaderElection(ownedNode(settings), true, true, settings.getFencingMargin());
+            return new PrimosLeaderElection(settings.getInstanceId(), ownedNode(settings), true, true, settings.getFencingMargin());
         }
     }
 }

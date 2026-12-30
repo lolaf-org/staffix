@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.codec.FixFieldsDecoderMapper;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.codec.FixMessageEncoderFactory;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.fields.FieldsRegistry;
 import org.lolaf.staffix.api.fields.FixField;
@@ -154,7 +155,7 @@ abstract class AbstractFixTests {
                                 .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, fixInitiatorApplication)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, fixInitiatorApplication)
                         .build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(getInitiatorFixSessionSettings().build()).build())
@@ -185,7 +186,7 @@ abstract class AbstractFixTests {
                                 .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, fixAcceptorApplication)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, fixAcceptorApplication)
                         .build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(getAcceptorFixSessionSettings().build()).build())

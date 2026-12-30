@@ -22,6 +22,7 @@ import lombok.Singular;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
@@ -47,7 +48,7 @@ public class FixEngineBuilder implements InstanceIdSupplier {
      * Names this engine, so more than one can run in a process and be told apart in metrics and logs.
      */
     @Builder.Default
-    private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private final String instanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * The admin API to expose the engine through, if any. JMX is the shipped implementation.
      */
@@ -118,7 +119,7 @@ public class FixEngineBuilder implements InstanceIdSupplier {
      * @throws IllegalStateException    if a kind of component the engine needs is missing
      */
     public FixEngine instance() {
-        return InstanceProvider.getSpiInstance(this, FixEngine.FixEngineFactory.class, getObjectRegistry());
+        return ComponentSettings.getSpiInstance(this, FixEngine.FixEngineFactory.class, getObjectRegistry());
     }
 
     public abstract static class FixEngineBuilderBuilder<C extends FixEngineBuilder, B extends FixEngineBuilderBuilder<C, B>> {

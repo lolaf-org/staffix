@@ -27,6 +27,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
@@ -474,7 +475,7 @@ abstract class AbstractQuickfixjHarness {
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(staffixSessionSettings()).build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, staffixApplication).build())
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, staffixApplication).build())
                 .build()
                 .instance();
         staffixEngine.start();

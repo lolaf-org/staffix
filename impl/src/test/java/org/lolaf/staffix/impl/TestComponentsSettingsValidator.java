@@ -19,9 +19,10 @@ import lombok.Builder;
 import lombok.Value;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.Component;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
@@ -83,7 +84,7 @@ class TestComponentsSettingsValidator {
 
     @Value
     @Builder
-    static class BoundedSettings implements InstanceProvider<Object> {
+    static class BoundedSettings implements ComponentSettings<Component> {
 
         @Positive
         int threads;
@@ -97,7 +98,7 @@ class TestComponentsSettingsValidator {
         }
 
         @Override
-        public Object instance(ObjectRegistry objects) {
+        public Component instance(ObjectRegistry objects) {
             throw new UnsupportedOperationException();
         }
     }

@@ -24,9 +24,9 @@ import lombok.Getter;
 import lombok.Value;
 import lombok.experimental.Delegate;
 import lombok.extern.slf4j.Slf4j;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
@@ -152,14 +152,14 @@ public class FileComponentsStore implements ComponentsStore {
      * The document as sent, comments included, unless a placeholder is put back.
      */
     private String documentToSave(ComponentDefinition component, Optional<ComponentFile> replaced, Path file) throws JsonProcessingException {
-        InstanceProvider<?> settings = component.getSettings();
+        ComponentSettings<?> settings = component.getSettings();
         JsonNode sent = component.getDocument().isPresent() ? parse(component.getDocument().get(), file) : documents.toDocument(settings);
         JsonNode kept = replaced.isEmpty() ? sent
                 : documents.keepPlaceholders(sent, settings, parse(replaced.get().getDocument().orElseThrow(), file), replaced.get().getSettings(), file.toString());
         return component.getDocument().isPresent() && kept.equals(sent) ? component.getDocument().get() : mapper.writeValueAsString(kept);
     }
 
-    private Path newFile(InstanceProvider<?> settings) {
+    private Path newFile(ComponentSettings<?> settings) {
         String id = settings.getInstanceId();
         if (!ID_IN_A_FILE_NAME.matcher(id).matches()) {
             throw new IllegalArgumentException("The instance id '" + id + "' cannot name a file: only letters, digits, '.',"

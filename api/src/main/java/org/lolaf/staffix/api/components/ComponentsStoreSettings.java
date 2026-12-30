@@ -16,7 +16,6 @@
 package org.lolaf.staffix.api.components;
 
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
@@ -24,11 +23,11 @@ import org.lolaf.staffix.api.metadata.ComponentKind;
  * Settings of a {@link ComponentsStore}.
  */
 @ComponentKind(value = "components-store", cardinality = ComponentKind.Cardinality.AT_LEAST_ONE)
-public interface ComponentsStoreSettings extends InstanceProvider<ComponentsStore> {
+public interface ComponentsStoreSettings extends ComponentSettings<ComponentsStore> {
 
     @Override
     default ComponentsStore instance(ObjectRegistry objects) {
-        return (ComponentsStore) InstanceProvider.getSpiInstance(this, ComponentsStoreFactory.class, objects);
+        return (ComponentsStore) ComponentSettings.getSpiInstance(this, ComponentsStoreFactory.class, objects);
     }
 
     /**

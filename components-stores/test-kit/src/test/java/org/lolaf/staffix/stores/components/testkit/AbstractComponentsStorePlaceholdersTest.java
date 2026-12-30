@@ -23,8 +23,8 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.tracing.otlp.OtelTracingSettings;
@@ -102,7 +102,7 @@ public abstract class AbstractComponentsStorePlaceholdersTest {
             parent.putPOJO(pointer.substring(name + 1), value);
         }
         JsonNode sent = YAML.readTree(YAML.writeValueAsString(document));
-        InstanceProvider<?> settings = documents.toSettings(sent, "the test");
+        ComponentSettings<?> settings = documents.toSettings(sent, "the test");
         JsonNode kept = documents.keepPlaceholders(sent, settings, documentOf(current), current.getSettings(), "the test");
         return store.save(ComponentDefinition.of(settings, YAML.writeValueAsString(kept), Map.of()));
     }

@@ -27,9 +27,9 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -100,7 +100,7 @@ class ComponentsEndpointsTest {
                         .build())
                 .componentsStore(FileComponentsStoreSettings.builder().instanceId("files").directory(components.toFile()).build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(FileSessionsSettingsStoreSettings.builder()
                         .fixSessionSettingsDirectory(Files.createDirectory(directory.resolve("sessions")).toFile())
@@ -287,7 +287,7 @@ class ComponentsEndpointsTest {
 
     @Test
     void theStoreOfASessionIsReplacedByOneWithoutItsMessagesOnlyWhenTheLossIsAccepted() throws Exception {
-        adminApi.addFixSessionSettings(InstanceProvider.DEFAULT_INSTANCE_ID, FixSessionSettings.builder()
+        adminApi.addFixSessionSettings(ComponentSettings.DEFAULT_INSTANCE_ID, FixSessionSettings.builder()
                 .fixSessionId(FixSessionId.of("alpha", FixRegularVersion.VERSION_44, "SENDER", "ALPHA"))
                 .fixSessionType(FixSession.FixSessionType.ACCEPTOR)
                 .fixAlertsPublisherInstanceId("publisher")

@@ -17,10 +17,10 @@ package org.lolaf.staffix.stores.components.memory;
 
 import lombok.Value;
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -40,13 +40,13 @@ import static org.mockito.Mockito.when;
 
 class TestMemoryComponentsStore {
 
-    private static <S extends InstanceProvider<?>> S settings(Class<S> kind, String instanceId) {
+    private static <S extends ComponentSettings<?>> S settings(Class<S> kind, String instanceId) {
         S settings = mock(kind);
         when(settings.getInstanceId()).thenReturn(instanceId);
         return settings;
     }
 
-    private static List<InstanceProvider<?>> load(ComponentsStore store) {
+    private static List<ComponentSettings<?>> load(ComponentsStore store) {
         return store.load().stream().map(ComponentDefinition::getSettings).collect(Collectors.toList());
     }
 

@@ -13,19 +13,25 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.api;
+package org.lolaf.staffix.api.components;
+
+import org.lolaf.staffix.api.Factory;
+import org.lolaf.staffix.api.InstanceIdSupplier;
+import org.lolaf.staffix.api.ObjectRegistry;
 
 import java.util.List;
 import java.util.ServiceLoader;
 
 /**
- * A named component that can also build itself - {@link InstanceIdSupplier} plus {@link #instance(ObjectRegistry)}.
+ * Describes a {@link Component} and builds it.
  *
  * <p>{@link #getSpiInstance(Object, Class, ObjectRegistry)} is the lookup every settings class goes through: it walks the
  * {@link java.util.ServiceLoader} for the given {@link Factory} SPI and takes the one whose settings class matches,
  * which is what lets an implementation be swapped on the runtime classpath alone.
+ *
+ * @param <T> the component
  */
-public interface InstanceProvider<T> extends InstanceIdSupplier {
+public interface ComponentSettings<T extends Component> extends InstanceIdSupplier {
 
     /**
      * The instance id a component gets when its configuration names none.

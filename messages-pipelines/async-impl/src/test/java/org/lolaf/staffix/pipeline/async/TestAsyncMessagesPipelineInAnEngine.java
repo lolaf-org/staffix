@@ -25,8 +25,8 @@ import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
 import org.lolaf.staffix.api.FixInitiatorTarget;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -173,7 +173,7 @@ class TestAsyncMessagesPipelineInAnEngine {
                                     .build())
                             .build())
                     .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                            .application(InstanceProvider.DEFAULT_INSTANCE_ID, application).build())
+                            .application(ComponentSettings.DEFAULT_INSTANCE_ID, application).build())
                     .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().fixSessionSetting(settings).build())
                     .build().instance();
             engine.start();

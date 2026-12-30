@@ -20,6 +20,7 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 
@@ -91,6 +92,11 @@ public final class FakeLeaderElection implements LeaderElection {
     public long leaseFor(Duration lease) {
         leaseEndNanos = System.nanoTime() + lease.toNanos();
         return leaseEndNanos;
+    }
+
+    @Override
+    public String getInstanceId() {
+        return ComponentSettings.DEFAULT_INSTANCE_ID;
     }
 
     @Override

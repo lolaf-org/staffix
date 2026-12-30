@@ -19,8 +19,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
@@ -31,7 +31,7 @@ import org.lolaf.staffix.api.metadata.ComponentKind;
 @NullMarked
 @Getter
 @SuperBuilder(toBuilder = true)
-public abstract class AdminApiExporterSettings implements InstanceProvider<AdminApiExporter> {
+public abstract class AdminApiExporterSettings implements ComponentSettings<AdminApiExporter> {
 
     /**
      * Names this instance, so a session can select it by id when more than one is configured.
@@ -42,6 +42,6 @@ public abstract class AdminApiExporterSettings implements InstanceProvider<Admin
     @SuppressWarnings("unchecked")
     @Override
     public AdminApiExporter instance(ObjectRegistry objects) {
-        return (AdminApiExporter) InstanceProvider.getSpiInstance(this, AdminApiExporter.AdminApiExporterFactory.class, objects);
+        return (AdminApiExporter) ComponentSettings.getSpiInstance(this, AdminApiExporter.AdminApiExporterFactory.class, objects);
     }
 }

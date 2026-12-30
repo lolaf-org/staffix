@@ -27,10 +27,12 @@ import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -190,7 +192,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         for (int i = 0; i < declared.size(); i++) {
             StoredComponent component = declared.get(i);
             declared.subList(0, i).stream().filter(other -> ComponentChanges.isNamedAlike(component, other)).findFirst().ifPresent(same -> {
-                InstanceProvider<?> settings = component.getSettings();
+                ComponentSettings<?> settings = component.getSettings();
                 throw new IllegalStateException("Two components are "
                         + ComponentDefinition.kindOf(settings.getClass()).orElseThrow().value() + " '" + settings.getInstanceId()
                         + "', held by the components stores "
@@ -765,12 +767,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public List<InstanceProvider<?>> getComponentsSettings() {
-        return componentsSettings(getChangeableComponents().stream().map(EngineComponent::getSettings).collect(Collectors.toList()));
+    public List<ComponentSettings<?>> getComponentsSettings() {
+        return componentsSettings(getChangeableComponents().stream().map(StoredComponentDefinition::getSettings).collect(Collectors.toList()));
     }
 
-    private List<InstanceProvider<?>> componentsSettings(List<InstanceProvider<?>> changeableComponents) {
-        List<InstanceProvider<?>> settings = new ArrayList<>(fixEngineBuilder.getFixApplicationFactories());
+    private List<ComponentSettings<?>> componentsSettings(List<ComponentSettings<?>> changeableComponents) {
+        List<ComponentSettings<?>> settings = new ArrayList<>(fixEngineBuilder.getFixApplicationFactories());
         settings.addAll(fixEngineBuilder.getFixSessionsSettingsStores());
         settings.addAll(changeableComponents);
         if (fixEngineBuilder.getAdminApiExporter() != null) {
@@ -783,7 +785,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     @Override
-    public List<EngineComponent> getChangeableComponents() {
+    public List<StoredComponentDefinition> getChangeableComponents() {
         return componentChanges.getChangeableComponents();
     }
 
@@ -1177,7 +1179,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 : chosen(fixAlertsPublishers, settings, "/fixAlertsPublisherInstanceId", settings.getFixAlertsPublisherInstanceId());
     }
 
-    private static <T extends InstanceIdSupplier> T chosen(ComponentRegistry<T, ?> registry, FixSessionSettings settings, String place, String instanceId) {
+    private static <T extends Component> T chosen(ComponentRegistry<T, ?> registry, FixSessionSettings settings, String place, String instanceId) {
         return registry.require(instanceId, describeChoice(settings, place, "'" + instanceId + "'"));
     }
 

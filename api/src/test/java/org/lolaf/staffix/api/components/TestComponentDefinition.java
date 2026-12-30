@@ -16,7 +16,6 @@
 package org.lolaf.staffix.api.components;
 
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
@@ -37,8 +36,8 @@ class TestComponentDefinition {
     }
 
     @SuppressWarnings("rawtypes")
-    private static ComponentDefinition definition(Class<? extends InstanceProvider> settingsClass, String instanceId) {
-        InstanceProvider<?> settings = mock(settingsClass);
+    private static ComponentDefinition definition(Class<? extends ComponentSettings> settingsClass, String instanceId) {
+        ComponentSettings<?> settings = mock(settingsClass);
         when(settings.getInstanceId()).thenReturn(instanceId);
         return ComponentDefinition.of(settings);
     }

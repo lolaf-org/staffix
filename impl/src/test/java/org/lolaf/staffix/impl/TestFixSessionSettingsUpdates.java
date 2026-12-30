@@ -19,9 +19,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.CoreMessageType;
@@ -465,7 +465,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         assertThat(liveSession.isLoggedIn()).isTrue();
     }
 
-    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+    private static ComponentDefinition definition(ComponentSettings<?> settings) {
         ComponentDefinition definition = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
         doReturn(settings).when(definition).getSettings();
         return definition;

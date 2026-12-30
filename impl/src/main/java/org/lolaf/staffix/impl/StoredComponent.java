@@ -18,13 +18,13 @@ package org.lolaf.staffix.impl;
 import lombok.Value;
 import lombok.experimental.Delegate;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 
 /**
  * A component as its store defines it, with that store.
  */
 @Value
-class StoredComponent implements EngineComponent {
+class StoredComponent implements StoredComponentDefinition {
 
     @Delegate(types = ComponentDefinition.class)
     ComponentDefinition definition;

@@ -16,18 +16,18 @@
 package org.lolaf.staffix.api.admin;
 
 import org.lolaf.staffix.api.InstanceIdSupplier;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.ProbeDefinition;
-import org.lolaf.staffix.api.alerting.ProbeState;
-import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ProbeId;
 import org.lolaf.staffix.api.alerting.ProbeScope;
+import org.lolaf.staffix.api.alerting.ProbeState;
+import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
@@ -278,7 +278,7 @@ public interface AdminApi extends InstanceIdSupplier {
      * availability included, so an admin tool can show how the engine is set up. The components stores are left out: what
      * they hold is listed.
      */
-    List<InstanceProvider<?>> getComponentsSettings();
+    List<ComponentSettings<?>> getComponentsSettings();
 
     /**
      * The message stores, message loggers, messages pipelines, alerts publishers and session plugins of the engine: the
@@ -286,7 +286,7 @@ public interface AdminApi extends InstanceIdSupplier {
      *
      * @return the components as the engine runs them, each with its components store
      */
-    List<EngineComponent> getChangeableComponents();
+    List<StoredComponentDefinition> getChangeableComponents();
 
     /**
      * Lists the sessions whose settings choose a component, by naming it or by leaving it to the default. A connected

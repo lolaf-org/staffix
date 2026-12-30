@@ -16,12 +16,12 @@
 
 package org.lolaf.staffix.api.alerting;
 
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.Component;
 
 /**
  * An {@link AlertsPublisher} as an engine component: named, so sessions select it by instance id, and started and
  * stopped with the engine. One instance serves every session bound to it.
  */
-public interface FixAlertsPublisher extends AlertsPublisher, InstanceIdSupplier, Startable<FixAlertsPublisher> {
+public interface FixAlertsPublisher extends AlertsPublisher, Component, Startable<FixAlertsPublisher> {
 }

@@ -37,6 +37,7 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -125,7 +126,7 @@ class TestFixEngineSessionsSettingsWrites {
                         .fixSessionsPlugin(new OtherPluginSettings())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(new ControllableSettingsStore.Settings(store))
                 .build()
@@ -149,13 +150,13 @@ class TestFixEngineSessionsSettingsWrites {
         FixSessionComponents components = adminApi.getFixSessionComponents();
 
         assertThat(components.getApplicationFactories()).singleElement().satisfies(factory -> {
-            assertThat(factory.getInstanceId()).isEqualTo(InstanceProvider.DEFAULT_INSTANCE_ID);
-            assertThat(factory.getApplicationIds()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
+            assertThat(factory.getInstanceId()).isEqualTo(ComponentSettings.DEFAULT_INSTANCE_ID);
+            assertThat(factory.getApplicationIds()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
         });
-        assertThat(components.getMessagesStores()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
+        assertThat(components.getMessagesStores()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
         assertThat(components.getMessagesLoggers()).isEmpty();
-        assertThat(components.getMessagesPipelines()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
-        assertThat(components.getAlertsPublishers()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
+        assertThat(components.getMessagesPipelines()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
+        assertThat(components.getAlertsPublishers()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
         assertThat(components.getSessionsPlugins()).satisfiesExactly(
                 plugin -> {
                     assertThat(plugin.getInstanceId()).isEqualTo("metrics");

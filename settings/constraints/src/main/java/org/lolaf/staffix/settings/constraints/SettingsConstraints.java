@@ -16,9 +16,9 @@
 package org.lolaf.staffix.settings.constraints;
 
 import lombok.experimental.UtilityClass;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
@@ -163,7 +163,7 @@ public class SettingsConstraints {
                 visitor.visit(component, field, name, value);
                 elements(value, name).forEach((elementName, element) -> {
                     if (isSettings(element)) {
-                        visitFields(element, element instanceof InstanceProvider ? element.getClass() : component, elementName + ".", visited, visitor);
+                        visitFields(element, element instanceof ComponentSettings ? element.getClass() : component, elementName + ".", visited, visitor);
                     }
                 });
             }
@@ -203,7 +203,7 @@ public class SettingsConstraints {
         if (value == null) {
             return false;
         }
-        if (value instanceof InstanceProvider) {
+        if (value instanceof ComponentSettings) {
             return true;
         }
         try {

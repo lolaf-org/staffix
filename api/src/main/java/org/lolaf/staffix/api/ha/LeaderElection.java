@@ -17,6 +17,7 @@ package org.lolaf.staffix.api.ha;
 
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.Component;
 
 import java.net.InetSocketAddress;
 import java.util.Optional;
@@ -26,7 +27,7 @@ import java.util.OptionalLong;
  * Tells this node whether it leads, whatever technology elects the leader. An implementation wrapping an election the
  * application already runs must not start or stop it: it belongs to the application.
  */
-public interface LeaderElection extends Startable<LeaderElection> {
+public interface LeaderElection extends Component, Startable<LeaderElection> {
 
     Role getRole();
 

@@ -16,9 +16,9 @@
 package org.lolaf.staffix.api.pipeline;
 
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
@@ -27,7 +27,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
  * Makes the pipelines of the sessions that chose it, and holds what they share, such as threads. Started before any
  * session and stopped after them all, while the stores and the loggers still run.
  */
-public interface MessagesPipelines extends Startable<MessagesPipelines>, InstanceIdSupplier {
+public interface MessagesPipelines extends Component, Startable<MessagesPipelines> {
 
     /**
      * Makes a session's pipeline, not started. Called each time the session is built.

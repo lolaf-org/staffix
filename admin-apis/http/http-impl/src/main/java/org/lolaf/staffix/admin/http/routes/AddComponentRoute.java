@@ -19,11 +19,10 @@ import com.sun.net.httpserver.HttpExchange;
 import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.EngineComponentDocuments;
 import org.lolaf.staffix.admin.http.HttpProblemException;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
-import org.lolaf.staffix.components.document.ComponentDocuments;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 
 import java.io.IOException;
@@ -53,7 +52,7 @@ public final class AddComponentRoute extends BlockingRoute {
         sendCreated(exchange, resourceOf(component.getSettings()));
     }
 
-    private static String resourceOf(InstanceProvider<?> settings) {
+    private static String resourceOf(ComponentSettings<?> settings) {
         return "components/" + encode(ComponentDocuments.getKind(settings)) + "/" + encode(settings.getInstanceId())
                 + (settings instanceof FixSessionsPluginSettings ? "?type=" + encode(settings.getClass().getSimpleName()) : "");
     }

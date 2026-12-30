@@ -20,6 +20,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.monitoring.FixEngineMonitoringContext;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -36,7 +37,7 @@ import java.util.function.Consumer;
  * An engine's high availability: everything the engine calls to replicate its sessions and to follow the leader
  * election. Started and stopped with the engine.
  */
-public interface FixEngineHa extends Startable<FixEngineHa>, HaAdmin {
+public interface FixEngineHa extends Component, Startable<FixEngineHa>, HaAdmin {
 
     /**
      * Makes the replication of a session, which its pipeline writes through. Called each time the session is

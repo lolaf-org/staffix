@@ -51,6 +51,11 @@ public class JmxAdminApi implements AdminApiExporter, AdminApi.SessionLifecycleL
     }
 
     @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
+    }
+
+    @Override
     public synchronized void export(AdminApi adminApi) {
         this.adminApi = adminApi;
         String instanceId = adminApi.getInstanceId();

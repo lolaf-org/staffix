@@ -32,15 +32,22 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 final class SharedLeaderElection implements LeaderElection {
 
+    private final String instanceId;
     private final Ballot ballot;
     private final String nodeId;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private volatile boolean started;
 
     private SharedLeaderElection(Settings settings) {
+        this.instanceId = settings.getInstanceId();
         this.ballot = settings.getBallot();
         this.nodeId = settings.getNodeId();
         ballot.views.add(this);
+    }
+
+    @Override
+    public String getInstanceId() {
+        return instanceId;
     }
 
     @Override

@@ -19,8 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.CoreMessageType;
@@ -54,12 +54,12 @@ class TestFixSessionMonitoring extends AbstractFixTests {
 
     @Override
     FixSessionSettings.FixSessionSettingsBuilder getAcceptorFixSessionSettings() {
-        return super.getAcceptorFixSessionSettings().fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, InstanceProvider.DEFAULT_INSTANCE_ID);
+        return super.getAcceptorFixSessionSettings().fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, ComponentSettings.DEFAULT_INSTANCE_ID);
     }
 
     @Override
     FixSessionSettings.FixSessionSettingsBuilder getInitiatorFixSessionSettings() {
-        return super.getInitiatorFixSessionSettings().fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, InstanceProvider.DEFAULT_INSTANCE_ID);
+        return super.getInitiatorFixSessionSettings().fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, ComponentSettings.DEFAULT_INSTANCE_ID);
     }
 
     @Override

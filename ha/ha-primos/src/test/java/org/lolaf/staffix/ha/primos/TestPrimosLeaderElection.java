@@ -169,7 +169,7 @@ class TestPrimosLeaderElection {
         when(node.config()).thenReturn(cluster(2));
         when(node.roleAndTerm()).thenReturn(new RoleAndTerm(org.lolaf.primos.Role.LEADER, 3));
         when(node.leader()).thenReturn(Optional.of(Leader.self(2)));
-        LeaderElection election = new PrimosLeaderElection(node, false, false, Duration.ZERO);
+        LeaderElection election = new PrimosLeaderElection("primos", node, false, false, Duration.ZERO);
         ArgumentCaptor<PrimosListener> primos = ArgumentCaptor.forClass(PrimosListener.class);
         verify(node).addListener(primos.capture());
         List<String> changes = new ArrayList<>();

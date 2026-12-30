@@ -19,8 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.FixEngine;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
@@ -152,7 +152,7 @@ class TestFixSessionsSettingsStoreReloadLiveSessions extends AbstractFixTests {
     }
 
     private ControllableSettingsStore reloadableStore(ConnectorType connectorType) {
-        ControllableSettingsStore store = new ControllableSettingsStore(InstanceProvider.DEFAULT_INSTANCE_ID);
+        ControllableSettingsStore store = new ControllableSettingsStore(ComponentSettings.DEFAULT_INSTANCE_ID);
         FixSessionSettings settings = connectorType.select(getInitiatorFixSessionSettings(), getAcceptorFixSessionSettings()).build();
         store.add(settings);
         store.setSource(settings);

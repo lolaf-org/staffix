@@ -18,10 +18,10 @@ package org.lolaf.staffix.impl;
 import lombok.Value;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
@@ -91,7 +91,7 @@ class TestFixEngineComponentsStores {
     @Value
     private static class StoreOf implements ComponentsStoreSettings {
 
-        InstanceProvider<?> component;
+        ComponentSettings<?> component;
 
         @Override
         public String getInstanceId() {

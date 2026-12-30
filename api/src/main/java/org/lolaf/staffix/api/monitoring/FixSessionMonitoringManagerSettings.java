@@ -16,8 +16,8 @@
 package org.lolaf.staffix.api.monitoring;
 
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
@@ -36,7 +36,7 @@ public interface FixSessionMonitoringManagerSettings extends FixSessionsPluginSe
 
     @Override
     default FixSessionsMonitoringManager instance(ObjectRegistry objects) {
-        return (FixSessionsMonitoringManager) InstanceProvider.getSpiInstance(this, FixSessionMonitoringManagerFactory.class, objects);
+        return (FixSessionsMonitoringManager) ComponentSettings.getSpiInstance(this, FixSessionMonitoringManagerFactory.class, objects);
     }
 
 

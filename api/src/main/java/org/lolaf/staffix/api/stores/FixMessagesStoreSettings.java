@@ -17,9 +17,9 @@ package org.lolaf.staffix.api.stores;
 
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
@@ -35,7 +35,7 @@ import java.time.Duration;
 @ComponentKind(value = "messages-store", cardinality = ComponentKind.Cardinality.AT_LEAST_ONE, changeableAtRuntime = true)
 @SelectedBy(setting = "fixMessageStoreInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED)
-public interface FixMessagesStoreSettings extends InstanceProvider<FixMessagesStore> {
+public interface FixMessagesStoreSettings extends ComponentSettings<FixMessagesStore> {
 
     Duration DEFAULT_RESOURCE_CHECK_INTERVAL = Duration.ofSeconds(5);
     Duration DEFAULT_ALERT_CLEAR_DELAY = Duration.ofSeconds(30);
@@ -65,7 +65,7 @@ public interface FixMessagesStoreSettings extends InstanceProvider<FixMessagesSt
 
     @Override
     default FixMessagesStore instance(ObjectRegistry objects) {
-        return (FixMessagesStore) InstanceProvider.getSpiInstance(this, FixMessagesStoreFactory.class, objects);
+        return (FixMessagesStore) ComponentSettings.getSpiInstance(this, FixMessagesStoreFactory.class, objects);
     }
 
     /**

@@ -19,9 +19,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 import org.lolaf.staffix.settings.document.DocumentPlaceholders;
@@ -100,7 +100,7 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when it names no known component or setting, or gives one a wrong value
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
-    public InstanceProvider<?> toSettings(JsonNode document, String source) {
+    public ComponentSettings<?> toSettings(JsonNode document, String source) {
         return toSettings(UPGRADER.upgrade(document, source), Map.of(), source);
     }
 
@@ -115,14 +115,14 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when it names no known component or setting, or gives one a wrong value
      * @throws IllegalStateException    when a placeholder cannot be resolved
      */
-    public InstanceProvider<?> toSettings(JsonNode document, JsonNode stored, InstanceProvider<?> storedSettings, String source) {
+    public ComponentSettings<?> toSettings(JsonNode document, JsonNode stored, ComponentSettings<?> storedSettings, String source) {
         JsonNode upgraded = UPGRADER.upgrade(document, source);
         return toSettings(upgraded, new PlaceholdersKeeper(types, source).heldValues(upgraded,
                 UPGRADER.upgrade(stored, "the document stored for " + source), storedSettings), source);
     }
 
-    private InstanceProvider<?> toSettings(JsonNode upgraded, Map<String, JsonNode> heldValues, String source) {
-        return (InstanceProvider<?>) new SettingsBinder(types, resolvers, heldValues, source)
+    private ComponentSettings<?> toSettings(JsonNode upgraded, Map<String, JsonNode> heldValues, String source) {
+        return (ComponentSettings<?>) new SettingsBinder(types, resolvers, heldValues, source)
                 .bindComponent(upgraded, null, Set.of(SCHEMA_VERSION, TYPE), "");
     }
 
@@ -134,7 +134,7 @@ public final class ComponentDocuments {
      * @throws IllegalArgumentException when a document cannot hold them: settings of an unknown component, or a text
      *                                  that would be read as a {@code ${...}} placeholder
      */
-    public ObjectNode toDocument(InstanceProvider<?> settings) {
+    public ObjectNode toDocument(ComponentSettings<?> settings) {
         ObjectNode document = JsonNodeFactory.instance.objectNode().put(SCHEMA_VERSION, CURRENT_SCHEMA_VERSION);
         new SettingsWriter(types, settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "'", false)
                 .writeComponent(document, settings, "");
@@ -153,8 +153,8 @@ public final class ComponentDocuments {
      * @return the document to save
      * @throws IllegalStateException if a plain value replaces the placeholder of a secret
      */
-    public JsonNode keepPlaceholders(JsonNode document, InstanceProvider<?> settings, JsonNode stored,
-                                     InstanceProvider<?> storedSettings, String source) {
+    public JsonNode keepPlaceholders(JsonNode document, ComponentSettings<?> settings, JsonNode stored,
+                                     ComponentSettings<?> storedSettings, String source) {
         return new PlaceholdersKeeper(types, source).keep(UPGRADER.upgrade(document, source), settings,
                 UPGRADER.upgrade(stored, "the document stored for " + source), storedSettings);
     }
@@ -211,7 +211,7 @@ public final class ComponentDocuments {
      * @param settings the component's settings
      * @throws IllegalArgumentException when they are not the settings of a component
      */
-    public static String getKind(InstanceProvider<?> settings) {
+    public static String getKind(ComponentSettings<?> settings) {
         return ComponentTypes.kindOf(settings.getClass()).orElseThrow(() ->
                 new IllegalArgumentException(settings.getClass().getName() + " is not the settings class of a component"));
     }

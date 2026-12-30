@@ -17,9 +17,9 @@ package org.lolaf.staffix.examples.plugins;
 
 import lombok.Builder;
 import lombok.Getter;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
@@ -42,7 +42,7 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
      * The id a session names in {@code fixSessionPluginsInstanceId(StampingFixSessionsPlugin.class, …)}.
      */
     @Builder.Default
-    private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private final String instanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
 
     /**
      * The code of the message type to stamp, such as {@code C} for an Email. Sessions that do not encode it are declined outright, so they never pay for a

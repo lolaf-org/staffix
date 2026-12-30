@@ -13,16 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.lolaf.staffix.api;
+package org.lolaf.staffix.api.components;
 
+import lombok.Value;
 import org.junit.jupiter.api.Test;
+import org.lolaf.staffix.api.Factory;
+import org.lolaf.staffix.api.ObjectRegistry;
 
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class InstanceProviderTest {
+class TestComponentSettings {
 
     public static class GreetingSettings {
     }
@@ -49,14 +52,21 @@ class InstanceProviderTest {
         }
     }
 
+    @Value
+    static class Greeter implements Component {
+
+        String instanceId;
+        ObjectRegistry objects;
+    }
+
     @Test
     void buildsThroughTheFactoryOfTheSettings() {
-        assertThat(InstanceProvider.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty())).isEqualTo("Hello");
+        assertThat(ComponentSettings.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty())).isEqualTo("Hello");
     }
 
     @Test
     void buildsWithoutObjectsUnlessGivenSome() {
-        InstanceProvider<ObjectRegistry> settings = new InstanceProvider<>() {
+        ComponentSettings<Greeter> settings = new ComponentSettings<>() {
 
             @Override
             public String getInstanceId() {
@@ -64,13 +74,13 @@ class InstanceProviderTest {
             }
 
             @Override
-            public ObjectRegistry instance(ObjectRegistry objects) {
-                return objects;
+            public Greeter instance(ObjectRegistry objects) {
+                return new Greeter(getInstanceId(), objects);
             }
         };
 
-        assertThat(settings.instance().getNames(Object.class)).isEmpty();
-        assertThat(settings.instance(ObjectRegistry.of(Map.of("greeting", "Hello"))).getNames(Object.class)).containsExactly("greeting");
+        assertThat(settings.instance().getObjects().getNames(Object.class)).isEmpty();
+        assertThat(settings.instance(ObjectRegistry.of(Map.of("greeting", "Hello"))).getObjects().getNames(Object.class)).containsExactly("greeting");
     }
 
     /**
@@ -80,7 +90,7 @@ class InstanceProviderTest {
     @Test
     void findsTheFactoryWhenTheContextClassLoaderCannotSeeIt() throws Exception {
         String[] built = new String[1];
-        Thread thread = new Thread(() -> built[0] = InstanceProvider.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()));
+        Thread thread = new Thread(() -> built[0] = ComponentSettings.getSpiInstance(new GreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()));
         thread.setContextClassLoader(new ClassLoader(null) {
         });
         thread.start();
@@ -91,7 +101,7 @@ class InstanceProviderTest {
 
     @Test
     void failsWhenNoFactoryServesTheSettingsClassExactly() {
-        assertThatThrownBy(() -> InstanceProvider.getSpiInstance(new FormalGreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()))
+        assertThatThrownBy(() -> ComponentSettings.getSpiInstance(new FormalGreetingSettings(), GreetingFactory.class, ObjectRegistry.empty()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Unable to find any SPI instance for target settings class " + FormalGreetingSettings.class);
     }
