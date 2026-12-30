@@ -44,6 +44,7 @@ import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
@@ -97,8 +98,6 @@ public final class ComponentsJson {
 
     private static final Set<String> TELEMETRY_SETTINGS = Set.of("otlpEndpointUrl", "baseTimeUnit", "step");
     private static final Map<String, Class<?>> KINDS = kinds();
-    private static final Set<String> CHANGEABLE_KINDS =
-            Set.of("messagesStores", "messagesLoggers", "messagesPipelines", "alertsPublishers", "sessionsPlugins");
 
     private ComponentsJson() {
     }
@@ -110,7 +109,7 @@ public final class ComponentsJson {
         List<ComponentSettings<?>> components = adminApi.getComponentsSettings();
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
-            if (CHANGEABLE_KINDS.contains(name)) {
+            if (kind.getAnnotation(ComponentKind.class).changeableAtRuntime()) {
                 changeable.stream().filter(component -> kind.isInstance(component.getSettings()))
                         .forEach(component -> ofKind.add(settings(component.getSettings(), component, adminApi)));
             } else {

@@ -19,6 +19,7 @@ import lombok.Value;
 import lombok.experimental.NonFinal;
 import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
@@ -123,6 +124,7 @@ class TestComponentSettings {
     void theKindIsDeclaredByASupertype() {
         assertThat(ComponentSettings.kindOf(FileStoreSettings.class)).map(ComponentKind::value).contains("messages-store");
         assertThat(ComponentSettings.kindOf(FixSessionMonitoringManagerSettings.class)).map(ComponentKind::value).contains("session-plugin");
+        assertThat(ComponentSettings.kindOf(LeaderElectionSettings.class)).map(ComponentKind::value).contains("leader-election");
         assertThat(ComponentSettings.kindOf(String.class)).isEmpty();
     }
 

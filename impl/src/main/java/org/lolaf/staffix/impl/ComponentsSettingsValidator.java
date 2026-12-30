@@ -17,9 +17,19 @@ package org.lolaf.staffix.impl;
 
 import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
+import org.lolaf.staffix.api.ha.HaSettings;
+import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
+import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
+import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
+import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
+import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.util.Collection;
@@ -34,6 +44,25 @@ import java.util.stream.Stream;
  */
 @UtilityClass
 class ComponentsSettingsValidator {
+
+    private static final List<Class<?>> KINDS = List.of(ComponentsStoreSettings.class, FixApplicationFactorySettings.class,
+            FixMessagesStoreSettings.class, FixSessionsSettingsStoreSettings.class, FixSessionsPluginSettings.class,
+            FixMessagesLoggerSettings.class, MessagesPipelineSettings.class, FixAlertsPublisherSettings.class,
+            AdminApiExporterSettings.class, HaSettings.class);
+
+    /**
+     * @param componentsSettings those of all the engine's components
+     * @throws IllegalStateException if there is none of a kind the engine needs
+     */
+    static void requireNeededKinds(Collection<? extends ComponentSettings<?>> componentsSettings) {
+        KINDS.stream()
+                .filter(kind -> kind.getAnnotation(ComponentKind.class).cardinality() == ComponentKind.Cardinality.AT_LEAST_ONE)
+                .filter(kind -> componentsSettings.stream().noneMatch(kind::isInstance))
+                .findFirst()
+                .ifPresent(kind -> {
+                    throw new IllegalStateException("Provide at least one " + kind.getSimpleName());
+                });
+    }
 
     /**
      * @param componentsSettings those of the components set when the engine is built

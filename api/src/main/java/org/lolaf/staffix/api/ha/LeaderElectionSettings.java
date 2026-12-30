@@ -20,11 +20,13 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
  * Settings for a {@link LeaderElection}, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI, so the
  * election technology is chosen on the runtime classpath.
  */
+@ComponentKind(value = "leader-election", cardinality = ComponentKind.Cardinality.AT_MOST_ONE)
 @NullMarked
 @Getter
 @SuperBuilder(toBuilder = true)

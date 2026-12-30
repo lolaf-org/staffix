@@ -25,13 +25,11 @@ import org.lolaf.staffix.api.admin.*;
 import org.lolaf.staffix.api.alerting.*;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
-import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
-import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.FixEngineHa;
 import org.lolaf.staffix.api.ha.HaAdmin;
@@ -81,8 +79,6 @@ import java.util.stream.Stream;
 @SuppressWarnings("java:S3077")
 public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implements FixEngine, AdminApi, FixSessionsObserver {
 
-    private static final String PROVIDE_AT_LEAST_ONE = "Provide at least one ";
-
     private final ComponentRegistry<FixMessagesStore, FixMessagesStoreSettings> fixMessagesStores;
     @Getter
     private final List<FixSessionsSettingsStore> fixSessionsSettingsStores;
@@ -130,9 +126,6 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixSessionRegistry = new FixSessionRegistryImpl();
         this.settingsChangesLock = new ReentrantLock();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getComponentsStores(), "ComponentsStores");
-        if (fixEngineBuilder.getComponentsStores().isEmpty()) {
-            throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + ComponentsStoreSettings.class.getSimpleName());
-        }
         List<ComponentsStore> componentsStores = fixEngineBuilder.getComponentsStores().stream()
                 .map(settings -> settings.instance(objects)).collect(Collectors.toList());
         List<StoredComponent<?>> declared = componentsStores.stream()
@@ -141,23 +134,15 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         requireChangeableKinds(declared);
         ComponentsSettingsValidator.validate(componentsSettings(List.of()), declared, objects);
         ComponentsSettingsValidator.validateStores(fixEngineBuilder.getComponentsStores(), objects);
+        ComponentsSettingsValidator.requireNeededKinds(allSettings(declared));
         requireUniqueComponents(declared);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
-        if (fixApplicationFactories.isEmpty()) {
-            throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixApplicationFactorySettings.class.getSimpleName());
-        }
         this.fixMessagesStores = new ComponentRegistry<>(FixMessagesStoreSettings.class, declared, objects,
                 session -> List.of(ComponentRegistry.named(session.getFixMessageStoreInstanceId())));
-        if (fixMessagesStores.isEmpty()) {
-            throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixMessagesStoreSettings.class.getSimpleName());
-        }
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixSessionsSettingsStores(), "FixSessionsSettingsStores");
         this.fixSessionsSettingsStores = fixEngineBuilder.getFixSessionsSettingsStores().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
         fixSessionsSettingsStores.forEach(store -> store.bind(fixEngineBuilder.getInstanceId()));
-        if (fixSessionsSettingsStores.isEmpty()) {
-            throw new IllegalStateException(PROVIDE_AT_LEAST_ONE + FixSessionsSettingsStoreSettings.class.getSimpleName());
-        }
         this.fixSessionsPlugins = new ComponentRegistry<>(FixSessionsPluginSettings.class, declared, objects, FixEngineImpl::pluginsChosenBy);
         this.fixMessagesLoggers = new ComponentRegistry<>(FixMessagesLoggerSettings.class, declared, objects,
                 session -> List.of(ComponentRegistry.named(session.getFixMessageLoggerInstanceId())));
@@ -177,6 +162,12 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.active = fixEngineBuilder.getHighAvailability() == null;
         this.initiators = new ConcurrentHashMap<>();
         this.acceptors = new ConcurrentHashMap<>();
+    }
+
+    private List<ComponentSettings<?>> allSettings(List<StoredComponent<?>> declared) {
+        List<ComponentSettings<?>> settings = new ArrayList<>(fixEngineBuilder.getComponentsStores());
+        settings.addAll(componentsSettings(declared.stream().map(StoredComponent::getSettings).collect(Collectors.toList())));
+        return settings;
     }
 
     private static void requireChangeableKinds(List<StoredComponent<?>> declared) {
