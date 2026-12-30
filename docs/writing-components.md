@@ -1,23 +1,26 @@
 # Writing your own components
 
-Every pluggable part of Staffix is built the same way. You write a settings class, which carries the component's
-`instanceId`, and a factory that turns those settings into the component. A `ServiceLoader` file names the factory.
-The engine is handed the settings, finds the factory whose `getSettingsClass()` is exactly the settings' class, and
-builds the component. Sessions then select it by its instance id.
+Every pluggable part of Staffix is a `Component`, built the same way. You write a settings class, which carries the
+component's `instanceId`, and a `ComponentFactory` that turns those settings into the component. Whatever the kind of
+component, the factory is named in the same `ServiceLoader` file,
+`META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`, one line per factory. The engine is handed the
+settings, finds the factory whose `getSettingsClass()` is exactly the settings' class, and builds the component. Sessions
+then select it by its instance id.
 
-| component | settings interface | `META-INF/services/` file | Spring Boot contributor | start from |
-|---|---|---|---|---|
-| message store | `FixMessagesStoreSettings` | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
-| message logger | `FixMessagesLoggerSettings` | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
-| messages pipeline | `MessagesPipelineSettings` | `org.lolaf.staffix.api.pipeline.MessagesPipelines$MessagesPipelinesFactory` | `MessagesPipelineSettingsContributor` | `AsyncMessagesPipelines` |
-| session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
-| components store | `ComponentsStoreSettings` | `org.lolaf.staffix.api.components.ComponentsStoreSettings$ComponentsStoreFactory` | `ComponentsStoreSettingsContributor` | `MemoryComponentsStore` |
-| session plugin | `FixSessionsPluginSettings` | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
-| alerts publisher | `FixAlertsPublisherSettings` | `org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
-| admin API exporter | `AdminApiExporterSettings` | `org.lolaf.staffix.api.admin.AdminApiExporter$AdminApiExporterFactory` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
+| component | settings interface | Spring Boot contributor | start from |
+|---|---|---|---|
+| message store | `FixMessagesStoreSettings` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
+| message logger | `FixMessagesLoggerSettings` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
+| messages pipeline | `MessagesPipelineSettings` | `MessagesPipelineSettingsContributor` | `AsyncMessagesPipelines` |
+| session settings store | `FixSessionsSettingsStoreSettings` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
+| components store | `ComponentsStoreSettings` | `ComponentsStoreSettingsContributor` | `MemoryComponentsStore` |
+| session plugin | `FixSessionsPluginSettings` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
+| alerts publisher | `FixAlertsPublisherSettings` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
+| admin API exporter | `AdminApiExporterSettings` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
 
 **Forget the services file and the engine fails at start** with `Unable to find any SPI instance for target settings
-class`. The match is exact, so a subclass of your settings needs a factory of its own.
+class`. The match is exact, so a subclass of your settings needs a factory of its own. An application packaged as a single
+jar fails the same way unless its build [merges these files](getting-started.md#packaging-as-a-single-jar).
 
 The rest of this page writes a message store, the component with the most to get right, and the only one with a test
 kit.
@@ -78,7 +81,7 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
 
     // startMe, stopMe: open and close the connection
 
-    public static class Factory implements FixMessagesStoreSettings.FixMessagesStoreFactory<RedisMessageStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, RedisMessageStoreSettings> {
 
         @Override
         public Class<RedisMessageStoreSettings> getSettingsClass() {
@@ -93,8 +96,8 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
 }
 ```
 
-and `src/main/resources/META-INF/services/org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory`
-holds the line `com.example.RedisMessagesStore$Factory`.
+and `src/main/resources/META-INF/services/org.lolaf.staffix.api.components.ComponentFactory` holds the line
+`com.example.RedisMessagesStore$Factory`.
 
 `objects` gives the objects of the application that settings name with an `ObjectRef`, such as a `DataSource`:
 `objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. Look them

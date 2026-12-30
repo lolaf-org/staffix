@@ -118,10 +118,23 @@ could mean.
   `java.util.function` one. `otle-sampler-supplier-bean` is `sampler-bean`, `consumer-idle-strategy-supplier-bean` is
   `consumer-idle-strategy-bean` and `producer-idle-strategy-supplier-bean` is `producer-idle-strategy-bean`. **Breaking**:
   Spring Boot ignores the old names without an error.
-- **A component of your own is created with the objects its settings name.** `Factory.newInstance` and
-  `InstanceProvider.instance` take an `ObjectRegistry` as a last argument, and the message filter of a store or logger is an
-  `ObjectRef`. `InstanceProvider.emptyConsumer` is gone. **Breaking** for your own stores, loggers, plugins, publishers and
-  application factories. See [Writing your own components](docs/writing-components.md).
+- **Components of your own are all registered the same way.** Whatever its kind, a component's factory now implements
+  `ComponentFactory` and is named in one file, `META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`, where
+  each kind had its own factory interface and file. **Breaking** for your own stores, loggers, plugins, alerts publishers,
+  application factories and other components:
+  - implement `ComponentFactory` in place of `FixMessagesStoreFactory`, `FixSessionsPluginFactory` and the like, and rename
+    the services file;
+  - `newInstance` takes an `ObjectRegistry` as a last argument, which gives the objects the settings name, and the message
+    filter of a store or logger is an `ObjectRef`;
+  - `InstanceProvider` is replaced by `ComponentSettings`, and `InstanceProvider.emptyConsumer` is gone;
+  - an `AdminApiExporter`, a `FixEngineHa` and a `LeaderElection` must implement `getInstanceId`, with the id of their
+    settings.
+
+  See [Writing your own components](docs/writing-components.md).
+- **An application packaged as a single jar must merge its `META-INF/services` files**, now that all components are named
+  in the same one. Without it the engine does not start. **Breaking** if your build does not do it yet; nothing to change
+  for a Spring Boot executable jar. See [Packaging as a single
+  jar](docs/getting-started.md#packaging-as-a-single-jar).
 - **Settings out of their limits are refused when the engine is built**, with one error naming all of them: a negative delay or
   a queue size that is not a power of two, for instance. Session settings too, among them a negative
   `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`.

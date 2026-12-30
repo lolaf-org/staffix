@@ -16,13 +16,12 @@
 
 package org.lolaf.staffix.api.alerting;
 
-import org.lolaf.staffix.api.Factory;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
 /**
- * Settings for an alerts publisher, resolved through the {@link Factory} SPI.
+ * Settings for an alerts publisher, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI.
  */
 @ComponentKind(value = "alerts-publisher", changeableAtRuntime = true)
 @SelectedBy(setting = "fixAlertsPublisherInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,

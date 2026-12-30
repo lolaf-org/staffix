@@ -9,6 +9,9 @@ sessions select it and its guide. This file holds only what is not in the code.
   at the project's staffix version otherwise.
 - **Spring Boot**: declare the `spring.artifact` only. It brings the impl, and an impl declared again, above all in
   test scope, hides it from the autoconfiguration, which then skips the component without a word.
+- **A plain Java project packaged as a single jar** must merge the `META-INF/services` files, or the packaged application
+  does not start while its tests pass: `docs/getting-started.md`, "Packaging as a single jar". Check it before adding a
+  component.
 
 ## What a reference project proves
 
