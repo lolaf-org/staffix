@@ -32,6 +32,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.codec.serde.UtcDateTimeSerde;
+import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -48,7 +49,6 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.zip.GZIPInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -94,20 +94,16 @@ class TestFileMessagesLogger {
 
     @ParameterizedTest
     @EnumSource(value = TimeUnit.class, names = {"NANOSECONDS", "MICROSECONDS"})
-    void aCompressionPeriodInAUnitItCannotCountInIsRefusedAtOnce(TimeUnit unit) {
-        assertRefused(settings.toBuilder().compressFileTimeUnit(unit).build(), "compressFileTimeUnit is " + unit);
+    void aCompressionPeriodInAUnitItCannotCountInIsRefused(TimeUnit unit) {
+        assertThat(SettingsConstraints.violations(settings.toBuilder().compressFileTimeUnit(unit).build()))
+                .containsExactly("compressFileTimeUnit must be one of MILLISECONDS, SECONDS, MINUTES, HOURS, DAYS, got " + unit);
     }
 
     @ParameterizedTest
     @EnumSource(value = TimeUnit.class, names = {"MINUTES", "HOURS", "DAYS"})
-    void aTimePrecisionItCannotWriteIsRefusedAtOnce(TimeUnit unit) {
-        assertRefused(settings.toBuilder().logTimePrecision(unit).build(), "logTimePrecision is " + unit);
-    }
-
-    private static void assertRefused(FileMessagesLoggerSettings refused, String reason) {
-        ObjectRegistry objects = ObjectRegistry.empty();
-        assertThatThrownBy(() -> new FileMessagesLogger(refused, objects))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith(reason);
+    void aTimePrecisionItCannotWriteIsRefused(TimeUnit unit) {
+        assertThat(SettingsConstraints.violations(settings.toBuilder().logTimePrecision(unit).build()))
+                .containsExactly("logTimePrecision must be one of NANOSECONDS, MICROSECONDS, MILLISECONDS, SECONDS, got " + unit);
     }
 
     @Test

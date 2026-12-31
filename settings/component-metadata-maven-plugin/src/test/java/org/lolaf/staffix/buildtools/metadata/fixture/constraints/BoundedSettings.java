@@ -20,8 +20,10 @@ import lombok.Getter;
 import lombok.Singular;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.MultipleOf;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.NotEmpty;
+import org.lolaf.staffix.api.metadata.OneOf;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -30,6 +32,7 @@ import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @Getter
 @Builder
@@ -45,6 +48,15 @@ public class BoundedSettings {
     @Min(2)
     @PowerOfTwo
     private final int queueSize;
+
+    @MultipleOf(8)
+    private final int blockSize;
+
+    @OneOf({"MILLISECONDS", "SECONDS"})
+    private final TimeUnit unit;
+
+    @OneOf({"MILLISECONDS", "SECONDS"})
+    private final TimeUnit precision;
 
     @Positive
     private final Duration interval;

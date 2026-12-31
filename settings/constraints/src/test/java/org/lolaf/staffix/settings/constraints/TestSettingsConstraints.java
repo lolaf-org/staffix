@@ -28,9 +28,11 @@ import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.MultipleOf;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.NotNull;
+import org.lolaf.staffix.api.metadata.OneOf;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -40,6 +42,7 @@ import org.lolaf.staffix.api.metadata.Secret;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -102,6 +105,8 @@ class TestSettingsConstraints {
                 refused(b -> b.port(65536), "port must be at most 65535, got 65536"),
                 refused(b -> b.queueSize(1), "queueSize must be at least 2, got 1"),
                 refused(b -> b.queueSize(3), "queueSize must be a power of two, got 3"),
+                refused(b -> b.blockSize(36), "blockSize must be a multiple of 8, got 36"),
+                refused(b -> b.unit(TimeUnit.DAYS), "unit must be one of SECONDS, MINUTES, got DAYS"),
                 refused(b -> b.directory(" "), "directory must be set, got ' '"),
                 refused(b -> b.directory(null), "directory must be set"),
                 refused(b -> b.tablePrefix("a;b"), "tablePrefix must match \\w*, got 'a;b'"),
@@ -118,6 +123,7 @@ class TestSettingsConstraints {
     void aValueOnItsBoundIsAccepted() {
         assertThat(SettingsConstraints.violations(bounded().port(65535).delay(Duration.ZERO).tablePrefix("").build())).isEmpty();
         assertThat(SettingsConstraints.violations(bounded().port(0).build())).isEmpty();
+        assertThat(SettingsConstraints.violations(bounded().blockSize(64).unit(TimeUnit.MINUTES).build())).isEmpty();
     }
 
     @Test
@@ -193,6 +199,10 @@ class TestSettingsConstraints {
         @Min(2)
         @PowerOfTwo
         private final int queueSize;
+        @MultipleOf(8)
+        private final int blockSize;
+        @OneOf({"SECONDS", "MINUTES"})
+        private final TimeUnit unit;
         @NotBlank
         private final String directory;
         @Pattern(regexp = "\\w*")

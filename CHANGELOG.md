@@ -272,6 +272,8 @@ could mean.
   could show a password; it now only says where the problem is.
 - **A file logger set to a time unit it cannot use is refused when the engine is built**, not when a session starts or logs:
   `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision` from `NANOSECONDS` to `SECONDS`.
+- **A file message store's `blockSize` that is not a multiple of 8 is refused when the engine is built**, not when a session
+  starts.
 - **An interval under a millisecond is taken as one millisecond** by the OTLP logger's `logsFlushDelay` and the JDBC message
   store's `pruningCheckInterval`. Sessions failed to start with one.
 - **A crash while a session file is saved no longer leaves half of it**, and a new file is only readable by its owner.

@@ -42,8 +42,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.EnumSet;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
@@ -56,29 +54,19 @@ import java.util.zip.GZIPOutputStream;
 public class FileMessagesLogger extends MessagesCoreBatchingLogger {
 
     private static final String BASE_DATE_FORMAT = "yyyyMMdd";
-    private static final Set<TimeUnit> COMPRESSION_UNITS = EnumSet.range(TimeUnit.MILLISECONDS, TimeUnit.DAYS);
-    private static final Set<TimeUnit> TIME_PRECISIONS = EnumSet.range(TimeUnit.NANOSECONDS, TimeUnit.SECONDS);
     private final FileMessagesLoggerSettings settings;
     private final FileLogLineFormat lineFormat;
     private final LogFileNaming logFileNaming;
 
     /**
-     * @throws IllegalArgumentException if a time unit is not one the logger can use, or if a named object is not registered
+     * @throws IllegalArgumentException if a named object is not registered
      */
     protected FileMessagesLogger(FileMessagesLoggerSettings settings, ObjectRegistry objects) {
         super(settings, objects);
-        requireOneOf(COMPRESSION_UNITS, settings.getCompressFileTimeUnit(), "compressFileTimeUnit");
-        requireOneOf(TIME_PRECISIONS, settings.getLogTimePrecision(), "logTimePrecision");
         this.settings = settings;
         this.lineFormat = objects.getOptional(settings.getCustomLineFormat())
                 .orElse(settings.getLineFormat() == FileMessagesLoggerSettings.LineFormat.LOGFMT ? settings.getLogfmt() : settings.getPlain());
         this.logFileNaming = objects.getOptional(settings.getLogFileName()).orElse(LogFileNaming.DEFAULT);
-    }
-
-    private static void requireOneOf(Set<TimeUnit> supported, TimeUnit unit, String setting) {
-        if (!supported.contains(unit)) {
-            throw new IllegalArgumentException(setting + " is " + unit + ", but can only be one of " + supported);
-        }
     }
 
     @Override

@@ -21,9 +21,11 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.MultipleOf;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.NotNull;
+import org.lolaf.staffix.api.metadata.OneOf;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -244,6 +246,14 @@ public class SettingsConstraints {
                 && (integer(field, value) < 1 || Long.bitCount(integer(field, value)) != 1)) {
             return "be a power of two";
         }
+        MultipleOf multipleOf = field.getAnnotation(MultipleOf.class);
+        if (multipleOf != null && integer(field, value) % multipleOf.value() != 0) {
+            return "be a multiple of " + multipleOf.value();
+        }
+        OneOf oneOf = field.getAnnotation(OneOf.class);
+        if (oneOf != null && !List.of(oneOf.value()).contains(constantName(field, value))) {
+            return "be one of " + String.join(", ", oneOf.value());
+        }
         Pattern pattern = field.getAnnotation(Pattern.class);
         if (pattern != null && !value.toString().matches(pattern.regexp())) {
             return "match " + pattern.regexp();
@@ -271,6 +281,13 @@ public class SettingsConstraints {
             return ((Number) value).longValue();
         }
         throw new IllegalStateException("A numeric constraint is declared on " + field + ", which is not a number");
+    }
+
+    private static String constantName(Field field, Object value) {
+        if (value instanceof Enum) {
+            return ((Enum<?>) value).name();
+        }
+        throw new IllegalStateException("@OneOf is declared on " + field + ", which is not an enum");
     }
 
     private static String describe(Object value) {

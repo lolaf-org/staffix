@@ -21,14 +21,19 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.lolaf.staffix.api.metadata.OneOf;
 import org.lolaf.staffix.buildtools.metadata.fixture.constraints.BoundedProps;
 import org.lolaf.staffix.buildtools.metadata.fixture.constraints.BoundedSettings;
+import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestConstraintKeywords {
 
@@ -42,6 +47,8 @@ class TestConstraintKeywords {
             "threads     | {\"type\":\"integer\",\"exclusiveMinimum\":0,\"default\":0}",
             "port        | {\"type\":\"integer\",\"minimum\":0,\"maximum\":65535,\"default\":0}",
             "queueSize   | {\"type\":\"integer\",\"minimum\":2,\"x-staffix-powerOfTwo\":true,\"default\":0}",
+            "blockSize   | {\"type\":\"integer\",\"multipleOf\":8,\"default\":0}",
+            "unit        | {\"type\":\"string\",\"enum\":[\"MILLISECONDS\",\"SECONDS\"]}",
             "directory   | {\"type\":\"string\",\"minLength\":1,\"pattern\":\"\\\\S\"}",
             "tablePrefix | {\"type\":\"string\",\"pattern\":\"^(?:\\\\w*)$\"}",
             "unbounded   | {\"type\":\"integer\",\"default\":0}",
@@ -78,6 +85,8 @@ class TestConstraintKeywords {
 
         assertThat(properties.path("queue-size"))
                 .hasToString("{\"type\":\"integer\",\"minimum\":2,\"x-staffix-powerOfTwo\":true}");
+        assertThat(properties.path("block-size")).hasToString("{\"type\":\"integer\",\"multipleOf\":8}");
+        assertThat(properties.path("unit")).hasToString("{\"type\":\"string\",\"enum\":[\"MILLISECONDS\",\"SECONDS\"]}");
         assertThat(properties.path("table-prefix").path("pattern").asText()).isEqualTo("^(?:\\w*)$");
         assertThat(properties.path("roll-interval").path("x-staffix-exclusiveMinimum").asText())
                 .as("a setting nested in the component's")
@@ -99,5 +108,22 @@ class TestConstraintKeywords {
                 .hasToString("{\"type\":\"integer\"}");
         assertThat(properties.path("port")).as("the setting of that name has another type")
                 .hasToString("{\"type\":\"string\"}");
+        assertThat(properties.path("precision")).as("the setting of that name is an enum, this one is text")
+                .hasToString("{\"type\":\"string\"}");
+    }
+
+    @Test
+    void aConstantTheEnumDoesNotHaveIsRefused() throws NoSuchFieldException {
+        Field misspelt = MisspeltSettings.class.getDeclaredField("unit");
+        ObjectNode property = json.createObjectNode();
+
+        assertThatThrownBy(() -> ConstraintKeywords.put(property, misspelt))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("@OneOf names SECOND on ");
+    }
+
+    private static final class MisspeltSettings {
+
+        @OneOf("SECOND")
+        private TimeUnit unit;
     }
 }

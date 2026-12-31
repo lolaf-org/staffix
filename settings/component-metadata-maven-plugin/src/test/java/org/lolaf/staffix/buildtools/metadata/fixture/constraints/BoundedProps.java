@@ -21,6 +21,7 @@ import org.lolaf.staffix.api.metadata.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 @ConfiguresComponent(BoundedSettings.class)
 @Data
@@ -36,6 +37,12 @@ public class BoundedProps {
     private Integer threads;
 
     private String port;
+
+    private Integer blockSize;
+
+    private TimeUnit unit;
+
+    private String precision;
 
     @Positive
     private Duration announceInterval;

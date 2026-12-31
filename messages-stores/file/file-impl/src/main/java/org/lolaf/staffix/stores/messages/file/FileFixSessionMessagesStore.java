@@ -102,9 +102,6 @@ class FileFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         this.incomingSequenceNumber = new AtomicLong(1);
         this.sessionFile = sessionFile;
         this.blockSize = settings.getBlockSize();
-        if (blockSize < 32 || blockSize % Long.BYTES != 0) {
-            throw new IllegalArgumentException("The block size must be at least 32 bytes and a multiple of 8, not " + blockSize);
-        }
         this.fixSessionId = fixSessionId;
     }
 

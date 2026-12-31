@@ -16,6 +16,7 @@
 package org.lolaf.staffix.buildtools.schema;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
@@ -25,6 +26,8 @@ import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -41,9 +44,10 @@ public class ConstraintKeywords {
     private static final String METADATA = "org.lolaf.staffix.api.metadata.";
     private static final String EXCLUSIVE_MINIMUM = "exclusiveMinimum";
     private static final String MINIMUM = "minimum";
+    private static final String ENUM = "enum";
     private static final String NOT_BLANK = "\\S";
     private static final List<String> KEYWORDS = List.of(MINIMUM, EXCLUSIVE_MINIMUM, "maximum", "minLength", "minItems",
-            "minProperties", DURATION_MINIMUM, DURATION_EXCLUSIVE_MINIMUM, POWER_OF_TWO);
+            "minProperties", "multipleOf", ENUM, DURATION_MINIMUM, DURATION_EXCLUSIVE_MINIMUM, POWER_OF_TWO);
 
     /**
      * @param property the setting's schema, which gets the keywords
@@ -75,6 +79,12 @@ public class ConstraintKeywords {
             case "PowerOfTwo":
                 property.put(POWER_OF_TWO, true);
                 break;
+            case "MultipleOf":
+                property.put("multipleOf", (Long) value(annotation, "value"));
+                break;
+            case "OneOf":
+                putConstants(property, field, (String[]) value(annotation, "value"));
+                break;
             case "NotBlank":
                 property.put("minLength", 1).put("pattern", NOT_BLANK);
                 break;
@@ -96,6 +106,18 @@ public class ConstraintKeywords {
         }
     }
 
+    private static void putConstants(ObjectNode property, Field field, String[] accepted) {
+        Set<String> constants = Stream.of(field.getType().getEnumConstants()).map(constant -> ((Enum<?>) constant).name())
+                .collect(Collectors.toSet());
+        ArrayNode names = property.putArray(ENUM);
+        for (String name : accepted) {
+            if (!constants.contains(name)) {
+                throw new IllegalStateException("@OneOf names " + name + " on " + field + ", which is no constant of its enum");
+            }
+            names.add(name);
+        }
+    }
+
     /**
      * Copies the constraints of the setting a property fills, which has its name, so they are declared once. A name the
      * component gives to settings with different constraints copies none.
@@ -106,13 +128,19 @@ public class ConstraintKeywords {
                 .map(object -> object.path("properties").path(settingName))
                 .filter(JsonNode::isObject)
                 .filter(setting -> setting.path("type").equals(property.path("type"))
-                        && setting.path("format").equals(property.path("format")))
+                        && setting.path("format").equals(property.path("format"))
+                        && hasConstantsOf(property, setting))
                 .map(setting -> constraints((ObjectNode) setting))
                 .distinct()
                 .forEach(settings::add);
         if (settings.size() == 1) {
             property.setAll(settings.get(0));
         }
+    }
+
+    private static boolean hasConstantsOf(ObjectNode property, JsonNode setting) {
+        Set<JsonNode> constants = stream(property.path(ENUM)).collect(Collectors.toSet());
+        return stream(setting.path(ENUM)).allMatch(constants::contains);
     }
 
     private static ObjectNode constraints(ObjectNode setting) {

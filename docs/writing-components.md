@@ -47,10 +47,10 @@ Settings hold only data: what comes from the application's code is named with an
 [When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails).
 
 Declare what a setting accepts with the annotations of `org.lolaf.staffix.api.metadata`: `@Positive` and
-`@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@PowerOfTwo`, `@NotNull`, `@NotBlank`, `@NotEmpty` and
-`@Pattern`. Here
-`redisUrl` would be `@NotBlank`. The engine checks them before it creates any component, on nested settings too, and
-refuses to be built with a message naming every invalid setting, and every object that is not registered.
+`@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@MultipleOf`, `@PowerOfTwo`, `@OneOf` (some constants of
+an enum), `@NotNull`, `@NotBlank`, `@NotEmpty` and `@Pattern`. Here `redisUrl` would be `@NotBlank`. The engine checks
+them before it creates any component, on nested settings too, and refuses to be built with a message naming every
+invalid setting, and every object that is not registered.
 
 ### The store and its factory
 
