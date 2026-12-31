@@ -48,9 +48,29 @@ Settings hold only data: what comes from the application's code is named with an
 
 Declare what a setting accepts with the annotations of `org.lolaf.staffix.api.metadata`: `@Positive` and
 `@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@MultipleOf`, `@PowerOfTwo`, `@OneOf` (some constants of
-an enum), `@NotNull`, `@NotBlank`, `@NotEmpty` and `@Pattern`. Here `redisUrl` would be `@NotBlank`. The engine checks
-them before it creates any component, on nested settings too, and refuses to be built with a message naming every
-invalid setting, and every object that is not registered.
+an enum), `@NotNull`, `@NotBlank`, `@NotEmpty` and `@Pattern`. Here `redisUrl` would be `@NotBlank`. Prefer them to code:
+[a form](#describing-it-for-tools) made for your settings knows them too, and refuses a value as it is typed.
+
+What they cannot say, such as a setting that needs another one, goes in `validate()`. If the settings also had a `username`
+and a `password`:
+
+```java
+@Override
+public List<String> validate() {
+    return username != null && password == null ? List.of("password must be set with username") : List.of();
+}
+```
+
+- **One message per problem**, starting with the setting's name, so that all are reported at once. Do not quote the value,
+  which may be a secret.
+- **It only looks at the settings.** What needs the disk, the network or an object of the application is checked when the
+  component is created or started.
+- **It is called once every annotation is respected**, so a `@NotNull` setting is never null there. The annotations of
+  settings nested in yours are checked for you, but not a `validate()` of theirs, unless they are those of a component.
+
+The engine checks both before it creates the component, when it is built and when one is added or replaced at runtime. It
+refuses with one message naming every invalid setting, and every object that is not registered. The component itself need
+not check them again; one you create without an engine, in a test for instance, is not checked.
 
 ### The store and its factory
 

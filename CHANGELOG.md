@@ -40,7 +40,8 @@ could mean.
   [Describing it for tools](docs/writing-components.md#describing-it-for-tools).
 - **Annotations for the settings of your own components**, in `org.lolaf.staffix.api.metadata`. `@Positive`, `@NotBlank`,
   `@Pattern` and others declare what a setting accepts, for the engine to check; `@Secret` marks a password or a token, for
-  the admin API to mask.
+  the admin API to mask. What an annotation cannot say, such as a setting that needs another one, goes in
+  `ComponentSettings.validate()`. See [The settings](docs/writing-components.md#the-settings).
 - **Tests for a store of your own that saves settings**, checking that it keeps `${...}` placeholders:
   `AbstractPersistentSettingsStorePlaceholdersTest` in `staffix-sessions-settings-store-test-kit`, and
   `AbstractPersistentComponentsStorePlaceholdersTest` in `staffix-components-store-test-kit`, in their `tests` jars.
@@ -138,6 +139,9 @@ could mean.
 - **Settings out of their limits are refused when the engine is built**, with one error naming all of them: a negative delay or
   a queue size that is not a power of two, for instance. Session settings too, among them a negative
   `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`.
+- **An engine with a malformed admin console URL or JMX domain no longer starts.** It logged an error and ran without
+  announcing itself, or without its MBeans. The console's URL and the advertised one must start with `http://` or `https://`, and
+  `jmxDomain` cannot contain `:`, `*` or `?`.
 - **The admin API lists the settings of every component.** `AdminApi.getComponentsSettings` replaces
   `getFixMessagesLoggersSettings` and `getFixSessionsPluginsSettings`, and `GET components` gives all kinds, with the sessions
   using each. **Breaking** for code calling the two methods.
@@ -274,6 +278,12 @@ could mean.
   `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision` from `NANOSECONDS` to `SECONDS`.
 - **A file message store's `blockSize` that is not a multiple of 8 is refused when the engine is built**, not when a session
   starts.
+- **Wrong timer settings of the Micrometer metrics are refused when the engine is built**, not when a session starts: a
+  `minExpectedValue` above `maxExpectedValue`, a percentile outside 0 to 1, such as 95 for 0.95, a service level objective that
+  is not positive, or a `distributionStatisticExpiry` too short for its `distributionStatisticBufferLength`.
+- **An OTLP or Alertmanager URL that is not an `http` or `https` one is refused when the engine is built**, such as
+  `collector:4318`. The OTLP logger only failed when a session started.
+- **A `w3cTraceFieldCode` outside 5000 to 39999 is refused when the engine is built**, not when a session starts.
 - **An interval under a millisecond is taken as one millisecond** by the OTLP logger's `logsFlushDelay` and the JDBC message
   store's `pruningCheckInterval`. Sessions failed to start with one.
 - **A crash while a session file is saved no longer leaves half of it**, and a new file is only readable by its owner.
