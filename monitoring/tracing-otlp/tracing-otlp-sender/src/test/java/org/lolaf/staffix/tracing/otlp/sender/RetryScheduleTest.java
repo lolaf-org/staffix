@@ -58,6 +58,14 @@ class RetryScheduleTest {
     }
 
     @Test
+    void noPolicyIsASingleAttempt() {
+        RetrySchedule schedule = new RetrySchedule(null);
+
+        assertThat(schedule.maxAttempts()).isEqualTo(1);
+        assertThat(schedule.worstCaseTotal()).isZero();
+    }
+
+    @Test
     void stopsGrowingAtTheMaximumBackoff() {
         RetrySchedule capped = new RetrySchedule(RetryPolicy.builder()
                 .setMaxAttempts(5)

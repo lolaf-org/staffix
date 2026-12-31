@@ -348,6 +348,8 @@ could mean.
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the
   consumer's load as if the engine had slowed down. They now end when the session made the callback, wrapped or not,
   and through the throttling wrapper too: expect lower values on dashboards after upgrading.
+- **Tracing starts when a customizer turns the export retries off.** `setRetryPolicy(null)` on the exporter's builder, which
+  OpenTelemetry documents for this, stopped the tracing plugin from starting with a `NullPointerException`.
 - **A received trace context can no longer break the decoding of a message.** With W3C trace propagation on, a
   message whose span was not started, because the throttling wrapper held it back, threw while its trace field was
   decoded, or linked the previous message's span instead; a value that is not a valid `traceparent` threw as well.
