@@ -292,11 +292,17 @@ engine-level MBean. A switch:
   before dialling the backup;
 - replaces the session: `FixInitiator.getSession()` returns another object, and the per-session MBean follows;
 - keeps each session's own sequence numbers, so switching back resumes where the main target stopped;
-- on a stopped initiator, only picks the session the next `start()` runs. A restarted initiator starts on its main
-  target;
+- on a stopped initiator, only picks the session the next `start()` runs. `stop()` then `start()` keeps the session
+  picked; an initiator built again, as when the application restarts, starts on its main target;
 - if the new session fails to start, rethrows the failure and leaves the initiator started without a session. It does not
-  connect again by itself: switch to another target, or once the cause is fixed, stop and start the initiator to retry
-  this one.
+  connect again by itself.
+
+After a switch that failed, any of these gives the initiator a session again:
+
+- switch to another target;
+- save the main target's settings, which every target runs on, corrected if they are the cause;
+- [replace the component](components-stores.md#changing-components-while-the-engine-runs) that failed, if it is one;
+- once the cause is fixed, stop and start the initiator, which retries the same target.
 
 The other admin operations address the session an initiator runs now. A change of the main target's settings applies
 to the session running now, whichever target it is, and while they are removed from their store no switch is

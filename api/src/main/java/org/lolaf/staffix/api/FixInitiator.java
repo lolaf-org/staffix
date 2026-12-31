@@ -56,7 +56,8 @@ public interface FixInitiator extends Startable<FixInitiator> {
      * {@link FixInitiatorBuilder#getShutdownMaxDelay()}, then the target's addresses are dialled. Each session keeps
      * its own sequence numbers. Switching to the active session does nothing; on a stopped initiator it only picks
      * the session the next {@link #start()} runs. If the new session fails to start, the failure is rethrown and the
-     * initiator stays started without a session: switch to another target, or stop and start it to retry this one.
+     * initiator stays started without a session: switch to another target, or retry this one by saving the main target's
+     * settings or by stopping and starting the initiator.
      *
      * @throws IllegalArgumentException if the session is not one of {@link #getFixSessionIds()}
      * @throws IllegalStateException    if the session's settings were removed from its store

@@ -22,8 +22,7 @@ then select it by its instance id.
 class`. The match is exact, so a subclass of your settings needs a factory of its own. An application packaged as a single
 jar fails the same way unless its build [merges these files](getting-started.md#packaging-as-a-single-jar).
 
-The rest of this page writes a message store, the component with the most to get right, and the only one with a test
-kit.
+The rest of this page writes a message store, the component with the most to get right.
 
 ## A message store
 
@@ -64,8 +63,8 @@ public List<String> validate() {
 
 - **One message per problem**, starting with the setting's name, so that all are reported at once. Do not quote the value,
   which may be a secret.
-- **It only looks at the settings.** What needs the disk, the network or an object of the application is checked when the
-  component is created or started.
+- **It only looks at the settings.** What needs the network or an object of the application is checked when the component is
+  created or started. Of the disk, only `@WritableDirectory` looks at it, on the machine building the engine.
 - **It is called once every annotation is respected**, so a `@NotNull` setting is never null there. The annotations of
   settings nested in yours are checked for you, but not a `validate()` of theirs, unless they are those of a component.
 
@@ -199,6 +198,10 @@ class TestRedisFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTe
 
 Each test is a `protected` method: override one to adapt it, keeping `@Test`, or without `@Test` to skip it for a
 store that cannot meet it.
+
+Two other kinds of component have a test kit, checking what becomes of `${...}` placeholders:
+[session settings stores](session-settings-stores.md#writing-your-own-store) and
+[components stores](components-stores.md#changing-components-while-the-engine-runs).
 
 ## Changing it while the engine runs
 

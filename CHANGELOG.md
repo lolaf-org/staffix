@@ -142,12 +142,22 @@ could mean.
   in the same one. Without it the engine does not start. **Breaking** if your build does not do it yet; nothing to change
   for a Spring Boot executable jar. See [Packaging as a single
   jar](docs/getting-started.md#packaging-as-a-single-jar).
-- **Settings out of their limits are refused when the engine is built**, with one error naming all of them: a negative delay or
-  a queue size that is not a power of two, for instance. Session settings too, among them a negative
-  `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`.
+- **Wrong settings are refused when the engine is built**, with one error naming all of them. They used to fail when a session
+  started or logged, or were accepted. **Breaking** if yours has any, as the engine then no longer starts. Among them:
+  - a value out of its limits, such as a negative delay or a queue size that is not a power of two; in session settings, a
+    negative `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`;
+  - an OTLP or Alertmanager URL that is not an `http` or `https` one, such as `collector:4318`;
+  - a directory that cannot be created or written to;
+  - a file message store's `blockSize` that is not a multiple of 8;
+  - a file logger's time unit it cannot use: `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision`
+    from `NANOSECONDS` to `SECONDS`;
+  - Micrometer metrics without a `meterRegistry`, or with wrong timer settings: a `minExpectedValue` above `maxExpectedValue`, a
+    percentile outside 0 to 1, such as 95 for 0.95, a service level objective that is not positive, or a
+    `distributionStatisticExpiry` too short for its `distributionStatisticBufferLength`;
+  - a `w3cTraceFieldCode` outside 5000 to 39999.
 - **An engine with a malformed admin console URL or JMX domain no longer starts.** It logged an error and ran without
   announcing itself, or without its MBeans. The console's URL and the advertised one must start with `http://` or `https://`, and
-  `jmxDomain` cannot contain `:`, `*` or `?`.
+  `jmxDomain` cannot contain `:`, `*` or `?`. **Breaking** if one of yours is malformed: correct it before upgrading.
 - **The admin API lists the settings of every component.** `AdminApi.getComponentsSettings` replaces
   `getFixMessagesLoggersSettings` and `getFixSessionsPluginsSettings`, and `GET components` gives all kinds, with the sessions
   using each. **Breaking** for code calling the two methods.
@@ -290,17 +300,6 @@ could mean.
   or property behind a placeholder had changed.
 - **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read
   could show a password; it now only says where the problem is.
-- **A file logger set to a time unit it cannot use is refused when the engine is built**, not when a session starts or logs:
-  `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision` from `NANOSECONDS` to `SECONDS`.
-- **A file message store's `blockSize` that is not a multiple of 8 is refused when the engine is built**, not when a session
-  starts.
-- **Wrong timer settings of the Micrometer metrics are refused when the engine is built**, not when a session starts: a
-  `minExpectedValue` above `maxExpectedValue`, a percentile outside 0 to 1, such as 95 for 0.95, a service level objective that
-  is not positive, or a `distributionStatisticExpiry` too short for its `distributionStatisticBufferLength`.
-- **Micrometer metrics without a `meterRegistry` are refused when the engine is built**, not when it starts.
-- **An OTLP or Alertmanager URL that is not an `http` or `https` one is refused when the engine is built**, such as
-  `collector:4318`. The OTLP logger only failed when a session started.
-- **A `w3cTraceFieldCode` outside 5000 to 39999 is refused when the engine is built**, not when a session starts.
 - **An interval under a millisecond is taken as one millisecond** by the OTLP logger's `logsFlushDelay` and the JDBC message
   store's `pruningCheckInterval`. Sessions failed to start with one.
 - **A crash while a session file is saved no longer leaves half of it**, and a new file is only readable by its owner.
