@@ -405,6 +405,8 @@ class TestFixSequenceResets extends AbstractFixTests {
     void testSequenceResetOnALogonTheApplicationRefusesLeavesTheSequenceNumbers(boolean refusedLater) {
         logonThenDisconnectClient();
         Executor refusing = refusedLater ? CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS) : Runnable::run;
+        // Mockito would stub onLogout instead, were it called by the acceptor's thread during the stubbing
+        await().untilAsserted(() -> verify(fixAcceptorApplication).onLogout(any(), any(), any()));
         when(fixAcceptorApplication.validateLogon(any(), any(), any()))
                 .thenAnswer(invocation -> CompletableFuture.supplyAsync(() -> Optional.of("not today"), refusing));
 
