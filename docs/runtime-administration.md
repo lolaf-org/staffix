@@ -321,6 +321,9 @@ nothing in the files or the table.
 | settings changed, `restartLiveSessions` true | restarted on the new ones now | rebuilt on the new ones at once |
 | settings removed | logged out and stopped | stopped |
 
+The reload is refused, and changes nothing, if settings are invalid, or if a new or changed session names a component the
+engine does not have or lacks a setting its application declares.
+
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.
 

@@ -328,12 +328,22 @@ class TestFixEngineSessionsSettingsWrites {
     }
 
     @Test
-    void aSessionReloadedWithoutASettingItsApplicationDeclaresDoesNotStart() {
-        store.setSource(withoutAccount(session("alpha", "ALPHA")));
+    void aReloadBringingASessionThatCannotStartIsRefusedBeforeAnythingChanges() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        FixSessionSettings beta = session("beta", "BETA");
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
 
+        store.setSource(session("gamma", "GAMMA"), withoutAccount(beta));
         assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Session default.alpha lacks application settings its application declares: 'writes.account'");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Session default.beta lacks application settings its application declares: 'writes.account'");
+        store.setSource(session("gamma", "GAMMA"), beta.toBuilder().fixMessageStoreInstanceId("no-such-store").build());
+        assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("no-such-store");
+
+        assertThat(store.getSettings()).containsExactly(alpha);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
     }
 
     @Test

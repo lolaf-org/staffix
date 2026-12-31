@@ -480,17 +480,17 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public void reloadFixSessionsSettingsStore(String instanceId, boolean restartLiveSessions) {
         fixEngineHa.requireSettingsStoreWritable(sessionsSettingsStore(instanceId));
-        List<FixSessionSettings> updated = reloadStore(instanceId);
+        List<FixSessionSettings> updated = reloadStore(instanceId, this::requireStartable);
         if (restartLiveSessions) {
             updated.forEach(this::restartOnPendingSettings);
         }
     }
 
-    private List<FixSessionSettings> reloadStore(String instanceId) {
+    private List<FixSessionSettings> reloadStore(String instanceId, Consumer<FixSessionSettings> changedSettingsCheck) {
         FixSessionsSettingsStore store = sessionsSettingsStore(instanceId);
         settingsChangesLock.lock();
         try {
-            return reconcile(store, store.load());
+            return reconcile(store, store.load(), changedSettingsCheck);
         } finally {
             settingsChangesLock.unlock();
         }
@@ -501,7 +501,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
      * sessions react with are notified, and returns the settings it updated. The sessions gone are stopped first, as a new
      * one may have the name of one of them.
      */
-    private List<FixSessionSettings> reconcile(FixSessionsSettingsStore store, Set<FixSessionSettings> wanted) {
+    private List<FixSessionSettings> reconcile(FixSessionsSettingsStore store, Set<FixSessionSettings> wanted,
+                                               Consumer<FixSessionSettings> changedSettingsCheck) {
         wanted.forEach(this::validate);
         requireUniqueNames(Stream.concat(fixSessionsSettingsStores.stream()
                 .filter(other -> other != store)
@@ -509,6 +510,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         wanted.forEach(settings -> requireNotABackupTarget(settings.getFixSessionId().getQualifiedName()));
         Map<FixSessionId, FixSessionSettings> currentBySessionId = store.getSettings().stream()
                 .collect(Collectors.toMap(FixSessionSettings::getFixSessionId, s -> s));
+        wanted.stream().filter(settings -> !currentBySessionId.containsValue(settings)).forEach(changedSettingsCheck);
         Set<FixSessionId> wantedSessionIds = wanted.stream().map(FixSessionSettings::getFixSessionId).collect(Collectors.toSet());
         currentBySessionId.values().stream()
                 .filter(current -> !wantedSessionIds.contains(current.getFixSessionId()))
@@ -548,8 +550,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         validate(settings);
         settingsChangesLock.lock();
         try {
-            requireResolvableComponents(settings);
-            requireApplicationSettings(settings);
+            requireStartable(settings);
             requireUnusedName(settings.getFixSessionId(), null);
             try {
                 store.add(settings);
@@ -601,8 +602,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         validate(settings);
         settingsChangesLock.lock();
         try {
-            requireResolvableComponents(settings);
-            requireApplicationSettings(settings);
+            requireStartable(settings);
             FixSessionSettings current = store.find(fixSessionId, type).orElseThrow(() -> noStoreHolds(fixSessionId, type));
             if (idChanges) {
                 requireUnusedName(settings.getFixSessionId(), fixSessionId);
@@ -1126,6 +1126,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         requireDictionaryId(settings);
     }
 
+    private void requireStartable(FixSessionSettings settings) {
+        requireResolvableComponents(settings);
+        requireApplicationSettings(settings);
+    }
+
     private void requireApplicationSettings(FixSessionSettings settings) {
         FixSessionSettingsValidator.missingApplicationSettings(settings,
                         applicationFactoryOf(settings).getRequiredFixSessionSettings(settings.getFixApplicationInstanceId()))
@@ -1253,7 +1258,9 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
         @Override
         public void reloadSessionSettings(String storeInstanceId) {
-            reloadStore(storeInstanceId);
+            // a follower takes the other sessions' changes even if it could not start one of them
+            reloadStore(storeInstanceId, unchecked -> {
+            });
         }
 
         @Override

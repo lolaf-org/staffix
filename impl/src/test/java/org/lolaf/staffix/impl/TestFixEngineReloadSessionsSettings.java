@@ -194,6 +194,18 @@ class TestFixEngineReloadSessionsSettings {
     }
 
     @Test
+    void aSessionThatAlreadyCouldNotStartDoesNotHoldBackTheOthers() {
+        FixSessionSettings broken = session("SENDER_A", "TARGET_A").toBuilder().fixMessageStoreInstanceId("no-such-store").build();
+        FixSessionSettings added = session("SENDER_B", "TARGET_B");
+        store.add(broken);
+        store.setSource(broken, added);
+
+        adminApi().reloadFixSessionsSettingsStore(STORE_ID, true);
+
+        assertThat(store.getSettings()).containsExactlyInAnyOrder(broken, added);
+    }
+
+    @Test
     void reloadThrowsForUnknownStoreInstanceId() {
         assertThatThrownBy(() -> adminApi().reloadFixSessionsSettingsStore("does-not-exist", true))
                 .isInstanceOf(IllegalArgumentException.class)

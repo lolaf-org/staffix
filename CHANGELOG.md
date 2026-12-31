@@ -238,6 +238,9 @@ could mean.
   adding it again was refused as already there, and a changed session was gone. A missing application setting is now refused
   before anything changes, and any other failure to start puts back what was there. This includes a connected session
   restarted on settings it cannot start on: it was left down, and now runs again on its old settings.
+- **A reload of a session settings store is refused before it changes anything when a session could not start.** One naming a
+  store or logger the engine does not have, or lacking a setting its application declares, was only refused once other
+  sessions had already been changed or removed.
 - **Resetting the sequence numbers of a session that is logged out.** `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing then, without an
   error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
   the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an
