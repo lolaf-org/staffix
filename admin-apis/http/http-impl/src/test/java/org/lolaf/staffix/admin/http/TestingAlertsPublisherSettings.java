@@ -17,6 +17,7 @@ package org.lolaf.staffix.admin.http;
 
 import lombok.Builder;
 import lombok.Singular;
+import lombok.SneakyThrows;
 import lombok.Value;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
@@ -25,9 +26,12 @@ import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 
+import java.net.ConnectException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +41,8 @@ import static org.mockito.Mockito.when;
 @Value
 @Builder
 public class TestingAlertsPublisherSettings implements FixAlertsPublisherSettings {
+
+    static final String UNREACHABLE_URL = "http://unreachable";
 
     @Builder.Default
     String instanceId = DEFAULT_INSTANCE_ID;
@@ -63,7 +69,17 @@ public class TestingAlertsPublisherSettings implements FixAlertsPublisherSetting
         public FixAlertsPublisher newInstance(TestingAlertsPublisherSettings settings, ObjectRegistry objects) {
             FixAlertsPublisher publisher = mock(FixAlertsPublisher.class);
             when(publisher.getInstanceId()).thenReturn(settings.getInstanceId());
+            answerTest(publisher, settings);
             return publisher;
+        }
+
+        @SneakyThrows
+        private static void answerTest(FixAlertsPublisher publisher, TestingAlertsPublisherSettings settings) {
+            if (UNREACHABLE_URL.equals(settings.getUrl())) {
+                when(publisher.test(any())).thenThrow(new ConnectException("refused"));
+            } else {
+                when(publisher.test(any())).thenReturn(Optional.ofNullable(settings.getUrl()).map(url -> url + " answers"));
+            }
         }
     }
 }

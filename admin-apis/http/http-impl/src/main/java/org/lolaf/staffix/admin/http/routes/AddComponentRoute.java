@@ -42,13 +42,18 @@ public final class AddComponentRoute extends BlockingRoute {
     @Override
     public void handle(HttpExchange exchange, List<String> path) throws IOException {
         String storeId = param(path, "storeId");
-        if (!adminApi.getComponentsStoresInstanceIds().contains(storeId)) {
-            throw new HttpProblemException(404, "No components store " + storeId);
-        }
-        ComponentDefinition<?> component = documents.readNew(exchange.getRequestBody(), adminApi.getComponentsStoreConfigValueResolvers(storeId));
+        ComponentDefinition<?> component = readNew(exchange, storeId, adminApi, documents);
         log.info("Admin API: add {} to components store {}", component.getSettings().describe(), storeId);
         adminApi.addComponent(storeId, component);
         sendCreated(exchange, resourceOf(component.getSettings()));
+    }
+
+    static ComponentDefinition<?> readNew(HttpExchange exchange, String storeId, AdminApi adminApi, EngineComponentDocuments documents)
+            throws IOException {
+        if (!adminApi.getComponentsStoresInstanceIds().contains(storeId)) {
+            throw new HttpProblemException(404, "No components store " + storeId);
+        }
+        return documents.readNew(exchange.getRequestBody(), adminApi.getComponentsStoreConfigValueResolvers(storeId));
     }
 
     private static String resourceOf(ComponentSettings<?> settings) {

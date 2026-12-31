@@ -103,6 +103,8 @@ public class AdminApiHandler implements HttpHandler {
                 new ReplaceComponentRoute(adminApi, engineComponents, engineComponentDocuments),
                 new RemoveComponentRoute(adminApi, engineComponents),
                 new AddComponentRoute(adminApi, engineComponentDocuments),
+                new NewComponentTestRoute(adminApi, engineComponentDocuments, mapper),
+                new ReplacementTestRoute(adminApi, engineComponents, engineComponentDocuments, mapper),
                 new SessionComponentsRoute(adminApi, json),
                 new SessionsMetersRoute(adminApi, json),
                 new EngineMetersRoute(adminApi, json),

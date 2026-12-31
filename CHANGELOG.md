@@ -24,6 +24,11 @@ could mean.
   connects, or at once if you ask for its restart. What a session still uses cannot be removed, and a message store that
   would lose its sessions' messages is only replaced if you accept the loss. See [Changing components while the engine
   runs](docs/components-stores.md#changing-components-while-the-engine-runs).
+- **A component can be tried before it is added or replaced**, with `AdminApi.testComponent` or the HTTP admin API's `test`
+  requests, which change nothing. The engine connects to the database and reads the store's tables, sends an empty export to
+  the OTLP collector or an empty list of alerts to the Alertmanager, or looks whether the directory can be written to, and
+  tells what does not work. Your own components can do the same by overriding `Component.test`. See [Trying it before it is
+  used](docs/writing-components.md#trying-it-before-it-is-used).
 - **Components in YAML files, `staffix-components-store-file-impl`.** One file per component, with `${...}` placeholders
   for what depends on the environment; what is changed while the engine runs is saved to the files. In Spring Boot, add
   `staffix-components-store-file-spring-boot` and set `staffix.components-store-file.directory`. See [Components
