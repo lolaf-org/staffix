@@ -262,6 +262,9 @@ could mean.
   of `RESET_SEQUENCE_IN_SESSION`. A message the peer had sent just before it learned of the reset was taken for a gap: it could
   later replace a new message, which your application then never got, and the session logged out with "MsgSeqNum too low". Such
   messages are now processed as usual.
+- **A resend from a full in-memory message store no longer fails now and then.** When the session overwrote the oldest message just
+  as it was read for the resend, the read could fail, and the session logged out with "Unable to fetch FIX messages to
+  resend, try again later".
 - **A refused logon no longer changes the sequence numbers.** A session refusing a Logon with ResetSeqNumFlag(141)=Y, because it does
   not accept resets or because your application refused the logon, still went on as if its numbers had been reset, and could
   then accept a peer whose numbers did not match.
