@@ -676,6 +676,9 @@ class TestAsyncMessagesPipelineFailures {
         AsyncMessagesPipelineSettings noDirectory = AsyncMessagesPipelineSettings.builder().queue(AsyncQueueSettings.builder().build()).build();
         assertThat(SettingsChecker.violations(noQueue)).containsExactly("queue must be set");
         assertThat(SettingsChecker.violations(noDirectory)).containsExactly("queue.directory must be set");
+        assertThat(SettingsChecker.violations(StoreReaderSettings.builder()
+                .queueSizeThresholds(QueueSizeThresholdsSettings.builder().thresholds(Map.of()).build()).build()))
+                .containsExactly("queueSizeThresholds.thresholds must hold at least one element, got {}");
 
         fixture.create(batching(fixture.settings(), 10).build());
         fixture.context.setStore(mock(FixSessionMessagesStore.class));

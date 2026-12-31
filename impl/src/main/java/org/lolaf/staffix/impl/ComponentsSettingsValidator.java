@@ -76,15 +76,6 @@ class ComponentsSettingsValidator {
                 definitions.stream().flatMap(definition -> refusals(definition.getSettings(), definition.getPlaceholders(), objects))));
     }
 
-    /**
-     * Only checks the objects named: the components a store holds are checked as the definitions it gives.
-     *
-     * @throws IllegalArgumentException naming every setting that is refused, not only the first
-     */
-    static void validateStores(Collection<ComponentsStoreSettings> stores, ObjectRegistry objects) {
-        requireNone(stores.stream().flatMap(settings -> namingComponent(settings, SettingsChecker.unusableObjects(settings, objects))));
-    }
-
     private static Stream<String> refusals(ComponentSettings<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {
         return Stream.concat(namingComponent(settings, SettingsChecker.violations(settings, placeholders)),
                 namingComponent(settings, SettingsChecker.unusableObjects(settings, placeholders, objects)));

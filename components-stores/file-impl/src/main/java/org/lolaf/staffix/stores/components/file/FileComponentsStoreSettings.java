@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 
 import java.io.File;
@@ -41,6 +42,7 @@ public class FileComponentsStoreSettings implements ComponentsStoreSettings {
     /**
      * The directory of the YAML files, one per component. Created by the first component saved when it does not exist.
      */
+    @NotNull
     private final File directory;
     /**
      * Resolve the {@code ${...}} placeholders of the files, asked in the order given. None uses the default ones, which

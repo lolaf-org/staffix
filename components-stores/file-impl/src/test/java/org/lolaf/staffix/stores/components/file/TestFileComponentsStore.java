@@ -208,8 +208,8 @@ class TestFileComponentsStore {
     void theDirectoryIsRequired() throws IOException {
         Path file = write("file", "");
 
-        assertThatThrownBy(() -> FileComponentsStoreSettings.builder().build().instance())
-                .hasStackTraceContaining("The components store 'default' needs a directory");
+        assertThatThrownBy(() -> FixEngineBuilder.builder().componentsStore(FileComponentsStoreSettings.builder().build()).build().instance())
+                .hasStackTraceContaining("Invalid component settings: FileComponentsStoreSettings 'default': directory must be set");
         assertThatThrownBy(() -> storeOf(file).load()).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(file + " is not a directory");
     }

@@ -29,6 +29,8 @@ import org.lolaf.staffix.api.metadata.Secret;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Elects the leader with primos, from exactly one of: a {@link #getNode() node} the application runs, or a node
@@ -87,4 +89,23 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      */
     @Secret
     private final byte @Nullable [] clusterSecret;
+
+    @Override
+    public List<String> validate() {
+        if ((node == null) == (cluster == null)) {
+            return List.of("node or cluster must be set, and only one of them");
+        }
+        List<String> problems = new ArrayList<>();
+        if (cluster != null && stateDirectory == null) {
+            problems.add("stateDirectory must be set with cluster, to remember the node's term and vote across restarts");
+        }
+        if (cluster != null && bindAddress == null) {
+            problems.add("bindAddress must be set with cluster");
+        }
+        ClusterConfig electing = cluster != null ? cluster : node.config();
+        if (fencingMargin.compareTo(electing.timings().electionTimeoutMin()) >= 0) {
+            problems.add("fencingMargin must be less than the cluster's minimum election timeout");
+        }
+        return problems;
+    }
 }

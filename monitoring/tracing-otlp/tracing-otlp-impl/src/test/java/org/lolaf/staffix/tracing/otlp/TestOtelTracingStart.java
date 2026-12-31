@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.fields.FixField;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.util.List;
 import java.util.Map;
@@ -68,5 +70,25 @@ class TestOtelTracingStart {
         assertThat(tracing.isStarted()).isTrue();
         tracing.stop(Deadline.immediate());
         assertThat(tracing.isStarted()).isFalse();
+    }
+
+    @Test
+    void anEndpointThatIsNotAUrlIsRefused() {
+        assertThat(SettingsChecker.violations(OtelTracingSettings.builder().otlpEndpointUrl("collector:4318").build()))
+                .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+        assertThat(List.of("http://collector:4318", "https://collector:4318")).allSatisfy(url ->
+                assertThat(SettingsChecker.violations(OtelTracingSettings.builder().otlpEndpointUrl(url).build())).isEmpty());
+    }
+
+    @Test
+    void aTraceFieldThatIsNotUserDefinedIsRefused() {
+        OtelTracingSettings.OtelTracingSettingsBuilder settings = OtelTracingSettings.builder().otlpEndpointUrl("http://collector:4318");
+
+        assertThat(SettingsChecker.violations(settings.w3cTraceFieldCode(4999).build())).containsExactly("w3cTraceFieldCode must be at least 5000, got 4999");
+        assertThat(SettingsChecker.violations(settings.w3cTraceFieldCode(40000).build())).containsExactly("w3cTraceFieldCode must be at most 39999, got 40000");
+        assertThat(SettingsChecker.violations(settings.w3cTraceFieldCode(5000).build())).isEmpty();
+        assertThat(SettingsChecker.violations(settings.w3cTraceFieldCode(39999).build())).isEmpty();
+        assertThat(FixField.isUserDefined(4999)).as("the bounds are those of user defined fields").isFalse();
+        assertThat(FixField.isUserDefined(40000)).as("the bounds are those of user defined fields").isFalse();
     }
 }

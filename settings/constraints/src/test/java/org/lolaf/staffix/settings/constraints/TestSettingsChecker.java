@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.MultipleOf;
@@ -157,6 +158,12 @@ class TestSettingsChecker {
     }
 
     @Test
+    void theComponentsAStoreDeclaresAreLeftToTheirOwnCheck() {
+        assertThat(SettingsChecker.violations(StoreSettings.builder().components(List.of(RangeSettings.builder().build())).build()))
+                .containsExactly("directory must be set");
+    }
+
+    @Test
     void aComponentIsOnlyAskedOnceNoConstraintIsBrokenInIt() {
         RangeSettings brokenDelegate = range(5, 1).delegate(range(3, 2).to(null).build()).build();
         RangeSettings brokenWrapper = range(5, 1).to(null).delegate(range(3, 2).build()).build();
@@ -282,6 +289,19 @@ class TestSettingsChecker {
         @Override
         public List<String> validate() {
             return from > to ? List.of("from must not be after to") : List.of();
+        }
+    }
+
+    @Builder
+    static final class StoreSettings implements ComponentsStoreSettings {
+
+        @NotBlank
+        private final String directory;
+        private final List<ComponentSettings<?>> components;
+
+        @Override
+        public String getInstanceId() {
+            return DEFAULT_INSTANCE_ID;
         }
     }
 

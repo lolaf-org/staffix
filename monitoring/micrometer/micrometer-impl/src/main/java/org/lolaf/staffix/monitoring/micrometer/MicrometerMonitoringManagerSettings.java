@@ -24,6 +24,7 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Max;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
@@ -32,6 +33,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The registry to publish to, and which timers are enabled - each one costs a measurement on the message path.
@@ -66,6 +69,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     /**
      * The timer settings every timer uses unless overridden below.
      */
+    @NotNull
     @Builder.Default
     private final TimerSettings defaultTimersSettings = TimerSettings.builder().build();
     /**
@@ -119,6 +123,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
     /**
      * Histogram/percentile settings for the {@code session.rtt} timer.
      */
+    @NotNull
     @Builder.Default
     private final TimerSettings rttTimerSettings = DEFAULT_RTT_TIMER_SETTINGS;
     /**
@@ -126,6 +131,19 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
      * staffix: close it once the engine has stopped.
      */
     private final @Nullable ObjectRef<MeterRegistry> meterRegistry;
+
+    @Override
+    public List<String> validate() {
+        return Stream.of(
+                defaultTimersSettings.problems("defaultTimersSettings"),
+                rttTimerSettings.problems("rttTimerSettings"),
+                problemsOf("builtInTimerSettings", builtInTimerSettings),
+                problemsOf("timerSettings", timerSettings)).flatMap(problems -> problems).collect(Collectors.toList());
+    }
+
+    private static Stream<String> problemsOf(String setting, Map<String, TimerSettings> timers) {
+        return timers.entrySet().stream().flatMap(timer -> timer.getValue().problems(setting + "." + timer.getKey()));
+    }
 
     @Getter
     @Builder(toBuilder = true)
@@ -141,12 +159,14 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * The percentiles computed locally.
          */
+        @NotNull
         @Builder.Default
         private List<Double> histogramsPercentiles = List.of(0.5, 0.9, 0.95, 0.99);
 
         /**
          * How long a measurement counts towards the rolling distribution.
          */
+        @NotNull
         @Positive
         @Builder.Default
         private Duration distributionStatisticExpiry = Duration.ofSeconds(10);
@@ -175,6 +195,7 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * The bottom of the histogram range. Measurements below it are still counted, but not resolved.
          */
+        @NotNull
         @Positive
         @Builder.Default
         private Duration minExpectedValue = Duration.ofNanos(TimeUnit.MICROSECONDS.toNanos(5));
@@ -182,9 +203,27 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
         /**
          * The top of the histogram range, which should be set above the worst latency worth distinguishing.
          */
+        @NotNull
         @Positive
         @Builder.Default
         private Duration maxExpectedValue = Duration.ofMillis(3);
+
+        private Stream<String> problems(String path) {
+            Stream.Builder<String> problems = Stream.builder();
+            if (minExpectedValue.compareTo(maxExpectedValue) > 0) {
+                problems.add(path + ".minExpectedValue must not be above maxExpectedValue");
+            }
+            if (histogramsPercentiles.stream().anyMatch(percentile -> !(percentile >= 0 && percentile <= 1))) {
+                problems.add(path + ".histogramsPercentiles must be between 0 and 1, such as 0.95 for the 95th");
+            }
+            if (serviceLevelObjectives.stream().anyMatch(objective -> objective.isZero() || objective.isNegative())) {
+                problems.add(path + ".serviceLevelObjectives must be positive");
+            }
+            if (distributionStatisticExpiry.toMillis() < distributionStatisticBufferLength) {
+                problems.add(path + ".distributionStatisticExpiry must be at least one millisecond per distributionStatisticBufferLength");
+            }
+            return problems.build();
+        }
 
     }
 

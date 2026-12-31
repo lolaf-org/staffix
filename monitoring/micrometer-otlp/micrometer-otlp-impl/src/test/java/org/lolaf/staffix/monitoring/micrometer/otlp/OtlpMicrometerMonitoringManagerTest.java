@@ -16,6 +16,7 @@
 package org.lolaf.staffix.monitoring.micrometer.otlp;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.registry.otlp.OtlpConfig;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
@@ -24,6 +25,7 @@ import org.lolaf.staffix.api.http.Header;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.util.List;
 import java.util.Map;
@@ -97,5 +99,15 @@ class OtlpMicrometerMonitoringManagerTest {
                 .startedMeterRegistryConsumer(ObjectRef.of("started", MeterRegistryConsumer.class))
                 .stoppingMeterRegistryConsumer(ObjectRef.of("stopping", MeterRegistryConsumer.class))
                 .build(), ObjectRegistry.of(Map.of("senders", senders, "started", started, "stopping", stopping)));
+    }
+
+    @Test
+    void anEndpointIsNeededWithoutAnOtlpConfigAndMustBeAUrl() {
+        assertThat(SettingsChecker.violations(OtlpMicrometerMonitoringManagerSettings.builder().build()))
+                .containsExactly("otlpEndpointUrl must be set when otlpConfig is not");
+        assertThat(SettingsChecker.violations(OtlpMicrometerMonitoringManagerSettings.builder().otlpConfig(ObjectRef.of("otlp", OtlpConfig.class)).build()))
+                .isEmpty();
+        assertThat(SettingsChecker.violations(OtlpMicrometerMonitoringManagerSettings.builder().otlpEndpointUrl("collector:4318").build()))
+                .singleElement().asString().startsWith("otlpEndpointUrl must match ");
     }
 }

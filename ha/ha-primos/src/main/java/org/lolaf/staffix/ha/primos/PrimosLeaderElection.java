@@ -60,10 +60,6 @@ public final class PrimosLeaderElection implements LeaderElection {
         this.owned = owned;
         this.leadershipControl = owned || leadershipControl;
         Duration electionTimeoutMin = node.config().timings().electionTimeoutMin();
-        if (fencingMargin.isNegative() || fencingMargin.compareTo(electionTimeoutMin) >= 0) {
-            throw new IllegalArgumentException("The fencing margin " + fencingMargin + " must be at least zero and "
-                    + "less than the minimum election timeout " + electionTimeoutMin);
-        }
         this.leaseNanos = electionTimeoutMin.minus(fencingMargin).toNanos();
         this.lastEventRole = org.lolaf.primos.Role.FOLLOWER;
         this.lastEventLeader = Optional.empty();
@@ -268,23 +264,11 @@ public final class PrimosLeaderElection implements LeaderElection {
             return PrimosLeaderElectionSettings.class;
         }
 
-        /**
-         * @throws IllegalArgumentException unless exactly one of a node or a cluster is given, the latter with its
-         *                                  state directory and bind address
-         */
         @Override
         public LeaderElection newInstance(PrimosLeaderElectionSettings settings, ObjectRegistry objects) {
-            if ((settings.getNode() == null) == (settings.getCluster() == null)) {
-                throw new IllegalArgumentException("A primos leader election takes exactly one of a node, which the "
-                        + "application runs, or a cluster, for a node staffix runs");
-            }
             if (settings.getNode() != null) {
                 return new PrimosLeaderElection(settings.getInstanceId(), settings.getNode(), false,
                         settings.isLeadershipControl(), settings.getFencingMargin());
-            }
-            if (settings.getStateDirectory() == null || settings.getBindAddress() == null) {
-                throw new IllegalArgumentException("A primos node staffix runs needs a stateDirectory, to remember its "
-                        + "term and vote across restarts, and a bindAddress");
             }
             return new PrimosLeaderElection(settings.getInstanceId(), ownedNode(settings), true, true, settings.getFencingMargin());
         }

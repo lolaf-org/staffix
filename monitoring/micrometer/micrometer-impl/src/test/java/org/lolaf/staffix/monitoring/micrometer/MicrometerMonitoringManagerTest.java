@@ -42,6 +42,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.PluginCallback;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -1195,5 +1196,22 @@ class MicrometerMonitoringManagerTest {
                 return Hashing.hash(code);
             }
         };
+    }
+
+    @Test
+    void timersAreRefusedWithEverythingWrongInThem() {
+        MicrometerMonitoringManagerSettings refused = MicrometerMonitoringManagerSettings.builder()
+                .defaultTimersSettings(MicrometerMonitoringManagerSettings.TimerSettings.builder().minExpectedValue(Duration.ofSeconds(1)).build())
+                .rttTimerSettings(MicrometerMonitoringManagerSettings.TimerSettings.builder().histogramsPercentiles(List.of(0.5, 95d)).build())
+                .builtInTimerSetting("D", MicrometerMonitoringManagerSettings.TimerSettings.builder().serviceLevelObjective(Duration.ZERO).build())
+                .timerSetting("risk", MicrometerMonitoringManagerSettings.TimerSettings.builder().distributionStatisticExpiry(Duration.ofMillis(2)).build())
+                .build();
+
+        assertThat(SettingsChecker.violations(refused)).containsExactly(
+                "defaultTimersSettings.minExpectedValue must not be above maxExpectedValue",
+                "rttTimerSettings.histogramsPercentiles must be between 0 and 1, such as 0.95 for the 95th",
+                "builtInTimerSettings.D.serviceLevelObjectives must be positive",
+                "timerSettings.risk.distributionStatisticExpiry must be at least one millisecond per distributionStatisticBufferLength");
+        assertThat(SettingsChecker.violations(MicrometerMonitoringManagerSettings.builder().build())).isEmpty();
     }
 }

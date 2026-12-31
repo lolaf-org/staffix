@@ -126,6 +126,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixSessionRegistry = new FixSessionRegistryImpl();
         this.settingsChangesLock = new ReentrantLock();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getComponentsStores(), "ComponentsStores");
+        ComponentsSettingsValidator.validate(fixEngineBuilder.getComponentsStores(), List.of(), objects);
         List<ComponentsStore> componentsStores = fixEngineBuilder.getComponentsStores().stream()
                 .map(settings -> settings.instance(objects)).collect(Collectors.toList());
         List<StoredComponent<?>> declared = componentsStores.stream()
@@ -133,7 +134,6 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                 .collect(Collectors.toList());
         requireChangeableKinds(declared);
         ComponentsSettingsValidator.validate(componentsSettings(List.of()), declared, objects);
-        ComponentsSettingsValidator.validateStores(fixEngineBuilder.getComponentsStores(), objects);
         ComponentsSettingsValidator.requireNeededKinds(allSettings(declared));
         requireUniqueComponents(declared);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");

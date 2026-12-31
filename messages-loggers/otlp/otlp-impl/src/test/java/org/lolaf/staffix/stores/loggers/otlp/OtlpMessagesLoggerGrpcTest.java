@@ -164,4 +164,10 @@ class OtlpMessagesLoggerGrpcTest {
                 .contains("grpc")
                 .contains("/opentelemetry.proto.collector.logs.v1.LogsService/Export");
     }
+
+    @Test
+    void anEndpointThatIsNotAUrlIsRefused() {
+        assertThat(SettingsChecker.violations(OtlpMessagesLoggerSettings.builder().otlpEndpointUrl("collector:4318").build()))
+                .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+    }
 }

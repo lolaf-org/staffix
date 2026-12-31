@@ -19,6 +19,7 @@ import lombok.experimental.UtilityClass;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.MultipleOf;
@@ -158,7 +159,7 @@ public class SettingsChecker {
                 String name = path + field.getName();
                 visitor.visit(component, field, name, value);
                 elements(value, name).forEach((elementName, element) -> {
-                    if (isSettings(element)) {
+                    if (isSettings(element) && !isDeclaredIn(settings, element)) {
                         visitFields(element, element instanceof ComponentSettings ? element.getClass() : component, elementName + ".", visited, visitor);
                     }
                 });
@@ -208,6 +209,13 @@ public class SettingsChecker {
         } catch (NoSuchMethodException e) {
             return false;
         }
+    }
+
+    /**
+     * The components a store declares are checked as the definitions it gives, which name them and not the store.
+     */
+    private static boolean isDeclaredIn(Object settings, Object element) {
+        return settings instanceof ComponentsStoreSettings && element instanceof ComponentSettings;
     }
 
     private static String brokenConstraint(Field field, Object value) {

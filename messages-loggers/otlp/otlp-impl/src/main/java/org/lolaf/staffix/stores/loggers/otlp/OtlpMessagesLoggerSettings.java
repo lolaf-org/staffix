@@ -31,6 +31,7 @@ import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
@@ -54,6 +55,7 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      * The collector's URL; over HTTP, {@code /v1/logs} is appended when missing.
      */
     @NotBlank
+    @Pattern(regexp = "https?://[^\\s/]\\S*")
     private final String otlpEndpointUrl;
 
     /**

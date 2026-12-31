@@ -92,6 +92,16 @@ class TestAlertmanagerAlertsPublisher {
     }
 
     @Test
+    void refusesAUrlThatIsNotHttp() {
+        assertThat(SettingsChecker.violations(AlertmanagerAlertsPublisherSettings.builder()
+                .alertmanagerUrl(alertmanagerUrl())
+                .alertmanagerUrl(URI.create("alertmanager:9093"))
+                .alertmanagerUrl(URI.create("http:/alertmanager"))
+                .build()))
+                .containsExactly("alertmanagerUrls[1] must be an http or https URL", "alertmanagerUrls[2] must be an http or https URL");
+    }
+
+    @Test
     void postsARaiseAtOnceThenResendsItUntilCleared() {
         start(AlertmanagerAlertsPublisherSettings.builder()
                 .alertmanagerUrl(alertmanagerUrl())

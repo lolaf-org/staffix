@@ -68,9 +68,6 @@ public class FileComponentsStore implements ComponentsStore {
     protected FileComponentsStore(FileComponentsStoreSettings settings) {
         this.instanceId = settings.getInstanceId();
         this.configValueResolvers = settings.getConfigValueResolvers();
-        if (settings.getDirectory() == null) {
-            throw new IllegalArgumentException("The components store '" + instanceId + "' needs a directory");
-        }
         this.directory = settings.getDirectory().toPath();
         this.mapper = new ObjectMapper(new YAMLFactory())
                 .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS);

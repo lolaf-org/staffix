@@ -49,6 +49,7 @@ import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import javax.management.JMX;
 import javax.management.MBeanOperationInfo;
@@ -97,6 +98,14 @@ class JmxAdminApiTest {
         mBeanServer = MBeanServerFactory.newMBeanServer();
         adminApi = new RecordingAdminApi();
         exporter = new JmxAdminApi(JmxAdminApiSettings.builder().jmxDomain(DOMAIN).mBeanServer(mBeanServer).build());
+    }
+
+    @Test
+    void aDomainJmxCannotNameIsRefused() {
+        assertThat(List.of("orders:eu", "orders*", "orders?")).allSatisfy(domain ->
+                assertThat(SettingsChecker.violations(JmxAdminApiSettings.builder().jmxDomain(domain).build()))
+                        .singleElement().asString().startsWith("jmxDomain must match "));
+        assertThat(SettingsChecker.violations(JmxAdminApiSettings.builder().build())).isEmpty();
     }
 
     @Test
