@@ -65,7 +65,7 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         for (int i = 0; i < loggers.size(); i++) {
             String name = "demuxedLoggers[" + i + "]: ";
             try {
-                loggers.get(i).test(deadline).ifPresent(tried -> working.add(name + tried));
+                loggers.get(i).test(deadline.fromRemainingTime(1d / (loggers.size() - i))).ifPresent(tried -> working.add(name + tried));
             } catch (InterruptedException e) {
                 throw e;
             } catch (Exception e) {

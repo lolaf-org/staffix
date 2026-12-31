@@ -152,7 +152,7 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
      * @return the registry the settings name
      */
     protected MeterRegistry openMeterRegistry() {
-        return namedRegistry.orElseThrow(() -> new IllegalStateException("Monitoring " + getInstanceId() + " names no meterRegistry"));
+        return namedRegistry.orElseThrow();
     }
 
     /**

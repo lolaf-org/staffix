@@ -29,7 +29,9 @@ import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.tests.TestPorts;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -168,6 +170,20 @@ class TestAlertmanagerAlertsPublisher {
         assertThatThrownBy(() -> tested.test(Deadline.of(Duration.ofSeconds(30)))).isInstanceOf(IOException.class)
                 .hasMessageContainingAll("alertmanagerUrls[0]: ", "alertmanagerUrls[2]: ", "HTTP 404")
                 .hasMessageNotContaining("alertmanagerUrls[1]");
+    }
+
+    @Test
+    void alertmanagersThatHangLeaveTheirShareOfTheTimeToTheOthers() throws IOException {
+        try (ServerSocket neverAnswering = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
+            URI hanging = URI.create("http://localhost:" + neverAnswering.getLocalPort());
+            AlertmanagerAlertsPublisher tested = notStarted(hanging, hanging, alertmanagerUrl());
+            Deadline deadline = Deadline.of(Duration.ofSeconds(2));
+
+            assertThatThrownBy(() -> tested.test(deadline)).isInstanceOf(IOException.class)
+                    .hasMessageContainingAll("alertmanagerUrls[0]: ", "alertmanagerUrls[1]: ")
+                    .hasMessageNotContaining("alertmanagerUrls[2]");
+            assertThat(deadline.isExpired()).isFalse();
+        }
     }
 
     private static AlertmanagerAlertsPublisher notStarted(URI... urls) {

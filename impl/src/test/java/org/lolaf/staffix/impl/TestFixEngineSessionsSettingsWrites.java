@@ -76,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -344,6 +345,32 @@ class TestFixEngineSessionsSettingsWrites {
 
         assertThat(store.getSettings()).containsExactly(alpha);
         assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
+    }
+
+    @Test
+    void aReloadGoesOnAfterTheSessionsThatFailToStartAndNamesThem() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        FixSessionSettings beta = session("beta", "BETA");
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
+        adminApi.addFixSessionSettings(STORE_ID, beta);
+        FixSessionSettings changedAlpha = alpha.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
+        FixSessionSettings changedBeta = beta.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
+        FixSessionSettings delta = session("delta", "DELTA");
+        FixSessionSettings gamma = session("gamma", "GAMMA");
+        when(application.setup(argThat(settings -> List.of(changedAlpha, delta).contains(settings)), any(), any()))
+                .thenThrow(new IllegalStateException("application down"), new IllegalStateException("application down"))
+                .thenReturn(List.of());
+        store.setSource(delta, gamma, changedAlpha, changedBeta);
+
+        assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("The settings are reloaded, but these sessions failed to start: [default.alpha, default.delta]");
+
+        assertThat(store.getSettings()).containsExactlyInAnyOrder(changedAlpha, changedBeta, gamma, delta);
+        assertThat(adminApi.getManagedFixSessions()).extracting(FixSession::getFixSessionId)
+                .containsExactlyInAnyOrder(beta.getFixSessionId(), gamma.getFixSessionId());
+
+        adminApi.updateFixSessionSettings(alpha.getFixSessionId(), changedAlpha, true);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).as("tried again").isPositive();
     }
 
     @Test

@@ -388,7 +388,7 @@ class TestFixEngineComponentsChanges {
                 .setup(argThat(settings -> settings != null && !settings.getFixSessionId().getName().equals("beta")), any(), any());
 
         assertThatThrownBy(() -> adminApi.addComponent(CHANGES, logger("default"))).isInstanceOf(IllegalStateException.class)
-                .hasMessage("The component has changed, but these sessions failed to restart on it: [default.alpha, default.gamma]");
+                .hasMessage("The component has changed, but these sessions failed to start: [default.alpha, default.gamma]");
 
         assertThat(adminApi.getFixSessionComponents().getMessagesLoggers()).containsExactly("default");
         assertThat(adminApi.getManagedFixSessions()).extracting(managed -> managed.getFixSessionId().getName()).containsExactly("beta");

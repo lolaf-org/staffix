@@ -30,6 +30,7 @@ import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -134,11 +135,22 @@ public class MicrometerMonitoringManagerSettings implements FixSessionMonitoring
 
     @Override
     public List<String> validate() {
+        List<String> problems = timersProblems();
+        if (meterRegistry == null) {
+            problems.add("meterRegistry must be set");
+        }
+        return problems;
+    }
+
+    /**
+     * @return what is wrong in the timers alone, for settings that need no {@link #getMeterRegistry() registry}
+     */
+    protected List<String> timersProblems() {
         return Stream.of(
                 defaultTimersSettings.problems("defaultTimersSettings"),
                 rttTimerSettings.problems("rttTimerSettings"),
                 problemsOf("builtInTimerSettings", builtInTimerSettings),
-                problemsOf("timerSettings", timerSettings)).flatMap(problems -> problems).collect(Collectors.toList());
+                problemsOf("timerSettings", timerSettings)).flatMap(problems -> problems).collect(Collectors.toCollection(ArrayList::new));
     }
 
     private static Stream<String> problemsOf(String setting, Map<String, TimerSettings> timers) {

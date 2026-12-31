@@ -324,6 +324,10 @@ nothing in the files or the table.
 The reload is refused, and changes nothing, if settings are invalid, or if a new or changed session names a component the
 engine does not have or lacks a setting its application declares.
 
+A session that fails to start for another reason does not hold back the others: the reload applies every change, then fails
+naming the sessions that did not start (a 409 over HTTP). Reloading again does not retry them, as their settings have not
+changed since: once the cause is fixed, save the settings of each again with `updateFixSessionSettings`.
+
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.
 

@@ -40,6 +40,7 @@ import org.lolaf.staffix.stores.loggers.core.PasswordObfuscator;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -401,15 +402,36 @@ class TestDemuxMessagesLogger {
         Deadline deadline = Deadline.unlimited();
         FixMessagesLogger nothingToTest = mock(FixMessagesLogger.class);
         FixMessagesLogger working = mock(FixMessagesLogger.class);
-        when(working.test(deadline)).thenReturn(Optional.of("reached"));
+        when(working.test(any())).thenReturn(Optional.of("reached"));
         FixMessagesLogger failing = mock(FixMessagesLogger.class);
-        when(failing.test(deadline)).thenThrow(new IOException("refused"));
+        when(failing.test(any())).thenThrow(new IOException("refused"));
 
         assertThat(demuxOf(nothingToTest).test(deadline)).isEmpty();
         assertThat(demuxOf(nothingToTest, working).test(deadline)).contains("demuxedLoggers[1]: reached");
         DemuxMessagesLogger withFailures = demuxOf(failing, working, failing);
         assertThatThrownBy(() -> withFailures.test(deadline)).isInstanceOf(IOException.class)
                 .hasMessage("demuxedLoggers[0]: java.io.IOException: refused; demuxedLoggers[2]: java.io.IOException: refused");
+    }
+
+    @Test
+    void aLoggerThatHangsLeavesTheirShareOfTheTimeToTheOthers() throws Exception {
+        List<Duration> timesLeft = new ArrayList<>();
+        FixMessagesLogger hanging = mock(FixMessagesLogger.class);
+        when(hanging.test(any())).thenAnswer(invocation -> {
+            Duration timeLeft = invocation.<Deadline>getArgument(0).getRemainingTime();
+            timesLeft.add(timeLeft);
+            Thread.sleep(timeLeft.toMillis());
+            throw new IOException("no answer");
+        });
+        FixMessagesLogger last = mock(FixMessagesLogger.class);
+        when(last.test(any())).thenAnswer(invocation -> {
+            timesLeft.add(invocation.<Deadline>getArgument(0).getRemainingTime());
+            return Optional.of("reached");
+        });
+
+        assertThatThrownBy(() -> demuxOf(hanging, last).test(Deadline.of(Duration.ofMillis(600)))).hasMessage("demuxedLoggers[0]: java.io.IOException: no answer");
+
+        assertThat(timesLeft).hasSize(2).allSatisfy(timeLeft -> assertThat(timeLeft).isBetween(Duration.ofMillis(150), Duration.ofMillis(300)));
     }
 
     private static DemuxMessagesLogger demuxOf(FixMessagesLogger... wrapped) {

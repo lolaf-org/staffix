@@ -200,6 +200,8 @@ public interface AdminApi extends InstanceIdSupplier {
      * @throws IllegalArgumentException if no store with the given instance id is configured, if settings are invalid, or if
      *                                  a new or changed session names a component the engine does not have or lacks a
      *                                  setting its application declares; nothing changes then
+     * @throws IllegalStateException    naming the sessions that failed to start, once everything else is applied;
+     *                                  {@link #updateFixSessionSettings} with the same settings tries one again
      */
     void reloadFixSessionsSettingsStore(String instanceId, boolean restartLiveSessions);
 

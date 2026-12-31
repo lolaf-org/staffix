@@ -57,6 +57,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -348,15 +349,22 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
 
     @Test
     void anAcceptorSessionThatFailedToStartKeepsTheOperatorsLogoutOnceItsSettingsRepairIt() {
+        AtomicBoolean applicationDown = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (applicationDown.get()) {
+                throw new IllegalStateException("application down");
+            }
+            return List.of();
+        }).when(fixAcceptorApplication).setup(any(), any(), any());
         logonClient();
         FixSessionSettings settings = logoutThroughTheAdminApi(ConnectorType.ACCEPTOR);
         fixInitiator.stop();
         await().untilAsserted(() -> assertThat(currentSession(ConnectorType.ACCEPTOR, settings.getFixSessionId()).isConnected()).isFalse());
         AdminApi admin = adminApi(ConnectorType.ACCEPTOR);
-        doThrow(new IllegalStateException("application down")).when(fixAcceptorApplication).setup(any(), any(), any());
+        applicationDown.set(true);
         assertThatThrownBy(() -> admin.replaceComponent(workingLogger(ConnectorType.ACCEPTOR), false, false))
                 .isInstanceOf(IllegalStateException.class);
-        setupOrResetFixAcceptorApplication();
+        applicationDown.set(false);
 
         admin.updateFixSessionSettings(settings.getFixSessionId(), settings.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build(), false);
 
@@ -405,7 +413,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         AdminApi admin = adminApi(connectorType);
 
         assertThatThrownBy(() -> admin.replaceComponent(brokenLogger(connectorType), true, false))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("failed to restart on it").hasMessageContaining(id.getQualifiedName());
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("failed to start").hasMessageContaining(id.getQualifiedName());
 
         assertThat(admin.getManagedFixSessions()).noneMatch(FixSession::isLoggedIn);
     }

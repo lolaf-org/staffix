@@ -214,6 +214,19 @@ class TestFileComponentsStore {
                 .hasMessage(file + " is not a directory");
     }
 
+    /**
+     * {@link Files#createDirectories} refuses such a link on JDK 11 to 16, 18 and 19.
+     */
+    @Test
+    void aComponentIsSavedInADirectoryThatIsASymbolicLink() throws IOException {
+        Path target = Files.createDirectory(directory.resolve("target"));
+        Path link = Files.createSymbolicLink(directory.resolve("link"), target);
+
+        storeOf(link).save(definition(MemoryMessageStoreSettings.builder().instanceId("orders").build()));
+
+        assertThat(target.resolve("messages-store.orders.yaml")).exists();
+    }
+
     @Test
     void aNewComponentIsSavedToAFileNamedAfterIt() throws IOException {
         store.save(definition(MemoryMessageStoreSettings.builder().instanceId("orders").maxEntriesInMemory(5).build()));

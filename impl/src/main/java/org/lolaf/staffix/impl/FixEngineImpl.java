@@ -480,29 +480,32 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public void reloadFixSessionsSettingsStore(String instanceId, boolean restartLiveSessions) {
         fixEngineHa.requireSettingsStoreWritable(sessionsSettingsStore(instanceId));
-        List<FixSessionSettings> updated = reloadStore(instanceId, this::requireStartable);
-        if (restartLiveSessions) {
-            updated.forEach(this::restartOnPendingSettings);
-        }
+        reloadStore(instanceId, this::requireStartable, restartLiveSessions);
     }
 
-    private List<FixSessionSettings> reloadStore(String instanceId, Consumer<FixSessionSettings> changedSettingsCheck) {
+    private void reloadStore(String instanceId, Consumer<FixSessionSettings> changedSettingsCheck, boolean restartLiveSessions) {
         FixSessionsSettingsStore store = sessionsSettingsStore(instanceId);
+        Set<String> failed = new TreeSet<>();
+        List<FixSessionSettings> updated;
         settingsChangesLock.lock();
         try {
-            return reconcile(store, store.load(), changedSettingsCheck);
+            updated = reconcile(store, store.load(), changedSettingsCheck, failed);
         } finally {
             settingsChangesLock.unlock();
         }
+        if (restartLiveSessions) {
+            failed.addAll(sessionsFailing(updated, this::restartOnPendingSettings));
+        }
+        requireNoneFailed("The settings are reloaded", failed);
     }
 
     /**
      * Makes the store's managed settings those wanted, through add, forget and update so that the listeners the
      * sessions react with are notified, and returns the settings it updated. The sessions gone are stopped first, as a new
-     * one may have the name of one of them.
+     * one may have the name of one of them. Those that fail to start are added to the failed ones.
      */
     private List<FixSessionSettings> reconcile(FixSessionsSettingsStore store, Set<FixSessionSettings> wanted,
-                                               Consumer<FixSessionSettings> changedSettingsCheck) {
+                                               Consumer<FixSessionSettings> changedSettingsCheck, Set<String> failed) {
         wanted.forEach(this::validate);
         requireUniqueNames(Stream.concat(fixSessionsSettingsStores.stream()
                 .filter(other -> other != store)
@@ -515,16 +518,18 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         currentBySessionId.values().stream()
                 .filter(current -> !wantedSessionIds.contains(current.getFixSessionId()))
                 .forEach(store::forget);
+        List<FixSessionSettings> added = new ArrayList<>();
         List<FixSessionSettings> updated = new ArrayList<>();
         for (FixSessionSettings wantedSettings : wanted) {
             FixSessionSettings current = currentBySessionId.get(wantedSettings.getFixSessionId());
             if (current == null) {
-                store.add(wantedSettings);
+                added.add(wantedSettings);
             } else if (!current.equals(wantedSettings)) {
-                store.update(wantedSettings);
                 updated.add(wantedSettings);
             }
         }
+        failed.addAll(sessionsFailing(added, store::add));
+        failed.addAll(sessionsFailing(updated, store::update));
         return updated;
     }
 
@@ -821,7 +826,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         }
         Set<String> failed = sessionsFailing(toMove, this::refreshSessionComponents);
         fixEngineHa.onComponentAdded();
-        requireNoneFailed(failed);
+        requireNoneFailed("The component has changed", failed);
     }
 
     @Override
@@ -839,7 +844,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         if (restartLiveSessions) {
             failed.addAll(sessionsFailing(replacement.getSessions(), this::restartOnPendingSettings));
         }
-        requireNoneFailed(failed);
+        requireNoneFailed("The component has changed", failed);
     }
 
     /**
@@ -864,7 +869,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     }
 
     /**
-     * Goes on after a failure: the component has changed, so each session must be told.
+     * Goes on after a failure: the change is made, so each session must be told.
      */
     private static Set<String> sessionsFailing(List<FixSessionSettings> sessions, Consumer<FixSessionSettings> action) {
         Set<String> failed = new TreeSet<>();
@@ -872,16 +877,16 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
             try {
                 action.accept(session);
             } catch (RuntimeException | Error e) {
-                log.error("FIX session {} failed to restart on a changed component", session.getFixSessionId(), e);
+                log.error("FIX session {} failed to start on the change", session.getFixSessionId(), e);
                 failed.add(session.getFixSessionId().getQualifiedName());
             }
         }
         return failed;
     }
 
-    private static void requireNoneFailed(Set<String> failedSessions) {
+    private static void requireNoneFailed(String change, Set<String> failedSessions) {
         if (!failedSessions.isEmpty()) {
-            throw new IllegalStateException("The component has changed, but these sessions failed to restart on it: " + failedSessions);
+            throw new IllegalStateException(change + ", but these sessions failed to start: " + failedSessions);
         }
     }
 
@@ -1260,7 +1265,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         public void reloadSessionSettings(String storeInstanceId) {
             // a follower takes the other sessions' changes even if it could not start one of them
             reloadStore(storeInstanceId, unchecked -> {
-            });
+            }, false);
         }
 
         @Override

@@ -757,7 +757,8 @@ paths:
       description: >
         A session whose settings were added starts, and one whose settings went is stopped. A session whose settings
         changed is treated as by an update: rebuilt on them at once when disconnected, kept running on its old ones
-        until it next connects when live, unless restart asks for it now.
+        until it next connects when live, unless restart asks for it now. A 409 whose detail says that the settings are
+        reloaded names sessions that failed to start on them.
       operationId: reloadSessionSettingsStore
       parameters:
         - name: storeId

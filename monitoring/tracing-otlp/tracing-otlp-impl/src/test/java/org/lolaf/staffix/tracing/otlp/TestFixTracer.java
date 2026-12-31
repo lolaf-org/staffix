@@ -378,7 +378,8 @@ class TestFixTracer {
                 .isInstanceOf(IOException.class).hasMessageContaining("ConnectException");
         assertThatThrownBy(() -> tracingTo("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318) + "/wrong").test(deadline))
                 .isInstanceOf(IOException.class).hasMessage("The collector does not accept spans: it refused them, its answer is in the log");
-        assertThat(Thread.getAllStackTraces().keySet()).noneMatch(thread -> thread.isAlive() && thread.getName().startsWith("otlp-spans-exporter-test"));
+        await().untilAsserted(() -> assertThat(Thread.getAllStackTraces().keySet())
+                .noneMatch(thread -> thread.getName().startsWith("otlp-spans-exporter-test")));
     }
 
     private static OtelTracing tracingTo(String url) {

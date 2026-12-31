@@ -241,6 +241,8 @@ could mean.
 - **A reload of a session settings store is refused before it changes anything when a session could not start.** One naming a
   store or logger the engine does not have, or lacking a setting its application declares, was only refused once other
   sessions had already been changed or removed.
+- **A session that fails to start during a reload no longer holds back the others.** The reload stopped there, leaving the sessions
+  that came after it on their old settings. It now applies every change, then names the sessions that did not start.
 - **Resetting the sequence numbers of a session that is logged out.** `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing then, without an
   error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
   the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an
@@ -294,6 +296,7 @@ could mean.
 - **Wrong timer settings of the Micrometer metrics are refused when the engine is built**, not when a session starts: a
   `minExpectedValue` above `maxExpectedValue`, a percentile outside 0 to 1, such as 95 for 0.95, a service level objective that
   is not positive, or a `distributionStatisticExpiry` too short for its `distributionStatisticBufferLength`.
+- **Micrometer metrics without a `meterRegistry` are refused when the engine is built**, not when it starts.
 - **An OTLP or Alertmanager URL that is not an `http` or `https` one is refused when the engine is built**, such as
   `collector:4318`. The OTLP logger only failed when a session started.
 - **A `w3cTraceFieldCode` outside 5000 to 39999 is refused when the engine is built**, not when a session starts.

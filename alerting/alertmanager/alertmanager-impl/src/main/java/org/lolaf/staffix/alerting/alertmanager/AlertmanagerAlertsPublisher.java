@@ -71,8 +71,9 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
 
     @Override
     public Optional<String> test(Deadline deadline) throws IOException {
-        try (AlertmanagerClient tested = new AlertmanagerClient(settings.getAlertmanagerUrls(), settings.getHttpSenderSettings().within(deadline),
-                httpSenderFactory, objects)) {
+        Deadline deadlineOfEach = deadline.fromRemainingTime(1d / settings.getAlertmanagerUrls().size());
+        try (AlertmanagerClient tested = new AlertmanagerClient(settings.getAlertmanagerUrls(),
+                settings.getHttpSenderSettings().within(deadlineOfEach), httpSenderFactory, objects)) {
             tested.requireAllAnswer();
         }
         return Optional.of("Every Alertmanager accepts alerts, none was sent");

@@ -135,7 +135,9 @@ public class FileComponentsStore implements ComponentsStore {
         String document;
         try {
             document = documentToSave(component, replaced, file);
-            Files.createDirectories(directory);
+            if (Files.notExists(directory)) {
+                Files.createDirectories(directory);
+            }
             SettingsDocuments.write(file, document);
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);

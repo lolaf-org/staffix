@@ -146,7 +146,9 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
 
     @Override
     public Optional<String> test(Deadline deadline) throws IOException {
-        try (HttpSender tested = httpSenderFactory.newSender(httpSenderSettings().within(deadline), objects)) {
+        // the registry adds these headers to each of its requests, and there is no registry here
+        HttpSenderSettings testSettings = httpSenderSettings().within(deadline).toBuilder().headers(config.headers()).build();
+        try (HttpSender tested = httpSenderFactory.newSender(testSettings, objects)) {
             tested.send(new byte[0], 0);
         }
         return Optional.of("The collector accepts metrics");

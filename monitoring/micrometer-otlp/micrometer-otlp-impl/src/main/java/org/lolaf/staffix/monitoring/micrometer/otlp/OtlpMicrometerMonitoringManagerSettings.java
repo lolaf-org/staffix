@@ -34,7 +34,6 @@ import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -111,7 +110,7 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
 
     @Override
     public List<String> validate() {
-        List<String> problems = new ArrayList<>(super.validate());
+        List<String> problems = timersProblems();
         if (otlpConfig == null && otlpEndpointUrl == null) {
             problems.add("otlpEndpointUrl must be set when otlpConfig is not");
         }

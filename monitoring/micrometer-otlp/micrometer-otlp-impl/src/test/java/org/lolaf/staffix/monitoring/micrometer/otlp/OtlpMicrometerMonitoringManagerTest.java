@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.http.Header;
 import org.lolaf.staffix.api.http.HttpResponseException;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
+import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
@@ -36,11 +37,13 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 class OtlpMicrometerMonitoringManagerTest {
 
     private final List<String> senderCalls = new CopyOnWriteArrayList<>();
     private final AtomicReference<MeterRegistry> registry = new AtomicReference<>();
+    private volatile HttpSenderSettings lastSenderSettings;
     private volatile boolean refusing;
 
     @Test
@@ -84,23 +87,27 @@ class OtlpMicrometerMonitoringManagerTest {
     }
 
     private OtlpMicrometerMonitoringManager newManager(MeterRegistryConsumer started, MeterRegistryConsumer stopping) {
-        HttpSenderFactory senders = (senderSettings, objects) -> new HttpSender() {
-            @Override
-            public int send(byte[] data, int offset, int length, Header[] extraHeaders) throws IOException {
-                senderCalls.add("send");
-                if (refusing) {
-                    throw new HttpResponseException(401, null, null);
+        HttpSenderFactory senders = (senderSettings, objects) -> {
+            lastSenderSettings = senderSettings;
+            return new HttpSender() {
+                @Override
+                public int send(byte[] data, int offset, int length, Header[] extraHeaders) throws IOException {
+                    senderCalls.add("send");
+                    if (refusing) {
+                        throw new HttpResponseException(401, null, null);
+                    }
+                    return 200;
                 }
-                return 200;
-            }
 
-            @Override
-            public void close() {
-                senderCalls.add("close");
-            }
+                @Override
+                public void close() {
+                    senderCalls.add("close");
+                }
+            };
         };
         return new OtlpMicrometerMonitoringManager(OtlpMicrometerMonitoringManagerSettings.builder()
                 .otlpEndpointUrl("http://localhost:4318")
+                .header("api-key", "secret")
                 .httpSenderFactory(ObjectRef.of("senders", HttpSenderFactory.class))
                 .startedMeterRegistryConsumer(ObjectRef.of("started", MeterRegistryConsumer.class))
                 .stoppingMeterRegistryConsumer(ObjectRef.of("stopping", MeterRegistryConsumer.class))
@@ -123,6 +130,7 @@ class OtlpMicrometerMonitoringManagerTest {
 
         assertThat(manager.test(Deadline.unlimited())).contains("The collector accepts metrics");
         assertThat(senderCalls).containsExactly("send", "close");
+        assertThat(lastSenderSettings.getHeaders()).containsExactly(entry("api-key", "secret"));
 
         refusing = true;
         assertThatThrownBy(() -> manager.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage("HTTP 401");
