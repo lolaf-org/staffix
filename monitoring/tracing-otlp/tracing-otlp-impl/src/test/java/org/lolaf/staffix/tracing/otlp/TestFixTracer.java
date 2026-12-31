@@ -372,9 +372,10 @@ class TestFixTracer {
     @Test
     void theTestSaysWhetherTheCollectorAcceptsSpans() throws IOException {
         Deadline deadline = Deadline.of(Duration.ofSeconds(30));
+        OtelTracing tracingToNothing = tracingTo("http://localhost:" + unusedPort());
 
         assertThat(tracing.test(deadline)).contains("The collector accepts spans");
-        assertThatThrownBy(() -> tracingTo("http://localhost:" + unusedPort()).test(deadline))
+        assertThatThrownBy(() -> tracingToNothing.test(deadline))
                 .isInstanceOf(IOException.class).hasMessageContaining("ConnectException");
         assertThatThrownBy(() -> tracingTo("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318) + "/wrong").test(deadline))
                 .isInstanceOf(IOException.class).hasMessage("The collector does not accept spans: it refused them, its answer is in the log");
