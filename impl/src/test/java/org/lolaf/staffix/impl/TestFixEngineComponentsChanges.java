@@ -54,6 +54,7 @@ import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
 import org.lolaf.staffix.application.factories.simple.SimpleApplicationFactorySettings;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
+import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.tests.TestingFixAlertsPublisherSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesStoreSettings;
@@ -64,6 +65,7 @@ import org.lolaf.staffix.tests.TestingLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -669,6 +671,91 @@ class TestFixEngineComponentsChanges {
         assertThat(stop).succeedsWithin(Duration.ofSeconds(5));
         assertUndone(change);
         assertThat(lifecycle).containsExactly("start default", "start stuck", "stop stuck", "stop default");
+    }
+
+    private interface ComponentTest {
+
+        Optional<String> test(Deadline deadline) throws Exception;
+    }
+
+    private static ComponentDefinition<?> tested(FixMessagesStore store, ComponentTest test) {
+        try {
+            when(store.getInstanceId()).thenReturn("tested");
+            when(store.test(any())).thenAnswer(call -> test.test(call.getArgument(0)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        return definition(new StoreSettings(store));
+    }
+
+    @Test
+    void aComponentIsTestedWithoutBeingStartedNorKept() {
+        FixMessagesStore store = mock(FixMessagesStore.class);
+
+        assertThat(adminApi.testComponent(tested(store, deadline -> Optional.of("read the tables")), Duration.ofSeconds(5))).contains("read the tables");
+
+        verify(store, never()).start();
+        verify(store, never()).stop(any());
+        verify(changes, never()).save(any());
+        assertThat(adminApi.getChangeableComponents()).hasSize(1);
+    }
+
+    @Test
+    void aComponentTheEngineRunsIsTestedBesideIt() {
+        assertThat(adminApi.testComponent(firstStore, Duration.ofSeconds(5))).as("it has nothing to try").isEmpty();
+
+        assertThat(lifecycle).containsExactly("start default");
+    }
+
+    private static Stream<Throwable> testFailures() {
+        return Stream.of(new SQLException("no table"), new IllegalArgumentException("no table"), new NoClassDefFoundError("no table"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("testFailures")
+    void whyAComponentDoesNotWorkIsTold(Throwable failure) {
+        ComponentDefinition<?> broken = tested(mock(FixMessagesStore.class), deadline -> {
+            TestFixEngineComponentsChanges.<RuntimeException>sneakyThrow(failure);
+            return Optional.empty();
+        });
+
+        assertThatThrownBy(() -> adminApi.testComponent(broken, Duration.ofSeconds(5))).isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("The test of ").hasMessageEndingWith(" failed: " + failure).hasCause(failure);
+    }
+
+    @Test
+    void aTestThatNeverEndsIsInterruptedAndHoldsNoChangeBack() throws InterruptedException {
+        CountDownLatch testing = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        ComponentDefinition<?> stuck = tested(mock(FixMessagesStore.class), deadline -> {
+            testing.countDown();
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return Optional.empty();
+        });
+        CompletableFuture<Optional<String>> test = CompletableFuture.supplyAsync(() -> adminApi.testComponent(stuck, Duration.ofSeconds(1)));
+        assertThat(testing.await(5, TimeUnit.SECONDS)).isTrue();
+
+        adminApi.addComponent(CHANGES, definition(store("second")));
+
+        assertThat(test).as("the change did not wait for it").isNotDone();
+        assertThat(test).failsWithin(Duration.ofSeconds(5)).withThrowableOfType(ExecutionException.class)
+                .withCauseInstanceOf(IllegalStateException.class).withMessageContaining("did not end within 1000 ms");
+        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void onlyAComponentThatCanChangeAndWhoseSettingsAreValidIsTested() {
+        ComponentDefinition<?> unknownObject = definition(MemoryMessageStoreSettings.builder()
+                .messageFilter(ObjectRef.of("unknown", StoredMessageFilter.class)).build());
+
+        assertThatThrownBy(() -> adminApi.testComponent(unknownObject, Duration.ofSeconds(5))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("No object is registered as 'unknown'");
+        assertThatThrownBy(() -> adminApi.testComponent(definition(new SettingsOf(changes)), Duration.ofSeconds(5)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("A components store cannot hold");
     }
 
     @Test

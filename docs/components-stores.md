@@ -74,6 +74,7 @@ components of a running engine and saves the change to their store. The
 |-----------|---|
 | `getChangeableComponents()` | the components that can change, each with its store |
 | `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | the sessions whose settings choose it, by name or by default, and whether high availability uses it |
+| `testComponent(component, timeout)` | tries one before it is added, or before it replaces another, without starting it: tells what works, or that there is nothing to try, and throws when it does not work |
 | `addComponent(storeId, component)` | adds one, which sessions can then name |
 | `replaceComponent(component, restartLiveSessions, acceptMessagesLoss)` | replaces the one of the same type and id; for another type, add one under another id |
 | `removeComponent(component)` | removes one that nothing uses |

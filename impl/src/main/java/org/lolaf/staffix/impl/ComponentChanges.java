@@ -58,6 +58,7 @@ final class ComponentChanges {
     private final List<ComponentRegistry<?, ?>> registries;
     private final ComponentUsageTracker usageTracker;
     private final ObjectRegistry objects;
+    private final ComponentTester tester;
     private final ProbesManager probesManager;
     /**
      * Throws once the engine stops.
@@ -70,6 +71,7 @@ final class ComponentChanges {
         this.registries = registries;
         this.usageTracker = usageTracker;
         this.objects = objects;
+        this.tester = new ComponentTester(objects);
         this.probesManager = probesManager;
         this.requireEngineStarted = requireEngineStarted;
     }
@@ -118,6 +120,11 @@ final class ComponentChanges {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No components store '" + instanceId + "' within "
                         + stores.stream().map(ComponentsStore::getInstanceId).collect(Collectors.toList())));
+    }
+
+    Optional<String> test(ComponentDefinition<?> definition, Duration timeout) {
+        registryOf(definition);
+        return tester.test(definition, timeout);
     }
 
     /**

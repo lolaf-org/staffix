@@ -212,6 +212,27 @@ engine starts and stops yours as at any other time, which asks two things of it:
 To be described by a [file](components-stores.md#the-file-store), its settings class needs a public static `builder()`
 with a method per field, named as the field, which Lombok's `@Builder` gives. Annotate secrets with `@Secret`.
 
+### Trying it before it is used
+
+`AdminApi.testComponent` tells whether a component works with given settings, before it is added or replaces another. Override
+`test` in yours if it depends on something outside the engine:
+
+```java
+@Override
+public Optional<String> test(Deadline deadline) throws Exception {
+    try (RedisConnection connection = connect(deadline.getRemainingTime())) {
+        connection.ping();
+        return Optional.of("Redis answers");
+    }
+}
+```
+
+- **Return what works, throw what does not**: the message of the exception is what the administrator reads. Neither may show
+  a secret. Without this method, there is nothing to try.
+- **Leave nothing behind.** Write nothing, close what you open, and give up at the deadline: the thread is interrupted soon after.
+- **The component is created for the test, never started nor stopped**, and one of the same id may be running. So its constructor
+  must open nothing: threads, connections and files belong to `startMe`.
+
 ### Describing it for tools
 
 `staffix-component-metadata-maven-plugin` describes your settings in your jar, as Staffix does for its own components:

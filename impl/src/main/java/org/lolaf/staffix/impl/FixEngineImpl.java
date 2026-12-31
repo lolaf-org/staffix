@@ -58,6 +58,7 @@ import org.lolaf.staffix.impl.pipeline.DirectMessagesPipelines;
 import org.lolaf.staffix.impl.session.*;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.*;
 import java.util.Set;
 import java.util.concurrent.*;
@@ -800,6 +801,11 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId) {
         return componentChanges.componentsStore(instanceId).getConfigValueResolvers();
+    }
+
+    @Override
+    public Optional<String> testComponent(ComponentDefinition<?> component, Duration timeout) {
+        return componentChanges.test(component, timeout);
     }
 
     @Override

@@ -618,6 +618,11 @@ class JmxAdminApiTest {
         }
 
         @Override
+        public Optional<String> testComponent(ComponentDefinition<?> component, Duration timeout) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void addComponent(String componentsStoreInstanceId, ComponentDefinition<?> component) {
             throw new UnsupportedOperationException();
         }

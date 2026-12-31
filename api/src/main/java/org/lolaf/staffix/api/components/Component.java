@@ -15,12 +15,28 @@
  */
 package org.lolaf.staffix.api.components;
 
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
+
+import java.util.Optional;
 
 /**
  * What an engine is assembled from: a message store, a logger, a plugin. The engine creates each from its
  * {@link ComponentSettings}, and starts and stops those that are {@link Startable}.
  */
 public interface Component extends InstanceIdSupplier {
+
+    /**
+     * Tries what the component depends on, such as its database, for an administrator to know whether its settings work.
+     * It is called on a component created for it, which is never started nor stopped, maybe while another one of the same
+     * instance id runs: it must release what it opens and leave nothing behind.
+     *
+     * @param deadline when to give up; the thread is interrupted a little after
+     * @return what was tried and works, in a few words; empty, the default, when there is nothing to try
+     * @throws Exception if it does not work, its message telling why
+     */
+    default Optional<String> test(Deadline deadline) throws Exception {
+        return Optional.empty();
+    }
 }

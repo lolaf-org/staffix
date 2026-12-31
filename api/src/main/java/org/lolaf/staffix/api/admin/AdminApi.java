@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
@@ -37,6 +38,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -328,6 +330,19 @@ public interface AdminApi extends InstanceIdSupplier {
      * @see ComponentsStore#getConfigValueResolvers()
      */
     List<ConfigValueResolver> getComponentsStoreConfigValueResolvers(String instanceId);
+
+    /**
+     * Tries a component before it is added, or before it replaces the one of the same type and instance id: creates it,
+     * calls its {@link Component#test test} and drops it. The engine and its components stay as they are.
+     *
+     * @param component the component, which the engine may have already
+     * @param timeout   how long the test may last
+     * @return what was tried and works; empty if the settings are valid and the component has nothing to try
+     * @throws IllegalArgumentException if the settings are invalid or name an object that is not registered, or if it is not
+     *                                  a component that can change
+     * @throws IllegalStateException    if the component does not work, or did not answer in time
+     */
+    Optional<String> testComponent(ComponentDefinition<?> component, Duration timeout);
 
     /**
      * Creates and starts a component, then saves it to a components store. Sessions can name it from then on. Those
