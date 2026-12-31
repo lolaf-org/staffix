@@ -98,12 +98,6 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         this.grpcSenderFactory = objects.getOptional(settings.getGrpcSenderFactory());
         this.httpSenderFactory = objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new);
         this.batchedLogsFullIdleStrategy = objects.getOptional(settings.getLogsRecordsFullIdleStrategy()).orElse(BackoffIdleStrategy::new);
-        if (settings.getTransport() == OtlpMessagesLoggerSettings.OtlpTransport.GRPC && grpcSenderFactory.isEmpty()) {
-            throw new IllegalArgumentException("This logger is configured for OTLP/gRPC but has no"
-                    + " grpcSenderFactory. gRPC needs a client that can read HTTP/2 trailers, so"
-                    + " set one backed by staffix-http-client-okhttp or staffix-http-client-jetty;"
-                    + " the JDK client cannot serve gRPC at all.");
-        }
         this.otlpEndpoint = otlpEndpointOf(settings);
     }
 

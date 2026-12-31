@@ -31,6 +31,7 @@ import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.grpc.testkit.StubGrpcServer;
 import org.lolaf.staffix.http.okhttp.OkHttpGrpcSender;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings.OtlpTransport;
 
 import java.io.IOException;
@@ -100,12 +101,9 @@ class OtlpMessagesLoggerGrpcTest {
                 .otlpEndpointUrl(server.url())
                 .transport(OtlpTransport.GRPC)
                 .build();
-        ObjectRegistry objects = ObjectRegistry.empty();
-        assertThatThrownBy(() -> new OtlpMessagesLogger(loggerSettings, objects))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("grpcSenderFactory")
-                .hasMessageContaining("staffix-http-client-okhttp")
-                .hasMessageContaining("staffix-http-client-jetty");
+        assertThat(SettingsChecker.violations(loggerSettings)).singleElement().asString()
+                .startsWith("grpcSenderFactory must be set when transport is GRPC")
+                .contains("staffix-http-client-okhttp", "staffix-http-client-jetty");
     }
 
     @Test

@@ -62,4 +62,15 @@ public class FileSessionsSettingsStoreSettings implements FixSessionsSettingsSto
      */
     @Nullable
     private File fixSessionSettingsDirectory;
+
+    @Override
+    public List<String> validate() {
+        if (fixSessionSettingsDirectory == null && fixSessionSettingsUris.isEmpty()) {
+            return List.of("fixSessionSettingsDirectory or fixSessionSettingsUris must be set");
+        }
+        if (fixSessionSettingsDirectory != null && !fixSessionSettingsUris.isEmpty()) {
+            return List.of("fixSessionSettingsDirectory must not be set together with fixSessionSettingsUris");
+        }
+        return List.of();
+    }
 }

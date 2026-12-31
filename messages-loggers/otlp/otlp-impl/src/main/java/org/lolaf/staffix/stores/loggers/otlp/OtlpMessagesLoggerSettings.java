@@ -36,6 +36,7 @@ import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -146,6 +147,15 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     @Builder.Default
     @Nullable
     private final Character fixMessageFieldsDelimiter = null;
+
+    @Override
+    public List<String> validate() {
+        if (transport == OtlpTransport.GRPC && grpcSenderFactory == null) {
+            return List.of("grpcSenderFactory must be set when transport is GRPC: name one backed by staffix-http-client-okhttp or"
+                    + " staffix-http-client-jetty, as the JDK client cannot read the HTTP/2 trailers gRPC needs");
+        }
+        return List.of();
+    }
 
     /**
      * Which OTLP transport a logger publishes over.

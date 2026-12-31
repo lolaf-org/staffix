@@ -79,14 +79,6 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         this.instanceId = settings.getInstanceId();
         this.directory = settings.getFixSessionSettingsDirectory();
         this.uris = settings.getFixSessionSettingsUris();
-        if (directory != null && !uris.isEmpty()) {
-            throw new IllegalArgumentException("A FIX session settings store reads a directory or a list of"
-                    + " URIs, not both; " + instanceId + " was given " + directory + " and " + uris);
-        }
-        if (directory == null && uris.isEmpty()) {
-            throw new IllegalArgumentException("A FIX session settings store needs either a directory or a"
-                    + " list of URIs; " + instanceId + " was given neither");
-        }
         this.savable = directory != null;
         this.mapper = newMapper();
         this.files = new ConcurrentHashMap<>();
