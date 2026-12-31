@@ -48,11 +48,11 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class TestSettingsConstraints {
+class TestSettingsChecker {
 
     @Test
     void validSettingsBreakNothing() {
-        assertThat(SettingsConstraints.violations(valid().build())).isEmpty();
+        assertThat(SettingsChecker.violations(valid().build())).isEmpty();
     }
 
     @Test
@@ -63,7 +63,7 @@ class TestSettingsConstraints {
                 .entry("key", Inner.builder().build())
                 .build();
 
-        assertThat(SettingsConstraints.violations(settings)).containsExactlyInAnyOrder(
+        assertThat(SettingsChecker.violations(settings)).containsExactlyInAnyOrder(
                 "timeout must be positive, got PT0S",
                 "nested.name must be set",
                 "elements[1].name must be set, got ' '",
@@ -72,19 +72,19 @@ class TestSettingsConstraints {
 
     @Test
     void aSettingThatMustBeSetIsRefusedWithoutAValue() {
-        assertThat(SettingsConstraints.violations(valid().timeout(null).build())).containsExactly("timeout must be set");
+        assertThat(SettingsChecker.violations(valid().timeout(null).build())).containsExactly("timeout must be set");
     }
 
     @Test
     void anOptionalSettingIsOnlyCheckedWhenSet() {
-        assertThat(SettingsConstraints.violations(valid().size(null).build())).isEmpty();
-        assertThat(SettingsConstraints.violations(valid().size(-1).build())).containsExactly("size must be positive, got -1");
+        assertThat(SettingsChecker.violations(valid().size(null).build())).isEmpty();
+        assertThat(SettingsChecker.violations(valid().size(-1).build())).containsExactly("size must be positive, got -1");
     }
 
     @Test
     void aSecretIsNotShown() {
-        assertThat(SettingsConstraints.violations(valid().password(" ").build())).containsExactly("password must be set");
-        assertThat(SettingsConstraints.violations(bounded().token("not a token").build())).containsExactly("token must match \\w+");
+        assertThat(SettingsChecker.violations(valid().password(" ").build())).containsExactly("password must be set");
+        assertThat(SettingsChecker.violations(bounded().token("not a token").build())).containsExactly("token must match \\w+");
     }
 
     private static Bounded.BoundedBuilder bounded() {
@@ -116,14 +116,14 @@ class TestSettingsConstraints {
     @ParameterizedTest
     @MethodSource
     void refusedSettings(Bounded settings, String violation) {
-        assertThat(SettingsConstraints.violations(settings)).containsExactly(violation);
+        assertThat(SettingsChecker.violations(settings)).containsExactly(violation);
     }
 
     @Test
     void aValueOnItsBoundIsAccepted() {
-        assertThat(SettingsConstraints.violations(bounded().port(65535).delay(Duration.ZERO).tablePrefix("").build())).isEmpty();
-        assertThat(SettingsConstraints.violations(bounded().port(0).build())).isEmpty();
-        assertThat(SettingsConstraints.violations(bounded().blockSize(64).unit(TimeUnit.MINUTES).build())).isEmpty();
+        assertThat(SettingsChecker.violations(bounded().port(65535).delay(Duration.ZERO).tablePrefix("").build())).isEmpty();
+        assertThat(SettingsChecker.violations(bounded().port(0).build())).isEmpty();
+        assertThat(SettingsChecker.violations(bounded().blockSize(64).unit(TimeUnit.MINUTES).build())).isEmpty();
     }
 
     @Test
@@ -132,7 +132,7 @@ class TestSettingsConstraints {
                 .element(Inner.builder().name("a").build()).element(Inner.builder().name(" ").build())
                 .build();
 
-        assertThat(SettingsConstraints.violations(settings, Map.of("/timeout", "${env:TIMEOUT}", "/size", "${env:SIZE:-1}",
+        assertThat(SettingsChecker.violations(settings, Map.of("/timeout", "${env:TIMEOUT}", "/size", "${env:SIZE:-1}",
                 "/elements/1/name", "${NAME}"))).containsExactlyInAnyOrder(
                 "timeout must be positive, got the value of ${env:TIMEOUT}, not shown as it may be a secret",
                 "size must be positive, got the value of a placeholder, not shown as it may be a secret",
@@ -143,7 +143,7 @@ class TestSettingsConstraints {
     void anObjectNamedByAPlaceholderIsRefusedWithoutItsName() {
         NamingSettings settings = new NamingSettings(ObjectRef.of("hunter2", String.class), null, null);
 
-        assertThat(SettingsConstraints.unusableObjects(settings, Map.of("/ref", "${env:NAME}"), ObjectRegistry.of(Map.of("text", ""))))
+        assertThat(SettingsChecker.unusableObjects(settings, Map.of("/ref", "${env:NAME}"), ObjectRegistry.of(Map.of("text", ""))))
                 .containsExactly("ref: the value of ${env:NAME} is not an object it can name, which are [text]");
     }
 
@@ -151,9 +151,9 @@ class TestSettingsConstraints {
     void whatComponentsRefuseThemselvesIsNamedByItsPath() {
         RangeSettings settings = range(5, 1).delegate(range(3, 2).build()).build();
 
-        assertThat(SettingsConstraints.violations(settings)).containsExactly(
+        assertThat(SettingsChecker.violations(settings)).containsExactly(
                 "delegate.from must not be after to", "from must not be after to");
-        assertThat(SettingsConstraints.violations(range(1, 5).build())).isEmpty();
+        assertThat(SettingsChecker.violations(range(1, 5).build())).isEmpty();
     }
 
     @Test
@@ -161,8 +161,8 @@ class TestSettingsConstraints {
         RangeSettings brokenDelegate = range(5, 1).delegate(range(3, 2).to(null).build()).build();
         RangeSettings brokenWrapper = range(5, 1).to(null).delegate(range(3, 2).build()).build();
 
-        assertThat(SettingsConstraints.violations(brokenDelegate)).containsExactly("delegate.to must be set");
-        assertThat(SettingsConstraints.violations(brokenWrapper)).containsExactly(
+        assertThat(SettingsChecker.violations(brokenDelegate)).containsExactly("delegate.to must be set");
+        assertThat(SettingsChecker.violations(brokenWrapper)).containsExactly(
                 "to must be set", "delegate.from must not be after to");
     }
 
@@ -179,10 +179,10 @@ class TestSettingsConstraints {
         ObjectRef<String> ref = ObjectRef.of("text", String.class);
         NamingSettings settings = new NamingSettings(ref, new Part(ref), new OtherSettings(ref));
 
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).isEmpty();
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(NamingSettings.class), ""))))
+        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).isEmpty();
+        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(NamingSettings.class), ""))))
                 .as("a kind of component").isEmpty();
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherSettings.class), "",
+        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherSettings.class), "",
                 ObjectRef.of("usable", String.class), "", ObjectRef.of("number", Integer.class), 1)))).containsExactly(
                 "ref: 'text' is registered for OtherSettings, not for NamingSettings, which can name [usable]",
                 "part.ref: 'text' is registered for OtherSettings, not for NamingSettings, which can name [usable]");
@@ -192,7 +192,7 @@ class TestSettingsConstraints {
     void anObjectThatIsMissingOrOfAnotherTypeIsNotUsable() {
         NamingSettings settings = new NamingSettings(ObjectRef.of("text", String.class), null, new OtherSettings(ObjectRef.of("number", String.class)));
 
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
+        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
                 "ref: No object is registered as 'text', the String ones are []",
                 "delegate.ref: 'number' is a java.lang.Integer, not a java.lang.String");
     }
@@ -201,7 +201,7 @@ class TestSettingsConstraints {
     void anObjectInAListIsNamedByItsIndex() {
         Bounded settings = bounded().ref(ObjectRef.of("text", String.class)).ref(ObjectRef.of("unknown", String.class)).build();
 
-        assertThat(SettingsConstraints.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).containsExactly(
+        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).containsExactly(
                 "refs[1]: No object is registered as 'unknown', the String ones are [text]");
     }
 

@@ -30,7 +30,7 @@ import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
-import org.lolaf.staffix.settings.constraints.SettingsConstraints;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.util.Collection;
 import java.util.List;
@@ -82,12 +82,12 @@ class ComponentsSettingsValidator {
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
     static void validateStores(Collection<ComponentsStoreSettings> stores, ObjectRegistry objects) {
-        requireNone(stores.stream().flatMap(settings -> namingComponent(settings, SettingsConstraints.unusableObjects(settings, objects))));
+        requireNone(stores.stream().flatMap(settings -> namingComponent(settings, SettingsChecker.unusableObjects(settings, objects))));
     }
 
     private static Stream<String> refusals(ComponentSettings<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {
-        return Stream.concat(namingComponent(settings, SettingsConstraints.violations(settings, placeholders)),
-                namingComponent(settings, SettingsConstraints.unusableObjects(settings, placeholders, objects)));
+        return Stream.concat(namingComponent(settings, SettingsChecker.violations(settings, placeholders)),
+                namingComponent(settings, SettingsChecker.unusableObjects(settings, placeholders, objects)));
     }
 
     private static Stream<String> namingComponent(ComponentSettings<?> settings, List<String> reasons) {

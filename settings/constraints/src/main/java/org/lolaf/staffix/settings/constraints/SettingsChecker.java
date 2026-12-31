@@ -52,7 +52,7 @@ import java.util.stream.Collectors;
  * and which name an object they cannot use.
  */
 @UtilityClass
-public class SettingsConstraints {
+public class SettingsChecker {
 
     /**
      * @param settings an object with a builder, of a component or of a session

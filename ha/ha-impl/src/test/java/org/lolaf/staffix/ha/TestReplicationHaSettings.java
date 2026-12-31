@@ -20,7 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.replicos.EncryptionMode;
 import org.lolaf.replicos.ReplicationEncryptionSettings;
-import org.lolaf.staffix.settings.constraints.SettingsConstraints;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.nio.charset.StandardCharsets;
 import java.net.InetSocketAddress;
@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestReplicationHaSettings {
 
     private static void assertRefused(ReplicationHaSettings settings, String setting) {
-        assertThat(SettingsConstraints.violations(settings)).singleElement().asString().startsWith(setting);
+        assertThat(SettingsChecker.violations(settings)).singleElement().asString().startsWith(setting);
     }
 
     @Test

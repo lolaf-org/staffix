@@ -32,7 +32,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.codec.serde.UtcDateTimeSerde;
-import org.lolaf.staffix.settings.constraints.SettingsConstraints;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -95,14 +95,14 @@ class TestFileMessagesLogger {
     @ParameterizedTest
     @EnumSource(value = TimeUnit.class, names = {"NANOSECONDS", "MICROSECONDS"})
     void aCompressionPeriodInAUnitItCannotCountInIsRefused(TimeUnit unit) {
-        assertThat(SettingsConstraints.violations(settings.toBuilder().compressFileTimeUnit(unit).build()))
+        assertThat(SettingsChecker.violations(settings.toBuilder().compressFileTimeUnit(unit).build()))
                 .containsExactly("compressFileTimeUnit must be one of MILLISECONDS, SECONDS, MINUTES, HOURS, DAYS, got " + unit);
     }
 
     @ParameterizedTest
     @EnumSource(value = TimeUnit.class, names = {"MINUTES", "HOURS", "DAYS"})
     void aTimePrecisionItCannotWriteIsRefused(TimeUnit unit) {
-        assertThat(SettingsConstraints.violations(settings.toBuilder().logTimePrecision(unit).build()))
+        assertThat(SettingsChecker.violations(settings.toBuilder().logTimePrecision(unit).build()))
                 .containsExactly("logTimePrecision must be one of NANOSECONDS, MICROSECONDS, MILLISECONDS, SECONDS, got " + unit);
     }
 

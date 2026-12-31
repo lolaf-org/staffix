@@ -21,7 +21,7 @@ import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.settings.constraints.SettingsConstraints;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
 public class FixSessionSettingsValidator {
 
     public static void validate(FixSessionSettings settings) {
-        List<String> violations = new ArrayList<>(SettingsConstraints.violations(settings, settings.getPlaceholders()));
+        List<String> violations = new ArrayList<>(SettingsChecker.violations(settings, settings.getPlaceholders()));
 
         validateHeartbeatInterval(settings, violations);
         validateScheduleSettings(settings, violations);
