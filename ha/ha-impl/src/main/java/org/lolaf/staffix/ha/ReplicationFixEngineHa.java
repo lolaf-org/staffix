@@ -641,7 +641,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
     }
 
-    public static class ReplicationFixEngineHaFactory implements ComponentFactory<FixEngineHa, ReplicationHaSettings> {
+    public static class Factory implements ComponentFactory<FixEngineHa, ReplicationHaSettings> {
 
         @Override
         public Class<ReplicationHaSettings> getSettingsClass() {

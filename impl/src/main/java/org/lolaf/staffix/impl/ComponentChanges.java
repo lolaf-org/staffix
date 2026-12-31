@@ -133,7 +133,7 @@ final class ComponentChanges {
     List<FixSessionSettings> add(String storeInstanceId, ComponentDefinition<?> definition, Collection<FixSessionSettings> sessions) {
         ComponentsStore store = componentsStore(storeInstanceId);
         ComponentRegistry<?, ?> registry = registryOf(definition);
-        ComponentsSettingsValidator.validate(List.of(definition), objects);
+        ComponentSettingsValidator.requireValid(List.of(definition), objects);
         if (registry.getDefinitions().stream().anyMatch(existing -> isNamedAlike(existing.getSettings(), definition.getSettings()))) {
             throw new IllegalStateException("The engine already has " + definition.getSettings().describe());
         }
@@ -152,7 +152,7 @@ final class ComponentChanges {
         }
         ComponentDefinition<S> saved = startAndSave(name, component, store, definition, () -> {
         });
-        registry.add(component, new StoredComponent<>(saved, store.getInstanceId()));
+        registry.add(component, new StoredComponentDefinitionImpl<>(saved, store.getInstanceId()));
         return registry.sessionsNaming(component, sessions);
     }
 
@@ -216,7 +216,7 @@ final class ComponentChanges {
      */
     Replacement replace(ComponentDefinition<?> definition, boolean acceptMessagesLoss, BooleanSupplier runsSessions, Collection<FixSessionSettings> sessions) {
         ComponentRegistry<?, ?> registry = registryOf(definition);
-        ComponentsSettingsValidator.validate(List.of(definition), objects);
+        ComponentSettingsValidator.requireValid(List.of(definition), objects);
         return replace(registry, definition, acceptMessagesLoss, runsSessions, sessions);
     }
 
@@ -241,7 +241,7 @@ final class ComponentChanges {
                 requireMessagesKept((FixMessagesStore) old, (FixMessagesStore) component, name, toMove, replicas, acceptMessagesLoss);
             }
         });
-        registry.replace(old, component, new StoredComponent<>(saved, store.getInstanceId()));
+        registry.replace(old, component, new StoredComponentDefinitionImpl<>(saved, store.getInstanceId()));
         log.info("Replaced {}", name);
         return new Replacement(toMove, () -> usageTracker.retireOnceUnused(old, () -> stopInBackground(registry, old, name)));
     }

@@ -141,7 +141,7 @@ public class JmxAdminApi implements AdminApiExporter, AdminApi.SessionLifecycleL
         }
     }
 
-    public static class JmxAdminApiFactoryImpl implements ComponentFactory<AdminApiExporter, JmxAdminApiSettings> {
+    public static class Factory implements ComponentFactory<AdminApiExporter, JmxAdminApiSettings> {
 
         @Override
         public Class<JmxAdminApiSettings> getSettingsClass() {

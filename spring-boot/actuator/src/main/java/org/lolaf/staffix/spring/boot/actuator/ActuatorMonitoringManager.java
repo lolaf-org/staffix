@@ -74,7 +74,7 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
         registry.unregister(fixSessionId);
     }
 
-    public static class ActuatorMonitoringManagerFactoryImpl
+    public static class Factory
             implements ComponentFactory<ActuatorMonitoringManager, ActuatorMonitoringManagerSettings> {
 
         @Override

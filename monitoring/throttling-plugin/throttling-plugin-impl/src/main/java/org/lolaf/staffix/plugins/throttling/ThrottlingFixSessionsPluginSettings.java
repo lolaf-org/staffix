@@ -118,7 +118,7 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
         return delegateSettings == null ? DEFAULT_INSTANCE_ID : delegateSettings.getInstanceId();
     }
 
-    public static class ThrottlingFixSessionsPluginFactoryImpl
+    public static class Factory
             implements ComponentFactory<ThrottlingFixSessionsPlugin<?>, ThrottlingFixSessionsPluginSettings> {
 
         @Override

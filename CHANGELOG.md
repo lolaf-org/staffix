@@ -136,6 +136,8 @@ could mean.
     settings.
 
   See [Writing your own components](docs/writing-components.md).
+- **The factory nested in each component of staffix is now named `Factory`**, as in `HttpAdminApi.Factory`, where it was
+  `HttpAdminApiFactoryImpl`. **Breaking** only for code creating one itself.
 - **An application packaged as a single jar must merge its `META-INF/services` files**, now that all components are named
   in the same one. Without it the engine does not start. **Breaking** if your build does not do it yet; nothing to change
   for a Spring Boot executable jar. See [Packaging as a single

@@ -27,7 +27,7 @@ class SimpleApplicationFactoryTest {
 
     @Test
     void listsTheIdsItWasGivenApplicationsFor() {
-        FixApplicationFactory factory = new SimpleApplicationFactory.SimpleApplicationFactoryImpl().newInstance(SimpleApplicationFactorySettings.builder()
+        FixApplicationFactory factory = new SimpleApplicationFactory.Factory().newInstance(SimpleApplicationFactorySettings.builder()
                 .application("orders", mock(FixApplication.class))
                 .application("drop-copy", mock(FixApplication.class))
                 .build(), ObjectRegistry.empty());

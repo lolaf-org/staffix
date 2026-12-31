@@ -25,7 +25,7 @@ import org.lolaf.staffix.api.components.StoredComponentDefinition;
  * A component as its store defines it, with that store.
  */
 @Value
-class StoredComponent<S extends ComponentSettings<?>> implements StoredComponentDefinition<S> {
+class StoredComponentDefinitionImpl<S extends ComponentSettings<?>> implements StoredComponentDefinition<S> {
 
     @Delegate
     ComponentDefinition<S> definition;

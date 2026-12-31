@@ -1,1 +1,1 @@
-org.lolaf.staffix.stores.messages.file.FileMessagesStore$FileStoreFactoryImpl
+org.lolaf.staffix.stores.messages.file.FileMessagesStore$Factory

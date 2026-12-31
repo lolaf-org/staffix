@@ -65,7 +65,7 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
      * The SPI factory the {@code ServiceLoader} finds. {@code getSettingsClass} is how the engine matches a settings
      * instance to the factory that can build its plugin.
      */
-    public static class StampingFixSessionsPluginFactory
+    public static class Factory
             implements ComponentFactory<StampingFixSessionsPlugin, StampingFixSessionsPluginSettings> {
 
         @Override

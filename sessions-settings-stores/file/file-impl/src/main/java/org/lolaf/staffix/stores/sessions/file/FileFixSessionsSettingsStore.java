@@ -333,7 +333,7 @@ public class FileFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         private final File file;
     }
 
-    public static class FileStoreFactoryImpl implements ComponentFactory<FixSessionsSettingsStore, FileSessionsSettingsStoreSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsSettingsStore, FileSessionsSettingsStoreSettings> {
 
         @Override
         public FileFixSessionsSettingsStore newInstance(FileSessionsSettingsStoreSettings settings, ObjectRegistry objects) {

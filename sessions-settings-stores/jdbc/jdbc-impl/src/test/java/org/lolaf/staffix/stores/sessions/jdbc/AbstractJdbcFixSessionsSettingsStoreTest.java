@@ -117,7 +117,7 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
     }
 
     private JdbcFixSessionsSettingsStore newStore(String engineId, String storeInstanceId) {
-        JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
+        JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.Factory()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(storeInstanceId)
                         .dataSource(DATA_SOURCE)
@@ -226,7 +226,7 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
     }
 
     private JdbcFixSessionsSettingsStore newStoreOverriding(String engineId, String engineIdOverride) {
-        JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
+        JdbcFixSessionsSettingsStore store = (JdbcFixSessionsSettingsStore) new JdbcFixSessionsSettingsStore.Factory()
                 .newInstance(JdbcSessionsSettingsStoreSettings.builder()
                         .instanceId(STORE)
                         .dataSource(DATA_SOURCE)

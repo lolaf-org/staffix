@@ -146,7 +146,7 @@ public class Slf4jMessagesLogger extends MessagesCoreLogger {
         }
     }
 
-    public static class Slf4jMessagesLoggerFactoryImpl implements ComponentFactory<FixMessagesLogger, Slf4jMessagesLoggerSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesLogger, Slf4jMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(Slf4jMessagesLoggerSettings settings, ObjectRegistry objects) {

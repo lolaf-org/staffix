@@ -236,7 +236,7 @@ public final class PrimosLeaderElection implements LeaderElection {
         return started;
     }
 
-    public static class PrimosLeaderElectionFactory implements ComponentFactory<LeaderElection, PrimosLeaderElectionSettings> {
+    public static class Factory implements ComponentFactory<LeaderElection, PrimosLeaderElectionSettings> {
 
         private static PrimosNode ownedNode(PrimosLeaderElectionSettings settings) {
             byte[] secret = settings.getClusterSecret();

@@ -247,7 +247,7 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         }
     }
 
-    public static class DemuxMessagesLoggerFactoryImpl implements ComponentFactory<FixMessagesLogger, DemuxMessagesLoggerSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesLogger, DemuxMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {

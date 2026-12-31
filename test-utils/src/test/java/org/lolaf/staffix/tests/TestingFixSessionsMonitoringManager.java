@@ -80,7 +80,7 @@ public class TestingFixSessionsMonitoringManager extends Startable.SimpleStartab
         // nothing to do
     }
 
-    public static class TestingFixSessionMonitoringManagerFactory implements ComponentFactory<FixSessionsMonitoringManager, TestingFixSessionMonitoringManagerSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsMonitoringManager, TestingFixSessionMonitoringManagerSettings> {
 
         @Override
         public Class<TestingFixSessionMonitoringManagerSettings> getSettingsClass() {

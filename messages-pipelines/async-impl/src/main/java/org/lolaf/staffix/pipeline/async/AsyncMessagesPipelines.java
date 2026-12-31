@@ -169,7 +169,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         QueueToLoggerWriter loggerWriter;
     }
 
-    public static final class AsyncMessagesPipelinesFactoryImpl implements ComponentFactory<MessagesPipelines, AsyncMessagesPipelineSettings> {
+    public static final class Factory implements ComponentFactory<MessagesPipelines, AsyncMessagesPipelineSettings> {
 
         @Override
         public MessagesPipelines newInstance(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {

@@ -58,7 +58,7 @@ class TestFixSessionSettingsValidator {
 
     @Test
     void defaultSettingsAreValid() {
-        assertThatCode(() -> FixSessionSettingsValidator.validate(validSettings().build()))
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(validSettings().build()))
                 .doesNotThrowAnyException();
     }
 
@@ -71,7 +71,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(settings)).doesNotThrowAnyException();
     }
 
     /**
@@ -93,7 +93,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(settings)).doesNotThrowAnyException();
     }
 
     @Test
@@ -110,7 +110,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("covers WEDNESDAY, which nonStopSchedules also claims");
     }
@@ -129,7 +129,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(settings)).doesNotThrowAnyException();
     }
 
     @Test
@@ -143,7 +143,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("sets a sequenceResetTime without initiatesReset");
     }
@@ -162,7 +162,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("sets initiatesReset without a sequenceResetTime");
     }
@@ -176,7 +176,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("repeats MONDAY");
     }
@@ -190,7 +190,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("acceptorLowerBoundInterval");
     }
@@ -203,7 +203,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("heartBeatInterval.initiatorInterval");
     }
@@ -216,7 +216,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maxMessageSize");
     }
@@ -229,7 +229,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maxSendingTime");
     }
@@ -243,7 +243,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("outsideSessionTimePreTriggerDelay");
     }
@@ -261,7 +261,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("zero duration");
     }
@@ -272,7 +272,7 @@ class TestFixSessionSettingsValidator {
                 .logInOrOutResponseTimeout(Duration.ofSeconds(-1))
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("logInOrOutResponseTimeout");
     }
@@ -283,7 +283,7 @@ class TestFixSessionSettingsValidator {
                 .resendRequestResponseTimeout(Duration.ofSeconds(-1))
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("resendRequestResponseTimeout");
     }
@@ -294,7 +294,7 @@ class TestFixSessionSettingsValidator {
                 .resendRequestResponseTimeout(Duration.ZERO)
                 .build();
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(settings)).doesNotThrowAnyException();
     }
 
     @Test
@@ -303,7 +303,7 @@ class TestFixSessionSettingsValidator {
                 .sessionDownAlertDelay(Duration.ofSeconds(-1))
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("sessionDownAlertDelay");
     }
@@ -314,7 +314,7 @@ class TestFixSessionSettingsValidator {
                 .sessionDownAlertDelay(Duration.ZERO)
                 .build();
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(settings)).doesNotThrowAnyException();
     }
 
     @Test
@@ -325,7 +325,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("codTimeoutWindow");
     }
@@ -338,7 +338,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("probeInterval");
     }
@@ -352,7 +352,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("logInOrOutResponseTimeout")
                 .hasMessageContaining("maxMessageSize");
@@ -367,7 +367,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("highAvailability.replicationAckTimeout must not be negative");
     }
@@ -381,7 +381,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("highAvailability.replicationQuorum must not be negative");
     }
@@ -395,7 +395,7 @@ class TestFixSessionSettingsValidator {
                         .build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("highAvailability.replicationQuorum applies to a SYNC replicationMode only");
     }
@@ -414,38 +414,38 @@ class TestFixSessionSettingsValidator {
         MessageTypeRegistry registry = mock(MessageTypeRegistry.class);
         when(registry.find("S")).thenReturn(MessageType.of("S", false));
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(withUnencryptedMessageTypes("S", "U1"))).doesNotThrowAnyException();
-        assertThatCode(() -> FixSessionSettingsValidator.validateUnencryptedMessageTypes(withUnencryptedMessageTypes("S", "U1"), registry))
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(withUnencryptedMessageTypes("S", "U1"))).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValidUnencryptedMessageTypes(withUnencryptedMessageTypes("S", "U1"), registry))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> FixSessionSettingsValidator.validate(withUnencryptedMessageTypes("*"))).doesNotThrowAnyException();
-        assertThatCode(() -> FixSessionSettingsValidator.validateUnencryptedMessageTypes(withUnencryptedMessageTypes("*"), registry))
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(withUnencryptedMessageTypes("*"))).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValidUnencryptedMessageTypes(withUnencryptedMessageTypes("*"), registry))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void rejectsLogonInTheUnencryptedMessageTypes() {
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(withUnencryptedMessageTypes("S", "A")))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(withUnencryptedMessageTypes("S", "A")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("highAvailability.unencryptedMessageTypes must not name Logon (A)");
     }
 
     @Test
     void rejectsAllMessageTypesBesideOthers() {
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(withUnencryptedMessageTypes("*", "S")))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(withUnencryptedMessageTypes("*", "S")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("which stands alone");
     }
 
     @Test
     void rejectsABlankUnencryptedMessageType() {
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(withUnencryptedMessageTypes(" ")))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(withUnencryptedMessageTypes(" ")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must not hold a blank code");
     }
 
     @Test
     void rejectsAnUnencryptedMessageTypeTheDictionaryLacks() {
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validateUnencryptedMessageTypes(withUnencryptedMessageTypes("ZZ"),
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValidUnencryptedMessageTypes(withUnencryptedMessageTypes("ZZ"),
                 mock(MessageTypeRegistry.class)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("names ZZ, which is no message type of the session's dictionary");
@@ -460,7 +460,7 @@ class TestFixSessionSettingsValidator {
                 .validationSettings(FixSessionSettings.ValidationSettings.builder().requiredPeerMaxMessageSize(0).build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsValidator.validate(settings))
+        assertThatThrownBy(() -> FixSessionSettingsValidator.requireValid(settings))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("maxOutOfSequenceMessagesQueued must not be negative, got -1")
                 .hasMessageContaining("maxOutgoingMessagesHeldDuringRecovery must not be negative, got -1")
@@ -476,6 +476,6 @@ class TestFixSessionSettingsValidator {
                 .maxMessagesResentPerRequest(0)
                 .build();
 
-        assertThatCode(() -> FixSessionSettingsValidator.validate(settings)).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsValidator.requireValid(settings)).doesNotThrowAnyException();
     }
 }

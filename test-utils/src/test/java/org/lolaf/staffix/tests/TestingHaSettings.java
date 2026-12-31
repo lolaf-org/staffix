@@ -28,7 +28,7 @@ public class TestingHaSettings extends HaSettings {
 
     private final FixEngineHa mock;
 
-    public static class TestingFixEngineHaFactory implements ComponentFactory<FixEngineHa, TestingHaSettings> {
+    public static class Factory implements ComponentFactory<FixEngineHa, TestingHaSettings> {
 
         @Override
         public Class<TestingHaSettings> getSettingsClass() {

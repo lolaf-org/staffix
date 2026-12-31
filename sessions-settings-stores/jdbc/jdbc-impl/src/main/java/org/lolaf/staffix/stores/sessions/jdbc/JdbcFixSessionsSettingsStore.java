@@ -286,7 +286,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         long version;
     }
 
-    public static class JdbcStoreFactoryImpl implements ComponentFactory<FixSessionsSettingsStore, JdbcSessionsSettingsStoreSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsSettingsStore, JdbcSessionsSettingsStoreSettings> {
 
         @Override
         public FixSessionsSettingsStore newInstance(JdbcSessionsSettingsStoreSettings settings, ObjectRegistry objects) {

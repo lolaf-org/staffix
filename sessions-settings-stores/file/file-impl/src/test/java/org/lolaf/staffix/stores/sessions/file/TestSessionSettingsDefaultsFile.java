@@ -63,7 +63,7 @@ class TestSessionSettingsDefaultsFile {
     }
 
     private FileFixSessionsSettingsStore startedStore() {
-        FileFixSessionsSettingsStore store = new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        FileFixSessionsSettingsStore store = new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(directory.toFile())

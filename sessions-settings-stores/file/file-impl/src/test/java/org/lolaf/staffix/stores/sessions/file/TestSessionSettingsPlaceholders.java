@@ -314,7 +314,7 @@ class TestSessionSettingsPlaceholders {
         writeSession("PLAIN", "${sysprop:" + PROPERTY + "}");
         FixSessionSettings fromAnotherStore = load().iterator().next();
         File otherDirectory = new File(tempDir, "other");
-        FileFixSessionsSettingsStore other = new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        FileFixSessionsSettingsStore other = new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").fixSessionSettingsDirectory(otherDirectory).build(), ObjectRegistry.empty());
         other.start();
 
@@ -361,7 +361,7 @@ class TestSessionSettingsPlaceholders {
         FileFixSessionsSettingsStore same = store(List.of());
         store.start();
         same.start();
-        FileFixSessionsSettingsStore uris = new FileFixSessionsSettingsStore.FileStoreFactoryImpl().newInstance(FileSessionsSettingsStoreSettings.builder()
+        FileFixSessionsSettingsStore uris = new FileFixSessionsSettingsStore.Factory().newInstance(FileSessionsSettingsStoreSettings.builder()
                 .instanceId("test").fixSessionSettingsUris(List.of(new File(tempDir, "session1.yaml").toURI())).build(), ObjectRegistry.empty());
         uris.start();
 
@@ -407,7 +407,7 @@ class TestSessionSettingsPlaceholders {
     }
 
     private FileFixSessionsSettingsStore store(List<ConfigValueResolver> resolvers) {
-        return new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        return new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)

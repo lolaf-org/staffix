@@ -113,7 +113,7 @@ class TestCfgToStaffix {
 
         assertThat(loaded.keySet()).containsExactlyInAnyOrderElementsOf(
                 converted(set).sessions.stream().map(s -> s.name).collect(Collectors.toList()));
-        loaded.values().forEach(FixSessionSettingsValidator::validate);
+        loaded.values().forEach(FixSessionSettingsValidator::requireValid);
     }
 
     @ParameterizedTest
@@ -240,7 +240,7 @@ class TestCfgToStaffix {
         Map<String, FixSessionSettings> loaded = new LinkedHashMap<>();
         try (Stream<Path> stores = Files.list(out.resolve(set).resolve("yaml/sessions"))) {
             for (Path store : stores.sorted().collect(Collectors.toList())) {
-                FileFixSessionsSettingsStore fileStore = new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+                FileFixSessionsSettingsStore fileStore = new FileFixSessionsSettingsStore.Factory()
                         .newInstance(FileSessionsSettingsStoreSettings.builder()
                                 .instanceId(store.getFileName().toString())
                                 .fixSessionSettingsDirectory(store.toFile())

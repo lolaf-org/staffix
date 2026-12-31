@@ -43,7 +43,7 @@ import java.util.stream.Stream;
  * other components, before any is created.
  */
 @UtilityClass
-class ComponentsSettingsValidator {
+class ComponentSettingsValidator {
 
     private static final List<Class<?>> KINDS = List.of(ComponentsStoreSettings.class, FixApplicationFactorySettings.class,
             FixMessagesStoreSettings.class, FixSessionsSettingsStoreSettings.class, FixSessionsPluginSettings.class,
@@ -67,7 +67,7 @@ class ComponentsSettingsValidator {
     /**
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validate(Collection<? extends ComponentDefinition<?>> definitions, ObjectRegistry objects) {
+    static void requireValid(Collection<? extends ComponentDefinition<?>> definitions, ObjectRegistry objects) {
         List<String> refused = definitions.stream().flatMap(definition -> refusals(definition, objects)).collect(Collectors.toList());
         if (!refused.isEmpty()) {
             throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", refused));

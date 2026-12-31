@@ -83,7 +83,7 @@ public class Slf4jAlertsPublisher extends Startable.SimpleStartable<FixAlertsPub
         // nothing to do
     }
 
-    public static class Slf4jAlertsPublisherFactoryImpl implements ComponentFactory<FixAlertsPublisher, Slf4jAlertsPublisherSettings> {
+    public static class Factory implements ComponentFactory<FixAlertsPublisher, Slf4jAlertsPublisherSettings> {
 
         @Override
         public FixAlertsPublisher newInstance(Slf4jAlertsPublisherSettings settings, ObjectRegistry objects) {

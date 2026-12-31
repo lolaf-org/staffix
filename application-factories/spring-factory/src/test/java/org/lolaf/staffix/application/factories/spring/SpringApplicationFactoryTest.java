@@ -46,7 +46,7 @@ class SpringApplicationFactoryTest {
         context.getBeanFactory().registerSingleton("dropCopy", mock(FixApplication.class));
         context.getBeanFactory().registerSingleton("clock", new Object());
 
-        FixApplicationFactory factory = new SpringApplicationFactory.SpringApplicationFactoryImpl().newInstance(SpringApplicationFactorySettings.builder()
+        FixApplicationFactory factory = new SpringApplicationFactory.Factory().newInstance(SpringApplicationFactorySettings.builder()
                 .applicationContext(context)
                 .build(), ObjectRegistry.empty());
 
@@ -58,7 +58,7 @@ class SpringApplicationFactoryTest {
         StaticApplicationContext context = new StaticApplicationContext();
         context.registerPrototype("orders", CountedApplication.class);
         context.refresh();
-        FixApplicationFactory factory = new SpringApplicationFactory.SpringApplicationFactoryImpl().newInstance(SpringApplicationFactorySettings.builder()
+        FixApplicationFactory factory = new SpringApplicationFactory.Factory().newInstance(SpringApplicationFactorySettings.builder()
                 .applicationContext(context)
                 .build(), ObjectRegistry.empty());
         factory.start();

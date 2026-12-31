@@ -1,6 +1,6 @@
-org.lolaf.staffix.tests.TestingFixAlertsPublisher$TestingFixAlertsPublisherFactory
-org.lolaf.staffix.tests.TestingHaSettings$TestingFixEngineHaFactory
-org.lolaf.staffix.tests.TestingFixMessagesLogger$TestingFixMessagesLoggerFactoryImpl
-org.lolaf.staffix.tests.TestingFixSessionsMonitoringManager$TestingFixSessionMonitoringManagerFactory
-org.lolaf.staffix.tests.TestingFixSessionsSettingsStore$TestingFixSessionsSettingsStoreFactoryImpl
-org.lolaf.staffix.tests.TestingFixMessagesStore$TestingFixMessagesStoreFactoryImpl
+org.lolaf.staffix.tests.TestingFixAlertsPublisher$Factory
+org.lolaf.staffix.tests.TestingHaSettings$Factory
+org.lolaf.staffix.tests.TestingFixMessagesLogger$Factory
+org.lolaf.staffix.tests.TestingFixSessionsMonitoringManager$Factory
+org.lolaf.staffix.tests.TestingFixSessionsSettingsStore$Factory
+org.lolaf.staffix.tests.TestingFixMessagesStore$Factory

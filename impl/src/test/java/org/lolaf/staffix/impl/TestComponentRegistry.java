@@ -70,8 +70,8 @@ class TestComponentRegistry {
         assertThat(components.instanceIds()).isEqualTo("first,second");
     }
 
-    private static StoredComponent<MessagesPipelineSettings> stored(MessagesPipelineSettings settings) {
-        return new StoredComponent<>(ComponentDefinition.of(settings), "store");
+    private static StoredComponentDefinitionImpl<MessagesPipelineSettings> stored(MessagesPipelineSettings settings) {
+        return new StoredComponentDefinitionImpl<>(ComponentDefinition.of(settings), "store");
     }
 
     @Test

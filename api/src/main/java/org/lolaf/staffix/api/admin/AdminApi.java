@@ -300,19 +300,19 @@ public interface AdminApi extends InstanceIdSupplier {
      * Lists the sessions whose settings choose a component, by naming it or by leaving it to the default. A connected
      * session whose changes are pending may still run on another one.
      *
-     * @param component the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
+     * @param definition the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
      * @return the sessions of the settings stores, those no initiator or acceptor runs included; empty if the engine does
      *         not have the component
      */
-    List<FixSessionId> getSessionsUsing(ComponentDefinition<?> component);
+    List<FixSessionId> getSessionsUsing(ComponentDefinition<?> definition);
 
     /**
      * Whether the engine's high availability uses a component, which can then be neither replaced nor removed while the
      * engine runs.
      *
-     * @param component the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
+     * @param definition the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
      */
-    boolean isUsedByHighAvailability(ComponentDefinition<?> component);
+    boolean isUsedByHighAvailability(ComponentDefinition<?> definition);
 
     /**
      * Returns the instance ids of the {@link ComponentsStore}s configured in the engine.
@@ -341,14 +341,14 @@ public interface AdminApi extends InstanceIdSupplier {
      * Tries a component before it is added, or before it replaces the one of the same type and instance id: creates it,
      * calls its {@link Component#test test} and drops it. The engine and its components stay as they are.
      *
-     * @param component the component, which the engine may have already
-     * @param timeout   how long the test may last
+     * @param definition the component, which the engine may have already
+     * @param timeout    how long the test may last
      * @return what was tried and works; empty if the settings are valid and the component has nothing to try
      * @throws IllegalArgumentException if the settings are invalid or name an object that is not registered, or if it is not
      *                                  a component that can change
      * @throws IllegalStateException    if the component does not work, or did not answer in time
      */
-    Optional<String> testComponent(ComponentDefinition<?> component, Duration timeout);
+    Optional<String> testComponent(ComponentDefinition<?> definition, Duration timeout);
 
     /**
      * Creates and starts a component, then saves it to a components store. Sessions can name it from then on. Those
@@ -356,7 +356,7 @@ public interface AdminApi extends InstanceIdSupplier {
      * {@link #replaceComponent} describes, without a restart.
      *
      * @param componentsStoreInstanceId the store to save it to
-     * @param component                 the component; its document, when it has one, is saved with its placeholders, and
+     * @param definition                the component; its document, when it has one, is saved with its placeholders, and
      *                                  without one the settings are, with their secrets in clear
      * @throws IllegalArgumentException if no store has that instance id, or the settings are invalid or name an object that
      *                                  is not registered
@@ -365,14 +365,14 @@ public interface AdminApi extends InstanceIdSupplier {
      *                                  while sessions name another one, which adding this one would stop from being built.
      *                                  Also if a session failed to move to the component, which is then added all the same
      */
-    void addComponent(String componentsStoreInstanceId, ComponentDefinition<?> component);
+    void addComponent(String componentsStoreInstanceId, ComponentDefinition<?> definition);
 
     /**
      * Replaces a component by another of the same type and instance id, in the engine and in its components store. The new
      * one is started and saved first, so the old one stays if that fails. As with changed session settings, a connected
      * session moves to the new one when it next connects, the others at once. The old one stops once no session uses it.
      *
-     * @param component           what replaces the component that {@linkplain ComponentSettings#isSameComponent is the same};
+     * @param definition          what replaces the component that {@linkplain ComponentSettings#isSameComponent is the same};
      *                            saved as {@link #addComponent} does
      * @param restartLiveSessions true to restart the connected sessions on the new component now
      * @param acceptMessagesLoss  true to replace a message store by one that does not store in the same place, whose sessions
@@ -385,18 +385,18 @@ public interface AdminApi extends InstanceIdSupplier {
      *                                  replicating into the old store. Also if a session failed to restart on the new
      *                                  component, which is then in place all the same
      */
-    void replaceComponent(ComponentDefinition<?> component, boolean restartLiveSessions, boolean acceptMessagesLoss);
+    void replaceComponent(ComponentDefinition<?> definition, boolean restartLiveSessions, boolean acceptMessagesLoss);
 
     /**
      * Removes a component from the engine and from its components store, and stops it.
      *
-     * @param component the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
+     * @param definition the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
      * @throws IllegalArgumentException if the engine has no such component
      * @throws IllegalStateException    if the engine is not started or cannot do without the component, or if a session
      *                                  names it or still uses it, as one whose changed settings are pending does. Also if
      *                                  its store cannot remove it, which leaves the engine as it was
      */
-    void removeComponent(ComponentDefinition<?> component);
+    void removeComponent(ComponentDefinition<?> definition);
 
     /**
      * Lists the application's objects that a component's setting can name with an {@code ObjectRef}, for a tool to offer

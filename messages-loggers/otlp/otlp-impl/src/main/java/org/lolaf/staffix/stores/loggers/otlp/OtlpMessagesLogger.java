@@ -507,7 +507,7 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
         }
     }
 
-    public static class OtlpMessagesLoggerFactoryImpl implements ComponentFactory<FixMessagesLogger, OtlpMessagesLoggerSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesLogger, OtlpMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(OtlpMessagesLoggerSettings settings, ObjectRegistry objects) {

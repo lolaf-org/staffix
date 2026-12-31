@@ -51,20 +51,20 @@ public final class EngineComponentDocuments {
     /**
      * The parser's own message quotes the document, secrets included, so it goes no further.
      */
-    static JsonNode parse(String document, ComponentDefinition<?> component) {
+    static JsonNode parse(String document, ComponentDefinition<?> definition) {
         try {
             return YAML.readTree(document);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unable to read the document of " + component.getSettings().describe());
+            throw new IllegalStateException("Unable to read the document of " + definition.getSettings().describe());
         }
     }
 
     /**
      * @throws HttpProblemException 409 when the component was built in code with settings no document can hold
      */
-    public byte[] write(ComponentDefinition<?> component) {
+    public byte[] write(ComponentDefinition<?> definition) {
         try {
-            return JSON.writeValueAsBytes(documents.maskSecrets(storedDocument(component)));
+            return JSON.writeValueAsBytes(documents.maskSecrets(storedDocument(definition)));
         } catch (JsonProcessingException e) {
             throw new UncheckedIOException(e);
         }
@@ -106,12 +106,12 @@ public final class EngineComponentDocuments {
         return ComponentDefinition.of(settings, YAML.writeValueAsString(kept), ComponentDocuments.getPlaceholders(kept));
     }
 
-    private JsonNode storedDocument(ComponentDefinition<?> component) {
-        if (component.getDocument().isPresent()) {
-            return parse(component.getDocument().get(), component);
+    private JsonNode storedDocument(ComponentDefinition<?> definition) {
+        if (definition.getDocument().isPresent()) {
+            return parse(definition.getDocument().get(), definition);
         }
         try {
-            return documents.toDocument(component.getSettings());
+            return documents.toDocument(definition.getSettings());
         } catch (IllegalArgumentException e) {
             throw new HttpProblemException(409, "The application built this component with settings a document cannot hold: " + e.getMessage());
         }

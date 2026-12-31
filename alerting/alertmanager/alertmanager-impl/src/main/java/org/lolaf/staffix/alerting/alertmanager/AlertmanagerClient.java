@@ -70,7 +70,7 @@ final class AlertmanagerClient implements AutoCloseable {
         }
     }
 
-    void requireAllAnswer() throws IOException {
+    void requireAllAccept() throws IOException {
         List<String> failing = new ArrayList<>();
         for (int i = 0; i < senders.length; i++) {
             try {

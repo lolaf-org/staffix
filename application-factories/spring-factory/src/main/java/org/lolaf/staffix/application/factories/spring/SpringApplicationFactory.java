@@ -108,7 +108,7 @@ public class SpringApplicationFactory extends Startable.SimpleStartable<FixAppli
         return Set.of(applicationContext.getBeanNamesForType(FixApplication.class));
     }
 
-    public static class SpringApplicationFactoryImpl implements ComponentFactory<FixApplicationFactory, SpringApplicationFactorySettings> {
+    public static class Factory implements ComponentFactory<FixApplicationFactory, SpringApplicationFactorySettings> {
 
         @Override
         public FixApplicationFactory newInstance(SpringApplicationFactorySettings settings, ObjectRegistry objects) {

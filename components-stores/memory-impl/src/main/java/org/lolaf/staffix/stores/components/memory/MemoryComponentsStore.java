@@ -55,20 +55,20 @@ public class MemoryComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> component) {
+    public synchronized <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> definition) {
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i).getSettings().isSameComponent(component.getSettings())) {
-                components.set(i, component);
-                return component;
+            if (components.get(i).getSettings().isSameComponent(definition.getSettings())) {
+                components.set(i, definition);
+                return definition;
             }
         }
-        components.add(component);
-        return component;
+        components.add(definition);
+        return definition;
     }
 
     @Override
-    public synchronized void remove(ComponentDefinition<?> component) {
-        components.removeIf(held -> held.getSettings().isSameComponent(component.getSettings()));
+    public synchronized void remove(ComponentDefinition<?> definition) {
+        components.removeIf(held -> held.getSettings().isSameComponent(definition.getSettings()));
     }
 
     @Override
@@ -76,7 +76,7 @@ public class MemoryComponentsStore implements ComponentsStore {
         return false;
     }
 
-    public static class MemoryComponentsStoreFactory implements ComponentFactory<ComponentsStore, MemoryComponentsStoreSettings> {
+    public static class Factory implements ComponentFactory<ComponentsStore, MemoryComponentsStoreSettings> {
 
         @Override
         public ComponentsStore newInstance(MemoryComponentsStoreSettings settings, ObjectRegistry objects) {

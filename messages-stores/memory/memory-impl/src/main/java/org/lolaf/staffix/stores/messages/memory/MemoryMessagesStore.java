@@ -63,7 +63,7 @@ public class MemoryMessagesStore extends Startable.SimpleStartable<FixMessagesSt
         memoryFixSessionStoreContext.clear();
     }
 
-    public static class MemoryStoreFactoryImpl implements ComponentFactory<FixMessagesStore, MemoryMessageStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, MemoryMessageStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(MemoryMessageStoreSettings settings, ObjectRegistry objects) {

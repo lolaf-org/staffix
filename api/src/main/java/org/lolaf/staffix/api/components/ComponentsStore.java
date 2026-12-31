@@ -41,19 +41,19 @@ public interface ComponentsStore extends Component {
      * the {@code ${...}} placeholders of the one it replaces where the value is unchanged, and never saves what one resolves
      * to in its place.
      *
-     * @param component what to keep
-     * @param <S>       the component's settings
+     * @param definition what to keep
+     * @param <S>        the component's settings
      * @return the component as saved, its document with the placeholders kept
      * @throws IllegalStateException if a plain value replaces the placeholder of a secret, which only another may
      */
-    <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> component);
+    <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> definition);
 
     /**
      * Removes a component, if the store has it.
      *
-     * @param component the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
+     * @param definition the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
      */
-    void remove(ComponentDefinition<?> component);
+    void remove(ComponentDefinition<?> definition);
 
     /**
      * Tells whether what is saved is still there once the application restarts.

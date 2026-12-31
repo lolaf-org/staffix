@@ -74,7 +74,7 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
         Deadline deadlineOfEach = deadline.fromRemainingTime(1d / settings.getAlertmanagerUrls().size());
         try (AlertmanagerClient tested = new AlertmanagerClient(settings.getAlertmanagerUrls(),
                 settings.getHttpSenderSettings().within(deadlineOfEach), httpSenderFactory, objects)) {
-            tested.requireAllAnswer();
+            tested.requireAllAccept();
         }
         return Optional.of("Every Alertmanager accepts alerts, none was sent");
     }
@@ -142,7 +142,7 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
         }
     }
 
-    public static class AlertmanagerAlertsPublisherFactoryImpl implements ComponentFactory<FixAlertsPublisher, AlertmanagerAlertsPublisherSettings> {
+    public static class Factory implements ComponentFactory<FixAlertsPublisher, AlertmanagerAlertsPublisherSettings> {
 
         @Override
         public FixAlertsPublisher newInstance(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects) {

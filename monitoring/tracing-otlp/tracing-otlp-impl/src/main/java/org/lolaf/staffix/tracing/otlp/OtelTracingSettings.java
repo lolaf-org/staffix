@@ -130,7 +130,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
         GRPC
     }
 
-    public static class OtelTracingFactoryImpl implements ComponentFactory<OtelTracing, OtelTracingSettings> {
+    public static class Factory implements ComponentFactory<OtelTracing, OtelTracingSettings> {
 
         @Override
         public Class<OtelTracingSettings> getSettingsClass() {

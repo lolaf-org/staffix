@@ -206,7 +206,7 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
         return settings.getInstanceId();
     }
 
-    public static class MicrometerMonitoringManagerFactoryImpl implements ComponentFactory<FixSessionsMonitoringManager, MicrometerMonitoringManagerSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsMonitoringManager, MicrometerMonitoringManagerSettings> {
 
         @Override
         public Class<MicrometerMonitoringManagerSettings> getSettingsClass() {

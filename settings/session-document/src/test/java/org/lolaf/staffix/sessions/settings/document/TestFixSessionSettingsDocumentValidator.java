@@ -28,7 +28,7 @@ class TestFixSessionSettingsDocumentValidator {
 
     @Test
     void aMinimalDocumentIsValid() {
-        assertThatCode(() -> FixSessionSettingsDocumentValidator.validate(minimal().build(), "session.yaml")).doesNotThrowAnyException();
+        assertThatCode(() -> FixSessionSettingsDocumentValidator.requireValid(minimal().build(), "session.yaml")).doesNotThrowAnyException();
     }
 
     @Test
@@ -39,7 +39,7 @@ class TestFixSessionSettingsDocumentValidator {
                 .sessionScheduleSettings(SessionScheduleSettings.builder().sessionSchedule(ScheduleEntry.builder().build()).build())
                 .build();
 
-        assertThatThrownBy(() -> FixSessionSettingsDocumentValidator.validate(document, "session.yaml"))
+        assertThatThrownBy(() -> FixSessionSettingsDocumentValidator.requireValid(document, "session.yaml"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Invalid FIX session settings in session.yaml:"
                         + "\n  - fixSessionId.name must be set, got ' '"

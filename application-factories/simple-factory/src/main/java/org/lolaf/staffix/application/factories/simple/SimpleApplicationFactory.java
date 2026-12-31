@@ -75,7 +75,7 @@ public class SimpleApplicationFactory extends Startable.SimpleStartable<FixAppli
         return Collections.unmodifiableSet(applications.keySet());
     }
 
-    public static class SimpleApplicationFactoryImpl implements ComponentFactory<FixApplicationFactory, SimpleApplicationFactorySettings> {
+    public static class Factory implements ComponentFactory<FixApplicationFactory, SimpleApplicationFactorySettings> {
 
         @Override
         public FixApplicationFactory newInstance(SimpleApplicationFactorySettings settings, ObjectRegistry objects) {

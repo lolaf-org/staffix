@@ -44,7 +44,7 @@ final class ComponentTester {
     private final ObjectRegistry objects;
 
     Optional<String> test(ComponentDefinition<?> definition, Duration timeout) {
-        ComponentsSettingsValidator.validate(List.of(definition), objects);
+        ComponentSettingsValidator.requireValid(List.of(definition), objects);
         String name = definition.getSettings().describe();
         FutureTask<Optional<String>> test = new FutureTask<>(() -> definition.getSettings().instance(objects).test(Deadline.of(timeout)));
         Thread testing = new Thread(test, "staffix-test-" + definition.getSettings().getInstanceId());

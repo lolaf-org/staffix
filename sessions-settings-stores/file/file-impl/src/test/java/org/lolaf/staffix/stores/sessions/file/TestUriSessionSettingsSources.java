@@ -177,7 +177,7 @@ class TestUriSessionSettingsSources {
     }
 
     private FileFixSessionsSettingsStore store(List<URI> uris) {
-        return new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        return new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsUris(uris)

@@ -72,7 +72,7 @@ public class TestingFixSessionsSettingsStore extends FixSessionsSettingsStore.Ab
         // nothing to do
     }
 
-    public static class TestingFixSessionsSettingsStoreFactoryImpl
+    public static class Factory
             implements ComponentFactory<FixSessionsSettingsStore, TestingFixSessionsSettingsStoreSettings> {
 
         @Override

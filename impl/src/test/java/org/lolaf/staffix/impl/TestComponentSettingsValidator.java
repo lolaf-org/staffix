@@ -38,7 +38,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class TestComponentsSettingsValidator {
+class TestComponentSettingsValidator {
 
     private static final ObjectRegistry OBJECTS = ObjectRegistry.of(Map.of("clock", Clock.systemUTC()));
 
@@ -48,7 +48,7 @@ class TestComponentsSettingsValidator {
 
     @Test
     void namesEveryInvalidSettingOfEveryComponent() {
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
+        assertThatThrownBy(() -> ComponentSettingsValidator.requireValid(List.of(
                 ComponentDefinition.of(valid().threads(0).port(-1).build()),
                 ComponentDefinition.of(MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build())), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': threads must be positive, got 0; "
@@ -58,13 +58,13 @@ class TestComponentsSettingsValidator {
 
     @Test
     void acceptsRegisteredObjects() {
-        assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
+        assertThatCode(() -> ComponentSettingsValidator.requireValid(List.of(
                 ComponentDefinition.of(valid().clock(ObjectRef.of("clock", Clock.class)).build())), OBJECTS)).doesNotThrowAnyException();
     }
 
     @Test
     void namesTheComponentWhoseObjectIsMissing() {
-        assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
+        assertThatThrownBy(() -> ComponentSettingsValidator.requireValid(List.of(
                 ComponentDefinition.of(valid().clock(ObjectRef.of("unknown", Clock.class)).build())), OBJECTS))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': clock: No object is registered as 'unknown', the Clock ones are [clock]");

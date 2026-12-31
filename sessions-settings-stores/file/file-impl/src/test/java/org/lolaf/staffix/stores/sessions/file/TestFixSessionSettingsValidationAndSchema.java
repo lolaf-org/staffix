@@ -56,7 +56,7 @@ class TestFixSessionSettingsValidationAndSchema {
     private File tempDir;
 
     private FileFixSessionsSettingsStore newStore() {
-        return new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        return new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(tempDir)

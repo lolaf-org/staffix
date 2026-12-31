@@ -116,7 +116,7 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
         return delegateSettings == null ? DEFAULT_INSTANCE_ID : delegateSettings.getInstanceId();
     }
 
-    public static class AsyncFixSessionsPluginFactoryImpl implements ComponentFactory<AsyncFixSessionsPlugin<?>, AsyncFixSessionsPluginSettings> {
+    public static class Factory implements ComponentFactory<AsyncFixSessionsPlugin<?>, AsyncFixSessionsPluginSettings> {
 
         @Override
         public Class<AsyncFixSessionsPluginSettings> getSettingsClass() {

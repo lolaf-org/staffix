@@ -56,7 +56,7 @@ public class TestingFixMessagesStore extends Startable.SimpleStartable<FixMessag
         return settings.getInstanceId();
     }
 
-    public static class TestingFixMessagesStoreFactoryImpl implements ComponentFactory<FixMessagesStore, TestingFixMessagesStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, TestingFixMessagesStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(TestingFixMessagesStoreSettings settings, ObjectRegistry objects) {

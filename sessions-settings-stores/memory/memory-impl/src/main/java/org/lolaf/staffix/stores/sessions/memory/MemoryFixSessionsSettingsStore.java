@@ -79,7 +79,7 @@ public class MemoryFixSessionsSettingsStore extends FixSessionsSettingsStore.Abs
         return withDefaults(settings);
     }
 
-    public static class MemoryStoreFactoryImpl implements ComponentFactory<FixSessionsSettingsStore, MemorySessionsSettingsStoreSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsSettingsStore, MemorySessionsSettingsStoreSettings> {
 
         @Override
         public FixSessionsSettingsStore newInstance(MemorySessionsSettingsStoreSettings settings, ObjectRegistry objects) {

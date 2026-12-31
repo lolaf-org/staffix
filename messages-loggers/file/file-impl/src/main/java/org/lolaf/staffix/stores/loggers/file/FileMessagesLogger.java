@@ -369,7 +369,7 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
         }
     }
 
-    public static class FileMessagesLoggerFactoryImpl implements ComponentFactory<FixMessagesLogger, FileMessagesLoggerSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesLogger, FileMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(FileMessagesLoggerSettings settings, ObjectRegistry objects) {

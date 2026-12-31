@@ -37,7 +37,7 @@ public class TestingFixAlertsPublisher extends Startable.VoidStartable<FixAlerts
         settings.getEvents().add(event);
     }
 
-    public static class TestingFixAlertsPublisherFactory implements ComponentFactory<FixAlertsPublisher, TestingFixAlertsPublisherSettings> {
+    public static class Factory implements ComponentFactory<FixAlertsPublisher, TestingFixAlertsPublisherSettings> {
 
         @Override
         public Class<TestingFixAlertsPublisherSettings> getSettingsClass() {

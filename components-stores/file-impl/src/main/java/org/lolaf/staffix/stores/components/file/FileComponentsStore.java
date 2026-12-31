@@ -129,20 +129,20 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> component) {
-        Optional<ComponentFile<?>> replaced = find(component);
-        Path file = replaced.map(ComponentFile::getFile).orElseGet(() -> newFile(component.getSettings()));
+    public synchronized <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> definition) {
+        Optional<ComponentFile<?>> replaced = find(definition);
+        Path file = replaced.map(ComponentFile::getFile).orElseGet(() -> newFile(definition.getSettings()));
         String document;
         try {
-            document = documentToSave(component, replaced, file);
+            document = documentToSave(definition, replaced, file);
             if (Files.notExists(directory)) {
                 Files.createDirectories(directory);
             }
             SettingsDocuments.write(file, document);
         } catch (IOException e) {
-            throw new UncheckedIOException("Unable to save " + describe(component) + " to " + file, e);
+            throw new UncheckedIOException("Unable to save " + describe(definition) + " to " + file, e);
         }
-        ComponentFile<S> saved = new ComponentFile<>(ComponentDefinition.of(component.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file))), file);
+        ComponentFile<S> saved = new ComponentFile<>(ComponentDefinition.of(definition.getSettings(), document, ComponentDocuments.getPlaceholders(parse(document, file))), file);
         replaced.ifPresentOrElse(other -> components.set(components.indexOf(other), saved), () -> components.add(saved));
         return saved;
     }
@@ -150,12 +150,12 @@ public class FileComponentsStore implements ComponentsStore {
     /**
      * The document as sent, comments included, unless a placeholder is put back.
      */
-    private String documentToSave(ComponentDefinition<?> component, Optional<ComponentFile<?>> replaced, Path file) throws JsonProcessingException {
-        ComponentSettings<?> settings = component.getSettings();
-        JsonNode sent = component.getDocument().isPresent() ? parse(component.getDocument().get(), file) : documents.toDocument(settings);
+    private String documentToSave(ComponentDefinition<?> definition, Optional<ComponentFile<?>> replaced, Path file) throws JsonProcessingException {
+        ComponentSettings<?> settings = definition.getSettings();
+        JsonNode sent = definition.getDocument().isPresent() ? parse(definition.getDocument().get(), file) : documents.toDocument(settings);
         JsonNode kept = replaced.isEmpty() ? sent
                 : documents.keepPlaceholders(sent, settings, parse(replaced.get().getDocument().orElseThrow(), file), replaced.get().getSettings(), file.toString());
-        return component.getDocument().isPresent() && kept.equals(sent) ? component.getDocument().get() : mapper.writeValueAsString(kept);
+        return definition.getDocument().isPresent() && kept.equals(sent) ? definition.getDocument().get() : mapper.writeValueAsString(kept);
     }
 
     private Path newFile(ComponentSettings<?> settings) {
@@ -173,8 +173,8 @@ public class FileComponentsStore implements ComponentsStore {
     }
 
     @Override
-    public synchronized void remove(ComponentDefinition<?> component) {
-        find(component).ifPresent(stored -> {
+    public synchronized void remove(ComponentDefinition<?> definition) {
+        find(definition).ifPresent(stored -> {
             try {
                 Files.deleteIfExists(stored.getFile());
             } catch (IOException e) {
@@ -184,12 +184,12 @@ public class FileComponentsStore implements ComponentsStore {
         });
     }
 
-    private Optional<ComponentFile<?>> find(ComponentDefinition<?> component) {
-        return components.stream().filter(held -> held.getSettings().isSameComponent(component.getSettings())).findFirst();
+    private Optional<ComponentFile<?>> find(ComponentDefinition<?> definition) {
+        return components.stream().filter(held -> held.getSettings().isSameComponent(definition.getSettings())).findFirst();
     }
 
-    private static String describe(ComponentDefinition<?> component) {
-        return component.getSettings().describe() + " (" + component.getSettings().getClass().getSimpleName() + ")";
+    private static String describe(ComponentDefinition<?> definition) {
+        return definition.getSettings().describe() + " (" + definition.getSettings().getClass().getSimpleName() + ")";
     }
 
     @Override
@@ -205,7 +205,7 @@ public class FileComponentsStore implements ComponentsStore {
         Path file;
     }
 
-    public static class FileComponentsStoreFactory implements ComponentFactory<ComponentsStore, FileComponentsStoreSettings> {
+    public static class Factory implements ComponentFactory<ComponentsStore, FileComponentsStoreSettings> {
 
         @Override
         public ComponentsStore newInstance(FileComponentsStoreSettings settings, ObjectRegistry objects) {

@@ -168,7 +168,7 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
         return new MicrometerHttpSenderAdapter(httpSenderFactory.newSender(httpSenderSettings, objects), httpSenderSettings);
     }
 
-    public static class OtlpMicrometerMonitoringManagerFactoryImpl implements ComponentFactory<FixSessionsMonitoringManager, OtlpMicrometerMonitoringManagerSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsMonitoringManager, OtlpMicrometerMonitoringManagerSettings> {
 
         @Override
         public Class<OtlpMicrometerMonitoringManagerSettings> getSettingsClass() {

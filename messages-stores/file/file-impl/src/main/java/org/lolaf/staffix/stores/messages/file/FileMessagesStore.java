@@ -76,7 +76,7 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
         fileFixSessionStoreContext.clear();
     }
 
-    public static class FileStoreFactoryImpl implements ComponentFactory<FixMessagesStore, FileMessageStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, FileMessageStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(FileMessageStoreSettings settings, ObjectRegistry objects) {

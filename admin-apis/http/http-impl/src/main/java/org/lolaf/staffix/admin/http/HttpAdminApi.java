@@ -164,7 +164,7 @@ public class HttpAdminApi implements AdminApiExporter {
         }
     }
 
-    public static class HttpAdminApiFactoryImpl implements ComponentFactory<AdminApiExporter, HttpAdminApiSettings> {
+    public static class Factory implements ComponentFactory<AdminApiExporter, HttpAdminApiSettings> {
 
         @Override
         public Class<HttpAdminApiSettings> getSettingsClass() {
