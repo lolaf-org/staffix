@@ -147,6 +147,29 @@ class TestSettingsConstraints {
                 .containsExactly("ref: the value of ${env:NAME} is not an object it can name, which are [text]");
     }
 
+    @Test
+    void whatComponentsRefuseThemselvesIsNamedByItsPath() {
+        RangeSettings settings = range(5, 1).delegate(range(3, 2).build()).build();
+
+        assertThat(SettingsConstraints.violations(settings)).containsExactly(
+                "delegate.from must not be after to", "from must not be after to");
+        assertThat(SettingsConstraints.violations(range(1, 5).build())).isEmpty();
+    }
+
+    @Test
+    void aComponentIsOnlyAskedOnceNoConstraintIsBrokenInIt() {
+        RangeSettings brokenDelegate = range(5, 1).delegate(range(3, 2).to(null).build()).build();
+        RangeSettings brokenWrapper = range(5, 1).to(null).delegate(range(3, 2).build()).build();
+
+        assertThat(SettingsConstraints.violations(brokenDelegate)).containsExactly("delegate.to must be set");
+        assertThat(SettingsConstraints.violations(brokenWrapper)).containsExactly(
+                "to must be set", "delegate.from must not be after to");
+    }
+
+    private static RangeSettings.RangeSettingsBuilder range(int from, int to) {
+        return RangeSettings.builder().from(from).to(to);
+    }
+
     private static Outer.OuterBuilder valid() {
         return Outer.builder().timeout(Duration.ofSeconds(1)).password("secret");
     }
@@ -240,6 +263,26 @@ class TestSettingsConstraints {
 
         @NotBlank
         private final String name;
+    }
+
+    @Builder
+    static final class RangeSettings implements ComponentSettings<Component> {
+
+        @NotNull
+        private final Integer from;
+        @NotNull
+        private final Integer to;
+        private final RangeSettings delegate;
+
+        @Override
+        public String getInstanceId() {
+            return DEFAULT_INSTANCE_ID;
+        }
+
+        @Override
+        public List<String> validate() {
+            return from > to ? List.of("from must not be after to") : List.of();
+        }
     }
 
     @RequiredArgsConstructor

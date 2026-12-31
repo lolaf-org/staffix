@@ -20,6 +20,7 @@ import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -39,7 +40,20 @@ public interface ComponentSettings<T extends Component> extends InstanceIdSuppli
     String DEFAULT_INSTANCE_ID = "default";
 
     /**
-     * Builds the component these settings describe.
+     * Tells what is wrong with these settings beyond what the annotations of {@code org.lolaf.staffix.api.metadata} can
+     * say, such as two settings that exclude each other. The engine calls it before it creates any component, and only
+     * when no annotation is broken, on the settings nested in these included. What needs the disk, the network or a
+     * registered object is for the component to check.
+     *
+     * @return one message per problem, starting with the name of the setting and quoting no value that could be a secret,
+     * as one from a placeholder could; empty, the default, when nothing is wrong
+     */
+    default List<String> validate() {
+        return List.of();
+    }
+
+    /**
+     * Builds the component these settings describe, without checking them: the engine does before it builds any.
      *
      * @param objects gives the objects the settings name; settings wrapping others pass it on to them
      * @return the new component

@@ -20,23 +20,31 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.replicos.EncryptionMode;
 import org.lolaf.replicos.ReplicationEncryptionSettings;
+import org.lolaf.staffix.settings.constraints.SettingsConstraints;
 
 import java.nio.charset.StandardCharsets;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestReplicationHaSettings {
+
+    private static void assertRefused(ReplicationHaSettings settings, String setting) {
+        assertThat(SettingsConstraints.violations(settings)).singleElement().asString().startsWith(setting);
+    }
+
+    @Test
+    void thereIsAtLeastOneReplicationLane() {
+        assertRefused(ReplicationHaSettings.builder().replicationLanes(0).build(), "replicationLanes");
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 3, 6})
     void sendBuffersMustBeAPowerOfTwoOfAtLeastTwo(int sendBuffers) {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().sendBuffers(sendBuffers).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("sendBuffers");
+        assertRefused(settings, "sendBuffers");
     }
 
     @ParameterizedTest
@@ -45,8 +53,7 @@ class TestReplicationHaSettings {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().logFullTimeout(Duration.parse(logFullTimeout))
                 .build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("logFullTimeout");
+        assertRefused(settings, "logFullTimeout");
     }
 
     @ParameterizedTest
@@ -55,8 +62,7 @@ class TestReplicationHaSettings {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().heartbeatInterval(Duration.parse(heartbeatInterval))
                 .build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("heartbeatInterval");
+        assertRefused(settings, "heartbeatInterval");
     }
 
     @ParameterizedTest
@@ -65,8 +71,7 @@ class TestReplicationHaSettings {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().reconnectInterval(Duration.parse(reconnectInterval))
                 .build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("reconnectInterval");
+        assertRefused(settings, "reconnectInterval");
     }
 
     @Test
@@ -76,72 +81,62 @@ class TestReplicationHaSettings {
                 .peer("2", new InetSocketAddress("localhost", 17102))
                 .syncFollower("1").syncFollower("3")
                 .build();
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("syncFollowers names 3");
+        assertRefused(settings, "syncFollowers names 3");
     }
 
     @Test
     void theSnapshotChunkBytesMustBePositive() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().snapshotChunkBytes(0).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("snapshotChunkBytes");
+        assertRefused(settings, "snapshotChunkBytes");
     }
 
     @Test
     void theAsyncBatchDelayMustNotBeNegative() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().asyncBatchDelay(Duration.ofMillis(-1)).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("asyncBatchDelay");
+        assertRefused(settings, "asyncBatchDelay");
     }
 
     @Test
     void theAsyncAckIntervalMustNotBeNegative() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().asyncAckInterval(Duration.ofMillis(-1)).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("asyncAckInterval");
+        assertRefused(settings, "asyncAckInterval");
     }
 
     @Test
     void followerStoreWriterThreadsMustNotBeNegative() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().followerStoreWriterThreads(-1).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("followerStoreWriterThreads");
+        assertRefused(settings, "followerStoreWriterThreads");
     }
 
     @Test
     void theSlowFollowerHoldOffMustNotBeNegative() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().slowFollowerHoldOff(Duration.ofSeconds(-1)).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("slowFollowerHoldOff");
+        assertRefused(settings, "slowFollowerHoldOff");
     }
 
     @Test
     void timeoutsMustBeWhatASwitchoverCanRunOn() {
-        assertThatThrownBy(() -> ReplicationHaSettings.builder().switchoverTimeout(Duration.ofSeconds(-1)).build().validate())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("switchoverTimeout");
-        assertThatThrownBy(() -> ReplicationHaSettings.builder().handOverTimeout(Duration.ZERO).build().validate())
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("handOverTimeout");
+        assertRefused(ReplicationHaSettings.builder().switchoverTimeout(Duration.ofSeconds(-1)).build(), "switchoverTimeout");
+        assertRefused(ReplicationHaSettings.builder().handOverTimeout(Duration.ZERO).build(), "handOverTimeout");
     }
 
     @Test
     void followerCheckIntervalMustBePositive() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().followerCheckInterval(Duration.ZERO).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("followerCheckInterval");
+        assertRefused(settings, "followerCheckInterval");
     }
 
     @Test
     void switchoverMaxPendingWritesMustNotBeNegative() {
         ReplicationHaSettings settings = ReplicationHaSettings.builder().switchoverMaxPendingWrites(-1).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("switchoverMaxPendingWrites");
+        assertRefused(settings, "switchoverMaxPendingWrites");
     }
 
     @Test
@@ -156,8 +151,7 @@ class TestReplicationHaSettings {
         ReplicationHaSettings settings = ReplicationHaSettings.builder()
                 .encryption(ReplicationEncryptionSettings.builder().mode(EncryptionMode.PREFERRED).build()).build();
 
-        assertThatThrownBy(settings::validate).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("encryption.secret");
+        assertRefused(settings, "encryption.secret");
     }
 
     @Test

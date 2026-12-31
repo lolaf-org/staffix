@@ -120,7 +120,6 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         this.switchover = new Switchover(this);
         this.role = Role.UNKNOWN;
         this.roleEpoch = -1;
-        settings.validate();
         this.settings = settings;
         this.objects = objects;
         this.sessions = new ReplicatedSessions(stream -> node.register(stream));

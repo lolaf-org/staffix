@@ -48,14 +48,16 @@ import java.util.stream.Collectors;
 
 /**
  * Reads settings, and the settings nested in them, field by field: which break the constraints of
- * {@code org.lolaf.staffix.api.metadata} they declare, and which name an object they cannot use.
+ * {@code org.lolaf.staffix.api.metadata} they declare, which a component's own {@link ComponentSettings#validate()} refuses,
+ * and which name an object they cannot use.
  */
 @UtilityClass
 public class SettingsConstraints {
 
     /**
      * @param settings an object with a builder, of a component or of a session
-     * @return what breaks a constraint, one message per setting naming it by its path; empty when nothing does
+     * @return what breaks a constraint or a component refuses, each message naming the setting by its path; empty when
+     * nothing does
      */
     public static List<String> violations(Object settings) {
         return violations(settings, Map.of());
@@ -67,17 +69,9 @@ public class SettingsConstraints {
      * @param placeholders each expression by the JSON pointer of its setting, named instead of what it resolved to
      */
     public static List<String> violations(Object settings, Map<String, String> placeholders) {
-        Map<String, String> expressions = byComparablePath(placeholders);
-        List<String> violations = new ArrayList<>();
-        visitFields(settings, settings.getClass(), "", newVisited(), (component, field, name, value) -> {
-            String broken = brokenConstraint(field, value);
-            if (broken != null) {
-                String expression = expressions.get(comparable(name));
-                violations.add(name + " must " + broken + (value == null || field.isAnnotationPresent(Secret.class) ? ""
-                        : ", got " + (expression == null ? describe(value) : resolvedFrom(expression) + ", not shown as it may be a secret")));
-            }
-        });
-        return violations;
+        ViolationsCollector collector = new ViolationsCollector(byComparablePath(placeholders));
+        visitFields(settings, settings.getClass(), "", newVisited(), collector);
+        return collector.getViolations();
     }
 
     /**
@@ -151,7 +145,7 @@ public class SettingsConstraints {
         return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
-    private static void visitFields(Object settings, Class<?> component, String path, Set<Object> visited, FieldVisitor visitor) {
+    private static void visitFields(Object settings, Class<?> component, String path, Set<Object> visited, SettingsVisitor visitor) {
         if (!visited.add(settings)) {
             return;
         }
@@ -170,6 +164,7 @@ public class SettingsConstraints {
                 });
             }
         }
+        visitor.leave(settings, path);
     }
 
     private static Object read(Field field, Object settings) {
@@ -295,8 +290,50 @@ public class SettingsConstraints {
     }
 
     @FunctionalInterface
-    private interface FieldVisitor {
+    private interface SettingsVisitor {
 
         void visit(Class<?> component, Field field, String name, Object value);
+
+        /**
+         * Called once the fields of settings, and those of the settings nested in them, are visited.
+         */
+        default void leave(Object settings, String path) {
+        }
+    }
+
+    private static final class ViolationsCollector implements SettingsVisitor {
+
+        private final Map<String, String> expressions;
+        private final List<String> brokenConstraints;
+        private final List<String> refusedByComponents;
+
+        private ViolationsCollector(Map<String, String> expressions) {
+            this.expressions = expressions;
+            this.brokenConstraints = new ArrayList<>();
+            this.refusedByComponents = new ArrayList<>();
+        }
+
+        @Override
+        public void visit(Class<?> component, Field field, String name, Object value) {
+            String broken = brokenConstraint(field, value);
+            if (broken != null) {
+                String expression = expressions.get(comparable(name));
+                brokenConstraints.add(name + " must " + broken + (value == null || field.isAnnotationPresent(Secret.class) ? ""
+                        : ", got " + (expression == null ? describe(value) : resolvedFrom(expression) + ", not shown as it may be a secret")));
+            }
+        }
+
+        @Override
+        public void leave(Object settings, String path) {
+            if (settings instanceof ComponentSettings && brokenConstraints.stream().noneMatch(broken -> broken.startsWith(path))) {
+                ((ComponentSettings<?>) settings).validate().forEach(problem -> refusedByComponents.add(path + problem));
+            }
+        }
+
+        private List<String> getViolations() {
+            List<String> violations = new ArrayList<>(brokenConstraints);
+            violations.addAll(refusedByComponents);
+            return violations;
+        }
     }
 }
