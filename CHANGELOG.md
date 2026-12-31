@@ -258,6 +258,10 @@ could mean.
   error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
   the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an
   acceptor's, are now refused with the reason, a 409 over HTTP.
+- **Restarting the sequence numbers of a connected session no longer loses messages.** This is the reset of a session's schedule and
+  of `RESET_SEQUENCE_IN_SESSION`. A message the peer had sent just before it learned of the reset was taken for a gap: it could
+  later replace a new message, which your application then never got, and the session logged out with "MsgSeqNum too low". Such
+  messages are now processed as usual.
 - **A refused logon no longer changes the sequence numbers.** A session refusing a Logon with ResetSeqNumFlag(141)=Y, because it does
   not accept resets or because your application refused the logon, still went on as if its numbers had been reset, and could
   then accept a peer whose numbers did not match.

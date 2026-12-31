@@ -27,7 +27,7 @@ import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.fix44.fields.EmailThreadID;
+import org.lolaf.staffix.fix44.fields.*;
 import org.lolaf.staffix.fix44.msg.MessageTypes;
 import org.lolaf.staffix.impl.session.FixSessionImpl;
 import org.lolaf.staffix.tests.FixMessageFields;
@@ -39,6 +39,7 @@ import org.mockito.Mockito;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -268,6 +269,50 @@ class TestFixSequenceResets extends AbstractFixTests {
 
         // and the session carries on from the new numbering, which is what says the two ends agree on it
         exchangeAMessageEachWay(2);
+    }
+
+    /**
+     * What the peer sends before the reset reaches it still carries the old numbering. Taken for a gap, it was held
+     * until its number came up in the new one, where it stood in for a message that was never delivered.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void testSequenceResetOverActiveSessionWithMessagesOfThePeerInFlight(boolean peerAcknowledgesTheReset) throws Exception {
+        startFixAcceptor();
+        FixSessionId initiator = getInitiatorFixSessionSettings().build().getFixSessionId();
+        try (RawFixSocketClient.Session peer = RawFixSocketClient.connect(acceptorPort, initiator.getFixVersion(),
+                initiator.getSenderCompID().getValue(), initiator.getTargetCompID().getValue(), Duration.ofSeconds(10))) {
+            peer.send(peer.message(MessageTypes.Logon, 1).set(EncryptMethod.get(), "0").set(HeartBtInt.get(), "60"));
+            peer.readMessageOfType(MessageTypes.Logon, Duration.ofSeconds(10));
+            peer.send(email(peer, 2, "before the reset"));
+            await().untilAsserted(() -> assertThat(acceptorMessagesStore.getIncomingSeqNum()).isEqualTo(3));
+
+            getFixSessionImpl(ConnectorType.ACCEPTOR).adminResetSequence(AdminApi.ResetFixSessionMode.RESET_SEQUENCE_IN_SESSION);
+            peer.readMessageWithField(ResetSeqNumFlag.get(), "Y", Duration.ofSeconds(10));
+            List<String> sentThreadIds = new ArrayList<>(List.of("before the reset", "in flight 3", "in flight 4"));
+            peer.send(email(peer, 3, "in flight 3"));
+            peer.send(email(peer, 4, "in flight 4"));
+            if (peerAcknowledgesTheReset) {
+                peer.send(peer.message(MessageTypes.Logon, 1).set(EncryptMethod.get(), "0").set(HeartBtInt.get(), "60")
+                        .set(ResetSeqNumFlag.get(), "Y"));
+            }
+            for (int seqNum = peerAcknowledgesTheReset ? 2 : 1; seqNum <= 5; seqNum++) {
+                sentThreadIds.add("after " + seqNum);
+                peer.send(email(peer, seqNum, "after " + seqNum));
+            }
+
+            await().untilAsserted(() -> assertThat(decodedAcceptorMessages)
+                    .extracting(message -> message.getString(EmailThreadID.get(), ""))
+                    .containsExactlyElementsOf(sentThreadIds));
+            await().untilAsserted(() -> assertThat(acceptorMessagesStore.getIncomingSeqNum()).isEqualTo(6));
+            assertThat(sentMessageTypes(acceptorLogger)).containsExactly(MessageTypes.Logon.code(), MessageTypes.Logon.code());
+            assertThat(fixAcceptorSession.isLoggedIn()).isTrue();
+        }
+    }
+
+    private static RawFixSocketClient.Session.Message email(RawFixSocketClient.Session peer, long seqNum, String threadId) {
+        return peer.message(MessageTypes.Email, seqNum).set(EmailThreadID.get(), threadId).set(EmailType.get(), "0")
+                .set(Subject.get(), "test").set(NoLinesOfText.get(), "1").set(Text.get(), "test");
     }
 
     @ParameterizedTest
