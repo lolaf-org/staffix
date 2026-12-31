@@ -542,6 +542,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     @ParameterizedTest
     @MethodSource("initiatorOrAcceptorParams")
     void aLiveSessionThatCannotRestartOnNewSettingsRunsAgainOnItsOldOnes(ConnectorType connectorType) {
+        refuseASendingTimeToTheSecond(connectorType);
         logonClient();
         FixSessionSettings settings = getFixSessionImpl(connectorType).getFixSessionSettings();
 
@@ -553,6 +554,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     @ParameterizedTest
     @MethodSource("initiatorOrAcceptorParams")
     void aSessionLoggedOutByTheOperatorIsStillSoOnceItsOldSettingsAreBack(ConnectorType connectorType) {
+        refuseASendingTimeToTheSecond(connectorType);
         logonClient();
         FixSessionSettings settings = logoutThroughTheAdminApi(connectorType);
 
@@ -564,11 +566,15 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         await().untilAsserted(() -> assertThat(currentSession(connectorType, settings.getFixSessionId()).isLoggedIn()).isTrue());
     }
 
+    // to call before the engine threads run: Mockito would stub the callback one of them makes during the stubbing
+    private void refuseASendingTimeToTheSecond(ConnectorType connectorType) {
+        doThrow(new IllegalStateException("application down")).when(connectorType.select(fixInitiatorApplication, fixAcceptorApplication))
+                .setup(argThat(settings -> settings.getSendingTimeAccuracy() == TimeUnit.SECONDS), any(), any());
+    }
+
     private void assertAnUpdateTheApplicationRefusesIsTakenBack(ConnectorType connectorType, FixSessionSettings settings, boolean restart) {
         AdminApi admin = adminApi(connectorType);
         FixSessionSettings refused = settings.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
-        doThrow(new IllegalStateException("application down")).when(connectorType.select(fixInitiatorApplication, fixAcceptorApplication))
-                .setup(argThat(refused::equals), any(), any());
 
         assertThatThrownBy(() -> admin.updateFixSessionSettings(settings.getFixSessionId(), refused, restart)).hasMessage("application down");
 
