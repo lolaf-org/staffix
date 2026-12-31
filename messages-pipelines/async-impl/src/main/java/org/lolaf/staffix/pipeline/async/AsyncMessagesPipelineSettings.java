@@ -21,9 +21,10 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.threading.FastThreadLocalThread;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.JvmFlagSet;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -44,7 +45,7 @@ public class AsyncMessagesPipelineSettings implements MessagesPipelineSettings {
      * What the sessions name this pipeline by. {@code default} also takes the sessions that name none.
      */
     @Builder.Default
-    private String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String instanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * Makes the threads reading the queues and the one readying their pages. Null, the default, makes each a
      * {@link FastThreadLocalThread}, which a factory of your own should too, for the fastest thread locals.
@@ -53,6 +54,7 @@ public class AsyncMessagesPipelineSettings implements MessagesPipelineSettings {
     /**
      * Each session's queue. Its directory is required, and must not be shared with another pipeline or engine.
      */
+    @NotNull
     private AsyncQueueSettings queue;
     /**
      * How the queues are read for the stores.

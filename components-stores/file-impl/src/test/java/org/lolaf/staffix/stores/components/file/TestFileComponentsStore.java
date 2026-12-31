@@ -24,10 +24,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStore;
 import org.lolaf.staffix.api.session.ConfigValuePlaceholder;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
@@ -65,11 +65,11 @@ class TestFileComponentsStore {
     private Path directory;
     private ComponentsStore store;
 
-    private static List<InstanceProvider<?>> load(ComponentsStore store) {
+    private static List<ComponentSettings<?>> load(ComponentsStore store) {
         return store.load().stream().map(ComponentDefinition::getSettings).collect(Collectors.toList());
     }
 
-    private static ComponentDefinition definition(InstanceProvider<?> settings) {
+    private static ComponentDefinition<?> definition(ComponentSettings<?> settings) {
         return ComponentDefinition.of(settings);
     }
 
@@ -115,9 +115,9 @@ class TestFileComponentsStore {
         write("c.yaml", "schemaVersion: 1\ntype: Slf4jMessagesLoggerSettings\n");
         write("a.yaml", STORE + "instanceId: second\n");
 
-        List<InstanceProvider<?>> loaded = load(store);
+        List<ComponentSettings<?>> loaded = load(store);
 
-        assertThat(loaded).extracting(InstanceProvider::getInstanceId).containsExactly("second", "first", "default");
+        assertThat(loaded).extracting(ComponentSettings::getInstanceId).containsExactly("second", "first", "default");
         assertThat(loaded.get(2)).isInstanceOf(Slf4jMessagesLoggerSettings.class);
         assertThat(store.isPersistent()).isTrue();
     }
@@ -128,7 +128,7 @@ class TestFileComponentsStore {
         String document = "# the store of the orders\n" + STORE + "maxEntriesInMemory: ${sysprop:" + PROPERTY + "}\n";
         write("orders.yaml", document);
 
-        ComponentDefinition loaded = store.load().get(0);
+        ComponentDefinition<?> loaded = store.load().get(0);
 
         assertThat(((MemoryMessageStoreSettings) loaded.getSettings()).getMaxEntriesInMemory()).isEqualTo(12);
         assertThat(loaded.getDocument()).contains(document);
@@ -208,10 +208,23 @@ class TestFileComponentsStore {
     void theDirectoryIsRequired() throws IOException {
         Path file = write("file", "");
 
-        assertThatThrownBy(() -> FileComponentsStoreSettings.builder().build().instance())
-                .hasStackTraceContaining("The components store 'default' needs a directory");
+        assertThatThrownBy(() -> FixEngineBuilder.builder().componentsStore(FileComponentsStoreSettings.builder().build()).build().instance())
+                .hasStackTraceContaining("Invalid component settings: FileComponentsStoreSettings 'default': directory must be set");
         assertThatThrownBy(() -> storeOf(file).load()).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(file + " is not a directory");
+    }
+
+    /**
+     * {@link Files#createDirectories} refuses such a link on JDK 11 to 16, 18 and 19.
+     */
+    @Test
+    void aComponentIsSavedInADirectoryThatIsASymbolicLink() throws IOException {
+        Path target = Files.createDirectory(directory.resolve("target"));
+        Path link = Files.createSymbolicLink(directory.resolve("link"), target);
+
+        storeOf(link).save(definition(MemoryMessageStoreSettings.builder().instanceId("orders").build()));
+
+        assertThat(target.resolve("messages-store.orders.yaml")).exists();
     }
 
     @Test
@@ -224,7 +237,7 @@ class TestFileComponentsStore {
         assertThat(files()).containsExactly("messages-store.orders.yaml", "session-plugin.MicrometerMonitoringManagerSettings.main.yaml",
                 "session-plugin.OtelTracingSettings.main.yaml");
         assertThat(directory.resolve("session-plugin.OtelTracingSettings.main.yaml")).hasContent("# ours\n" + TRACING + "instanceId: main\n");
-        List<InstanceProvider<?>> loaded = load(storeOf(directory));
+        List<ComponentSettings<?>> loaded = load(storeOf(directory));
         assertThat(loaded).hasSize(3);
         assertThat(loaded.get(0)).usingRecursiveComparison()
                 .isEqualTo(MemoryMessageStoreSettings.builder().instanceId("orders").maxEntriesInMemory(5).build());
@@ -235,7 +248,7 @@ class TestFileComponentsStore {
         System.setProperty(PROPERTY, "Bearer s3cret");
         write("store.yaml", STORE);
         String document = TRACING + "headers:\n  Authorization: ${sysprop:" + PROPERTY + "}\n";
-        InstanceProvider<?> settings = new ComponentDocuments(List.of()).toSettings(new YAMLMapper().readTree(document), "tracing");
+        ComponentSettings<?> settings = new ComponentDocuments(List.of()).toSettings(new YAMLMapper().readTree(document), "tracing");
         FixEngine engine = FixEngineBuilder.builder()
                 .componentsStore(FileComponentsStoreSettings.builder().instanceId("file").directory(directory.toFile()).build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
@@ -259,7 +272,7 @@ class TestFileComponentsStore {
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r-----"));
         store.load();
         String document = "schemaVersion: 1\ntype: JdbcMessageStoreSettings\ndataSource: ${sysprop:db:ordersDb}\n";
-        InstanceProvider<?> replacement = JdbcMessageStoreSettings.builder()
+        ComponentSettings<?> replacement = JdbcMessageStoreSettings.builder()
                 .dataSource(ObjectRef.of("ordersDb", DataSource.class)).build();
 
         store.save(ComponentDefinition.of(replacement, document, Map.of()));

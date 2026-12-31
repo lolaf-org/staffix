@@ -31,9 +31,11 @@ import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.grpc.testkit.StubGrpcServer;
 import org.lolaf.staffix.http.okhttp.OkHttpGrpcSender;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings.OtlpTransport;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -100,12 +102,9 @@ class OtlpMessagesLoggerGrpcTest {
                 .otlpEndpointUrl(server.url())
                 .transport(OtlpTransport.GRPC)
                 .build();
-        ObjectRegistry objects = ObjectRegistry.empty();
-        assertThatThrownBy(() -> new OtlpMessagesLogger(loggerSettings, objects))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("grpcSenderFactory")
-                .hasMessageContaining("staffix-http-client-okhttp")
-                .hasMessageContaining("staffix-http-client-jetty");
+        assertThat(SettingsChecker.violations(loggerSettings)).singleElement().asString()
+                .startsWith("grpcSenderFactory must be set when transport is GRPC")
+                .contains("staffix-http-client-okhttp", "staffix-http-client-jetty");
     }
 
     @Test
@@ -165,5 +164,24 @@ class OtlpMessagesLoggerGrpcTest {
         assertThat(logger.getUnderlyingStorageResourceDescription())
                 .contains("grpc")
                 .contains("/opentelemetry.proto.collector.logs.v1.LogsService/Export");
+    }
+
+    @Test
+    void anEndpointThatIsNotAUrlIsRefused() {
+        assertThat(SettingsChecker.violations(OtlpMessagesLoggerSettings.builder().otlpEndpointUrl("collector:4318").build()))
+                .containsExactly("otlpEndpointUrl must be an http or https URL, got 'collector:4318'");
+    }
+
+    @Test
+    void theTestSaysWhetherTheCollectorAcceptsLogs() throws IOException {
+        OtlpMessagesLogger tested = new OtlpMessagesLogger(grpcSettings().build(), ObjectRegistry.of(Map.of("okhttp", OKHTTP)));
+        Deadline deadline = Deadline.of(Duration.ofSeconds(30));
+
+        assertThat(tested.test(deadline)).contains("The collector accepts logs");
+        byte[] framed = Objects.requireNonNull(server.lastReceived().getBody()).toByteArray();
+        assertThat(GrpcFraming.messageLength(framed, 0)).as("no log is sent").isZero();
+
+        server.respondWith(org.lolaf.staffix.api.grpc.GrpcStatus.UNAUTHENTICATED, "who are you");
+        assertThatThrownBy(() -> tested.test(deadline)).isInstanceOf(IOException.class).hasMessageContaining("who are you");
     }
 }

@@ -15,16 +15,13 @@
  */
 package org.lolaf.staffix.api.monitoring;
 
-import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Set;
 
 /**
- * Settings for a monitoring manager, resolved through the {@link org.lolaf.staffix.api.Factory} SPI - Micrometer
+ * Settings for a monitoring manager, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI: Micrometer
  * and OTLP are the shipped implementations.
  */
 public interface FixSessionMonitoringManagerSettings extends FixSessionsPluginSettings<FixSessionsMonitoringManager> {
@@ -33,20 +30,4 @@ public interface FixSessionMonitoringManagerSettings extends FixSessionsPluginSe
     default Set<Class<? extends FixSessionsPlugin<?>>> getPluginTypes() {
         return Set.of(FixSessionsMonitoringManager.class);
     }
-
-    @Override
-    default FixSessionsMonitoringManager instance(ObjectRegistry objects) {
-        return (FixSessionsMonitoringManager) InstanceProvider.getSpiInstance(this, FixSessionMonitoringManagerFactory.class, objects);
-    }
-
-
-    /**
-     * The service provider that builds a monitoring manager from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixSessionMonitoringManagerFactory<S> extends Factory<FixSessionsMonitoringManager, S> {
-
-    }
 }
-

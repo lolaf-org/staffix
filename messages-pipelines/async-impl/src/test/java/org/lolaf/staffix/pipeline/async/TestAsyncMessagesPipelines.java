@@ -18,7 +18,11 @@ package org.lolaf.staffix.pipeline.async;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,5 +63,15 @@ class TestAsyncMessagesPipelines {
 
         assertThat(threadsNamed("Staffix-async-queue-reader-" + INSTANCE_ID)).isNotEmpty();
         assertThat(threadsNamed("Staffix-async-queue-pretoucher-" + INSTANCE_ID)).isEmpty();
+    }
+
+    @Test
+    void aFileIsRefusedAsTheQueueDirectory(@TempDir File parent) throws IOException {
+        File file = new File(parent, "file");
+        assertThat(file.createNewFile()).isTrue();
+
+        assertThat(SettingsChecker.violations(AsyncMessagesPipelineSettings.builder()
+                .queue(AsyncQueueSettings.builder().directory(file.getPath()).build()).build()))
+                .containsExactly("queue.directory must be a directory that can be written to or created, got '" + file + "'");
     }
 }

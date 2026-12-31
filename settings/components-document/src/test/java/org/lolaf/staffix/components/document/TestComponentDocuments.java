@@ -32,8 +32,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
@@ -180,7 +180,7 @@ class TestComponentDocuments {
     @MethodSource("oneOfEach")
     void everySettingIsWrittenAndReadBack(String yaml) {
         Class<?> settingsClass = new ComponentTypes().find(document(yaml).get("type").textValue(), null);
-        InstanceProvider<?> settings = (InstanceProvider<?>) NonDefaultSettings.of(settingsClass);
+        ComponentSettings<?> settings = (ComponentSettings<?>) NonDefaultSettings.of(settingsClass);
 
         ObjectNode document = documents.toDocument(settings);
 
@@ -232,7 +232,7 @@ class TestComponentDocuments {
 
     @Test
     void onlyAComponentIsWritten() {
-        assertThatThrownBy(() -> documents.toDocument(mock(InstanceProvider.class)))
+        assertThatThrownBy(() -> documents.toDocument(mock(ComponentSettings.class)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not the settings class of a component on the classpath");
     }
@@ -368,12 +368,6 @@ class TestComponentDocuments {
     }
 
     @Test
-    void aComponentHasAKind() {
-        assertThat(ComponentDocuments.getKind(MemoryMessageStoreSettings.builder().build())).isEqualTo("messages-store");
-        assertThat(ComponentDocuments.getKind(MicrometerMonitoringManagerSettings.builder().build())).isEqualTo("session-plugin");
-    }
-
-    @Test
     void theSchemaRefusesWhatReadingDoes() {
         assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\nmaxEntries: 1"))).hasSize(1);
         assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\nmaxEntriesInMemory: -1"))).isNotEmpty();
@@ -416,7 +410,7 @@ class TestComponentDocuments {
         JsonNode simple = document("type: MemoryMessageStoreSettings" + entries);
         JsonNode full = document("type: " + MemoryMessageStoreSettings.class.getName() + entries);
         System.setProperty(PROPERTY, "42");
-        InstanceProvider<?> running = documents.toSettings(simple, "doc");
+        ComponentSettings<?> running = documents.toSettings(simple, "doc");
         System.setProperty(PROPERTY, "77");
 
         assertThat(documents.toSettings(full, full, running, "doc")).extracting("maxEntriesInMemory").isEqualTo(42);
@@ -460,7 +454,7 @@ class TestComponentDocuments {
     }
 
     @SuppressWarnings("unchecked")
-    private <T extends InstanceProvider<?>> T read(String yaml) {
+    private <T extends ComponentSettings<?>> T read(String yaml) {
         return (T) documents.toSettings(document(yaml), "doc");
     }
 

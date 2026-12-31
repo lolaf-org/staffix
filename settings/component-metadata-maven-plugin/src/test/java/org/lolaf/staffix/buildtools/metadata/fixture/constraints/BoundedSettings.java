@@ -18,10 +18,13 @@ package org.lolaf.staffix.buildtools.metadata.fixture.constraints;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.MultipleOf;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.NotEmpty;
+import org.lolaf.staffix.api.metadata.OneOf;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -30,6 +33,7 @@ import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @Getter
 @Builder
@@ -46,6 +50,15 @@ public class BoundedSettings {
     @PowerOfTwo
     private final int queueSize;
 
+    @MultipleOf(8)
+    private final int blockSize;
+
+    @OneOf({"MILLISECONDS", "SECONDS"})
+    private final TimeUnit unit;
+
+    @OneOf({"MILLISECONDS", "SECONDS"})
+    private final TimeUnit precision;
+
     @Positive
     private final Duration interval;
 
@@ -58,7 +71,11 @@ public class BoundedSettings {
     @Pattern(regexp = "\\w*")
     private final String tablePrefix;
 
+    @HttpUrl
+    private final String endpoint;
+
     @NotEmpty
+    @HttpUrl
     @Singular
     private final List<String> urls;
 

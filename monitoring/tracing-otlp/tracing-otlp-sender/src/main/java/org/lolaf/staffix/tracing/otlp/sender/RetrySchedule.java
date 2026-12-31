@@ -16,6 +16,7 @@
 package org.lolaf.staffix.tracing.otlp.sender;
 
 import io.opentelemetry.sdk.common.export.RetryPolicy;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.grpc.GrpcStatus;
 
 import java.io.IOException;
@@ -77,20 +78,26 @@ final class RetrySchedule {
 
     /**
      * @param policy the policy to read; its defaults are 5 attempts, 1 s initial backoff, 5 s maximum
-     *               and a 1.5 multiplier
+     *               and a 1.5 multiplier; null for a single attempt
      */
-    RetrySchedule(RetryPolicy policy) {
+    RetrySchedule(@Nullable RetryPolicy policy) {
         this(policy, Math::random);
     }
 
     /**
-     * @param policy the policy to read
+     * @param policy the policy to read, null for a single attempt
      * @param jitter source of the jitter factor, expected in {@code [0, 1)}; a test passes a fixed one
      *               so that the delay it asserts is the bound rather than a sample of it
      */
-    RetrySchedule(RetryPolicy policy, DoubleSupplier jitter) {
-        this.maxAttempts = policy.getMaxAttempts();
+    RetrySchedule(@Nullable RetryPolicy policy, DoubleSupplier jitter) {
         this.jitter = jitter;
+        if (policy == null) {
+            this.maxAttempts = 1;
+            this.retryExceptionPredicate = DEFAULT_RETRYABLE_EXCEPTION;
+            this.backoffBoundsNanos = new long[0];
+            return;
+        }
+        this.maxAttempts = policy.getMaxAttempts();
         Predicate<IOException> configured = policy.getRetryExceptionPredicate();
         this.retryExceptionPredicate = configured == null ? DEFAULT_RETRYABLE_EXCEPTION : configured;
 

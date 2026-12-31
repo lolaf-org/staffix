@@ -19,28 +19,21 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
- * Settings for an engine's high availability, resolved through the {@link org.lolaf.staffix.api.Factory} SPI.
+ * Settings for an engine's high availability, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI.
  */
 @ComponentKind(value = "high-availability", cardinality = ComponentKind.Cardinality.AT_MOST_ONE)
 @NullMarked
 @Getter
 @SuperBuilder(toBuilder = true)
-public abstract class HaSettings implements InstanceProvider<FixEngineHa> {
+public abstract class HaSettings implements ComponentSettings<FixEngineHa> {
 
     /**
      * Names this instance in logs and metrics.
      */
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public FixEngineHa instance(ObjectRegistry objects) {
-        return (FixEngineHa) InstanceProvider.getSpiInstance(this, FixEngineHa.FixEngineHaFactory.class, objects);
-    }
 }

@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lolaf.staffix.api.FixEngineBuilder;
+import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
@@ -35,10 +37,13 @@ import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 /**
  * Pins each kind's {@link ComponentKind#cardinality()}, which the component metadata publishes, to what the engine does.
@@ -61,6 +66,28 @@ class TestComponentKindCounts {
     void aComponentsStoreHoldsTheChangeableKinds(Class<?> kind) {
         assertThat(kind.getAnnotation(ComponentKind.class).changeableAtRuntime())
                 .isEqualTo(builderField(kind).getDeclaringClass() == MemoryComponentsStoreSettings.class);
+    }
+
+    @Test
+    void nothingIsCreatedWhenAKindIsMissing() {
+        AtomicBoolean created = new AtomicBoolean();
+        FixApplicationFactorySettings factory = new FixApplicationFactorySettings() {
+
+            @Override
+            public String getInstanceId() {
+                return "tracked";
+            }
+
+            @Override
+            public FixApplicationFactory instance(ObjectRegistry objects) {
+                created.set(true);
+                return mock(FixApplicationFactory.class);
+            }
+        };
+        FixEngineBuilder withoutStore = engineWithout(FixMessagesStoreSettings.class).toBuilder().fixApplicationFactory(factory).build();
+
+        assertThatThrownBy(withoutStore::instance).isInstanceOf(IllegalStateException.class);
+        assertThat(created).isFalse();
     }
 
     private static Cardinality observedCount(Class<?> kind) {

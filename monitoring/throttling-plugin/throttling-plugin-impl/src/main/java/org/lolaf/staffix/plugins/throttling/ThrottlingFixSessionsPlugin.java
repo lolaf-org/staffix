@@ -55,12 +55,6 @@ public final class ThrottlingFixSessionsPlugin<C extends PluginContext>
 
     @SuppressWarnings("unchecked")
     public ThrottlingFixSessionsPlugin(ThrottlingFixSessionsPluginSettings settings, ObjectRegistry objects) {
-        if (settings.getDelegateSettings() == null) {
-            throw new IllegalArgumentException("ThrottlingFixSessionsPluginSettings.delegateSettings must not be null");
-        }
-        if (settings.getWindow() == null || settings.getWindow().isZero() || settings.getWindow().isNegative()) {
-            throw new IllegalArgumentException("ThrottlingFixSessionsPluginSettings.window must be strictly positive");
-        }
         this.settings = settings;
         this.delegate = (FixSessionsPlugin<C>) settings.getDelegateSettings().instance(objects);
         this.windowNanos = settings.getWindow().toNanos();
@@ -74,6 +68,11 @@ public final class ThrottlingFixSessionsPlugin<C extends PluginContext>
     @Override
     public boolean matchesPluginClass(Class<? extends FixSessionsPlugin<?>> pluginClass) {
         return getClass().equals(pluginClass) || delegate.matchesPluginClass(pluginClass);
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws Exception {
+        return delegate.test(deadline);
     }
 
     @Override

@@ -19,27 +19,22 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
-import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 
 /**
- * Settings for a {@link LeaderElection}, resolved through the {@link org.lolaf.staffix.api.Factory} SPI, so the
+ * Settings for a {@link LeaderElection}, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI, so the
  * election technology is chosen on the runtime classpath.
  */
+@ComponentKind(value = "leader-election", cardinality = ComponentKind.Cardinality.AT_MOST_ONE)
 @NullMarked
 @Getter
 @SuperBuilder(toBuilder = true)
-public abstract class LeaderElectionSettings implements InstanceProvider<LeaderElection> {
+public abstract class LeaderElectionSettings implements ComponentSettings<LeaderElection> {
 
     /**
      * Names this instance in logs and metrics.
      */
     @Builder.Default
     private final String instanceId = DEFAULT_INSTANCE_ID;
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public LeaderElection instance(ObjectRegistry objects) {
-        return (LeaderElection) InstanceProvider.getSpiInstance(this, LeaderElection.LeaderElectionFactory.class, objects);
-    }
 }

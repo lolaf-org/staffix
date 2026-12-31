@@ -21,12 +21,10 @@ import org.lolaf.betty.api.ss.IdleStrategySelectStrategy;
 import org.lolaf.betty.api.ss.WakeupSelectStrategy;
 import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.BusySpinIdleStrategy;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 import org.lolaf.replicos.EncryptionMode;
 import org.lolaf.replicos.ReplicationEncryptionSettings;
-import org.lolaf.staffix.ha.ReplicationFixEngineHa;
 import org.lolaf.staffix.ha.ReplicationHaSettings;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -142,8 +140,7 @@ class TestReplicationHaAutoConfiguration {
                 .run(context -> {
                     ReplicationHaSettings settings = contribute(context.getBean(ReplicationHaContributor.class));
 
-                    assertThatThrownBy(() -> new ReplicationFixEngineHa(settings, ObjectRegistry.empty()))
-                            .hasMessageContaining("encryption.secret");
+                    assertThat(settings.validate()).singleElement().asString().startsWith("encryption.secret");
                 });
     }
 

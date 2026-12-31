@@ -19,7 +19,7 @@
  * or a {@link org.lolaf.staffix.api.FixAcceptor} to listen.
  *
  * <p>Start here. Everything an application compiles against is in this module; the implementation is chosen on
- * the runtime classpath through the {@link org.lolaf.staffix.api.Factory} SPI, which is why no interface here
+ * the runtime classpath through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI, which is why no interface here
  * names one.
  */
 package org.lolaf.staffix.api;

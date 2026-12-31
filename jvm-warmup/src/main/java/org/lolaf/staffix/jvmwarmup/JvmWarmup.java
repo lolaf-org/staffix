@@ -25,14 +25,14 @@ import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.ringos.idling.TimedWaitNotifyIdleStrategy;
 import org.lolaf.ringos.idling.WaitNotifyIdleStrategy;
 import org.lolaf.ringos.timer.WheelTimer;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
 import org.lolaf.staffix.api.FixInitiatorTarget;
-import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -178,7 +178,7 @@ public final class JvmWarmup {
             }
         }
 
-        private static <S> List<S> ofKind(Class<S> kind, List<InstanceProvider<?>> settings) {
+        private static <S> List<S> ofKind(Class<S> kind, List<ComponentSettings<?>> settings) {
             return settings.stream().filter(kind::isInstance).map(kind::cast).collect(Collectors.toList());
         }
 
@@ -203,7 +203,7 @@ public final class JvmWarmup {
                                 .build())
                         .build();
 
-                List<InstanceProvider<?>> declaredSettings = sourceBuilder.getComponentsStores().stream()
+                List<ComponentSettings<?>> declaredSettings = sourceBuilder.getComponentsStores().stream()
                         .flatMap(store -> store.instance(sourceBuilder.getObjectRegistry()).load().stream())
                         .map(ComponentDefinition::getSettings)
                         .collect(Collectors.toList());
@@ -225,7 +225,7 @@ public final class JvmWarmup {
                 // the other pairs name no pipeline, so go through the default one
                 List<String> namedPipelineInstanceIds = ofKind(MessagesPipelineSettings.class, declaredSettings).stream()
                         .map(MessagesPipelineSettings::getInstanceId)
-                        .filter(instanceId -> !InstanceProvider.DEFAULT_INSTANCE_ID.equals(instanceId))
+                        .filter(instanceId -> !ComponentSettings.DEFAULT_INSTANCE_ID.equals(instanceId))
                         .collect(Collectors.toList());
                 int pairsCount = componentsPairsCount + namedPipelineInstanceIds.size();
 
@@ -272,7 +272,7 @@ public final class JvmWarmup {
                     // a pipeline may refuse some of the application's stores and loggers, such as one that takes no batches
                     boolean pipelinePair = i >= componentsPairsCount;
                     String pipelineInstanceId = pipelinePair ? namedPipelineInstanceIds.get(i - componentsPairsCount)
-                            : InstanceProvider.DEFAULT_INSTANCE_ID;
+                            : ComponentSettings.DEFAULT_INSTANCE_ID;
                     String storeInstanceId = pipelinePair ? DroppingMessagesStore.INSTANCE_ID
                             : storeSettings.get(i % storeSettings.size()).getInstanceId();
                     FixSessionSettings.FixSessionSettingsBuilder<?, ?> acceptorSettings = FixSessionSettings.builder()

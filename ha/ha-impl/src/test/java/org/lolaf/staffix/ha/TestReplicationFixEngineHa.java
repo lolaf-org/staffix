@@ -67,14 +67,6 @@ class TestReplicationFixEngineHa extends HaPairFixture {
     }
 
     @Test
-    void thereIsAtLeastOneReplicationLane() {
-        ReplicationHaSettings settings = ReplicationHaSettings.builder().replicationLanes(0).build();
-
-        assertThatThrownBy(() -> new ReplicationFixEngineHa(settings, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("replicationLanes");
-    }
-
-    @Test
     void aNodeWhoseRoleIsUnknownRunsNoSessionAndListensToNoFollower() {
         a.start();
 

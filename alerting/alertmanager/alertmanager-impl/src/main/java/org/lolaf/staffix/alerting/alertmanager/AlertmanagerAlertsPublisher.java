@@ -21,13 +21,15 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.AlertEvent;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisher;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -55,12 +57,6 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
     }
 
     AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects, Clock clock) {
-        if (settings.getAlertmanagerUrls().isEmpty()) {
-            throw new IllegalArgumentException("Alertmanager alerts publisher " + settings.getInstanceId() + " has no Alertmanager URL");
-        }
-        if (settings.getResendInterval().isNegative() || settings.getResendInterval().isZero()) {
-            throw new IllegalArgumentException("Alertmanager alerts publisher " + settings.getInstanceId() + " resend interval must be positive");
-        }
         this.settings = settings;
         this.objects = objects;
         this.httpSenderFactory = objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new);
@@ -71,6 +67,16 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
     @Override
     public String getInstanceId() {
         return settings.getInstanceId();
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        Deadline deadlineOfEach = deadline.fromRemainingTime(1d / settings.getAlertmanagerUrls().size());
+        try (AlertmanagerClient tested = new AlertmanagerClient(settings.getAlertmanagerUrls(),
+                settings.getHttpSenderSettings().within(deadlineOfEach), httpSenderFactory, objects)) {
+            tested.requireAllAccept();
+        }
+        return Optional.of("Every Alertmanager accepts alerts, none was sent");
     }
 
     @Override
@@ -136,7 +142,7 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
         }
     }
 
-    public static class AlertmanagerAlertsPublisherFactoryImpl implements FixAlertsPublisherSettings.FixAlertsPublisherFactory<AlertmanagerAlertsPublisherSettings> {
+    public static class Factory implements ComponentFactory<FixAlertsPublisher, AlertmanagerAlertsPublisherSettings> {
 
         @Override
         public FixAlertsPublisher newInstance(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects) {

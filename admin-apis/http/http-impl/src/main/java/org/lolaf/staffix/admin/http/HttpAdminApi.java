@@ -20,6 +20,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporter;
+import org.lolaf.staffix.api.components.ComponentFactory;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -48,6 +49,11 @@ public class HttpAdminApi implements AdminApiExporter {
 
     HttpAdminApi(HttpAdminApiSettings settings) {
         this.settings = settings;
+    }
+
+    @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
     }
 
     @Override
@@ -158,7 +164,7 @@ public class HttpAdminApi implements AdminApiExporter {
         }
     }
 
-    public static class HttpAdminApiFactoryImpl implements AdminApiExporter.AdminApiExporterFactory<HttpAdminApiSettings> {
+    public static class Factory implements ComponentFactory<AdminApiExporter, HttpAdminApiSettings> {
 
         @Override
         public Class<HttpAdminApiSettings> getSettingsClass() {

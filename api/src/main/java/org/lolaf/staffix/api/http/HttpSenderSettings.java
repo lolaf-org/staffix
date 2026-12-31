@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
@@ -27,6 +28,8 @@ import javax.net.ssl.SSLContext;
 import java.net.Authenticator;
 import java.net.ProxySelector;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -45,6 +48,7 @@ import java.util.Map;
 @Builder(toBuilder = true)
 public class HttpSenderSettings {
 
+    private static final Duration SHORTEST_TIMEOUT = Duration.ofMillis(1);
     private static final String DEFAULT_CONTENT_TYPE = "application/x-protobuf";
 
     /**
@@ -110,4 +114,15 @@ public class HttpSenderSettings {
      * header sent up front does not.
      */
     private final @Nullable ObjectRef<Authenticator> authenticator;
+
+    /**
+     * Keeps a sender made to test a component from outlasting the test.
+     *
+     * @param deadline when the test ends
+     * @return these settings, with a request timeout, which covers the connection, no longer than the time left
+     */
+    public HttpSenderSettings within(Deadline deadline) {
+        Duration longest = Collections.max(List.of(deadline.getRemainingTime(), SHORTEST_TIMEOUT));
+        return toBuilder().requestTimeout(Collections.min(List.of(requestTimeout, longest))).build();
+    }
 }

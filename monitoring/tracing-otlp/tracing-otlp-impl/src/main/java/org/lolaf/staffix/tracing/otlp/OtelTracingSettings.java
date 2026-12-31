@@ -23,11 +23,13 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
+import org.lolaf.staffix.api.metadata.HttpUrl;
+import org.lolaf.staffix.api.metadata.Max;
+import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
-import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 import java.util.Map;
@@ -52,6 +54,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
      * The collector's URL, reached as {@link #otlpEndpointType} says; {@code /v1/traces} is appended when missing.
      */
     @NotBlank
+    @HttpUrl
     private final String otlpEndpointUrl;
 
     /**
@@ -117,7 +120,8 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
      * <p>Note: {@link org.lolaf.staffix.api.session.FixSessionSettings.ValidationSettings#isAllowUserDefinedFields()}
      * must be enabled on the session for user-defined fields to be accepted.
      */
-    @Positive
+    @Min(5000)
+    @Max(39999)
     @Builder.Default
     private final int w3cTraceFieldCode = 7777;
 
@@ -126,7 +130,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
         GRPC
     }
 
-    public static class OtelTracingFactoryImpl implements FixSessionsPluginFactory<OtelTracingSettings> {
+    public static class Factory implements ComponentFactory<OtelTracing, OtelTracingSettings> {
 
         @Override
         public Class<OtelTracingSettings> getSettingsClass() {
@@ -134,7 +138,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(OtelTracingSettings settings, ObjectRegistry objects) {
+        public OtelTracing newInstance(OtelTracingSettings settings, ObjectRegistry objects) {
             return new OtelTracing(settings, objects);
         }
     }

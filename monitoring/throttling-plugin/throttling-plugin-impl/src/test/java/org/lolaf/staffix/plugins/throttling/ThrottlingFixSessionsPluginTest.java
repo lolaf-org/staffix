@@ -30,7 +30,9 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -84,7 +86,8 @@ class ThrottlingFixSessionsPluginTest {
     void refusesSettingsWithoutAPluginToWrap() {
         ThrottlingFixSessionsPluginSettings noDelegate = ThrottlingFixSessionsPluginSettings.builder().build();
 
-        assertThatThrownBy(() -> new ThrottlingFixSessionsPlugin<>(noDelegate, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(SettingsChecker.violations(noDelegate)).containsExactly("delegateSettings must be set");
+        assertThat(noDelegate.getInstanceId()).as("names the settings refused").isEqualTo("default");
     }
 
     @Test
@@ -92,8 +95,7 @@ class ThrottlingFixSessionsPluginTest {
         for (Duration window : new Duration[]{null, Duration.ZERO, Duration.ofSeconds(-1)}) {
             ThrottlingFixSessionsPluginSettings invalid = settings().window(window).build();
 
-            assertThatThrownBy(() -> new ThrottlingFixSessionsPlugin<>(invalid, ObjectRegistry.empty())).as("window %s", window)
-                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(SettingsChecker.violations(invalid)).as("window %s", window).singleElement().asString().startsWith("window must be ");
         }
     }
 
@@ -239,5 +241,20 @@ class ThrottlingFixSessionsPluginTest {
         public void onSessionDestroyed(String fixInstanceId, FixSessionId fixSessionId) {
             events.add("onSessionDestroyed");
         }
+    }
+
+    @Test
+    void theTestIsTheOneOfThePluginItWraps() throws Exception {
+        FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
+        FixSessionsPluginSettings<?> delegateSettings = mock(FixSessionsPluginSettings.class);
+        when(delegateSettings.instance(any())).thenAnswer(invocation -> monitoring);
+        ThrottlingFixSessionsPlugin<?> wrapper = new ThrottlingFixSessionsPlugin<>(ThrottlingFixSessionsPluginSettings.builder()
+                .delegateSettings(delegateSettings).build(), ObjectRegistry.empty());
+        Deadline deadline = Deadline.unlimited();
+
+        when(monitoring.test(deadline)).thenReturn(Optional.of("reached")).thenThrow(new IOException("refused"));
+
+        assertThat(wrapper.test(deadline)).contains("reached");
+        assertThatThrownBy(() -> wrapper.test(deadline)).isInstanceOf(IOException.class).hasMessage("refused");
     }
 }

@@ -56,7 +56,7 @@ class TestFileFixSessionsSettingsStore {
     }
 
     private FileFixSessionsSettingsStore newStore(File directory) {
-        return new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        return new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsDirectory(directory)

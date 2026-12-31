@@ -16,8 +16,8 @@
 package org.lolaf.staffix.api.session;
 
 import lombok.Value;
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.Component;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,7 +41,7 @@ import java.util.function.Consumer;
  * Each store is identified by its {@link #getInstanceId() instance id} and follows the {@link Startable} lifecycle;
  * implementations are typically started by the engine before their settings are consumed.
  */
-public interface FixSessionsSettingsStore extends InstanceIdSupplier, Startable<FixSessionsSettingsStore> {
+public interface FixSessionsSettingsStore extends Component, Startable<FixSessionsSettingsStore> {
 
     /**
      * Returns the settings the store currently manages in memory.

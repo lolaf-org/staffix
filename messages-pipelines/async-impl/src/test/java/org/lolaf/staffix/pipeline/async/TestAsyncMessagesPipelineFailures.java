@@ -25,7 +25,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.pipeline.SessionPipeline;
 import org.lolaf.staffix.api.Startable.StartStopException;
 import org.lolaf.staffix.api.alerting.Alert;
@@ -36,6 +35,7 @@ import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore.StoreException;
 import org.lolaf.staffix.api.time.Clock;
 import org.lolaf.staffix.api.time.UTCTime;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.slf4j.event.Level;
 
 import java.time.Duration;
@@ -674,10 +674,11 @@ class TestAsyncMessagesPipelineFailures {
     void whatCannotWorkIsRefusedWithWhatIsWrong() {
         AsyncMessagesPipelineSettings noQueue = AsyncMessagesPipelineSettings.builder().build();
         AsyncMessagesPipelineSettings noDirectory = AsyncMessagesPipelineSettings.builder().queue(AsyncQueueSettings.builder().build()).build();
-        assertThatThrownBy(() -> new AsyncMessagesPipelines(noQueue, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("queue with a directory is required");
-        assertThatThrownBy(() -> new AsyncMessagesPipelines(noDirectory, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("queue with a directory is required");
+        assertThat(SettingsChecker.violations(noQueue)).containsExactly("queue must be set");
+        assertThat(SettingsChecker.violations(noDirectory)).containsExactly("queue.directory must be set");
+        assertThat(SettingsChecker.violations(StoreReaderSettings.builder()
+                .queueSizeThresholds(QueueSizeThresholdsSettings.builder().thresholds(Map.of()).build()).build()))
+                .containsExactly("queueSizeThresholds.thresholds must hold at least one element, got {}");
 
         fixture.create(batching(fixture.settings(), 10).build());
         fixture.context.setStore(mock(FixSessionMessagesStore.class));

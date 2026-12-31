@@ -25,10 +25,13 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLabel;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.tests.TestPorts;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +39,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.alerting.alertmanager.TestAlertmanagerAlerts.event;
 import static org.lolaf.staffix.api.alerting.AlertEvent.Type.CLEARED;
@@ -85,6 +89,23 @@ class TestAlertmanagerAlertsPublisher {
     }
 
     @Test
+    void refusesNoUrlAndAResendIntervalThatIsNotPositive() {
+        assertThat(SettingsChecker.violations(AlertmanagerAlertsPublisherSettings.builder().resendInterval(Duration.ZERO).build()))
+                .containsExactlyInAnyOrder("alertmanagerUrls must hold at least one element, got []", "resendInterval must be positive, got PT0S");
+    }
+
+    @Test
+    void refusesAUrlThatIsNotHttp() {
+        assertThat(SettingsChecker.violations(AlertmanagerAlertsPublisherSettings.builder()
+                .alertmanagerUrl(alertmanagerUrl())
+                .alertmanagerUrl(URI.create("alertmanager:9093"))
+                .alertmanagerUrl(URI.create("http:/alertmanager"))
+                .build()))
+                .containsExactly("alertmanagerUrls[1] must be an http or https URL, got alertmanager:9093",
+                        "alertmanagerUrls[2] must be an http or https URL, got http:/alertmanager");
+    }
+
+    @Test
     void postsARaiseAtOnceThenResendsItUntilCleared() {
         start(AlertmanagerAlertsPublisherSettings.builder()
                 .alertmanagerUrl(alertmanagerUrl())
@@ -131,5 +152,43 @@ class TestAlertmanagerAlertsPublisher {
 
         await().atMost(Duration.ofSeconds(5)).until(() -> posts.size() > failedPosts);
         assertThat(posts.get(posts.size() - 1)).hasSize(1);
+    }
+
+    @Test
+    void theTestPostsNoAlertToEveryAlertmanager() throws IOException {
+        AlertmanagerAlertsPublisher tested = notStarted(alertmanagerUrl(), alertmanagerUrl());
+
+        assertThat(tested.test(Deadline.of(Duration.ofSeconds(30)))).contains("Every Alertmanager accepts alerts, none was sent");
+
+        assertThat(posts).hasSize(2).allSatisfy(post -> assertThat(post.isArray()).isTrue()).allSatisfy(post -> assertThat(post).isEmpty());
+    }
+
+    @Test
+    void theTestNamesEveryAlertmanagerThatFails() throws IOException {
+        AlertmanagerAlertsPublisher tested = notStarted(URI.create("http://localhost:" + TestPorts.findFree()), alertmanagerUrl(),
+                URI.create("http://localhost:" + alertmanager.getAddress().getPort() + "/wrong"));
+
+        assertThatThrownBy(() -> tested.test(Deadline.of(Duration.ofSeconds(30)))).isInstanceOf(IOException.class)
+                .hasMessageContainingAll("alertmanagerUrls[0]: ", "alertmanagerUrls[2]: ", "HTTP 404")
+                .hasMessageNotContaining("alertmanagerUrls[1]");
+    }
+
+    @Test
+    void alertmanagersThatHangLeaveTheirShareOfTheTimeToTheOthers() throws IOException {
+        try (ServerSocket neverAnswering = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
+            URI hanging = URI.create("http://localhost:" + neverAnswering.getLocalPort());
+            AlertmanagerAlertsPublisher tested = notStarted(hanging, hanging, alertmanagerUrl());
+            Deadline deadline = Deadline.of(Duration.ofSeconds(2));
+
+            assertThatThrownBy(() -> tested.test(deadline)).isInstanceOf(IOException.class)
+                    .hasMessageContainingAll("alertmanagerUrls[0]: ", "alertmanagerUrls[1]: ")
+                    .hasMessageNotContaining("alertmanagerUrls[2]");
+            assertThat(deadline.isExpired()).isFalse();
+        }
+    }
+
+    private static AlertmanagerAlertsPublisher notStarted(URI... urls) {
+        return new AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings.builder().alertmanagerUrls(List.of(urls)).build(),
+                ObjectRegistry.empty());
     }
 }

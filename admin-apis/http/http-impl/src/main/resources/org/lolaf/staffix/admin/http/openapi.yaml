@@ -181,6 +181,41 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /v1/components/{kind}/{id}/test:
+    post:
+      summary: Tries the replacement of a component, without replacing it
+      description: >
+        The engine makes one attempt from its own machine, such as a connection to the database, then drops what it created. A
+        masked secret, or a placeholder sent back as it was, is the value the component has. A 409 tells what does not work, or
+        that the test did not end within a few seconds.
+      operationId: testReplacement
+      parameters:
+        - $ref: '#/components/parameters/componentKind'
+        - $ref: '#/components/parameters/componentId'
+        - $ref: '#/components/parameters/componentType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentDocument'
+      responses:
+        '200':
+          description: The component works, as far as can be tried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentTestResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/components-stores/{storeId}/components:
     post:
       summary: Starts a component and saves it to a components store
@@ -209,6 +244,43 @@ paths:
               description: The new component, under components/{kind}/{id}.
               schema:
                 type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/components-stores/{storeId}/components/test:
+    post:
+      summary: Tries a component, without adding it
+      description: >
+        The engine makes one attempt from its own machine, such as a connection to the database, then drops what it created. A
+        409 tells what does not work, or that the test did not end within a few seconds.
+      operationId: testNewComponent
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          description: One of the componentsStores of GET /v1/components, whose placeholders the document can hold.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentDocument'
+      responses:
+        '200':
+          description: The component works, as far as can be tried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentTestResult'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -685,7 +757,8 @@ paths:
       description: >
         A session whose settings were added starts, and one whose settings went is stopped. A session whose settings
         changed is treated as by an update: rebuilt on them at once when disconnected, kept running on its old ones
-        until it next connects when live, unless restart asks for it now.
+        until it next connects when live, unless restart asks for it now. A 409 whose detail says that the settings are
+        reloaded names sessions that failed to start on them.
       operationId: reloadSessionSettingsStore
       parameters:
         - name: storeId
@@ -819,8 +892,8 @@ paths:
       description: >
         A disconnected session is rebuilt on the new settings at once. A live one keeps running on its old settings
         until it next connects (a reconnection, its session time window reopening, an operator's logout and logon),
-        unless restart asks for it now. A masked application setting, or a placeholder sent back as it was, keeps the value
-        the session has. An acceptor
+        unless restart asks for it now. One that cannot start on them runs again on its old settings, which the store has
+        back. A masked application setting, or a placeholder sent back as it was, keeps the value the session has. An acceptor
         session's id (CompIDs, FIX version, name) may change, which replaces the session and so needs restart=true; an
         initiator's is set by its targets.
       operationId: updateSessionSettings
@@ -1873,6 +1946,12 @@ components:
           type: string
           default: default
       additionalProperties: true
+    ComponentTestResult:
+      type: object
+      properties:
+        tried:
+          type: string
+          description: What was tried and works; absent when the settings are valid and the component has nothing to try.
     ComponentSettings:
       type: object
       required: [type]

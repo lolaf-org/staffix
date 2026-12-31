@@ -15,16 +15,14 @@
  */
 package org.lolaf.staffix.api.session.plugins;
 
-import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
 import java.util.Set;
 
 /**
- * Settings for a session plugin, resolved through the {@link org.lolaf.staffix.api.Factory} SPI.
+ * Settings for a session plugin, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI.
  *
  * <p>The async and throttling wrappers implement this too, reporting the delegate's instance id and plugin
  * class, which is how they stay invisible to a session's configuration.
@@ -32,7 +30,7 @@ import java.util.Set;
 @ComponentKind(value = "session-plugin", changeableAtRuntime = true)
 @SelectedBy(setting = "fixSessionPluginsInstanceIds", whenUnnamed = SelectedBy.WhenUnnamed.NONE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED_ONCE_ANY_REGISTERED)
-public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> extends InstanceProvider<T> {
+public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> extends ComponentSettings<T> {
 
     /**
      * The plugin types this serves, as a session names them in
@@ -43,18 +41,11 @@ public interface FixSessionsPluginSettings<T extends FixSessionsPlugin<?>> exten
         return Set.of(PluginTypes.declaredBy(getClass()));
     }
 
-
-    @Override
-    default T instance(ObjectRegistry objects) {
-        return (T) InstanceProvider.getSpiInstance(this, FixSessionsPluginFactory.class, objects);
-    }
-
     /**
-     * The service provider that builds a sessions plugin from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
+     * Two session plugins of different types may share an instance id, as a session names a plugin by both.
      */
-    interface FixSessionsPluginFactory<S> extends Factory<FixSessionsPlugin<?>, S> {
-
+    @Override
+    default boolean isSameComponent(ComponentSettings<?> other) {
+        return getClass() == other.getClass() && getInstanceId().equals(other.getInstanceId());
     }
 }

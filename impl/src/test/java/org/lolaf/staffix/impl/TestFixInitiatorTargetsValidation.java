@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -86,7 +87,7 @@ class TestFixInitiatorTargetsValidation {
                                 .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(settings(MAIN, FixSession.FixSessionType.INITIATOR))

@@ -37,6 +37,7 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
@@ -75,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -125,7 +127,7 @@ class TestFixEngineSessionsSettingsWrites {
                         .fixSessionsPlugin(new OtherPluginSettings())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(new ControllableSettingsStore.Settings(store))
                 .build()
@@ -149,13 +151,13 @@ class TestFixEngineSessionsSettingsWrites {
         FixSessionComponents components = adminApi.getFixSessionComponents();
 
         assertThat(components.getApplicationFactories()).singleElement().satisfies(factory -> {
-            assertThat(factory.getInstanceId()).isEqualTo(InstanceProvider.DEFAULT_INSTANCE_ID);
-            assertThat(factory.getApplicationIds()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
+            assertThat(factory.getInstanceId()).isEqualTo(ComponentSettings.DEFAULT_INSTANCE_ID);
+            assertThat(factory.getApplicationIds()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
         });
-        assertThat(components.getMessagesStores()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
+        assertThat(components.getMessagesStores()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
         assertThat(components.getMessagesLoggers()).isEmpty();
-        assertThat(components.getMessagesPipelines()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
-        assertThat(components.getAlertsPublishers()).containsExactly(InstanceProvider.DEFAULT_INSTANCE_ID);
+        assertThat(components.getMessagesPipelines()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
+        assertThat(components.getAlertsPublishers()).containsExactly(ComponentSettings.DEFAULT_INSTANCE_ID);
         assertThat(components.getSessionsPlugins()).satisfiesExactly(
                 plugin -> {
                     assertThat(plugin.getInstanceId()).isEqualTo("metrics");
@@ -327,12 +329,48 @@ class TestFixEngineSessionsSettingsWrites {
     }
 
     @Test
-    void aSessionReloadedWithoutASettingItsApplicationDeclaresDoesNotStart() {
-        store.setSource(withoutAccount(session("alpha", "ALPHA")));
+    void aReloadBringingASessionThatCannotStartIsRefusedBeforeAnythingChanges() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        FixSessionSettings beta = session("beta", "BETA");
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
 
+        store.setSource(session("gamma", "GAMMA"), withoutAccount(beta));
         assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Session default.alpha lacks application settings its application declares: 'writes.account'");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Session default.beta lacks application settings its application declares: 'writes.account'");
+        store.setSource(session("gamma", "GAMMA"), beta.toBuilder().fixMessageStoreInstanceId("no-such-store").build());
+        assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("no-such-store");
+
+        assertThat(store.getSettings()).containsExactly(alpha);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).isPositive();
+    }
+
+    @Test
+    void aReloadGoesOnAfterTheSessionsThatFailToStartAndNamesThem() {
+        FixSessionSettings alpha = session("alpha", "ALPHA");
+        FixSessionSettings beta = session("beta", "BETA");
+        adminApi.addFixSessionSettings(STORE_ID, alpha);
+        adminApi.addFixSessionSettings(STORE_ID, beta);
+        FixSessionSettings changedAlpha = alpha.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
+        FixSessionSettings changedBeta = beta.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
+        FixSessionSettings delta = session("delta", "DELTA");
+        FixSessionSettings gamma = session("gamma", "GAMMA");
+        when(application.setup(argThat(settings -> List.of(changedAlpha, delta).contains(settings)), any(), any()))
+                .thenThrow(new IllegalStateException("application down"), new IllegalStateException("application down"))
+                .thenReturn(List.of());
+        store.setSource(delta, gamma, changedAlpha, changedBeta);
+
+        assertThatThrownBy(() -> adminApi.reloadFixSessionsSettingsStore(STORE_ID, true)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("The settings are reloaded, but these sessions failed to start: [default.alpha, default.delta]");
+
+        assertThat(store.getSettings()).containsExactlyInAnyOrder(changedAlpha, changedBeta, gamma, delta);
+        assertThat(adminApi.getManagedFixSessions()).extracting(FixSession::getFixSessionId)
+                .containsExactlyInAnyOrder(beta.getFixSessionId(), gamma.getFixSessionId());
+
+        adminApi.updateFixSessionSettings(alpha.getFixSessionId(), changedAlpha, true);
+        assertThat(adminApi.getIncomingSeqNum(alpha.getFixSessionId())).as("tried again").isPositive();
     }
 
     @Test

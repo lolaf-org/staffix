@@ -24,6 +24,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.codec.FixMessageDecoder;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.msg.DecodedFixMessage;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionDesiredState;
@@ -118,7 +119,7 @@ abstract class AbstractScenario {
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(getInitiatorFixSessionSettings().build()).build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, fixInitiatorApplication).build())
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, fixInitiatorApplication).build())
                 .build();
         fixInitiatorEngine = fixInitiatorEngineBuilder.instance();
         fixInitiatorEngine.start();
@@ -154,7 +155,7 @@ abstract class AbstractScenario {
                                 .build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, fixAcceptorApplication).build())
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, fixAcceptorApplication).build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder()
                         .fixSessionSetting(getAcceptorFixSessionSettings().build()).build())
                 .build();

@@ -20,8 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.staffix.admin.http.EngineComponentDocuments;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.EngineComponent;
-import org.lolaf.staffix.components.document.ComponentDocuments;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 
 import java.io.IOException;
 import java.util.List;
@@ -45,10 +44,9 @@ public final class ReplaceComponentRoute extends BlockingRoute {
         boolean restart = requiredBooleanQueryParameter(exchange, "restart");
         boolean acceptMessagesLoss = queryParameter(exchange, "acceptMessagesLoss").isPresent()
                 && requiredBooleanQueryParameter(exchange, "acceptMessagesLoss");
-        EngineComponent current = components.component(exchange, param(path, "kind"), param(path, "id"));
-        ComponentDefinition replacement = documents.readReplacement(exchange.getRequestBody(), current,
-                adminApi.getComponentsStoreConfigValueResolvers(current.getComponentsStoreInstanceId()));
-        log.info("Admin API: replace {}, restart={}, acceptMessagesLoss={}", ComponentDocuments.describe(current), restart, acceptMessagesLoss);
+        StoredComponentDefinition<?> current = components.component(exchange, param(path, "kind"), param(path, "id"));
+        ComponentDefinition<?> replacement = documents.readReplacement(exchange.getRequestBody(), current);
+        log.info("Admin API: replace {}, restart={}, acceptMessagesLoss={}", current.getSettings().describe(), restart, acceptMessagesLoss);
         adminApi.replaceComponent(replacement, restart, acceptMessagesLoss);
         sendNoContent(exchange);
     }

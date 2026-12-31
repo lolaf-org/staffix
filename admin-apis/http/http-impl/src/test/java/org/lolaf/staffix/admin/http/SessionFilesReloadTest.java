@@ -24,9 +24,9 @@ import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.api.version.SemVer;
@@ -78,7 +78,7 @@ class SessionFilesReloadTest {
                         .fixMessagesStore(MemoryMessageStoreSettings.builder().build())
                         .build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(FileSessionsSettingsStoreSettings.builder()
                         .instanceId(STORE_ID)

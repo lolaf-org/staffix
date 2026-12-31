@@ -23,9 +23,12 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
 import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.NotNull;
+import org.lolaf.staffix.api.metadata.OneOf;
 import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 
 import java.util.concurrent.TimeUnit;
 
@@ -66,6 +69,7 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      * Where the log files are written. Required.
      */
     @NotBlank
+    @WritableDirectory
     private String logDirectory;
     /**
      * Names each session's log file. Null, the default, names it after the session's qualified name, {@code group.name}.
@@ -74,11 +78,15 @@ public class FileMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     /**
      * Precision of each line's time, from NANOSECONDS to SECONDS.
      */
+    @NotNull
+    @OneOf({"NANOSECONDS", "MICROSECONDS", "MILLISECONDS", "SECONDS"})
     @Builder.Default
     private TimeUnit logTimePrecision = TimeUnit.MICROSECONDS;
     /**
      * Unit of the compression period, compressFileValue, from MILLISECONDS to DAYS.
      */
+    @NotNull
+    @OneOf({"MILLISECONDS", "SECONDS", "MINUTES", "HOURS", "DAYS"})
     @Builder.Default
     private TimeUnit compressFileTimeUnit = TimeUnit.HOURS;
     /**

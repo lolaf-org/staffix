@@ -24,7 +24,6 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixInitiatorTarget;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApi.ResetFixSessionMode;
@@ -39,7 +38,13 @@ import org.lolaf.staffix.api.alerting.ProbeState;
 import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplication;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
+import org.lolaf.staffix.api.ha.HaAdmin;
+import org.lolaf.staffix.api.ha.HaSessionStatus;
+import org.lolaf.staffix.api.ha.HaStatus;
+import org.lolaf.staffix.api.ha.LeaderElection;
+import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 import org.lolaf.staffix.api.monitoring.FixMeterDescriptor;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
@@ -51,11 +56,6 @@ import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
-import org.lolaf.staffix.api.ha.HaAdmin;
-import org.lolaf.staffix.api.ha.HaSessionStatus;
-import org.lolaf.staffix.api.ha.HaStatus;
-import org.lolaf.staffix.api.ha.LeaderElection;
-import org.lolaf.staffix.api.ha.SwitchoverOutcome;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
@@ -494,8 +494,8 @@ class AdminApiEndpointsTest {
 
     @Test
     void pluginsSharingAnInstanceIdAreToldApartByTheirType() throws Exception {
-        EngineComponent first = plugin(new FirstPluginSettings());
-        EngineComponent second = plugin(new SecondPluginSettings());
+        StoredComponentDefinition<?> first = plugin(new FirstPluginSettings());
+        StoredComponentDefinition<?> second = plugin(new SecondPluginSettings());
         when(adminApi.getChangeableComponents()).thenReturn(List.of(first, second));
         String plugin = "/engines/alpha-engine/v1/components/session-plugin/default";
 
@@ -506,8 +506,8 @@ class AdminApiEndpointsTest {
         verify(adminApi).removeComponent(second);
     }
 
-    private static EngineComponent plugin(InstanceProvider<?> settings) {
-        EngineComponent component = mock(EngineComponent.class);
+    private static StoredComponentDefinition<?> plugin(ComponentSettings<?> settings) {
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(settings).when(component).getSettings();
         return component;
     }

@@ -27,12 +27,14 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManagerSettings;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -52,7 +54,8 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
     /**
      * The collector's OTLP/HTTP URL, {@code /v1/metrics} appended when missing; unused when {@link #otlpConfig} is set.
      */
-    private final String otlpEndpointUrl;
+    @HttpUrl
+    private final @Nullable String otlpEndpointUrl;
 
     /**
      * Builds the HTTP sender the metrics are published through, when the registry starts; it is closed when the registry
@@ -104,5 +107,14 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
      */
     @Builder.Default
     private final HistogramFlavor histogramFlavor = HistogramFlavor.EXPLICIT_BUCKET_HISTOGRAM;
+
+    @Override
+    public List<String> validate() {
+        List<String> problems = timersProblems();
+        if (otlpConfig == null && otlpEndpointUrl == null) {
+            problems.add("otlpEndpointUrl must be set when otlpConfig is not");
+        }
+        return problems;
+    }
 
 }

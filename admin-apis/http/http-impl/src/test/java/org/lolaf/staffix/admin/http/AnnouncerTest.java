@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.admin.AdminApi;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -306,5 +307,17 @@ class AnnouncerTest {
                         .startsWith("Failed to announce instance alpha-engine to " + announceUrl)
                         .contains("SSLHandshakeException", "unable to find valid certification path")));
         assertThat(announcements).isEmpty();
+    }
+
+    @Test
+    void urlsThatAreNotHttpAreRefused() {
+        HttpAdminApiSettings.AnnouncementSettings.AnnouncementSettingsBuilder announcement = HttpAdminApiSettings.AnnouncementSettings.builder();
+
+        assertThat(SettingsChecker.violations(HttpAdminApiSettings.builder()
+                .announcement(announcement.url("console:8080").advertisedUrl("engine:8686").build()).build()))
+                .satisfiesExactly(url -> assertThat(url).startsWith("announcement.url must be an http or https URL"),
+                        advertisedUrl -> assertThat(advertisedUrl).startsWith("announcement.advertisedUrl must be an http or https URL"));
+        assertThat(SettingsChecker.violations(HttpAdminApiSettings.builder()
+                .announcement(announcement.url("http://console:8080").advertisedUrl("https://engine:8686").build()).build())).isEmpty();
     }
 }

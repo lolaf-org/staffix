@@ -18,12 +18,12 @@ package org.lolaf.staffix.api.session;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.application.FixApplicationFactory;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
@@ -213,29 +213,29 @@ public class FixSessionSettings {
      * {@link FixApplicationFactorySettings#getInstanceId()}.
      */
     @Builder.Default
-    private String fixApplicationFactoryInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String fixApplicationFactoryInstanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * Instance id of the message store this session uses; see {@link FixMessagesStoreSettings#getInstanceId()}.
      */
     @Builder.Default
-    private String fixMessageStoreInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String fixMessageStoreInstanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * Instance id of the message logger this session uses; see {@link FixMessagesLoggerSettings#getInstanceId()}.
      */
     @Builder.Default
-    private String fixMessageLoggerInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String fixMessageLoggerInstanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * Instance id of the messages pipeline this session uses; see {@link MessagesPipelineSettings#getInstanceId()}.
      * Until the engine has one named {@code default}, that name stores and logs on the session's own thread.
      */
     @Builder.Default
-    private String fixMessagesPipelineInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String fixMessagesPipelineInstanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * Instance id of the alerts publisher this session's probes report to; see
      * {@link FixAlertsPublisherSettings#getInstanceId()}.
      */
     @Builder.Default
-    private String fixAlertsPublisherInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String fixAlertsPublisherInstanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
 
     /**
      * Instance id of the application this session is bound to, within the selected factory, whose
@@ -243,7 +243,7 @@ public class FixSessionSettings {
      * {@link FixApplicationFactory#getInstance(String)}.
      */
     @Builder.Default
-    private String fixApplicationInstanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private String fixApplicationInstanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
 
     /**
      * The plugin instance each plugin type uses for this session, keyed by the plugin class. The

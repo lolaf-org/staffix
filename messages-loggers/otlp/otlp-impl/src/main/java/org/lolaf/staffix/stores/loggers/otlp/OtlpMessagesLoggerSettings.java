@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.AbstractFixMessageLoggerSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Positive;
@@ -36,6 +37,7 @@ import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -53,6 +55,7 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
      * The collector's URL; over HTTP, {@code /v1/logs} is appended when missing.
      */
     @NotBlank
+    @HttpUrl
     private final String otlpEndpointUrl;
 
     /**
@@ -146,6 +149,15 @@ public class OtlpMessagesLoggerSettings extends AbstractFixMessageLoggerSettings
     @Builder.Default
     @Nullable
     private final Character fixMessageFieldsDelimiter = null;
+
+    @Override
+    public List<String> validate() {
+        if (transport == OtlpTransport.GRPC && grpcSenderFactory == null) {
+            return List.of("grpcSenderFactory must be set when transport is GRPC: name one backed by staffix-http-client-okhttp or"
+                    + " staffix-http-client-jetty, as the JDK client cannot read the HTTP/2 trailers gRPC needs");
+        }
+        return List.of();
+    }
 
     /**
      * Which OTLP transport a logger publishes over.

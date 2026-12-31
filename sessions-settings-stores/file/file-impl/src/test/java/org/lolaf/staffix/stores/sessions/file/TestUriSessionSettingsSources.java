@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.io.File;
 import java.io.IOException;
@@ -102,22 +103,15 @@ class TestUriSessionSettingsSources {
     void refusesADirectoryAndUrisTogether() throws IOException {
         URI one = write("one.yaml", session("one"));
 
-        assertThatThrownBy(() -> new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
-                .newInstance(FileSessionsSettingsStoreSettings.builder()
-                        .instanceId("test")
-                        .fixSessionSettingsDirectory(tempDir)
-                        .fixSessionSettingsUri(one)
-                        .build(), ObjectRegistry.empty()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not both");
+        assertThat(SettingsChecker.violations(FileSessionsSettingsStoreSettings.builder()
+                .fixSessionSettingsDirectory(tempDir).fixSessionSettingsUri(one).build()))
+                .containsExactly("fixSessionSettingsDirectory must not be set together with fixSessionSettingsUris");
     }
 
     @Test
     void refusesNeitherADirectoryNorUris() {
-        assertThatThrownBy(() -> new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
-                .newInstance(FileSessionsSettingsStoreSettings.builder().instanceId("test").build(), ObjectRegistry.empty()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("neither");
+        assertThat(SettingsChecker.violations(FileSessionsSettingsStoreSettings.builder().build()))
+                .containsExactly("fixSessionSettingsDirectory or fixSessionSettingsUris must be set");
     }
 
     /**
@@ -183,7 +177,7 @@ class TestUriSessionSettingsSources {
     }
 
     private FileFixSessionsSettingsStore store(List<URI> uris) {
-        return new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+        return new FileFixSessionsSettingsStore.Factory()
                 .newInstance(FileSessionsSettingsStoreSettings.builder()
                         .instanceId("test")
                         .fixSessionSettingsUris(uris)

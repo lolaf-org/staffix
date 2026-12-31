@@ -15,11 +15,13 @@
  */
 package org.lolaf.staffix.api;
 
+import org.lolaf.staffix.api.components.ComponentSettings;
+
 /**
  * Names one configured instance of a component, so a session can say which of several it wants.
  *
  * <p>An engine may run two file message stores against different directories, or a file logger beside an OTLP
- * one; the instance id is how a session's settings pick one out. {@link InstanceProvider#DEFAULT_INSTANCE_ID} is
+ * one; the instance id is how a session's settings pick one out. {@link ComponentSettings#DEFAULT_INSTANCE_ID} is
  * what a configuration that never mentions one gets.
  */
 public interface InstanceIdSupplier {

@@ -25,12 +25,15 @@ import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 /**
@@ -39,8 +42,6 @@ import javax.sql.DataSource;
  */
 @Slf4j
 public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
-
-    private static final Pattern TABLE_PREFIX = Pattern.compile("\\w*");
 
     private final JdbcMessageStoreSettings settings;
     private final DataSource dataSource;
@@ -52,14 +53,9 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
 
     /**
      * @param objects gives the data source, and the filter and the executor when the settings name one
-     * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only, or if a
-     *                                  named object is not registered
+     * @throws IllegalArgumentException if a named object is not registered
      */
     public JdbcMessagesStore(JdbcMessageStoreSettings settings, ObjectRegistry objects) {
-        if (!TABLE_PREFIX.matcher(settings.getTablePrefix()).matches()) {
-            throw new IllegalArgumentException("The table prefix is written into the SQL statements as it is, so it may only "
-                    + "hold letters, digits and underscores: '" + settings.getTablePrefix() + "'");
-        }
         this.settings = settings;
         this.dataSource = objects.get(settings.getDataSource());
         this.messageFilter = objects.getOptional(settings.getMessageFilter()).orElse(StoredMessageFilter.NONE);
@@ -72,6 +68,18 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
     public FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes) {
         return sessionStores.computeIfAbsent(fixSessionId,
                 sid -> new JdbcFixSessionMessagesStore(settings, dataSource, messageFilter, fixSessionId, scheduledExecutorService, storageIdentity));
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws SQLException {
+        String messages = JdbcFixSessionMessagesStore.tableName(settings);
+        String sessionStates = messages + "_session_state";
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.setQueryTimeout((int) Math.min(Integer.MAX_VALUE, Math.max(1L, deadline.getRemainingTime().toSeconds())));
+            statement.executeQuery("SELECT session_id, sequence_number, message_data FROM " + messages + " WHERE 1 = 0").close();
+            statement.executeQuery("SELECT session_id, incoming_seq_num, outgoing_seq_num FROM " + sessionStates + " WHERE 1 = 0").close();
+        }
+        return Optional.of("The database answers and has the tables " + messages + " and " + sessionStates);
     }
 
     /**

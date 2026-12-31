@@ -15,32 +15,16 @@
  */
 package org.lolaf.staffix.api.application;
 
-import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.InstanceProvider;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.SelectedBy;
 
 /**
- * Settings for an application factory, resolved through the {@link org.lolaf.staffix.api.Factory} SPI - the
+ * Settings for an application factory, resolved through the {@link org.lolaf.staffix.api.components.ComponentFactory} SPI: the
  * plain and Spring factories are the two shipped implementations.
  */
 @ComponentKind(value = "application-factory", cardinality = ComponentKind.Cardinality.AT_LEAST_ONE)
 @SelectedBy(setting = "fixApplicationFactoryInstanceId", whenUnnamed = SelectedBy.WhenUnnamed.DEFAULT_INSTANCE,
         whenUnknown = SelectedBy.WhenUnknown.REFUSED)
-public interface FixApplicationFactorySettings extends InstanceProvider<FixApplicationFactory> {
-
-    @Override
-    default FixApplicationFactory instance(ObjectRegistry objects) {
-        return (FixApplicationFactory) InstanceProvider.getSpiInstance(this, FixApplicationFactoryFactory.class, objects);
-    }
-
-    /**
-     * The service provider that builds an application factory from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface FixApplicationFactoryFactory<S> extends Factory<FixApplicationFactory, S> {
-
-    }
+public interface FixApplicationFactorySettings extends ComponentSettings<FixApplicationFactory> {
 }

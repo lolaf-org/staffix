@@ -26,7 +26,7 @@ import org.lolaf.staffix.api.InstanceIdSupplier;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Supplier;
 
-import static org.lolaf.staffix.api.InstanceProvider.DEFAULT_INSTANCE_ID;
+import static org.lolaf.staffix.api.components.ComponentSettings.DEFAULT_INSTANCE_ID;
 
 /**
  * Configures a message executor: how many threads process messages, and how deep the queue in front of them is.

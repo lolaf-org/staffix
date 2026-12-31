@@ -20,16 +20,20 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.util.NamedThreadFactory;
 import io.micrometer.registry.otlp.*;
 import lombok.extern.slf4j.Slf4j;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
+import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
-import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 import org.lolaf.staffix.monitoring.micrometer.MicrometerMonitoringManager;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -140,17 +144,31 @@ public class OtlpMicrometerMonitoringManager extends MicrometerMonitoringManager
         }
     }
 
-    private MicrometerHttpSenderAdapter newHttpSender() {
+    @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        // the registry adds these headers to each of its requests, and there is no registry here
+        HttpSenderSettings testSettings = httpSenderSettings().within(deadline).toBuilder().headers(config.headers()).build();
+        try (HttpSender tested = httpSenderFactory.newSender(testSettings, objects)) {
+            tested.send(new byte[0], 0);
+        }
+        return Optional.of("The collector accepts metrics");
+    }
+
+    private HttpSenderSettings httpSenderSettings() {
         // The endpoint and the content type belong to the registry, not to whoever configured the
         // sender: it publishes protobuf, to the address the OTLP config names, and nowhere else.
-        HttpSenderSettings httpSenderSettings = settings.getHttpSenderSettings().toBuilder()
+        return settings.getHttpSenderSettings().toBuilder()
                 .endpointUrl(config.url())
                 .contentType(PROTOBUF_CONTENT_TYPE)
                 .build();
+    }
+
+    private MicrometerHttpSenderAdapter newHttpSender() {
+        HttpSenderSettings httpSenderSettings = httpSenderSettings();
         return new MicrometerHttpSenderAdapter(httpSenderFactory.newSender(httpSenderSettings, objects), httpSenderSettings);
     }
 
-    public static class OtlpMicrometerMonitoringManagerFactoryImpl implements FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory<OtlpMicrometerMonitoringManagerSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsMonitoringManager, OtlpMicrometerMonitoringManagerSettings> {
 
         @Override
         public Class<OtlpMicrometerMonitoringManagerSettings> getSettingsClass() {

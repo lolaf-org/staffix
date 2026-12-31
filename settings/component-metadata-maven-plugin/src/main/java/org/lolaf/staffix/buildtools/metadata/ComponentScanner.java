@@ -16,6 +16,7 @@
 package org.lolaf.staffix.buildtools.metadata;
 
 import lombok.experimental.UtilityClass;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,7 +37,6 @@ import java.util.stream.Stream;
 @UtilityClass
 public class ComponentScanner {
 
-    public static final String COMPONENT_KIND = "org.lolaf.staffix.api.metadata.ComponentKind";
 
     /**
      * @param loader loads the module's classes and their compile classpath
@@ -70,12 +70,12 @@ public class ComponentScanner {
     }
 
     static Optional<String> kind(Class<?> type) {
-        return kindType(type).flatMap(kindType -> annotation(kindType, COMPONENT_KIND))
+        return kindType(type).flatMap(kindType -> annotation(kindType, ComponentKind.class.getName()))
                 .map(kind -> (String) value(kind, "value"));
     }
 
     static boolean isChangeableAtRuntime(Class<?> type) {
-        return kindType(type).flatMap(kindType -> annotation(kindType, COMPONENT_KIND))
+        return kindType(type).flatMap(kindType -> annotation(kindType, ComponentKind.class.getName()))
                 .filter(kind -> (boolean) value(kind, "changeableAtRuntime")).isPresent();
     }
 
@@ -83,7 +83,7 @@ public class ComponentScanner {
      * The supertype carrying {@code @ComponentKind}, where the facts about the whole kind are declared.
      */
     static Optional<Class<?>> kindType(Class<?> type) {
-        if (annotation(type, COMPONENT_KIND).isPresent()) {
+        if (annotation(type, ComponentKind.class.getName()).isPresent()) {
             return Optional.of(type);
         }
         return Stream.concat(Stream.ofNullable(type.getSuperclass()), Stream.of(type.getInterfaces()))

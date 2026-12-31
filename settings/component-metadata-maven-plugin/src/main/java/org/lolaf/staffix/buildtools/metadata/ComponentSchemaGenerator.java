@@ -19,6 +19,17 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.metadata.ComponentKind;
+import org.lolaf.staffix.api.metadata.NotBlank;
+import org.lolaf.staffix.api.metadata.NotEmpty;
+import org.lolaf.staffix.api.metadata.NotNull;
+import org.lolaf.staffix.api.metadata.RequiresArtifact;
+import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
+import org.lolaf.staffix.api.metadata.SelectedBy;
+import org.lolaf.staffix.api.metadata.Wrapped;
+import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 import org.lolaf.staffix.buildtools.schema.ValueSchemas;
 
 import java.lang.annotation.Annotation;
@@ -35,7 +46,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 
 /**
  * The JSON Schema of a component's settings as its builder sees them, with the facts the code cannot show in an
@@ -46,9 +56,6 @@ public class ComponentSchemaGenerator {
 
     public static final int FORMAT_VERSION = 1;
 
-    private static final String METADATA = "org.lolaf.staffix.api.metadata.";
-    private static final String NULLABLE = "org.jspecify.annotations.Nullable";
-    private static final String NULL_MARKED = "org.jspecify.annotations.NullMarked";
     private static final String SESSION_PLUGIN = "session-plugin";
 
     private static final JsonNodeFactory NODES = JsonTypes.NODES;
@@ -134,7 +141,7 @@ public class ComponentSchemaGenerator {
         staffix.put("kind", component.getKind());
         staffix.put("artifact", groupId + ":" + artifactId);
         ComponentScanner.kindType(type).ifPresent(kind -> {
-            Annotation componentKind = ComponentScanner.annotation(kind, ComponentScanner.COMPONENT_KIND).orElseThrow();
+            Annotation componentKind = ComponentScanner.annotation(kind, ComponentKind.class.getName()).orElseThrow();
             staffix.put("cardinality", ((Enum<?>) ComponentScanner.value(componentKind, "cardinality")).name());
             List<Annotation> selections = selections(kind);
             if (!selections.isEmpty()) {
@@ -142,9 +149,9 @@ public class ComponentSchemaGenerator {
                 selections.forEach(selection -> selectedBy.add(selection(selection)));
             }
         });
-        JsonTypes.fields(type).stream().filter(field -> JsonTypes.annotation(field.getAnnotations(), METADATA + "Wrapped").isPresent())
+        JsonTypes.fields(type).stream().filter(field -> JsonTypes.annotation(field.getAnnotations(), Wrapped.class.getName()).isPresent())
                 .findFirst().ifPresent(field -> staffix.put("instanceIdFrom", field.getName()));
-        ComponentScanner.annotation(type, METADATA + "RequiresJvmFlags").ifPresent(requires -> {
+        ComponentScanner.annotation(type, RequiresJvmFlags.class.getName()).ifPresent(requires -> {
             ArrayNode flags = staffix.putArray("jvmFlags");
             Stream.of((Object[]) ComponentScanner.value(requires, "value"))
                     .flatMap(set -> ((List<?>) invoke(set, "getFlags")).stream())
@@ -152,7 +159,7 @@ public class ComponentSchemaGenerator {
                     .distinct()
                     .forEach(flags::add);
         });
-        ComponentScanner.annotation(type, METADATA + "RequiresArtifact").ifPresent(requires -> {
+        ComponentScanner.annotation(type, RequiresArtifact.class.getName()).ifPresent(requires -> {
             ArrayNode oneOf = staffix.putArray("requiresOneOf");
             Stream.of((String[]) ComponentScanner.value(requires, "oneOf"))
                     .map(artifact -> artifact.contains(":") ? artifact : groupId + ":" + artifact)
@@ -171,11 +178,11 @@ public class ComponentSchemaGenerator {
      * A repeated annotation is only visible through its container.
      */
     private static List<Annotation> selections(Class<?> kind) {
-        Optional<Annotation> single = ComponentScanner.annotation(kind, METADATA + "SelectedBy");
+        Optional<Annotation> single = ComponentScanner.annotation(kind, SelectedBy.class.getName());
         if (single.isPresent()) {
             return List.of(single.get());
         }
-        return ComponentScanner.annotation(kind, METADATA + "SelectedBy$List")
+        return ComponentScanner.annotation(kind, SelectedBy.List.class.getName())
                 .map(container -> List.of((Annotation[]) ComponentScanner.value(container, "value")))
                 .orElse(List.of());
     }
@@ -272,22 +279,22 @@ public class ComponentSchemaGenerator {
     }
 
     private static boolean refusesNull(Field field) {
-        return Stream.of("NotNull", "NotBlank", "NotEmpty")
-                .anyMatch(constraint -> JsonTypes.annotation(field.getAnnotations(), METADATA + constraint).isPresent());
+        return Stream.of(NotNull.class, NotBlank.class, NotEmpty.class)
+                .anyMatch(constraint -> JsonTypes.annotation(field.getAnnotations(), constraint.getName()).isPresent());
     }
 
     private static boolean isNullable(Field field) {
-        return JsonTypes.annotation(field.getAnnotatedType().getAnnotations(), NULLABLE).isPresent()
-                || JsonTypes.annotation(field.getAnnotations(), NULLABLE).isPresent();
+        return JsonTypes.annotation(field.getAnnotatedType().getAnnotations(), Nullable.class.getName()).isPresent()
+                || JsonTypes.annotation(field.getAnnotations(), Nullable.class.getName()).isPresent();
     }
 
     private static boolean isNullMarked(Class<?> type) {
         for (Class<?> scope = type; scope != null; scope = scope.getEnclosingClass()) {
-            if (ComponentScanner.annotation(scope, NULL_MARKED).isPresent()) {
+            if (ComponentScanner.annotation(scope, NullMarked.class.getName()).isPresent()) {
                 return true;
             }
         }
-        return type.getPackage() != null && JsonTypes.annotation(type.getPackage().getAnnotations(), NULL_MARKED).isPresent();
+        return type.getPackage() != null && JsonTypes.annotation(type.getPackage().getAnnotations(), NullMarked.class.getName()).isPresent();
     }
 
     private static Set<String> builderMethodNames(Class<?> type) {

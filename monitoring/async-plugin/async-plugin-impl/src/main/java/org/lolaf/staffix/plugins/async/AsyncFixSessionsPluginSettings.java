@@ -22,8 +22,10 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.idling.TimerSlackAwareBackoffIdleStrategy;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Wrapped;
@@ -58,6 +60,7 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     /**
      * Settings of the plugin being wrapped. Required.
      */
+    @NotNull
     @Wrapped
     private final FixSessionsPluginSettings<?> delegateSettings;
 
@@ -106,13 +109,14 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
     /**
      * The wrapper is transparent to session configuration and always reports the wrapped plugin's
      * instance id, so a session that referenced the delegate keeps matching through the wrapper.
+     * Without a wrapped plugin, which is refused, it is the default one, to name these settings in the refusal.
      */
     @Override
     public String getInstanceId() {
-        return delegateSettings.getInstanceId();
+        return delegateSettings == null ? DEFAULT_INSTANCE_ID : delegateSettings.getInstanceId();
     }
 
-    public static class AsyncFixSessionsPluginFactoryImpl implements FixSessionsPluginFactory<AsyncFixSessionsPluginSettings> {
+    public static class Factory implements ComponentFactory<AsyncFixSessionsPlugin<?>, AsyncFixSessionsPluginSettings> {
 
         @Override
         public Class<AsyncFixSessionsPluginSettings> getSettingsClass() {
@@ -120,7 +124,7 @@ public class AsyncFixSessionsPluginSettings implements FixSessionsPluginSettings
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
+        public AsyncFixSessionsPlugin<?> newInstance(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
             return new AsyncFixSessionsPlugin<>(settings, objects);
         }
     }

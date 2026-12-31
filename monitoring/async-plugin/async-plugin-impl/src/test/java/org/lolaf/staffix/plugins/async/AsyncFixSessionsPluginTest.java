@@ -33,7 +33,9 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
@@ -104,7 +106,8 @@ class AsyncFixSessionsPluginTest {
     void refusesSettingsWithoutAPluginToWrap() {
         AsyncFixSessionsPluginSettings noDelegate = AsyncFixSessionsPluginSettings.builder().build();
 
-        assertThatThrownBy(() -> new AsyncFixSessionsPlugin<>(noDelegate, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(SettingsChecker.violations(noDelegate)).containsExactly("delegateSettings must be set");
+        assertThat(noDelegate.getInstanceId()).as("names the settings refused").isEqualTo("default");
     }
 
     @Test
@@ -305,5 +308,20 @@ class AsyncFixSessionsPluginTest {
         public void onSessionDestroyed(String fixInstanceId, FixSessionId fixSessionId) {
             plugin.events.add("onSessionDestroyed");
         }
+    }
+
+    @Test
+    void theTestIsTheOneOfThePluginItWraps() throws Exception {
+        FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
+        FixSessionsPluginSettings<?> delegateSettings = mock(FixSessionsPluginSettings.class);
+        when(delegateSettings.instance(any())).thenAnswer(invocation -> monitoring);
+        AsyncFixSessionsPlugin<?> wrapper = new AsyncFixSessionsPlugin<>(AsyncFixSessionsPluginSettings.builder()
+                .delegateSettings(delegateSettings).build(), ObjectRegistry.empty());
+        Deadline deadline = Deadline.unlimited();
+
+        when(monitoring.test(deadline)).thenReturn(Optional.of("reached")).thenThrow(new IOException("refused"));
+
+        assertThat(wrapper.test(deadline)).contains("reached");
+        assertThatThrownBy(() -> wrapper.test(deadline)).isInstanceOf(IOException.class).hasMessage("refused");
     }
 }

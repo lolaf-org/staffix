@@ -20,10 +20,10 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
 import java.io.File;
@@ -57,9 +57,6 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
 
     @Override
     protected void startMe() throws StartStopException {
-        if (settings.getStorageDirectoryPath() == null) {
-            throw new IllegalArgumentException("Missing StorageDirectoryPath setting");
-        }
         File directory = new File(settings.getStorageDirectoryPath());
         if (directory.exists() && !directory.isDirectory()) {
             throw new IllegalArgumentException(directory.getPath() + " is not a directory");
@@ -79,7 +76,7 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
         fileFixSessionStoreContext.clear();
     }
 
-    public static class FileStoreFactoryImpl implements FixMessagesStoreSettings.FixMessagesStoreFactory<FileMessageStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, FileMessageStoreSettings> {
 
         @Override
         public FixMessagesStore newInstance(FileMessageStoreSettings settings, ObjectRegistry objects) {

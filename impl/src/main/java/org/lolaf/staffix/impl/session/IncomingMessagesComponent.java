@@ -44,6 +44,8 @@ import java.util.List;
 @RequiredArgsConstructor
 class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageParserEventsListener {
 
+    private static final long FIRST_SEQ_NUM = 1;
+
     private final FixSessionImpl fixSession;
     private final FixSessionLayerComponents fixSessionLayerComponents;
     private final SessionPipeline sessionPipeline;
@@ -52,10 +54,21 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
     private final ResendRecovery resendRecovery;
     private final MessageRejectsComponent messageRejects;
     private PluginsComponent plugins;
+    private long nextSeqNumBeforeReset;
+    private boolean processingMessageSentBeforeReset;
 
     @Override
     public void onSessionStarted(FixSessionLayerComponents components) {
         plugins = components.get(PluginsComponent.class);
+    }
+
+    @Override
+    public void onConnected() {
+        nextSeqNumBeforeReset = 0;
+    }
+
+    void rememberNextSeqNumBeforeReset() {
+        nextSeqNumBeforeReset = sessionPipeline.getIncomingSeqNum();
     }
 
     /**
@@ -86,6 +99,9 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
             // before the parser starts the next message of the read: the held messages come first in the numbering,
             // and they are decoded with the same decoders, which only here hold no message
             resendRecovery.replayOutOfSequenceMessages();
+            if (processingMessageSentBeforeReset) {
+                onMessageSentBeforeResetProcessed();
+            }
         }
     }
 
@@ -226,9 +242,27 @@ class IncomingMessagesComponent implements FixSessionLayerComponent, FixMessageP
         // back would deadlock two peers that each reconnect with a gap. Only its MsgSeqNum is left owed.
         boolean answeredOnArrival = logon || CoreMessageType.RESEND_REQUEST.matches(messageType);
         resendRecovery.queueOutOfSequenceMessage(answeredOnArrival, receivedSeqNum, wrongSeqNumException.getRawMessage());
-        if (!logon && !resendRecovery.hasPendingResendRequest()) {
+        if (wrongSeqNumException.getExpectedMsgSeqNum() == FIRST_SEQ_NUM && receivedSeqNum == nextSeqNumBeforeReset) {
+            processMessageSentBeforeReset();
+        } else if (!logon && !resendRecovery.hasPendingResendRequest()) {
             retransmission.requestRetransmission(wrongSeqNumException.getExpectedMsgSeqNum(), receivedSeqNum - 1, "MsgSeqNum too high");
         }
+    }
+
+    /**
+     * The numbering goes back to the one before the reset for that message alone, which is then replayed in sequence.
+     */
+    private void processMessageSentBeforeReset() {
+        fixSession.logEvent("MsgSeqNum %s was sent before the in-session reset, processing it", nextSeqNumBeforeReset);
+        processingMessageSentBeforeReset = true;
+        incomingPipeline.storeNextIncomingSeqNum(nextSeqNumBeforeReset);
+        resendRecovery.requestOutOfSequenceMessagesReplay();
+    }
+
+    private void onMessageSentBeforeResetProcessed() {
+        processingMessageSentBeforeReset = false;
+        nextSeqNumBeforeReset = sessionPipeline.getIncomingSeqNum();
+        incomingPipeline.storeNextIncomingSeqNum(FIRST_SEQ_NUM);
     }
 
     /**

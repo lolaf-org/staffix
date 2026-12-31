@@ -19,9 +19,9 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
 import org.lolaf.staffix.api.FixInitiatorBuilder;
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -37,7 +37,7 @@ import java.nio.ByteBuffer;
  * with. {@link #getLogger} is per session and per message type so an implementation can route or suppress
  * without the session layer knowing how.
  */
-public interface FixMessagesLogger extends InstanceIdSupplier, Startable<FixMessagesLogger> {
+public interface FixMessagesLogger extends Component, Startable<FixMessagesLogger> {
 
     /**
      * Retrieves a logger for a given session

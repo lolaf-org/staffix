@@ -36,6 +36,7 @@ import org.lolaf.replicos.ReplicationEncryptionSettings;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -321,62 +322,19 @@ public class ReplicationHaSettings extends HaSettings {
     @Builder.Default
     private final Duration slowFollowerHoldOff = Duration.ofSeconds(1);
 
-    /**
-     * @throws IllegalArgumentException for a setting out of its range
-     */
-    void validate() {
-        encryption.validate();
-        for (String syncFollower : syncFollowers) {
-            if (!peers.containsKey(syncFollower)) {
-                throw new IllegalArgumentException("syncFollowers names " + syncFollower + ", which is not among the peers "
-                        + peers.keySet() + ": a node a failover goes to must have its own address to lead from");
-            }
+    @Override
+    public List<String> validate() {
+        List<String> problems = new ArrayList<>();
+        try {
+            encryption.validate();
+        } catch (IllegalArgumentException refused) {
+            problems.add(refused.getMessage());
         }
-        if (replicationLanes < 1) {
-            throw new IllegalArgumentException("replicationLanes must be at least 1, got " + replicationLanes);
-        }
-        if (heartbeatInterval.isNegative() || heartbeatInterval.isZero()) {
-            throw new IllegalArgumentException("heartbeatInterval must be positive, got " + heartbeatInterval);
-        }
-        if (reconnectInterval.isNegative() || reconnectInterval.isZero()) {
-            throw new IllegalArgumentException("reconnectInterval must be positive, got " + reconnectInterval);
-        }
-        if (sendBuffers < 2 || Integer.bitCount(sendBuffers) != 1) {
-            throw new IllegalArgumentException("sendBuffers must be a power of two of at least 2, got " + sendBuffers);
-        }
-        if (followerStoreWriterThreads < 0) {
-            throw new IllegalArgumentException("followerStoreWriterThreads must not be negative, got "
-                    + followerStoreWriterThreads);
-        }
-        if (switchoverTimeout.isNegative()) {
-            throw new IllegalArgumentException("switchoverTimeout must not be negative, got " + switchoverTimeout);
-        }
-        if (handOverTimeout.isNegative() || handOverTimeout.isZero()) {
-            throw new IllegalArgumentException("handOverTimeout must be positive, got " + handOverTimeout);
-        }
-        if (switchoverMaxPendingWrites < 0) {
-            throw new IllegalArgumentException("switchoverMaxPendingWrites must not be negative, got "
-                    + switchoverMaxPendingWrites);
-        }
-        if (followerCheckInterval.isNegative() || followerCheckInterval.isZero()) {
-            throw new IllegalArgumentException("followerCheckInterval must be positive, got " + followerCheckInterval);
-        }
-        if (snapshotChunkBytes < 1) {
-            throw new IllegalArgumentException("snapshotChunkBytes must be positive, got " + snapshotChunkBytes);
-        }
-        if (asyncBatchDelay.isNegative()) {
-            throw new IllegalArgumentException("asyncBatchDelay must not be negative, got " + asyncBatchDelay);
-        }
-        if (asyncAckInterval.isNegative()) {
-            throw new IllegalArgumentException("asyncAckInterval must not be negative, got " + asyncAckInterval);
-        }
-        if (logFullTimeout.isNegative() || logFullTimeout.isZero()) {
-            throw new IllegalArgumentException("logFullTimeout must be positive, got " + logFullTimeout);
-        }
-        if (slowFollowerHoldOff.isNegative()) {
-            throw new IllegalArgumentException("slowFollowerHoldOff must not be negative, got "
-                    + slowFollowerHoldOff);
-        }
+        syncFollowers.stream().filter(syncFollower -> !peers.containsKey(syncFollower))
+                .map(syncFollower -> "syncFollowers names " + syncFollower + ", which is not among the peers " + peers.keySet()
+                        + ": a node a failover goes to must have its own address to lead from")
+                .forEach(problems::add);
+        return problems;
     }
 
     /**

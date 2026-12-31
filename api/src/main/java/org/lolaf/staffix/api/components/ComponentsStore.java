@@ -15,7 +15,6 @@
  */
 package org.lolaf.staffix.api.components;
 
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 
 import java.util.List;
@@ -27,7 +26,7 @@ import java.util.List;
  * <p>The engine creates what {@link #load()} returns. It creates, starts and stops the components, which the store never
  * does.
  */
-public interface ComponentsStore extends InstanceIdSupplier {
+public interface ComponentsStore extends Component {
 
     /**
      * Reads the components, once, when the engine is built.
@@ -35,25 +34,26 @@ public interface ComponentsStore extends InstanceIdSupplier {
      * @return the components, in the order the engine creates those of one kind
      * @throws IllegalArgumentException if one cannot be used, which stops the engine from being built
      */
-    List<ComponentDefinition> load();
+    List<ComponentDefinition<?>> load();
 
     /**
-     * Adds a component, or replaces the {@linkplain ComponentDefinition#isSameComponent same} one. A persistent store keeps
+     * Adds a component, or replaces the {@linkplain ComponentSettings#isSameComponent same} one. A persistent store keeps
      * the {@code ${...}} placeholders of the one it replaces where the value is unchanged, and never saves what one resolves
      * to in its place.
      *
-     * @param component what to keep
+     * @param definition what to keep
+     * @param <S>        the component's settings
      * @return the component as saved, its document with the placeholders kept
      * @throws IllegalStateException if a plain value replaces the placeholder of a secret, which only another may
      */
-    ComponentDefinition save(ComponentDefinition component);
+    <S extends ComponentSettings<?>> ComponentDefinition<S> save(ComponentDefinition<S> definition);
 
     /**
      * Removes a component, if the store has it.
      *
-     * @param component the component, or one that {@linkplain ComponentDefinition#isSameComponent is the same}
+     * @param definition the component, or one that {@linkplain ComponentSettings#isSameComponent is the same}
      */
-    void remove(ComponentDefinition component);
+    void remove(ComponentDefinition<?> definition);
 
     /**
      * Tells whether what is saved is still there once the application restarts.

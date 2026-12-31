@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.impl.session.FixSessionSettingsValidator;
@@ -113,7 +113,7 @@ class TestCfgToStaffix {
 
         assertThat(loaded.keySet()).containsExactlyInAnyOrderElementsOf(
                 converted(set).sessions.stream().map(s -> s.name).collect(Collectors.toList()));
-        loaded.values().forEach(FixSessionSettingsValidator::validate);
+        loaded.values().forEach(FixSessionSettingsValidator::requireValid);
     }
 
     @ParameterizedTest
@@ -159,7 +159,7 @@ class TestCfgToStaffix {
         for (MemoryStoreInstanceProps store : stores.getInstances().values()) {
             store.getSessions().forEach(props -> {
                 FixSessionSettings settings = FixSessionSettingsMapper.toSettings(props).toBuilder()
-                        .fixApplicationFactoryInstanceId(InstanceProvider.DEFAULT_INSTANCE_ID).build();
+                        .fixApplicationFactoryInstanceId(ComponentSettings.DEFAULT_INSTANCE_ID).build();
                 bound.put(settings.getFixSessionId().getName(), settings);
             });
         }
@@ -240,7 +240,7 @@ class TestCfgToStaffix {
         Map<String, FixSessionSettings> loaded = new LinkedHashMap<>();
         try (Stream<Path> stores = Files.list(out.resolve(set).resolve("yaml/sessions"))) {
             for (Path store : stores.sorted().collect(Collectors.toList())) {
-                FileFixSessionsSettingsStore fileStore = new FileFixSessionsSettingsStore.FileStoreFactoryImpl()
+                FileFixSessionsSettingsStore fileStore = new FileFixSessionsSettingsStore.Factory()
                         .newInstance(FileSessionsSettingsStoreSettings.builder()
                                 .instanceId(store.getFileName().toString())
                                 .fixSessionSettingsDirectory(store.toFile())

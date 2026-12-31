@@ -24,6 +24,10 @@ could mean.
   connects, or at once if you ask for its restart. What a session still uses cannot be removed, and a message store that
   would lose its sessions' messages is only replaced if you accept the loss. See [Changing components while the engine
   runs](docs/components-stores.md#changing-components-while-the-engine-runs).
+- **A component can be tried before it is added or replaced**, with `AdminApi.testComponent` or the HTTP admin API's `test`
+  requests, which change nothing. The engine connects to the database and reads the store's tables, sends an empty export to
+  the OTLP collector or an empty list of alerts to the Alertmanager, and tells what does not work. Your own components can do the same by overriding `Component.test`. See [Trying it before it is
+  used](docs/writing-components.md#trying-it-before-it-is-used).
 - **Components in YAML files, `staffix-components-store-file-impl`.** One file per component, with `${...}` placeholders
   for what depends on the environment; what is changed while the engine runs is saved to the files. In Spring Boot, add
   `staffix-components-store-file-spring-boot` and set `staffix.components-store-file.directory`. See [Components
@@ -40,7 +44,8 @@ could mean.
   [Describing it for tools](docs/writing-components.md#describing-it-for-tools).
 - **Annotations for the settings of your own components**, in `org.lolaf.staffix.api.metadata`. `@Positive`, `@NotBlank`,
   `@Pattern` and others declare what a setting accepts, for the engine to check; `@Secret` marks a password or a token, for
-  the admin API to mask.
+  the admin API to mask. What an annotation cannot say, such as a setting that needs another one, goes in
+  `ComponentSettings.validate()`. See [The settings](docs/writing-components.md#the-settings).
 - **Tests for a store of your own that saves settings**, checking that it keeps `${...}` placeholders:
   `AbstractPersistentSettingsStorePlaceholdersTest` in `staffix-sessions-settings-store-test-kit`, and
   `AbstractPersistentComponentsStorePlaceholdersTest` in `staffix-components-store-test-kit`, in their `tests` jars.
@@ -118,13 +123,41 @@ could mean.
   `java.util.function` one. `otle-sampler-supplier-bean` is `sampler-bean`, `consumer-idle-strategy-supplier-bean` is
   `consumer-idle-strategy-bean` and `producer-idle-strategy-supplier-bean` is `producer-idle-strategy-bean`. **Breaking**:
   Spring Boot ignores the old names without an error.
-- **A component of your own is created with the objects its settings name.** `Factory.newInstance` and
-  `InstanceProvider.instance` take an `ObjectRegistry` as a last argument, and the message filter of a store or logger is an
-  `ObjectRef`. `InstanceProvider.emptyConsumer` is gone. **Breaking** for your own stores, loggers, plugins, publishers and
-  application factories. See [Writing your own components](docs/writing-components.md).
-- **Settings out of their limits are refused when the engine is built**, with one error naming all of them: a negative delay or
-  a queue size that is not a power of two, for instance. Session settings too, among them a negative
-  `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`.
+- **Components of your own are all registered the same way.** Whatever its kind, a component's factory now implements
+  `ComponentFactory` and is named in one file, `META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`, where
+  each kind had its own factory interface and file. **Breaking** for your own stores, loggers, plugins, alerts publishers,
+  application factories and other components:
+  - implement `ComponentFactory` in place of `FixMessagesStoreFactory`, `FixSessionsPluginFactory` and the like, and rename
+    the services file;
+  - `newInstance` takes an `ObjectRegistry` as a last argument, which gives the objects the settings name, and the message
+    filter of a store or logger is an `ObjectRef`;
+  - `InstanceProvider` is replaced by `ComponentSettings`, and `InstanceProvider.emptyConsumer` is gone;
+  - an `AdminApiExporter`, a `FixEngineHa` and a `LeaderElection` must implement `getInstanceId`, with the id of their
+    settings.
+
+  See [Writing your own components](docs/writing-components.md).
+- **The factory nested in each component of staffix is now named `Factory`**, as in `HttpAdminApi.Factory`, where it was
+  `HttpAdminApiFactoryImpl`. **Breaking** only for code creating one itself.
+- **An application packaged as a single jar must merge its `META-INF/services` files**, now that all components are named
+  in the same one. Without it the engine does not start. **Breaking** if your build does not do it yet; nothing to change
+  for a Spring Boot executable jar. See [Packaging as a single
+  jar](docs/getting-started.md#packaging-as-a-single-jar).
+- **Wrong settings are refused when the engine is built**, with one error naming all of them. They used to fail when a session
+  started or logged, or were accepted. **Breaking** if yours has any, as the engine then no longer starts. Among them:
+  - a value out of its limits, such as a negative delay or a queue size that is not a power of two; in session settings, a
+    negative `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`;
+  - an OTLP or Alertmanager URL that is not an `http` or `https` one, such as `collector:4318`;
+  - a directory that cannot be created or written to;
+  - a file message store's `blockSize` that is not a multiple of 8;
+  - a file logger's time unit it cannot use: `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision`
+    from `NANOSECONDS` to `SECONDS`;
+  - Micrometer metrics without a `meterRegistry`, or with wrong timer settings: a `minExpectedValue` above `maxExpectedValue`, a
+    percentile outside 0 to 1, such as 95 for 0.95, a service level objective that is not positive, or a
+    `distributionStatisticExpiry` too short for its `distributionStatisticBufferLength`;
+  - a `w3cTraceFieldCode` outside 5000 to 39999.
+- **An engine with a malformed admin console URL or JMX domain no longer starts.** It logged an error and ran without
+  announcing itself, or without its MBeans. The console's URL and the advertised one must start with `http://` or `https://`, and
+  `jmxDomain` cannot contain `:`, `*` or `?`. **Breaking** if one of yours is malformed: correct it before upgrading.
 - **The admin API lists the settings of every component.** `AdminApi.getComponentsSettings` replaces
   `getFixMessagesLoggersSettings` and `getFixSessionsPluginsSettings`, and `GET components` gives all kinds, with the sessions
   using each. **Breaking** for code calling the two methods.
@@ -181,6 +214,10 @@ could mean.
   them or not. `onMessageDecoded` and `onMessageDecodingFailed` are also given the message, as a last argument, and
   `onMessageRejects` is no longer given the decoder. **Breaking** for code building a parser itself: a listener's method
   without `@Override` still compiles with the old arguments, but is never called again.
+- **An initiator stays started when its session fails to start after a switch or a change of its settings.** It was stopped,
+  so only your application could bring it back, with `start()`. It now runs again once you switch to another target or save
+  settings that work, from the admin console too. **Breaking** if your code calls `start()` to retry after a failed `switchTo`:
+  call `stop()` first, as `start()` does nothing on a started initiator.
 
 ### Removed
 
@@ -210,11 +247,24 @@ could mean.
 - **A session that could not be added or changed at runtime no longer blocks its name or disappears.** When a session failed to
   start on the settings given through the admin API, such as without a setting its application declares, the store kept them:
   adding it again was refused as already there, and a changed session was gone. A missing application setting is now refused
-  before anything changes, and any other failure to start puts back what was there.
+  before anything changes, and any other failure to start puts back what was there. This includes a connected session
+  restarted on settings it cannot start on: it was left down, and now runs again on its old settings.
+- **A reload of a session settings store is refused before it changes anything when a session could not start.** One naming a
+  store or logger the engine does not have, or lacking a setting its application declares, was only refused once other
+  sessions had already been changed or removed.
+- **A session that fails to start during a reload no longer holds back the others.** The reload stopped there, leaving the sessions
+  that came after it on their old settings. It now applies every change, then names the sessions that did not start.
 - **Resetting the sequence numbers of a session that is logged out.** `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing then, without an
   error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
   the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an
   acceptor's, are now refused with the reason, a 409 over HTTP.
+- **Restarting the sequence numbers of a connected session no longer loses messages.** This is the reset of a session's schedule and
+  of `RESET_SEQUENCE_IN_SESSION`. A message the peer had sent just before it learned of the reset was taken for a gap: it could
+  later replace a new message, which your application then never got, and the session logged out with "MsgSeqNum too low". Such
+  messages are now processed as usual.
+- **A resend from a full in-memory message store no longer fails now and then.** When the session overwrote the oldest message just
+  as it was read for the resend, the read could fail, and the session logged out with "Unable to fetch FIX messages to
+  resend, try again later".
 - **A refused logon no longer changes the sequence numbers.** A session refusing a Logon with ResetSeqNumFlag(141)=Y, because it does
   not accept resets or because your application refused the logon, still went on as if its numbers had been reset, and could
   then accept a peer whose numbers did not match.
@@ -257,8 +307,6 @@ could mean.
   or property behind a placeholder had changed.
 - **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read
   could show a password; it now only says where the problem is.
-- **A file logger set to a time unit it cannot use is refused when the engine is built**, not when a session starts or logs:
-  `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision` from `NANOSECONDS` to `SECONDS`.
 - **An interval under a millisecond is taken as one millisecond** by the OTLP logger's `logsFlushDelay` and the JDBC message
   store's `pruningCheckInterval`. Sessions failed to start with one.
 - **A crash while a session file is saved no longer leaves half of it**, and a new file is only readable by its owner.
@@ -323,6 +371,8 @@ could mean.
   consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the
   consumer's load as if the engine had slowed down. They now end when the session made the callback, wrapped or not,
   and through the throttling wrapper too: expect lower values on dashboards after upgrading.
+- **Tracing starts when a customizer turns the export retries off.** `setRetryPolicy(null)` on the exporter's builder, which
+  OpenTelemetry documents for this, stopped the tracing plugin from starting with a `NullPointerException`.
 - **A received trace context can no longer break the decoding of a message.** With W3C trace propagation on, a
   message whose span was not started, because the throttling wrapper held it back, threw while its trace field was
   decoded, or linked the previous message's span instead; a value that is not a valid `traceparent` threw as well.

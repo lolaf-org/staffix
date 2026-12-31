@@ -18,7 +18,7 @@ package org.lolaf.staffix.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringManager;
 import org.lolaf.staffix.api.msg.MessageType;
@@ -58,7 +58,7 @@ class TestFixRttMeasurement extends AbstractFixTests {
     @Override
     FixSessionSettings.FixSessionSettingsBuilder<?, ?> getInitiatorFixSessionSettings() {
         return super.getInitiatorFixSessionSettings()
-                .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, InstanceProvider.DEFAULT_INSTANCE_ID)
+                .fixSessionPluginsInstanceId(FixSessionsMonitoringManager.class, ComponentSettings.DEFAULT_INSTANCE_ID)
                 .rttMeasurementSettings(FixSessionSettings.RttMeasurementSettings.builder()
                         .probeInterval(Duration.ofMillis(100))
                         .emaTimeWindow(Duration.ofSeconds(2))

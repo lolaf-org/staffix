@@ -16,7 +16,7 @@
 package org.lolaf.staffix.sessions.settings.document;
 
 import lombok.experimental.UtilityClass;
-import org.lolaf.staffix.settings.constraints.SettingsConstraints;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,8 +33,8 @@ public class FixSessionSettingsDocumentValidator {
      * @param source   where it comes from, such as its file, named in the error
      * @throws IllegalStateException listing everything that is missing
      */
-    public static void validate(FixSessionSettingsDocument settings, String source) {
-        List<String> violations = SettingsConstraints.violations(settings);
+    public static void requireValid(FixSessionSettingsDocument settings, String source) {
+        List<String> violations = SettingsChecker.violations(settings);
         if (!violations.isEmpty()) {
             String details = violations.stream().sorted().collect(Collectors.joining("\n  - ", "\n  - ", ""));
             throw new IllegalStateException("Invalid FIX session settings in " + source + ":" + details);

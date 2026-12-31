@@ -111,6 +111,21 @@ matching `staffix-fix-*` artifact carries. A BOM does not reach plugins, so they
 Another FIX version, FIX 5.0 and later's extra dependency, and a counterparty's own dictionary are in [FIX versions and
 dictionaries](fix-versions-and-dictionaries.md).
 
+### Packaging as a single jar
+
+Each Staffix jar names its components in a file of the same name,
+`META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`. A build that unpacks the dependencies into one
+jar must merge these files, or only one survives and the engine fails at start with `Unable to find any SPI instance for
+target settings class`. With `maven-shade-plugin`, add its transformer:
+
+```xml
+<transformers>
+    <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+</transformers>
+```
+
+A Spring Boot executable jar keeps its dependencies as separate jars, and needs nothing.
+
 ## The shape of a program
 
 ### Sessions

@@ -74,6 +74,7 @@ components of a running engine and saves the change to their store. The
 |-----------|---|
 | `getChangeableComponents()` | the components that can change, each with its store |
 | `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | the sessions whose settings choose it, by name or by default, and whether high availability uses it |
+| `testComponent(component, timeout)` | tries one before it is added, or before it replaces another, without starting it: tells what works, or that there is nothing to try, and throws when it does not work |
 | `addComponent(storeId, component)` | adds one, which sessions can then name |
 | `replaceComponent(component, restartLiveSessions, acceptMessagesLoss)` | replaces the one of the same type and id; for another type, add one under another id |
 | `removeComponent(component)` | removes one that nothing uses |
@@ -82,9 +83,8 @@ components of a running engine and saves the change to their store. The
   store are left as they were.
 - **A connected session keeps the replaced component until it next connects**, or until `restartLiveSessions` restarts
   it. The old component stops once no session uses it.
-- **A session that fails to start on the new component is reported, and the component stays.** An acceptor's session
-  starts again once the component is replaced by one that works. An initiator is stopped: call `start()` on it, until
-  which each replacement reports its session again.
+- **A session that fails to start on the new component is reported, and the component stays.** The session starts again
+  once the component is replaced by one that works.
 - **A message store is only replaced by one that stores in the same place**, since its sessions would lose their stored
   messages and sequence numbers. `acceptMessagesLoss` accepts that loss. A memory store always needs it.
 - **The first component of its kind is refused while sessions name another one of that kind.** Until then the name was

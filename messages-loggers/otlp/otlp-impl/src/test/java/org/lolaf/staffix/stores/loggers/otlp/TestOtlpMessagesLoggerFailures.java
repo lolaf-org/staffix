@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.http.HttpResponseException;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.FixtMessageTypeRegistry;
@@ -160,5 +161,16 @@ class TestOtlpMessagesLoggerFailures {
         logIncoming("flushed soon");
 
         await().until(() -> acceptedRequests.get() > 0);
+    }
+
+    @Test
+    void theTestSaysWhetherTheCollectorAcceptsLogs() throws IOException {
+        Deadline deadline = Deadline.of(Duration.ofSeconds(30));
+        assertThatThrownBy(() -> otlpMessagesLogger.test(deadline)).isInstanceOf(HttpResponseException.class).hasMessage("HTTP 503");
+
+        collectorUp = true;
+
+        assertThat(otlpMessagesLogger.test(deadline)).contains("The collector accepts logs");
+        assertThat(acceptedRequests).hasValue(1);
     }
 }

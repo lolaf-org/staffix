@@ -27,9 +27,10 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.FixDictionaryId;
 import org.lolaf.staffix.api.FixEngine;
 import org.lolaf.staffix.api.FixEngineBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentDefinition;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
@@ -39,6 +40,7 @@ import org.lolaf.staffix.stores.components.file.FileComponentsStoreSettings;
 import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.file.FileSessionsSettingsStoreSettings;
+import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
 import java.net.http.HttpResponse;
@@ -100,7 +102,7 @@ class ComponentsEndpointsTest {
                         .build())
                 .componentsStore(FileComponentsStoreSettings.builder().instanceId("files").directory(components.toFile()).build())
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                        .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                        .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                         .build())
                 .fixSessionsSettingsStore(FileSessionsSettingsStoreSettings.builder()
                         .fixSessionSettingsDirectory(Files.createDirectory(directory.resolve("sessions")).toFile())
@@ -134,6 +136,10 @@ class ComponentsEndpointsTest {
 
     private HttpResponse<String> add(String store, String document) throws Exception {
         return client.call("POST", "components-stores/" + store + "/components", document);
+    }
+
+    private HttpResponse<String> testNew(String store, String document) throws Exception {
+        return client.call("POST", "components-stores/" + store + "/components/test", document);
     }
 
     private static void assertStatus(HttpResponse<String> response, int status) {
@@ -287,7 +293,7 @@ class ComponentsEndpointsTest {
 
     @Test
     void theStoreOfASessionIsReplacedByOneWithoutItsMessagesOnlyWhenTheLossIsAccepted() throws Exception {
-        adminApi.addFixSessionSettings(InstanceProvider.DEFAULT_INSTANCE_ID, FixSessionSettings.builder()
+        adminApi.addFixSessionSettings(ComponentSettings.DEFAULT_INSTANCE_ID, FixSessionSettings.builder()
                 .fixSessionId(FixSessionId.of("alpha", FixRegularVersion.VERSION_44, "SENDER", "ALPHA"))
                 .fixSessionType(FixSession.FixSessionType.ACCEPTOR)
                 .fixAlertsPublisherInstanceId("publisher")
@@ -363,6 +369,57 @@ class ComponentsEndpointsTest {
         assertStatus(add("files", read(PUBLISHER).toString()), 400);
         assertStatus(add("files", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\",\"instanceId\":\"publisher\"}"), 409);
         assertStatus(add("unknown", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\"}"), 404);
+    }
+
+    @Test
+    void aNewComponentIsTriedWithoutBeingAdded() throws Exception {
+        String components = client.call("GET", "components", null).body();
+        String second = "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\",\"instanceId\":\"second\"";
+
+        HttpResponse<String> reached = testNew("files", second + ",\"url\":\"" + TYPED + "\"}");
+        assertStatus(reached, 200);
+        assertThat(reached.body()).isEqualTo("{\"tried\":\"typed-value answers\"}");
+
+        HttpResponse<String> nothingToTry = testNew("files", second + "}");
+        assertStatus(nothingToTry, 200);
+        assertThat(nothingToTry.body()).isEqualTo("{}");
+
+        HttpResponse<String> failed = testNew("files", second + ",\"url\":\"" + TestingAlertsPublisherSettings.UNREACHABLE_URL + "\"}");
+        assertStatus(failed, 409);
+        assertThat(failed.body()).contains("The test of ", "ConnectException: refused");
+
+        assertThat(client.call("GET", "components", null).body()).isEqualTo(components);
+        assertThat(publisherFile.resolveSibling("alerts-publisher.second.yaml")).doesNotExist();
+    }
+
+    @Test
+    void aReplacementIsTriedWithTheSecretsTheComponentHasWithoutReplacingIt() throws Exception {
+        String before = saved();
+        ArgumentCaptor<ComponentDefinition<?>> tried = ArgumentCaptor.captor();
+
+        HttpResponse<String> response = client.call("POST", PUBLISHER + "/test", read(PUBLISHER).put("url", "http://other").toString());
+
+        assertStatus(response, 200);
+        assertThat(response.body()).isEqualTo("{\"tried\":\"http://other answers\"}");
+        verify(adminApi).testComponent(tried.capture(), any());
+        TestingAlertsPublisherSettings settings = (TestingAlertsPublisherSettings) tried.getValue().getSettings();
+        assertThat(settings.getSignature()).isEqualTo("held-value");
+        assertThat(settings.getProxyPassword()).isEqualTo("hunter1");
+        assertThat(settings.getHeaders()).containsEntry("Tenant", "hunter2");
+        assertThat(running("publisher").getUrl()).isEqualTo("http://alerts");
+        assertThat(saved()).isEqualTo(before);
+    }
+
+    @Test
+    void whatCannotBeTriedIsRefusedAsWhenItIsSaved() throws Exception {
+        String invalid = read(PUBLISHER).put("timeout", "PT-7S").toString();
+
+        assertStatus(client.call("POST", PUBLISHER + "/test", invalid), 400);
+        assertStatus(testNew("files", read(PUBLISHER).toString()), 400);
+        assertStatus(testNew("files", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\",\"timeout\":\"PT-7S\"}"), 400);
+        assertStatus(testNew("unknown", "{\"schemaVersion\":1,\"type\":\"TestingAlertsPublisherSettings\"}"), 404);
+        assertStatus(client.call("POST", "components/alerts-publisher/unknown/test", read(PUBLISHER).toString()), 404);
+        assertStatus(client.call("GET", PUBLISHER + "/test", null), 405);
     }
 
     @Test

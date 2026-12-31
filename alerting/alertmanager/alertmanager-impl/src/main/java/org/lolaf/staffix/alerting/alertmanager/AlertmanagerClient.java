@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -35,6 +36,7 @@ import java.util.List;
 final class AlertmanagerClient implements AutoCloseable {
 
     private static final String ALERTS_PATH = "/api/v2/alerts";
+    private static final byte[] NO_ALERTS = "[]".getBytes(StandardCharsets.UTF_8);
 
     private final String[] endpoints;
     private final HttpSender[] senders;
@@ -65,6 +67,23 @@ final class AlertmanagerClient implements AutoCloseable {
         byte[] body = AlertmanagerJson.encode(alerts).getBytes(StandardCharsets.UTF_8);
         for (int i = 0; i < senders.length; i++) {
             post(i, body);
+        }
+    }
+
+    void requireAllAccept() throws IOException {
+        List<String> failing = new ArrayList<>();
+        for (int i = 0; i < senders.length; i++) {
+            try {
+                senders[i].send(NO_ALERTS, NO_ALERTS.length);
+            } catch (IOException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw e;
+                }
+                failing.add("alertmanagerUrls[" + i + "]: " + e);
+            }
+        }
+        if (!failing.isEmpty()) {
+            throw new IOException(String.join("; ", failing));
         }
     }
 

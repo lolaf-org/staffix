@@ -21,9 +21,11 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Min;
+import org.lolaf.staffix.api.metadata.MultipleOf;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
@@ -51,6 +53,7 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
      * The directory where the file messages store will be saved
      */
     @NotBlank
+    @WritableDirectory
     private String storageDirectoryPath;
     /**
      * Number of blocks for the store, when all the blocks have been used, the messages storage will roll to the beginning of
@@ -66,6 +69,7 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
      * byte blocks, a 1004 byte message takes exactly 4. Match it to the typical message size to waste less space.
      */
     @Min(32)
+    @MultipleOf(8)
     @Builder.Default
     private int blockSize = DEFAULT_BLOCKS_SIZE;
     /**

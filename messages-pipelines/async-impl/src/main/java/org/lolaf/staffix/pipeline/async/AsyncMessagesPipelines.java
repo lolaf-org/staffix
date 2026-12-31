@@ -22,6 +22,7 @@ import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.ha.FixEngineHa.SessionReplication;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
@@ -57,10 +58,6 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     private final PretouchThread pretouchThread;
 
     AsyncMessagesPipelines(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {
-        if (settings.getQueue() == null || settings.getQueue().getDirectory() == null) {
-            throw new IllegalArgumentException("Async messages pipeline " + settings.getInstanceId() + ": queue with a "
-                    + "directory is required, the directory of the sessions' queues");
-        }
         this.settings = settings;
         this.objects = objects;
         this.threadFactory = objects.getOptional(settings.getThreadFactory()).orElse(FastThreadLocalThread::new);
@@ -172,7 +169,7 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
         QueueToLoggerWriter loggerWriter;
     }
 
-    public static final class AsyncMessagesPipelinesFactoryImpl implements MessagesPipelinesFactory<AsyncMessagesPipelineSettings> {
+    public static final class Factory implements ComponentFactory<MessagesPipelines, AsyncMessagesPipelineSettings> {
 
         @Override
         public MessagesPipelines newInstance(AsyncMessagesPipelineSettings settings, ObjectRegistry objects) {

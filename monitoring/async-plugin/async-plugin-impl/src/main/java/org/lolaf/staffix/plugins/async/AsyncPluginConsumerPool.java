@@ -42,9 +42,6 @@ final class AsyncPluginConsumerPool {
     private int nextRegisterIndex;
 
     AsyncPluginConsumerPool(int poolSize, int queueSize, String instanceId, IdleStrategyFactory idleStrategies) {
-        if (poolSize < 1) {
-            throw new IllegalArgumentException("consumerThreadPoolSize must be >= 1, got " + poolSize);
-        }
         this.queueSize = queueSize;
         this.threads = new ConsumerThread[poolSize];
         for (int i = 0; i < poolSize; i++) {

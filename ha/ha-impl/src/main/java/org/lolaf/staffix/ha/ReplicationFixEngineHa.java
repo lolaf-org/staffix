@@ -23,6 +23,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.ha.*;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.api.monitoring.Timer;
@@ -119,7 +120,6 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         this.switchover = new Switchover(this);
         this.role = Role.UNKNOWN;
         this.roleEpoch = -1;
-        settings.validate();
         this.settings = settings;
         this.objects = objects;
         this.sessions = new ReplicatedSessions(stream -> node.register(stream));
@@ -133,6 +133,11 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
                     + "init): replication adds garbage collections. AES/CTR/NoPadding with HmacSHA256 allocates nothing; "
                     + "see \"Encrypting the replication\" in the high availability docs", encryption.describeCipher());
         }
+    }
+
+    @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
     }
 
     @Override
@@ -636,7 +641,7 @@ public class ReplicationFixEngineHa extends Startable.SimpleStartable<FixEngineH
         }
     }
 
-    public static class ReplicationFixEngineHaFactory implements FixEngineHa.FixEngineHaFactory<ReplicationHaSettings> {
+    public static class Factory implements ComponentFactory<FixEngineHa, ReplicationHaSettings> {
 
         @Override
         public Class<ReplicationHaSettings> getSettingsClass() {

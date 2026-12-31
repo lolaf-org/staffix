@@ -29,6 +29,7 @@ import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.stores.messages.testkit.AbstractFixSessionMessagesStoreTest;
 
+import java.time.Duration;
 import java.util.Map;
 import javax.sql.DataSource;
 import java.io.BufferedReader;
@@ -522,5 +523,28 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
             }
             return new long[]{0, 0};
         }
+    }
+
+    @Test
+    void theTestReadsTheTablesOfTheStore() throws SQLException {
+        assertThat(messagesStoreOn(dataSource, "").test(Deadline.of(Duration.ofSeconds(30))))
+                .contains("The database answers and has the tables fix_messages and fix_messages_session_state");
+    }
+
+    @Test
+    void theTestFailsOnMissingTablesAndOnADatabaseThatIsDown() {
+        JdbcMessagesStore wrongPrefix = messagesStoreOn(dataSource, "wrong");
+        assertThatThrownBy(() -> wrongPrefix.test(Deadline.of(Duration.ofSeconds(30)))).isInstanceOf(SQLException.class);
+
+        FailingDataSource failing = new FailingDataSource(dataSource);
+        failing.setDown(true);
+        JdbcMessagesStore unreachable = messagesStoreOn(failing, "");
+        assertThatThrownBy(() -> unreachable.test(Deadline.of(Duration.ofSeconds(30)))).isInstanceOf(SQLException.class)
+                .hasMessage("the database is down");
+    }
+
+    private static JdbcMessagesStore messagesStoreOn(DataSource source, String tablePrefix) {
+        return new JdbcMessagesStore(JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).tablePrefix(tablePrefix).build(),
+                ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), source)));
     }
 }

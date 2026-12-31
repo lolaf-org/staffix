@@ -34,12 +34,12 @@ import org.lolaf.ringos.idling.BackoffIdleStrategy;
 import org.lolaf.ringos.idling.IdleStrategy;
 import org.lolaf.staffix.api.FixAcceptor;
 import org.lolaf.staffix.api.FixAcceptorBuilder;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.admin.AdminApi.ResetFixSessionMode;
 import org.lolaf.staffix.api.admin.FixAcceptorSessions;
 import org.lolaf.staffix.api.codec.FixMessageEncoder;
 import org.lolaf.staffix.api.codec.FixMessageEncodersPool;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSession;
@@ -158,7 +158,7 @@ public class FixAcceptorImpl extends Startable.SimpleStartable<FixAcceptor> impl
 
         List<String> targetFixSessionsSettingsStores = fixAcceptorBuilder.getTargetFixSessionsSettingsStoreInstancesIds();
         if (targetFixSessionsSettingsStores.isEmpty()) {
-            targetFixSessionsSettingsStores = List.of(InstanceProvider.DEFAULT_INSTANCE_ID);
+            targetFixSessionsSettingsStores = List.of(ComponentSettings.DEFAULT_INSTANCE_ID);
         }
         this.fixSessionsSettingsStores = new ArrayList<>();
         for (String instanceId : targetFixSessionsSettingsStores) {

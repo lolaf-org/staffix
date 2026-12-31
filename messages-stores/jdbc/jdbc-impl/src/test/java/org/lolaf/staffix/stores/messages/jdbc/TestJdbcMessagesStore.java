@@ -19,13 +19,13 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.messages.testkit.AbstractMessagesStoreTest;
 
 import java.util.Map;
 import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class TestJdbcMessagesStore extends AbstractMessagesStoreTest {
@@ -72,6 +72,6 @@ class TestJdbcMessagesStore extends AbstractMessagesStoreTest {
                 .tablePrefix("fix; DROP TABLE accounts; --")
                 .build();
 
-        assertThatThrownBy(() -> new JdbcMessagesStore(settings, OBJECTS)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(SettingsChecker.violations(settings)).singleElement().asString().startsWith("tablePrefix must match ");
     }
 }

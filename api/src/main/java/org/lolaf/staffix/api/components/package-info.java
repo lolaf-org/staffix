@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 /**
- * Where an engine finds the components it can change while it runs, see
- * {@link org.lolaf.staffix.api.components.ComponentsStore}.
+ * What an engine is assembled from, see {@link org.lolaf.staffix.api.components.Component}, and where it finds the
+ * components it can change while it runs, see {@link org.lolaf.staffix.api.components.ComponentsStore}.
  */
 package org.lolaf.staffix.api.components;

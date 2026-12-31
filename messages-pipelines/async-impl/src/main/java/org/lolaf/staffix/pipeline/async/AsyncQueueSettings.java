@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 
 import java.time.Duration;
 
@@ -39,6 +40,7 @@ public class AsyncQueueSettings {
      * Directory holding each session's Chronicle queue, which keeps queued work across a restart.
      */
     @NotBlank
+    @WritableDirectory
     private String directory;
     /**
      * How often each session's queue starts a new file; a file goes once every reader is past it. Hourly by default.

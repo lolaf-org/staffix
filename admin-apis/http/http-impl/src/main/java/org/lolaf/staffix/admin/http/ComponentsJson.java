@@ -35,15 +35,16 @@ import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
-import org.lolaf.staffix.api.components.EngineComponent;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
+import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
@@ -90,15 +91,13 @@ public final class ComponentsJson {
                     .addSerializer(Path.class, ToStringSerializer.instance)
                     .addSerializer(ObjectRef.class, new NameSerializer())
                     .setSerializerModifier(new SettingsOnly()))
-            .addMixIn(InstanceProvider.class, Typed.class)
+            .addMixIn(ComponentSettings.class, Typed.class)
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .disable(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 
     private static final Set<String> TELEMETRY_SETTINGS = Set.of("otlpEndpointUrl", "baseTimeUnit", "step");
     private static final Map<String, Class<?>> KINDS = kinds();
-    private static final Set<String> CHANGEABLE_KINDS =
-            Set.of("messagesStores", "messagesLoggers", "messagesPipelines", "alertsPublishers", "sessionsPlugins");
 
     private ComponentsJson() {
     }
@@ -106,11 +105,11 @@ public final class ComponentsJson {
     public static ObjectNode of(AdminApi adminApi) {
         ObjectNode json = MAPPER.createObjectNode();
         // read once: a component replaced between two reads would show as one that cannot change, with its placeholders resolved
-        List<EngineComponent> changeable = adminApi.getChangeableComponents();
-        List<InstanceProvider<?>> components = adminApi.getComponentsSettings();
+        List<StoredComponentDefinition<?>> changeable = adminApi.getChangeableComponents();
+        List<ComponentSettings<?>> components = adminApi.getComponentsSettings();
         KINDS.forEach((name, kind) -> {
             ArrayNode ofKind = json.putArray(name);
-            if (CHANGEABLE_KINDS.contains(name)) {
+            if (kind.getAnnotation(ComponentKind.class).changeableAtRuntime()) {
                 changeable.stream().filter(component -> kind.isInstance(component.getSettings()))
                         .forEach(component -> ofKind.add(settings(component.getSettings(), component, adminApi)));
             } else {
@@ -138,7 +137,7 @@ public final class ComponentsJson {
         return kinds;
     }
 
-    private static JsonNode settings(InstanceProvider<?> settings, @Nullable EngineComponent stored, AdminApi adminApi) {
+    private static JsonNode settings(ComponentSettings<?> settings, @Nullable StoredComponentDefinition<?> stored, AdminApi adminApi) {
         ObjectNode masked = MAPPER.valueToTree(settings);
         redact(masked);
         ObjectNode json = stored == null ? masked : withPlaceholders(masked, stored);
@@ -157,7 +156,7 @@ public final class ComponentsJson {
         return json;
     }
 
-    private static ObjectNode withPlaceholders(ObjectNode masked, EngineComponent stored) {
+    private static ObjectNode withPlaceholders(ObjectNode masked, StoredComponentDefinition<?> stored) {
         Map<String, String> placeholders = new HashMap<>(stored.getDocument()
                 .map(document -> ComponentDocuments.getPlaceholders(EngineComponentDocuments.parse(document, stored)))
                 .orElse(Map.of()));
@@ -291,7 +290,7 @@ public final class ComponentsJson {
             Class<?> raw = type.getRawClass();
             return SettingType.isScalar(raw) || raw.isPrimitive() || Number.class.isAssignableFrom(raw)
                     || CharSequence.class.isAssignableFrom(raw) || Temporal.class.isAssignableFrom(raw)
-                    || raw == InetSocketAddress.class || raw == ObjectRef.class || InstanceProvider.class.isAssignableFrom(raw)
+                    || raw == InetSocketAddress.class || raw == ObjectRef.class || ComponentSettings.class.isAssignableFrom(raw)
                     || raw.getSimpleName().endsWith("Settings");
         }
     }

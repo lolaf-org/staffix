@@ -17,9 +17,9 @@ package org.lolaf.staffix.api.stores;
 
 import lombok.Getter;
 import lombok.Value;
-import org.lolaf.staffix.api.InstanceIdSupplier;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSessionId;
@@ -35,7 +35,7 @@ import java.util.Optional;
  * <p>One store serves many sessions, which is why {@link #getStore(FixSessionId, Probes)} exists: the per-session view
  * is what the session layer holds, while the store owns the file, connection or map underneath.
  */
-public interface FixMessagesStore extends InstanceIdSupplier, Startable<FixMessagesStore> {
+public interface FixMessagesStore extends Component, Startable<FixMessagesStore> {
 
     /**
      * Gets a store instance of a given fix session

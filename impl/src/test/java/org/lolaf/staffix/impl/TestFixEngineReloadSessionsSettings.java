@@ -21,6 +21,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.*;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.application.FixApplication;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.version.FixApiVersion;
 import org.lolaf.staffix.api.version.FixRegularVersion;
@@ -66,7 +67,7 @@ class TestFixEngineReloadSessionsSettings {
                                     .build())
                             .build())
                     .fixApplicationFactory(SimpleApplicationFactorySettings.builder()
-                            .application(InstanceProvider.DEFAULT_INSTANCE_ID, application)
+                            .application(ComponentSettings.DEFAULT_INSTANCE_ID, application)
                             .build())
                     .fixSessionsSettingsStore(new ControllableSettingsStore.Settings(store))
                     .build()
@@ -190,6 +191,18 @@ class TestFixEngineReloadSessionsSettings {
         verify(listener, never()).onAddedSession(any());
         verify(listener, never()).onRemovedSession(any());
         verify(listener, never()).onUpdatedSession(any(), any());
+    }
+
+    @Test
+    void aSessionThatAlreadyCouldNotStartDoesNotHoldBackTheOthers() {
+        FixSessionSettings broken = session("SENDER_A", "TARGET_A").toBuilder().fixMessageStoreInstanceId("no-such-store").build();
+        FixSessionSettings added = session("SENDER_B", "TARGET_B");
+        store.add(broken);
+        store.setSource(broken, added);
+
+        adminApi().reloadFixSessionsSettingsStore(STORE_ID, true);
+
+        assertThat(store.getSettings()).containsExactlyInAnyOrder(broken, added);
     }
 
     @Test

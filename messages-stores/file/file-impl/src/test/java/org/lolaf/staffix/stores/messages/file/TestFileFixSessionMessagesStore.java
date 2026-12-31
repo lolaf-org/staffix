@@ -23,6 +23,7 @@ import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.messages.testkit.AbstractAllocationFreeFixSessionMessagesStoreTest;
 
 import java.io.File;
@@ -349,15 +350,18 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
     }
 
     @Test
+    void aStoreWithoutADirectoryIsRefused() {
+        assertThat(SettingsChecker.violations(FileMessageStoreSettings.builder().build())).containsExactly("storageDirectoryPath must be set");
+    }
+
+    @Test
     void aBlockSizeNotAMultipleOf8IsRefused() {
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())
                 .blockSize(36)
                 .build();
 
-        assertThatThrownBy(() -> new FileFixSessionMessagesStore(settings, messagesFilter, sessionId))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("multiple of 8");
+        assertThat(SettingsChecker.violations(settings)).containsExactly("blockSize must be a multiple of 8, got 36");
     }
 
     private FileFixSessionMessagesStore startedWithBlocks(int blockSize, int blocksCount) {

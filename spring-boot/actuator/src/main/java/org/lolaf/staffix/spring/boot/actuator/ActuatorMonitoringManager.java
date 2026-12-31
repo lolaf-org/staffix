@@ -19,12 +19,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.plugins.FixSessionPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 
 import java.util.Collection;
@@ -41,9 +41,6 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
     private final ActuatorSessionsRegistry registry;
 
     public ActuatorMonitoringManager(ActuatorMonitoringManagerSettings settings, ObjectRegistry objects) {
-        if (settings.getRegistry() == null) {
-            throw new IllegalArgumentException("ActuatorMonitoringManagerSettings.registry must not be null");
-        }
         this.settings = settings;
         this.registry = objects.get(settings.getRegistry());
     }
@@ -77,8 +74,8 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
         registry.unregister(fixSessionId);
     }
 
-    public static class ActuatorMonitoringManagerFactoryImpl
-            implements FixSessionsPluginSettings.FixSessionsPluginFactory<ActuatorMonitoringManagerSettings> {
+    public static class Factory
+            implements ComponentFactory<ActuatorMonitoringManager, ActuatorMonitoringManagerSettings> {
 
         @Override
         public Class<ActuatorMonitoringManagerSettings> getSettingsClass() {

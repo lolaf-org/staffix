@@ -850,6 +850,7 @@ public class FixSessionImpl implements FixSession {
             logEvent("Ignoring in-session sequence reset: the session is not logged in");
             return;
         }
+        fixSessionLayerComponents.get(IncomingMessagesComponent.class).rememberNextSeqNumBeforeReset();
         resetSequence("In-session reset");
         fixSessionState.onInSessionResetSent();
         logonLogoutComponent().sendLoginMessage(fixSessionLayerComponents.get(HeartbeatsComponent.class).getHeartbeatInterval(), Boolean.TRUE);

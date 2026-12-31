@@ -20,12 +20,11 @@ import org.junit.jupiter.api.Test;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ComponentProbeScope;
 import org.lolaf.staffix.api.FixInitiatorTarget;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
-import org.lolaf.staffix.api.admin.FixSessionComponents;
 import org.lolaf.staffix.api.admin.FixAcceptorSessions;
 import org.lolaf.staffix.api.admin.FixInitiatorTargets;
+import org.lolaf.staffix.api.admin.FixSessionComponents;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.ProbeDefinition;
 import org.lolaf.staffix.api.alerting.ProbeId;
@@ -35,7 +34,8 @@ import org.lolaf.staffix.api.alerting.ProbesListener;
 import org.lolaf.staffix.api.alerting.ScopedProbeState;
 import org.lolaf.staffix.api.application.FixApplicationSessionSettingDescriptor;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -49,6 +49,7 @@ import org.lolaf.staffix.api.session.FixSessionProbeScope;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import javax.management.JMX;
 import javax.management.MBeanOperationInfo;
@@ -97,6 +98,14 @@ class JmxAdminApiTest {
         mBeanServer = MBeanServerFactory.newMBeanServer();
         adminApi = new RecordingAdminApi();
         exporter = new JmxAdminApi(JmxAdminApiSettings.builder().jmxDomain(DOMAIN).mBeanServer(mBeanServer).build());
+    }
+
+    @Test
+    void aDomainJmxCannotNameIsRefused() {
+        assertThat(List.of("orders:eu", "orders*", "orders?")).allSatisfy(domain ->
+                assertThat(SettingsChecker.violations(JmxAdminApiSettings.builder().jmxDomain(domain).build()))
+                        .singleElement().asString().startsWith("jmxDomain must match "));
+        assertThat(SettingsChecker.violations(JmxAdminApiSettings.builder().build())).isEmpty();
     }
 
     @Test
@@ -569,22 +578,22 @@ class JmxAdminApiTest {
         }
 
         @Override
-        public List<InstanceProvider<?>> getComponentsSettings() {
+        public List<ComponentSettings<?>> getComponentsSettings() {
             return List.of();
         }
 
         @Override
-        public List<EngineComponent> getChangeableComponents() {
+        public List<StoredComponentDefinition<?>> getChangeableComponents() {
             return List.of();
         }
 
         @Override
-        public List<FixSessionId> getSessionsUsing(ComponentDefinition component) {
+        public List<FixSessionId> getSessionsUsing(ComponentDefinition<?> component) {
             return List.of();
         }
 
         @Override
-        public boolean isUsedByHighAvailability(ComponentDefinition component) {
+        public boolean isUsedByHighAvailability(ComponentDefinition<?> component) {
             return false;
         }
 
@@ -609,17 +618,22 @@ class JmxAdminApiTest {
         }
 
         @Override
-        public void addComponent(String componentsStoreInstanceId, ComponentDefinition component) {
+        public Optional<String> testComponent(ComponentDefinition<?> component, Duration timeout) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void replaceComponent(ComponentDefinition component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+        public void addComponent(String componentsStoreInstanceId, ComponentDefinition<?> component) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void removeComponent(ComponentDefinition component) {
+        public void replaceComponent(ComponentDefinition<?> component, boolean restartLiveSessions, boolean acceptMessagesLoss) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void removeComponent(ComponentDefinition<?> component) {
             throw new UnsupportedOperationException();
         }
 

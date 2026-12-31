@@ -25,10 +25,13 @@ import org.lolaf.primos.PrimosNode;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Elects the leader with primos, from exactly one of: a {@link #getNode() node} the application runs, or a node
@@ -74,6 +77,7 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      * Where the node staffix runs keeps its term and vote. Required with {@link #getCluster() cluster}: a node that
      * forgets them across a restart can elect two leaders.
      */
+    @WritableDirectory
     private final @Nullable Path stateDirectory;
 
     /**
@@ -87,4 +91,23 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      */
     @Secret
     private final byte @Nullable [] clusterSecret;
+
+    @Override
+    public List<String> validate() {
+        if ((node == null) == (cluster == null)) {
+            return List.of("node or cluster must be set, and only one of them");
+        }
+        List<String> problems = new ArrayList<>();
+        if (cluster != null && stateDirectory == null) {
+            problems.add("stateDirectory must be set with cluster, to remember the node's term and vote across restarts");
+        }
+        if (cluster != null && bindAddress == null) {
+            problems.add("bindAddress must be set with cluster");
+        }
+        ClusterConfig electing = cluster != null ? cluster : node.config();
+        if (fencingMargin.compareTo(electing.timings().electionTimeoutMin()) >= 0) {
+            problems.add("fencingMargin must be less than the cluster's minimum election timeout");
+        }
+        return problems;
+    }
 }

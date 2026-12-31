@@ -30,6 +30,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElection.Role;
 import org.lolaf.staffix.tests.TestPorts;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.mockito.ArgumentCaptor;
 
 import java.net.InetSocketAddress;
@@ -141,9 +142,9 @@ class TestPrimosLeaderElection {
     void aFencingMarginOfAWholeElectionTimeoutIsRefused() {
         Duration electionTimeoutMin = cluster(1).timings().electionTimeoutMin();
 
-        assertThatThrownBy(() -> owned(1).fencingMargin(electionTimeoutMin).build().instance())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("fencing margin");
+        assertThat(SettingsChecker.violations(owned(1).fencingMargin(electionTimeoutMin).build()))
+                .containsExactly("fencingMargin must be less than the cluster's minimum election timeout");
+        assertThat(SettingsChecker.violations(owned(1).build())).isEmpty();
     }
 
     @Test
@@ -169,7 +170,7 @@ class TestPrimosLeaderElection {
         when(node.config()).thenReturn(cluster(2));
         when(node.roleAndTerm()).thenReturn(new RoleAndTerm(org.lolaf.primos.Role.LEADER, 3));
         when(node.leader()).thenReturn(Optional.of(Leader.self(2)));
-        LeaderElection election = new PrimosLeaderElection(node, false, false, Duration.ZERO);
+        LeaderElection election = PrimosLeaderElectionSettings.builder().node(node).fencingMargin(Duration.ZERO).build().instance();
         ArgumentCaptor<PrimosListener> primos = ArgumentCaptor.forClass(PrimosListener.class);
         verify(node).addListener(primos.capture());
         List<String> changes = new ArrayList<>();
@@ -287,9 +288,12 @@ class TestPrimosLeaderElection {
 
     @Test
     void exactlyOneOfANodeOrAClusterIsTaken() {
-        assertThatThrownBy(() -> PrimosLeaderElectionSettings.builder().build().instance())
-                .hasMessageContaining("exactly one of a node");
-        assertThatThrownBy(() -> owned(1).stateDirectory(null).build().instance())
-                .hasMessageContaining("needs a stateDirectory");
+        assertThat(SettingsChecker.violations(PrimosLeaderElectionSettings.builder().build()))
+                .containsExactly("node or cluster must be set, and only one of them");
+        assertThat(SettingsChecker.violations(owned(1).node(mock(PrimosNode.class)).build()))
+                .containsExactly("node or cluster must be set, and only one of them");
+        assertThat(SettingsChecker.violations(owned(1).stateDirectory(null).bindAddress(null).build()))
+                .containsExactly("stateDirectory must be set with cluster, to remember the node's term and vote across restarts",
+                        "bindAddress must be set with cluster");
     }
 }

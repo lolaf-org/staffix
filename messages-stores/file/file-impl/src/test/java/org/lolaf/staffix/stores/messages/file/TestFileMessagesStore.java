@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.messages.file;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -25,6 +26,7 @@ import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.messages.testkit.AbstractMessagesStoreTest;
 
 import java.io.File;
@@ -108,7 +110,9 @@ class TestFileMessagesStore extends AbstractMessagesStoreTest {
 
     @Override
     protected void tearDown() throws Exception {
-        deleteDir(storeFile);
+        if (storeFile.exists()) {
+            deleteDir(storeFile);
+        }
         super.tearDown();
     }
 
@@ -121,5 +125,14 @@ class TestFileMessagesStore extends AbstractMessagesStoreTest {
         if (!f.delete()) {
             throw new IOException("Failed to delete file: " + f);
         }
+    }
+
+    @Test
+    void aFileIsRefusedAsTheStorageDirectory(@TempDir File parent) throws IOException {
+        File file = new File(parent, "file");
+        assertThat(file.createNewFile()).isTrue();
+
+        assertThat(SettingsChecker.violations(FileMessageStoreSettings.builder().storageDirectoryPath(file.getPath()).build()))
+                .containsExactly("storageDirectoryPath must be a directory that can be written to or created, got '" + file + "'");
     }
 }

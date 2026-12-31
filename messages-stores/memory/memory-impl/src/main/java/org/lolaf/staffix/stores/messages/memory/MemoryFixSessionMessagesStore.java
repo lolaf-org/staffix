@@ -184,6 +184,11 @@ class MemoryFixSessionMessagesStore extends Startable.VoidStartable<FixMessagesS
         private long version;
         private long seqNum = Long.MIN_VALUE;
         private ByteBuffer message;
+        /**
+         * The same memory as {@code message}, with a position and a limit no write moves: duplicating a buffer whose
+         * position and limit are being moved may throw.
+         */
+        private ByteBuffer readView;
         private int length;
 
         void store(long seqNum, ByteBuffer message, IntFunction<ByteBuffer> allocator) {
@@ -194,6 +199,7 @@ class MemoryFixSessionMessagesStore extends Startable.VoidStartable<FixMessagesS
             this.length = message.remaining();
             if (this.message == null || this.message.capacity() < length) {
                 this.message = allocator.apply(length + GROWTH_HEADROOM);
+                readView = this.message.duplicate();
             }
             this.message.clear().put(message).flip();
             VERSION.setRelease(this, writing + 1);
@@ -210,7 +216,7 @@ class MemoryFixSessionMessagesStore extends Startable.VoidStartable<FixMessagesS
         StoreMessage copyIfIn(long startSequenceNumber, long stopSequenceNumber) {
             long before = (long) VERSION.getAcquire(this);
             long copiedSeqNum = seqNum;
-            ByteBuffer stored = message;
+            ByteBuffer stored = readView;
             int copiedLength = length;
             if ((before & 1) != 0 || copiedSeqNum < startSequenceNumber || copiedSeqNum > stopSequenceNumber
                     || stored == null || copiedLength > stored.capacity()) {

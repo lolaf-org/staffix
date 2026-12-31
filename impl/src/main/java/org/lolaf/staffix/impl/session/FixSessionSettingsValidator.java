@@ -21,7 +21,7 @@ import org.lolaf.staffix.api.msg.CoreMessageType;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.session.FixSessionSettings;
-import org.lolaf.staffix.settings.constraints.SettingsConstraints;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -43,8 +43,8 @@ import java.util.stream.Collectors;
 @UtilityClass
 public class FixSessionSettingsValidator {
 
-    public static void validate(FixSessionSettings settings) {
-        List<String> violations = new ArrayList<>(SettingsConstraints.violations(settings, settings.getPlaceholders()));
+    public static void requireValid(FixSessionSettings settings) {
+        List<String> violations = new ArrayList<>(SettingsChecker.violations(settings, settings.getPlaceholders()));
 
         validateHeartbeatInterval(settings, violations);
         validateScheduleSettings(settings, violations);
@@ -54,10 +54,10 @@ public class FixSessionSettingsValidator {
     }
 
     /**
-     * The checks needing the session's dictionary, which {@link #validate} runs without: a code in
+     * The checks needing the session's dictionary, which {@link #requireValid} runs without: a code in
      * {@code highAvailability.unencryptedMessageTypes} must be one of its message types, or user defined.
      */
-    public static void validateUnencryptedMessageTypes(FixSessionSettings settings, MessageTypeRegistry messageTypes) {
+    public static void requireValidUnencryptedMessageTypes(FixSessionSettings settings, MessageTypeRegistry messageTypes) {
         List<String> violations = new ArrayList<>();
         for (String code : settings.getHighAvailability().getUnencryptedMessageTypes()) {
             if (!FixSessionSettings.HaSessionSettings.ALL_MESSAGE_TYPES.equals(code)
@@ -102,7 +102,7 @@ public class FixSessionSettingsValidator {
     /**
      * The violations that concern the schedule entries themselves and how the two lists divide the week, kept apart
      * from the rest so that {@link FixSessionScheduleManager} - which is handed a schedule without necessarily
-     * coming through {@link #validate} - can apply exactly the same rules.
+     * coming through {@link #requireValid} - can apply exactly the same rules.
      */
     static List<String> scheduleViolations(FixSessionSettings.SessionScheduleSettings schedule) {
         List<String> violations = new ArrayList<>();

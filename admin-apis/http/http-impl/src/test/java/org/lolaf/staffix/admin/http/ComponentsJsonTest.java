@@ -18,10 +18,10 @@ package org.lolaf.staffix.admin.http;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Value;
 import org.junit.jupiter.api.Test;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.admin.AdminApi;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.logging.LogObfuscator;
 import org.lolaf.staffix.api.logging.LoggedMessageFilter;
@@ -61,20 +61,20 @@ class ComponentsJsonTest {
     private final AdminApi adminApi = mock(AdminApi.class);
 
     private JsonNode emitters(List<FixMessagesLoggerSettings> loggers, List<FixSessionsPluginSettings<?>> plugins) {
-        List<InstanceProvider<?>> components = new ArrayList<>(loggers);
+        List<ComponentSettings<?>> components = new ArrayList<>(loggers);
         components.addAll(plugins);
-        List<EngineComponent> changeable = components.stream().map(ComponentsJsonTest::component).collect(Collectors.toList());
+        List<StoredComponentDefinition<?>> changeable = components.stream().map(ComponentsJsonTest::component).collect(Collectors.toList());
         when(adminApi.getChangeableComponents()).thenReturn(changeable);
         return componentsJson(components);
     }
 
-    private static EngineComponent component(InstanceProvider<?> settings) {
-        EngineComponent component = mock(EngineComponent.class);
+    private static StoredComponentDefinition<?> component(ComponentSettings<?> settings) {
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(settings).when(component).getSettings();
         return component;
     }
 
-    private JsonNode componentsJson(List<InstanceProvider<?>> components) {
+    private JsonNode componentsJson(List<ComponentSettings<?>> components) {
         when(adminApi.getComponentsSettings()).thenReturn(components);
         return ComponentsJson.of(adminApi);
     }
@@ -98,7 +98,7 @@ class ComponentsJsonTest {
     @Test
     void tellsWhichStoreHoldsAComponentAndWhetherItKeepsChanges() {
         FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
-        EngineComponent component = mock(EngineComponent.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(held).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
@@ -116,7 +116,7 @@ class ComponentsJsonTest {
     @Test
     void tellsWhatUsesAComponentThatCanChange() {
         FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
-        EngineComponent component = mock(EngineComponent.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(held).when(component).getSettings();
         when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
         when(adminApi.getSessionsUsing(component)).thenReturn(List.of(
@@ -136,7 +136,7 @@ class ComponentsJsonTest {
      */
     @Test
     void aComponentReplacedMeanwhileIsStillShownAsOneThatCanChange() {
-        EngineComponent component = mock(EngineComponent.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(new AlphaOtlpLoggerSettings("held", "http://collector:4318")).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(component.getDocument()).thenReturn(Optional.of("schemaVersion: 1\ntype: AlphaOtlpLoggerSettings\notlpEndpointUrl: ${env:COLLECTOR}\n"));
@@ -150,7 +150,7 @@ class ComponentsJsonTest {
     }
 
     private JsonNode loggerWithDocument(FixMessagesLoggerSettings settings, String document) {
-        EngineComponent component = mock(EngineComponent.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(settings).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(component.getDocument()).thenReturn(Optional.of(document));
@@ -200,7 +200,7 @@ class ComponentsJsonTest {
 
     @Test
     void showsTheSecretsPlaceholderUnlessItsDefaultMayBeTheSecret() {
-        EngineComponent component = mock(EngineComponent.class);
+        StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         AlphaSecretsSettings settings = new AlphaSecretsSettings();
         doReturn(settings).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");

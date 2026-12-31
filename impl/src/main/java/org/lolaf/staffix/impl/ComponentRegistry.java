@@ -20,12 +20,12 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.InstanceIdSupplier;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.EngineComponent;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.metadata.ComponentKind;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 
@@ -48,7 +48,7 @@ import java.util.stream.Stream;
  * @param <T> the component
  * @param <S> its settings
  */
-final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstanceProvider<? extends T>> implements Iterable<T> {
+final class ComponentRegistry<T extends Component, S extends ComponentSettings<? extends T>> implements Iterable<T> {
 
     private final Class<? super S> kind;
     private final Function<FixSessionSettings, List<Predicate<T>>> sessionChoices;
@@ -65,30 +65,27 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
      * @param objects        gives the objects the settings name
      * @param sessionChoices what a session names of this kind, each choice accepting the components it can mean
      */
-    ComponentRegistry(Class<? super S> kind, Collection<? extends EngineComponent> definitions, ObjectRegistry objects,
+    ComponentRegistry(Class<? super S> kind, Collection<? extends StoredComponentDefinition<?>> definitions, ObjectRegistry objects,
                       Function<FixSessionSettings, List<Predicate<T>>> sessionChoices) {
         this.kind = kind;
         this.sessionChoices = sessionChoices;
         this.engineChoices = new ConcurrentHashMap<>();
         this.components = new CopyOnWriteArrayList<>();
         this.replaced = new CopyOnWriteArrayList<>();
-        definitions.stream().filter(this::holds).forEach(definition -> add(create(definition, objects), definition));
+        definitions.stream().filter(this::holds).map(this::typed)
+                .forEach(definition -> add(definition.getSettings().instance(objects), definition));
     }
 
-    static <T extends InstanceIdSupplier> Predicate<T> named(String instanceId) {
+    static <T extends Component> Predicate<T> named(String instanceId) {
         return component -> component.getInstanceId().equals(instanceId);
     }
 
-    boolean holds(ComponentDefinition definition) {
+    boolean holds(ComponentDefinition<?> definition) {
         return kind.isInstance(definition.getSettings());
     }
 
-    T create(ComponentDefinition definition, ObjectRegistry objects) {
-        return settingsIn(definition).instance(objects);
-    }
-
-    void add(T component, EngineComponent definition) {
-        components.add(new RegisteredComponent<>(component, settingsIn(definition), definition));
+    void add(T component, StoredComponentDefinition<S> definition) {
+        components.add(new RegisteredComponent<>(component, definition));
     }
 
     void remove(T component) {
@@ -98,12 +95,12 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     /**
      * Gives a new component the place of the one it replaces, which its last sessions may still use.
      */
-    void replace(T old, T component, EngineComponent definition) {
+    void replace(T old, T component, StoredComponentDefinition<S> definition) {
         for (int i = 0; i < components.size(); i++) {
             RegisteredComponent<T, S> registered = components.get(i);
             if (registered.getComponent() == old) {
                 replaced.add(registered);
-                components.set(i, new RegisteredComponent<>(component, settingsIn(definition), definition));
+                components.set(i, new RegisteredComponent<>(component, definition));
                 return;
             }
         }
@@ -159,9 +156,9 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
                 "The engine has no " + getKind() + " " + described + " within: '" + instanceIds() + "'"));
     }
 
-    Optional<RegisteredComponent<T, S>> find(ComponentDefinition definition) {
+    Optional<RegisteredComponent<T, S>> find(ComponentDefinition<?> definition) {
         return components.stream()
-                .filter(registered -> registered.getDefinition().isSameComponent(definition))
+                .filter(registered -> registered.getSettings().isSameComponent(definition.getSettings()))
                 .findFirst();
     }
 
@@ -221,12 +218,12 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
     /**
      * @return the definitions of the components that have one, in the order the components were added
      */
-    List<EngineComponent> getDefinitions() {
+    List<StoredComponentDefinition<S>> getDefinitions() {
         return components.stream().map(RegisteredComponent::getDefinition).collect(Collectors.toList());
     }
 
     String instanceIds() {
-        return stream().map(InstanceIdSupplier::getInstanceId).collect(Collectors.joining(","));
+        return stream().map(Component::getInstanceId).collect(Collectors.joining(","));
     }
 
     boolean isEmpty() {
@@ -260,13 +257,13 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
         forEach(component -> stop(component, deadline));
     }
 
-    static void start(InstanceIdSupplier component) {
+    static void start(Component component) {
         if (component instanceof Startable) {
             ((Startable<?>) component).start();
         }
     }
 
-    static void stop(InstanceIdSupplier component, Deadline deadline) {
+    static void stop(Component component, Deadline deadline) {
         if (component instanceof Startable) {
             ((Startable<?>) component).stop(deadline);
         }
@@ -284,20 +281,32 @@ final class ComponentRegistry<T extends InstanceIdSupplier, S extends InstancePr
         return stream().iterator();
     }
 
+    /**
+     * @throws ClassCastException if it is of another kind
+     */
     @SuppressWarnings("unchecked")
-    private S settingsIn(ComponentDefinition definition) {
-        return (S) kind.cast(definition.getSettings());
+    ComponentDefinition<S> typed(ComponentDefinition<?> definition) {
+        kind.cast(definition.getSettings());
+        return (ComponentDefinition<S>) definition;
+    }
+
+    @SuppressWarnings("unchecked")
+    private StoredComponentDefinition<S> typed(StoredComponentDefinition<?> definition) {
+        return (StoredComponentDefinition<S>) typed((ComponentDefinition<?>) definition);
     }
 
     @Getter
     @RequiredArgsConstructor
-    static class RegisteredComponent<T extends InstanceIdSupplier, S> {
+    static class RegisteredComponent<T extends Component, S extends ComponentSettings<? extends T>> {
 
         private final T component;
-        private final S settings;
-        private final EngineComponent definition;
+        private final StoredComponentDefinition<S> definition;
         @Getter(AccessLevel.NONE)
         private boolean stopped;
+
+        S getSettings() {
+            return definition.getSettings();
+        }
 
         /**
          * A second caller waits for the first to have stopped it.

@@ -99,7 +99,7 @@ public final class FixSessionSettingsDocumentCodec {
     public FixSessionSettings toSettings(ReadDocument document, Optional<ReadDocument> defaults, String source) {
         FixSessionSettingsDocument merged = FromFixSessionSettingsDocumentTransformer.mergeWithDefault(
                 defaults.map(ReadDocument::getDocument).orElse(null), document.getDocument());
-        FixSessionSettingsDocumentValidator.validate(merged, source);
+        FixSessionSettingsDocumentValidator.requireValid(merged, source);
         return FromFixSessionSettingsDocumentTransformer.toFixSessionSettings(merged).toBuilder()
                 .placeholders(placeholders(document, defaults))
                 .build();
@@ -115,7 +115,7 @@ public final class FixSessionSettingsDocumentCodec {
      */
     public WrittenDocument write(FixSessionSettings settings, Optional<FixSessionSettings> current, String where) {
         FixSessionSettingsDocument document = ToFixSessionSettingsDocumentTransformer.toDocument(settings);
-        FixSessionSettingsDocumentValidator.validate(document, where);
+        FixSessionSettingsDocumentValidator.requireValid(document, where);
         JsonNode resolved = mapper.valueToTree(document);
         Map<String, String> held = current.map(FixSessionSettings::getPlaceholders).orElse(Map.of());
         Map<String, String> given = new HashMap<>(settings.getPlaceholders());

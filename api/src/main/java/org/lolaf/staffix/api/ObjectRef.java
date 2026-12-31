@@ -20,6 +20,7 @@ import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Value;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.staffix.api.components.ComponentSettings;
 
 import java.util.Set;
 
@@ -83,7 +84,7 @@ public class ObjectRef<T> {
      */
     public ObjectRef<T> forComponents(Class<?>... settingsClasses) {
         for (Class<?> settingsClass : settingsClasses) {
-            if (!InstanceProvider.class.isAssignableFrom(settingsClass)) {
+            if (!ComponentSettings.class.isAssignableFrom(settingsClass)) {
                 throw new IllegalArgumentException("'" + name + "' cannot be for " + settingsClass.getName()
                         + ", which is not the settings class of a component");
             }

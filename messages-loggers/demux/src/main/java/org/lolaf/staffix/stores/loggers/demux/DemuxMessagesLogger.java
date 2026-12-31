@@ -19,8 +19,8 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
 import org.lolaf.staffix.api.monitoring.FixSessionsMonitoringContext;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
@@ -29,9 +29,12 @@ import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.stores.loggers.core.AbstractLogger;
 import org.lolaf.staffix.stores.loggers.core.SessionLoggerWrapper;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -53,6 +56,26 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
     @Override
     public String getInstanceId() {
         return settings.getInstanceId();
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws Exception {
+        List<String> working = new ArrayList<>();
+        List<String> failing = new ArrayList<>();
+        for (int i = 0; i < loggers.size(); i++) {
+            String name = "demuxedLoggers[" + i + "]: ";
+            try {
+                loggers.get(i).test(deadline.fromRemainingTime(1d / (loggers.size() - i))).ifPresent(tried -> working.add(name + tried));
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                failing.add(name + e);
+            }
+        }
+        if (!failing.isEmpty()) {
+            throw new IOException(String.join("; ", failing));
+        }
+        return working.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", working));
     }
 
     @Override
@@ -224,7 +247,7 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
         }
     }
 
-    public static class DemuxMessagesLoggerFactoryImpl implements FixMessagesLoggerSettings.FixMessagesLoggerFactory<DemuxMessagesLoggerSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesLogger, DemuxMessagesLoggerSettings> {
 
         @Override
         public FixMessagesLogger newInstance(DemuxMessagesLoggerSettings settings, ObjectRegistry objects) {

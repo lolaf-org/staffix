@@ -46,8 +46,8 @@ Same shape as every other pluggable part of Staffix (see [Writing your own compo
 **1. A settings class** implementing `FixSessionsPluginSettings<YourPlugin>`, carrying whatever your plugin needs
 plus the `instanceId` sessions will name it by.
 
-**2. A factory**, `FixSessionsPluginFactory`, declared in
-`META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory`.
+**2. A factory**, a `ComponentFactory<YourPlugin, YourPluginSettings>`, declared in
+`META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`.
 
 **3. Declare it in [a components store](getting-started.md#the-engine) of the engine**, and **name it from the
 sessions that want it**:

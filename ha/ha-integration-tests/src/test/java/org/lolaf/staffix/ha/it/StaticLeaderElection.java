@@ -19,6 +19,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 
@@ -34,6 +35,11 @@ final class StaticLeaderElection implements LeaderElection {
 
     private StaticLeaderElection(Settings settings) {
         this.settings = settings;
+    }
+
+    @Override
+    public String getInstanceId() {
+        return settings.getInstanceId();
     }
 
     @Override
@@ -86,7 +92,7 @@ final class StaticLeaderElection implements LeaderElection {
         private final String leaderId;
     }
 
-    public static class Factory implements LeaderElectionFactory<Settings> {
+    public static class Factory implements ComponentFactory<LeaderElection, Settings> {
 
         @Override
         public Class<Settings> getSettingsClass() {

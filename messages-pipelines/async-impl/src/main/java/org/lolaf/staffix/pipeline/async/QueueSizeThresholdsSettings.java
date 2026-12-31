@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.alerting.AlertLevel;
+import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.Positive;
 
 import java.time.Duration;
@@ -36,6 +37,7 @@ public class QueueSizeThresholdsSettings {
      * The depth from which each level is raised; the highest level reached wins, and the alert clears below the lowest
      * threshold.
      */
+    @NotEmpty
     @Builder.Default
     private Map<AlertLevel, Integer> thresholds = Map.of(AlertLevel.WARNING, 250, AlertLevel.MAJOR, 1000, AlertLevel.CRITICAL, 5000);
 

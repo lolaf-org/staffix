@@ -16,7 +16,7 @@
 package org.lolaf.staffix.api.admin;
 
 import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.Factory;
+import org.lolaf.staffix.api.components.Component;
 
 /**
  * Exposes a FIX engine's {@link AdminApi} to an external management channel (e.g. JMX).
@@ -26,7 +26,7 @@ import org.lolaf.staffix.api.Factory;
  * Implementations are responsible for publishing/unpublishing whatever management endpoints they
  * provide for that engine.
  */
-public interface AdminApiExporter {
+public interface AdminApiExporter extends Component {
 
     /**
      * Publishes the engine's admin API, called once the engine has started.
@@ -38,12 +38,4 @@ public interface AdminApiExporter {
      * stops, so no admin operation reaches a session being torn down.
      */
     void shutdown(Deadline deadline);
-
-    /**
-     * The service provider that builds an admin API exporter from its settings class; see {@link Factory}.
-     *
-     * @param <S> the settings class it serves
-     */
-    interface AdminApiExporterFactory<S> extends Factory<AdminApiExporter, S> {
-    }
 }

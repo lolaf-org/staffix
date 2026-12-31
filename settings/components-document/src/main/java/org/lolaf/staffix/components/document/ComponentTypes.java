@@ -18,19 +18,9 @@ package org.lolaf.staffix.components.document;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
-import org.lolaf.staffix.api.Factory;
-import org.lolaf.staffix.api.admin.AdminApiExporter.AdminApiExporterFactory;
-import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings.FixAlertsPublisherFactory;
-import org.lolaf.staffix.api.application.FixApplicationFactorySettings.FixApplicationFactoryFactory;
-import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.ha.FixEngineHa.FixEngineHaFactory;
-import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings.FixMessagesLoggerFactory;
+import org.lolaf.staffix.api.components.ComponentFactory;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.ComponentKind;
-import org.lolaf.staffix.api.monitoring.FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory;
-import org.lolaf.staffix.api.pipeline.MessagesPipelines.MessagesPipelinesFactory;
-import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings.FixSessionsStoreFactory;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings.FixSessionsPluginFactory;
-import org.lolaf.staffix.api.stores.FixMessagesStoreSettings.FixMessagesStoreFactory;
 
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -46,12 +36,6 @@ import java.util.stream.Stream;
  */
 final class ComponentTypes {
 
-    @SuppressWarnings("rawtypes")
-    private static final List<Class<? extends Factory>> FACTORIES = List.of(FixMessagesStoreFactory.class,
-            FixMessagesLoggerFactory.class, MessagesPipelinesFactory.class, FixAlertsPublisherFactory.class,
-            FixSessionsPluginFactory.class, FixSessionMonitoringManagerFactory.class, FixApplicationFactoryFactory.class,
-            FixSessionsStoreFactory.class, AdminApiExporterFactory.class, FixEngineHaFactory.class);
-
     private final Set<Class<?>> settingsClasses;
 
     /**
@@ -62,8 +46,8 @@ final class ComponentTypes {
     }
 
     private ComponentTypes(boolean changeableAtRuntime) {
-        this.settingsClasses = FACTORIES.stream().flatMap(ComponentTypes::settingsClassesOf)
-                .filter(settings -> ComponentDefinition.kindOf(settings).filter(kind -> kind.changeableAtRuntime() == changeableAtRuntime).isPresent())
+        this.settingsClasses = registeredSettingsClasses()
+                .filter(settings -> ComponentSettings.kindOf(settings).filter(kind -> kind.changeableAtRuntime() == changeableAtRuntime).isPresent())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -74,11 +58,10 @@ final class ComponentTypes {
         return new ComponentTypes(false);
     }
 
-    @SuppressWarnings("rawtypes")
-    private static Stream<Class<?>> settingsClassesOf(Class<? extends Factory> factoryClass) {
-        return Stream.of(ServiceLoader.load(factoryClass), ServiceLoader.load(factoryClass, factoryClass.getClassLoader()))
+    private static Stream<Class<?>> registeredSettingsClasses() {
+        return Stream.of(ServiceLoader.load(ComponentFactory.class), ServiceLoader.load(ComponentFactory.class, ComponentFactory.class.getClassLoader()))
                 .flatMap(ServiceLoader::stream)
-                .map(factory -> (Class<?>) factory.get().getSettingsClass());
+                .map(factory -> factory.get().getSettingsClass());
     }
 
     boolean has(String type) {
@@ -158,6 +141,6 @@ final class ComponentTypes {
      * @return the kind of component a type holds the settings of, empty when it holds none
      */
     static Optional<String> kindOf(Class<?> type) {
-        return ComponentDefinition.kindOf(type).map(ComponentKind::value);
+        return ComponentSettings.kindOf(type).map(ComponentKind::value);
     }
 }

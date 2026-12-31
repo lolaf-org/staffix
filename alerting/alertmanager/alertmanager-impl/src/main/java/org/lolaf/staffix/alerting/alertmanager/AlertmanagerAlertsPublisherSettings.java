@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.AbstractFixAlertsPublisherSettings;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
@@ -48,6 +49,7 @@ public class AlertmanagerAlertsPublisherSettings extends AbstractFixAlertsPublis
      * highly available Alertmanager.
      */
     @NotEmpty
+    @HttpUrl
     @Singular
     private final List<URI> alertmanagerUrls;
     /**

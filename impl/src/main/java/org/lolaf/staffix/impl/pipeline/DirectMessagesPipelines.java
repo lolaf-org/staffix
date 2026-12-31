@@ -15,12 +15,12 @@
  */
 package org.lolaf.staffix.impl.pipeline;
 
-import org.lolaf.staffix.api.InstanceProvider;
+import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.pipeline.MessagesPipeline;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineContext;
 import org.lolaf.staffix.api.pipeline.MessagesPipelines;
-import org.lolaf.staffix.api.Startable;
-import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 
@@ -32,7 +32,7 @@ public final class DirectMessagesPipelines extends Startable.VoidStartable<Messa
 
     @Override
     public String getInstanceId() {
-        return InstanceProvider.DEFAULT_INSTANCE_ID;
+        return ComponentSettings.DEFAULT_INSTANCE_ID;
     }
 
     @Override

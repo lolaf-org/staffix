@@ -19,6 +19,7 @@ import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.ha.LeaderElection;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 
@@ -32,15 +33,22 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 final class SharedLeaderElection implements LeaderElection {
 
+    private final String instanceId;
     private final Ballot ballot;
     private final String nodeId;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private volatile boolean started;
 
     private SharedLeaderElection(Settings settings) {
+        this.instanceId = settings.getInstanceId();
         this.ballot = settings.getBallot();
         this.nodeId = settings.getNodeId();
         ballot.views.add(this);
+    }
+
+    @Override
+    public String getInstanceId() {
+        return instanceId;
     }
 
     @Override
@@ -130,7 +138,7 @@ final class SharedLeaderElection implements LeaderElection {
         private final String nodeId;
     }
 
-    public static class Factory implements LeaderElectionFactory<Settings> {
+    public static class Factory implements ComponentFactory<LeaderElection, Settings> {
 
         @Override
         public Class<Settings> getSettingsClass() {

@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.monitoring.*;
 import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.session.*;
@@ -151,7 +152,7 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
      * @return the registry the settings name
      */
     protected MeterRegistry openMeterRegistry() {
-        return namedRegistry.orElseThrow(() -> new IllegalStateException("Monitoring " + getInstanceId() + " names no meterRegistry"));
+        return namedRegistry.orElseThrow();
     }
 
     /**
@@ -205,7 +206,7 @@ public class MicrometerMonitoringManager extends Startable.SimpleStartable<FixSe
         return settings.getInstanceId();
     }
 
-    public static class MicrometerMonitoringManagerFactoryImpl implements FixSessionMonitoringManagerSettings.FixSessionMonitoringManagerFactory<MicrometerMonitoringManagerSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsMonitoringManager, MicrometerMonitoringManagerSettings> {
 
         @Override
         public Class<MicrometerMonitoringManagerSettings> getSettingsClass() {

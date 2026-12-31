@@ -18,8 +18,8 @@ package org.lolaf.staffix.api.alerting;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.Startable;
+import org.lolaf.staffix.api.components.ComponentSettings;
 
 /**
  * The publisher an engine uses when none is configured, so probes are still evaluated and their state still readable
@@ -42,7 +42,7 @@ public final class VoidAlertsPublisher extends Startable.VoidStartable<FixAlerts
      */
     @Override
     public String getInstanceId() {
-        return InstanceProvider.DEFAULT_INSTANCE_ID;
+        return ComponentSettings.DEFAULT_INSTANCE_ID;
     }
 
     @Override

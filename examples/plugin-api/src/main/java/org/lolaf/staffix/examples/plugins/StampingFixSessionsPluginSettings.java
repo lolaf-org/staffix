@@ -17,10 +17,10 @@ package org.lolaf.staffix.examples.plugins;
 
 import lombok.Builder;
 import lombok.Getter;
-import org.lolaf.staffix.api.InstanceProvider;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
-import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
+import org.lolaf.staffix.api.components.ComponentFactory;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 
@@ -31,8 +31,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
  * <p>Every pluggable part of Staffix is registered this way: a settings object handed to
  * a components store of the engine, and an implementation the engine finds through the
  * {@code ServiceLoader}. The declaration lives in
- * {@code src/main/resources/META-INF/services/org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory}
- * — without that file the engine throws {@code Unable to find any SPI instance for target settings class} at startup.
+ * {@code src/main/resources/META-INF/services/org.lolaf.staffix.api.components.ComponentFactory}: without that file the engine throws {@code Unable to find any SPI instance for target settings class} at startup.
  */
 @Getter
 @Builder(toBuilder = true)
@@ -42,7 +41,7 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
      * The id a session names in {@code fixSessionPluginsInstanceId(StampingFixSessionsPlugin.class, …)}.
      */
     @Builder.Default
-    private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private final String instanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
 
     /**
      * The code of the message type to stamp, such as {@code C} for an Email. Sessions that do not encode it are declined outright, so they never pay for a
@@ -66,8 +65,8 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
      * The SPI factory the {@code ServiceLoader} finds. {@code getSettingsClass} is how the engine matches a settings
      * instance to the factory that can build its plugin.
      */
-    public static class StampingFixSessionsPluginFactory
-            implements FixSessionsPluginFactory<StampingFixSessionsPluginSettings> {
+    public static class Factory
+            implements ComponentFactory<StampingFixSessionsPlugin, StampingFixSessionsPluginSettings> {
 
         @Override
         public Class<StampingFixSessionsPluginSettings> getSettingsClass() {
@@ -75,7 +74,7 @@ public class StampingFixSessionsPluginSettings implements FixSessionsPluginSetti
         }
 
         @Override
-        public FixSessionsPlugin<?> newInstance(StampingFixSessionsPluginSettings settings, ObjectRegistry objects) {
+        public StampingFixSessionsPlugin newInstance(StampingFixSessionsPluginSettings settings, ObjectRegistry objects) {
             return new StampingFixSessionsPlugin(settings, objects);
         }
     }

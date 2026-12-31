@@ -24,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.*;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
 import org.lolaf.staffix.sessions.settings.document.FixSessionSettingsDocumentCodec;
@@ -36,7 +37,6 @@ import java.sql.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
 
 /**
  * Keeps each session's settings document as JSON in one row of {@code fix_sessions_settings}, keyed by the engine id,
@@ -48,8 +48,6 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.AbstractFixSessionSettingsStore {
-
-    private static final Pattern TABLE_PREFIX = Pattern.compile("\\w*");
 
     @Getter
     private final String instanceId;
@@ -67,17 +65,10 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
      */
     private final Map<FixSessionId, Long> loadedVersions = new ConcurrentHashMap<>();
 
-    /**
-     * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only
-     */
     protected JdbcFixSessionsSettingsStore(JdbcSessionsSettingsStoreSettings settings, ObjectRegistry objects) {
-        if (!TABLE_PREFIX.matcher(settings.getTablePrefix()).matches()) {
-            throw new IllegalArgumentException("The table prefix is written into the SQL statements as it is, so it may only "
-                    + "hold letters, digits and underscores: '" + settings.getTablePrefix() + "'");
-        }
         this.instanceId = settings.getInstanceId();
         this.engineIdOverride = settings.getEngineIdOverride();
-        this.dataSource = objects.get(Objects.requireNonNull(settings.getDataSource(), "dataSource"));
+        this.dataSource = objects.get(settings.getDataSource());
         this.configValueResolvers = settings.getConfigValueResolvers();
         this.codec = new FixSessionSettingsDocumentCodec(mapper, configValueResolvers);
         this.tableName = settings.getTablePrefix().isEmpty()
@@ -295,7 +286,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
         long version;
     }
 
-    public static class JdbcStoreFactoryImpl implements FixSessionsSettingsStoreSettings.FixSessionsStoreFactory<JdbcSessionsSettingsStoreSettings> {
+    public static class Factory implements ComponentFactory<FixSessionsSettingsStore, JdbcSessionsSettingsStoreSettings> {
 
         @Override
         public FixSessionsSettingsStore newInstance(JdbcSessionsSettingsStoreSettings settings, ObjectRegistry objects) {

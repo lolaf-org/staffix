@@ -1,26 +1,28 @@
 # Writing your own components
 
-Every pluggable part of Staffix is built the same way. You write a settings class, which carries the component's
-`instanceId`, and a factory that turns those settings into the component. A `ServiceLoader` file names the factory.
-The engine is handed the settings, finds the factory whose `getSettingsClass()` is exactly the settings' class, and
-builds the component. Sessions then select it by its instance id.
+Every pluggable part of Staffix is a `Component`, built the same way. You write a settings class, which carries the
+component's `instanceId`, and a `ComponentFactory` that turns those settings into the component. Whatever the kind of
+component, the factory is named in the same `ServiceLoader` file,
+`META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`, one line per factory. The engine is handed the
+settings, finds the factory whose `getSettingsClass()` is exactly the settings' class, and builds the component. Sessions
+then select it by its instance id.
 
-| component | settings interface | `META-INF/services/` file | Spring Boot contributor | start from |
-|---|---|---|---|---|
-| message store | `FixMessagesStoreSettings` | `org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
-| message logger | `FixMessagesLoggerSettings` | `org.lolaf.staffix.api.logging.FixMessagesLoggerSettings$FixMessagesLoggerFactory` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
-| messages pipeline | `MessagesPipelineSettings` | `org.lolaf.staffix.api.pipeline.MessagesPipelines$MessagesPipelinesFactory` | `MessagesPipelineSettingsContributor` | `AsyncMessagesPipelines` |
-| session settings store | `FixSessionsSettingsStoreSettings` | `org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings$FixSessionsStoreFactory` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
-| components store | `ComponentsStoreSettings` | `org.lolaf.staffix.api.components.ComponentsStoreSettings$ComponentsStoreFactory` | `ComponentsStoreSettingsContributor` | `MemoryComponentsStore` |
-| session plugin | `FixSessionsPluginSettings` | `org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings$FixSessionsPluginFactory` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
-| alerts publisher | `FixAlertsPublisherSettings` | `org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings$FixAlertsPublisherFactory` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
-| admin API exporter | `AdminApiExporterSettings` | `org.lolaf.staffix.api.admin.AdminApiExporter$AdminApiExporterFactory` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
+| component | settings interface | Spring Boot contributor | start from |
+|---|---|---|---|
+| message store | `FixMessagesStoreSettings` | `FixMessagesStoreSettingsContributor` | `MemoryMessagesStore`, below |
+| message logger | `FixMessagesLoggerSettings` | `FixMessagesLoggerSettingsContributor` | `Slf4jMessagesLogger` |
+| messages pipeline | `MessagesPipelineSettings` | `MessagesPipelineSettingsContributor` | `AsyncMessagesPipelines` |
+| session settings store | `FixSessionsSettingsStoreSettings` | `FixSessionsSettingsStoreSettingsContributor` | [Session settings stores](session-settings-stores.md#writing-your-own-store) |
+| components store | `ComponentsStoreSettings` | `ComponentsStoreSettingsContributor` | `MemoryComponentsStore` |
+| session plugin | `FixSessionsPluginSettings` | `FixSessionsPluginSettingsContributor` | [Session plugins](session-plugins.md) |
+| alerts publisher | `FixAlertsPublisherSettings` | `FixAlertsPublisherSettingsContributor` | [Alerting](alerting.md#writing-a-publisher) |
+| admin API exporter | `AdminApiExporterSettings` | `AdminApiExporterSettingsContributor` | [Runtime administration](runtime-administration.md#writing-your-own-exporter) |
 
 **Forget the services file and the engine fails at start** with `Unable to find any SPI instance for target settings
-class`. The match is exact, so a subclass of your settings needs a factory of its own.
+class`. The match is exact, so a subclass of your settings needs a factory of its own. An application packaged as a single
+jar fails the same way unless its build [merges these files](getting-started.md#packaging-as-a-single-jar).
 
-The rest of this page writes a message store, the component with the most to get right, and the only one with a test
-kit.
+The rest of this page writes a message store, the component with the most to get right.
 
 ## A message store
 
@@ -44,10 +46,31 @@ Settings hold only data: what comes from the application's code is named with an
 [When a store or logger fails](stores-and-loggers.md#when-a-store-or-logger-fails).
 
 Declare what a setting accepts with the annotations of `org.lolaf.staffix.api.metadata`: `@Positive` and
-`@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@PowerOfTwo`, `@NotNull`, `@NotBlank`, `@NotEmpty` and
-`@Pattern`. Here
-`redisUrl` would be `@NotBlank`. The engine checks them before it creates any component, on nested settings too, and
-refuses to be built with a message naming every invalid setting, and every object that is not registered.
+`@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@MultipleOf`, `@PowerOfTwo`, `@OneOf` (some constants of
+an enum), `@NotNull`, `@NotBlank`, `@NotEmpty`, `@Pattern`, `@HttpUrl` and `@WritableDirectory` (it exists or can be
+created). Here `redisUrl` would be `@NotBlank`. Prefer them to code: [a form](#describing-it-for-tools) made for your
+settings knows them too, all but `@WritableDirectory`, and refuses a value as it is typed.
+
+What they cannot say, such as a setting that needs another one, goes in `validate()`. If the settings also had a `username`
+and a `password`:
+
+```java
+@Override
+public List<String> validate() {
+    return username != null && password == null ? List.of("password must be set with username") : List.of();
+}
+```
+
+- **One message per problem**, starting with the setting's name, so that all are reported at once. Do not quote the value,
+  which may be a secret.
+- **It only looks at the settings.** What needs the network or an object of the application is checked when the component is
+  created or started. Of the disk, only `@WritableDirectory` looks at it, on the machine building the engine.
+- **It is called once every annotation is respected**, so a `@NotNull` setting is never null there. The annotations of
+  settings nested in yours are checked for you, but not a `validate()` of theirs, unless they are those of a component.
+
+The engine checks both before it creates the component, when it is built and when one is added or replaced at runtime. It
+refuses with one message naming every invalid setting, and every object that is not registered. The component itself need
+not check them again; one you create without an engine, in a test for instance, is not checked.
 
 ### The store and its factory
 
@@ -78,7 +101,7 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
 
     // startMe, stopMe: open and close the connection
 
-    public static class Factory implements FixMessagesStoreSettings.FixMessagesStoreFactory<RedisMessageStoreSettings> {
+    public static class Factory implements ComponentFactory<FixMessagesStore, RedisMessageStoreSettings> {
 
         @Override
         public Class<RedisMessageStoreSettings> getSettingsClass() {
@@ -93,8 +116,8 @@ public class RedisMessagesStore extends Startable.SimpleStartable<FixMessagesSto
 }
 ```
 
-and `src/main/resources/META-INF/services/org.lolaf.staffix.api.stores.FixMessagesStoreSettings$FixMessagesStoreFactory`
-holds the line `com.example.RedisMessagesStore$Factory`.
+and `src/main/resources/META-INF/services/org.lolaf.staffix.api.components.ComponentFactory` holds the line
+`com.example.RedisMessagesStore$Factory`.
 
 `objects` gives the objects of the application that settings name with an `ObjectRef`, such as a `DataSource`:
 `objects.get(settings.getDataSource())` for a required one, `objects.getOptional(...)` for one that may be unset. Look them
@@ -176,6 +199,10 @@ class TestRedisFixSessionMessagesStore extends AbstractFixSessionMessagesStoreTe
 Each test is a `protected` method: override one to adapt it, keeping `@Test`, or without `@Test` to skip it for a
 store that cannot meet it.
 
+Two other kinds of component have a test kit, checking what becomes of `${...}` placeholders:
+[session settings stores](session-settings-stores.md#writing-your-own-store) and
+[components stores](components-stores.md#changing-components-while-the-engine-runs).
+
 ## Changing it while the engine runs
 
 A message store, logger, messages pipeline, alerts publisher or session plugin can be
@@ -188,6 +215,27 @@ engine starts and stops yours as at any other time, which asks two things of it:
 
 To be described by a [file](components-stores.md#the-file-store), its settings class needs a public static `builder()`
 with a method per field, named as the field, which Lombok's `@Builder` gives. Annotate secrets with `@Secret`.
+
+### Trying it before it is used
+
+`AdminApi.testComponent` tells whether a component works with given settings, before it is added or replaces another. Override
+`test` in yours if it depends on something outside the engine:
+
+```java
+@Override
+public Optional<String> test(Deadline deadline) throws Exception {
+    try (RedisConnection connection = connect(deadline.getRemainingTime())) {
+        connection.ping();
+        return Optional.of("Redis answers");
+    }
+}
+```
+
+- **Return what works, throw what does not**: the message of the exception is what the administrator reads. Neither may show
+  a secret. Without this method, there is nothing to try.
+- **Leave nothing behind.** Write nothing, close what you open, and give up at the deadline: the thread is interrupted soon after.
+- **The component is created for the test, never started nor stopped**, and one of the same id may be running. So its constructor
+  must open nothing: threads, connections and files belong to `startMe`.
 
 ### Describing it for tools
 

@@ -21,7 +21,7 @@ forced onto a management protocol you do not use.
 | `switchInitiatorSession(FixSessionId)` | move an initiator to another of its [targets](#switching-an-initiator-to-a-backup) |
 | `getInitiatorsTargets()` | each initiator's sessions, and the one it runs |
 | `getAcceptorsSessions()` | each acceptor's sessions |
-| `getChangeableComponents()`, `addComponent`, `replaceComponent`, `removeComponent` | see and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
+| `getChangeableComponents()`, `testComponent`, `addComponent`, `replaceComponent`, `removeComponent` | see, try and change the engine's components; see [Changing components while the engine runs](components-stores.md#changing-components-while-the-engine-runs) |
 | `getSessionsUsing(component)`, `isUsedByHighAvailability(component)` | what uses a component |
 | `registerSessionLifecycleListener` / `unregister…` | be told as sessions come and go |
 
@@ -154,8 +154,10 @@ has every request and response body.
 | `GET components` | every component the engine has now, by kind, with its type and settings; `componentsStore` names the [components store](components-stores.md) holding one, and `componentsStores` lists them, each saying whether a change survives a restart (`persistent`); `usedBy` lists the sessions whose settings choose it, by name or by default, and `usedByHighAvailability` says whether high availability uses it, which stops it from being replaced or removed; a `${...}` placeholder is shown as it is, those of a telemetry address, time unit and step also resolved, as `resolvedTelemetry`; secrets are masked, an [object of your application](getting-started.md#objects-of-your-application), such as a data source, shows its name, and a value set in code only its class, as `javaType`; follows the settings classes, so may change with them |
 | `GET components/{kind}/{id}` | the document of one that can change, as its [components store](components-stores.md#the-file-store) holds it but in JSON; secrets are masked and a `${...}` placeholder shown as it is, as for a session's settings |
 | `PUT components/{kind}/{id}?restart=&acceptMessagesLoss=` | replaces it with the document sent; a masked secret, or a placeholder sent back as it was, keeps the component's value. `restart` is required: `true` restarts the live sessions using it now, `false` moves each at its next connection. `acceptMessagesLoss`, `false` by default, is needed for a message store that does not store in the same place |
+| `POST components/{kind}/{id}/test` | tries the document that `PUT` would replace it with, and changes nothing. `200` with what was `tried` and works, or nothing in it when there is nothing to try; 409 when it does not work, with the reason in its `detail`, or has not answered within a few seconds |
 | `DELETE components/{kind}/{id}` | removes it; 409 while something uses it |
 | `POST components-stores/{storeId}/components` | starts a new component and saves it to that store; `201` with its `Location` |
+| `POST components-stores/{storeId}/components/test` | tries the document that `POST` would add, and changes nothing; answers as the test of a replacement |
 | `GET schemas/components` | the types of component the engine can add while it runs, those of your own jars included, each with its `kind`, a `summary` and whether its settings are `described` |
 | `GET schemas/components/{type}` | the JSON Schema of one type, for a form, with its guide, also for a component set when the engine is built, such as an application factory; a setting naming an [object of your application](getting-started.md#objects-of-your-application) lists the ones it can name in `x-staffix-objects`, each with its `name` and, if it was given one, its `description`. `404` for a component of your own that does not [describe itself](writing-components.md#describing-it-for-tools) |
 
@@ -290,10 +292,17 @@ engine-level MBean. A switch:
   before dialling the backup;
 - replaces the session: `FixInitiator.getSession()` returns another object, and the per-session MBean follows;
 - keeps each session's own sequence numbers, so switching back resumes where the main target stopped;
-- on a stopped initiator, only picks the session the next `start()` runs. A restarted initiator starts on its main
-  target;
-- if the new session fails to start, stops the initiator and rethrows the failure. That session stays picked, so
-  once the cause is fixed, `start()` retries it.
+- on a stopped initiator, only picks the session the next `start()` runs. `stop()` then `start()` keeps the session
+  picked; an initiator built again, as when the application restarts, starts on its main target;
+- if the new session fails to start, rethrows the failure and leaves the initiator started without a session. It does not
+  connect again by itself.
+
+After a switch that failed, any of these gives the initiator a session again:
+
+- switch to another target;
+- save the main target's settings, which every target runs on, corrected if they are the cause;
+- [replace the component](components-stores.md#changing-components-while-the-engine-runs) that failed, if it is one;
+- once the cause is fixed, stop and start the initiator, which retries the same target.
 
 The other admin operations address the session an initiator runs now. A change of the main target's settings applies
 to the session running now, whichever target it is, and while they are removed from their store no switch is
@@ -317,6 +326,13 @@ nothing in the files or the table.
 | settings changed, `restartLiveSessions` false | keeps running on its old settings until it next connects | rebuilt on the new ones at once |
 | settings changed, `restartLiveSessions` true | restarted on the new ones now | rebuilt on the new ones at once |
 | settings removed | logged out and stopped | stopped |
+
+The reload is refused, and changes nothing, if settings are invalid, or if a new or changed session names a component the
+engine does not have or lacks a setting its application declares.
+
+A session that fails to start for another reason does not hold back the others: the reload applies every change, then fails
+naming the sessions that did not start (a 409 over HTTP). Reloading again does not retry them, as their settings have not
+changed since: once the cause is fixed, save the settings of each again with `updateFixSessionSettings`.
 
 A removal is never deferred: a reload that no longer finds a session's settings stops that session, so check what a
 store holds before reloading it on a running engine.

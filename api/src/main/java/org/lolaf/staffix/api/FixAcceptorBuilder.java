@@ -22,6 +22,7 @@ import lombok.experimental.SuperBuilder;
 import org.lolaf.betty.api.io.IOWorkersGroup;
 import org.lolaf.betty.api.settings.IOSettings;
 import org.lolaf.betty.api.settings.ServerSSLSettings;
+import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.executor.MessageExecutorSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStoreSettings;
 import org.lolaf.staffix.api.time.Clock;
@@ -44,7 +45,7 @@ public class FixAcceptorBuilder {
      * Names this acceptor, so several can run in one engine and be told apart.
      */
     @Builder.Default
-    private final String instanceId = InstanceProvider.DEFAULT_INSTANCE_ID;
+    private final String instanceId = ComponentSettings.DEFAULT_INSTANCE_ID;
     /**
      * TLS for inbound connections. Null accepts them in clear.
      */
