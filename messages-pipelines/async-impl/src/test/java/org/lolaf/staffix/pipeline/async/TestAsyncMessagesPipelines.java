@@ -19,15 +19,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.lolaf.ringos.Deadline;
-import org.lolaf.staffix.api.ObjectRegistry;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.pipeline.async.PipelineFixture.threadsNamed;
 
@@ -68,19 +66,12 @@ class TestAsyncMessagesPipelines {
     }
 
     @Test
-    void theTestSaysWhetherItsQueueDirectoryCanBeUsedWithoutCreatingIt(@TempDir File parent) throws IOException {
-        File missing = new File(parent, "queue");
-        assertThat(pipelinesIn(missing).test(Deadline.unlimited())).contains("The directory does not exist yet and can be created");
-        assertThat(missing).doesNotExist();
-
+    void aFileIsRefusedAsTheQueueDirectory(@TempDir File parent) throws IOException {
         File file = new File(parent, "file");
         assertThat(file.createNewFile()).isTrue();
-        AsyncMessagesPipelines wrong = pipelinesIn(file);
-        assertThatThrownBy(() -> wrong.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage(file + " is not a directory");
-    }
 
-    private static AsyncMessagesPipelines pipelinesIn(File directory) {
-        return new AsyncMessagesPipelines(AsyncMessagesPipelineSettings.builder()
-                .queue(AsyncQueueSettings.builder().directory(directory.getPath()).build()).build(), ObjectRegistry.empty());
+        assertThat(SettingsChecker.violations(AsyncMessagesPipelineSettings.builder()
+                .queue(AsyncQueueSettings.builder().directory(file.getPath()).build()).build()))
+                .containsExactly("queue.directory must be a directory that can be written to or created, got '" + file + "'");
     }
 }

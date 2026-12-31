@@ -20,7 +20,6 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.lolaf.ringos.Deadline;
@@ -306,18 +305,10 @@ class TestFileMessagesLogger {
     }
 
     @Test
-    void theTestSaysWhetherItsDirectoryCanBeUsedWithoutCreatingIt(@TempDir File parent) throws IOException {
-        File missing = new File(parent, "logs");
-        assertThat(loggerIn(missing).test(Deadline.unlimited())).contains("The directory does not exist yet and can be created");
-        assertThat(missing).doesNotExist();
+    void aFileIsRefusedAsTheLogDirectory() {
+        assertThat(logFile).isFile();
 
-        File file = new File(parent, "file");
-        assertThat(file.createNewFile()).isTrue();
-        FileMessagesLogger wrong = loggerIn(file);
-        assertThatThrownBy(() -> wrong.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage(file + " is not a directory");
-    }
-
-    private static FileMessagesLogger loggerIn(File directory) {
-        return new FileMessagesLogger(FileMessagesLoggerSettings.builder().logDirectory(directory.getPath()).build(), ObjectRegistry.empty());
+        assertThat(SettingsChecker.violations(settings.toBuilder().logDirectory(logFile.getPath()).build()))
+                .containsExactly("logDirectory must be a directory that can be written to or created, got '" + logFile + "'");
     }
 }

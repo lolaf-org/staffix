@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
+import org.lolaf.staffix.api.metadata.*;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
@@ -41,61 +42,52 @@ public class ConstraintKeywords {
     public static final String DURATION_EXCLUSIVE_MINIMUM = "x-staffix-exclusiveMinimum";
     public static final String POWER_OF_TWO = "x-staffix-powerOfTwo";
 
-    private static final String METADATA = "org.lolaf.staffix.api.metadata.";
     private static final String EXCLUSIVE_MINIMUM = "exclusiveMinimum";
     private static final String MINIMUM = "minimum";
     private static final String ENUM = "enum";
     private static final String NOT_BLANK = "\\S";
+    private static final String HTTP_URL = "^https?://[^\\s/]\\S*$";
     private static final List<String> KEYWORDS = List.of(MINIMUM, EXCLUSIVE_MINIMUM, "maximum", "minLength", "minItems",
             "minProperties", "multipleOf", ENUM, DURATION_MINIMUM, DURATION_EXCLUSIVE_MINIMUM, POWER_OF_TWO);
 
     /**
      * @param property the setting's schema, which gets the keywords
-     * @param field    the setting, whose annotations may come from another class loader
+     * @param field    the setting
      */
     public static void put(ObjectNode property, Field field) {
         for (Annotation annotation : field.getAnnotations()) {
-            String name = annotation.annotationType().getName();
-            if (name.startsWith(METADATA)) {
-                put(property, field, annotation, name.substring(METADATA.length()));
-            }
+            put(property, field, annotation);
         }
     }
 
-    private static void put(ObjectNode property, Field field, Annotation annotation, String constraint) {
-        switch (constraint) {
-            case "Positive":
-                putZeroBound(property, field, EXCLUSIVE_MINIMUM, DURATION_EXCLUSIVE_MINIMUM);
-                break;
-            case "PositiveOrZero":
-                putZeroBound(property, field, MINIMUM, DURATION_MINIMUM);
-                break;
-            case "Min":
-                property.put(MINIMUM, (Long) value(annotation, "value"));
-                break;
-            case "Max":
-                property.put("maximum", (Long) value(annotation, "value"));
-                break;
-            case "PowerOfTwo":
-                property.put(POWER_OF_TWO, true);
-                break;
-            case "MultipleOf":
-                property.put("multipleOf", (Long) value(annotation, "value"));
-                break;
-            case "OneOf":
-                putConstants(property, field, (String[]) value(annotation, "value"));
-                break;
-            case "NotBlank":
-                property.put("minLength", 1).put("pattern", NOT_BLANK);
-                break;
-            case "NotEmpty":
-                property.put("array".equals(property.path("type").asText()) ? "minItems" : "minProperties", 1);
-                break;
-            case "Pattern":
-                property.put("pattern", "^(?:" + value(annotation, "regexp") + ")$");
-                break;
-            default:
+    private static void put(ObjectNode property, Field field, Annotation annotation) {
+        if (isA(annotation, Positive.class)) {
+            putZeroBound(property, field, EXCLUSIVE_MINIMUM, DURATION_EXCLUSIVE_MINIMUM);
+        } else if (isA(annotation, PositiveOrZero.class)) {
+            putZeroBound(property, field, MINIMUM, DURATION_MINIMUM);
+        } else if (isA(annotation, Min.class)) {
+            property.put(MINIMUM, (Long) value(annotation, "value"));
+        } else if (isA(annotation, Max.class)) {
+            property.put("maximum", (Long) value(annotation, "value"));
+        } else if (isA(annotation, PowerOfTwo.class)) {
+            property.put(POWER_OF_TWO, true);
+        } else if (isA(annotation, MultipleOf.class)) {
+            property.put("multipleOf", (Long) value(annotation, "value"));
+        } else if (isA(annotation, OneOf.class)) {
+            putConstants(property, field, (String[]) value(annotation, "value"));
+        } else if (isA(annotation, NotBlank.class)) {
+            property.put("minLength", 1).put("pattern", NOT_BLANK);
+        } else if (isA(annotation, NotEmpty.class)) {
+            property.put("array".equals(property.path("type").asText()) ? "minItems" : "minProperties", 1);
+        } else if (isA(annotation, Pattern.class)) {
+            property.put("pattern", "^(?:" + value(annotation, "regexp") + ")$");
+        } else if (isA(annotation, HttpUrl.class)) {
+            (property.has("items") ? (ObjectNode) property.get("items") : property).put("pattern", HTTP_URL);
         }
+    }
+
+    private static boolean isA(Annotation annotation, Class<? extends Annotation> type) {
+        return annotation.annotationType().getName().equals(type.getName());
     }
 
     private static void putZeroBound(ObjectNode property, Field field, String keyword, String durationKeyword) {

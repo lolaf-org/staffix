@@ -701,6 +701,16 @@ class TestFixEngineComponentsChanges {
     }
 
     @Test
+    void aTestIsToldWhenToGiveUp() {
+        Duration timeout = Duration.ofSeconds(5);
+
+        Optional<String> timeLeft = adminApi.testComponent(tested(mock(FixMessagesStore.class),
+                deadline -> Optional.of(deadline.getRemainingTime().toString())), timeout);
+
+        assertThat(timeLeft.map(Duration::parse).orElseThrow()).isPositive().isLessThanOrEqualTo(timeout);
+    }
+
+    @Test
     void aComponentTheEngineRunsIsTestedBesideIt() {
         assertThat(adminApi.testComponent(firstStore, Duration.ofSeconds(5))).as("it has nothing to try").isEmpty();
 

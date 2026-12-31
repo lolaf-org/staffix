@@ -17,7 +17,6 @@ package org.lolaf.staffix.stores.messages.file;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -27,6 +26,7 @@ import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.messages.testkit.AbstractMessagesStoreTest;
 
 import java.io.File;
@@ -35,7 +35,6 @@ import java.nio.ByteBuffer;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class TestFileMessagesStore extends AbstractMessagesStoreTest {
@@ -129,14 +128,11 @@ class TestFileMessagesStore extends AbstractMessagesStoreTest {
     }
 
     @Test
-    void theTestSaysWhetherItsDirectoryCanBeUsedWithoutCreatingIt(@TempDir File parent) throws IOException {
-        File missing = new File(parent, "store");
-        assertThat(storeIn(missing).test(Deadline.unlimited())).contains("The directory does not exist yet and can be created");
-        assertThat(missing).doesNotExist();
-
+    void aFileIsRefusedAsTheStorageDirectory(@TempDir File parent) throws IOException {
         File file = new File(parent, "file");
         assertThat(file.createNewFile()).isTrue();
-        FileMessagesStore wrong = storeIn(file);
-        assertThatThrownBy(() -> wrong.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage(file + " is not a directory");
+
+        assertThat(SettingsChecker.violations(FileMessageStoreSettings.builder().storageDirectoryPath(file.getPath()).build()))
+                .containsExactly("storageDirectoryPath must be a directory that can be written to or created, got '" + file + "'");
     }
 }

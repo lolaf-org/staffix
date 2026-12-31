@@ -21,7 +21,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.msg.CoreMessageType;
@@ -56,9 +55,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -257,7 +254,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     @MethodSource("initiatorOrAcceptorParams")
     void theComponentsALiveSessionLeavesAreRemovableOnlyOnceItHasLeftThem(ConnectorType connectorType) {
         AtomicBoolean stopped = new AtomicBoolean();
-        ComponentDefinition<?> component = definition(TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
+        ComponentDefinition<?> component = ComponentDefinition.of(TestingFixMessagesStoreSettings.builder().instanceId("old").onStop(() -> stopped.set(true))
                 .testingFixSessionMessagesStore(new TestingFixSessionMessagesStore()).build());
         AdminApi admin = adminApi(connectorType);
         admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), component);
@@ -378,7 +375,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         AdminApi admin = adminApi(ConnectorType.ACCEPTOR);
         doThrow(new IllegalStateException("application down")).when(fixAcceptorApplication).setup(any(), any(), any());
 
-        assertThatThrownBy(() -> admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder()
+        assertThatThrownBy(() -> admin.replaceComponent(ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder()
                 .testingLogger(getLogger(ConnectorType.ACCEPTOR)).onStop(() -> stopped.set(true)).build()), false, false))
                 .isInstanceOf(IllegalStateException.class);
 
@@ -427,7 +424,7 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         FixSessionImpl liveSession = getFixSessionImpl(connectorType);
         TestingLogger replacement = new TestingLogger("REPLACEMENT");
 
-        admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder().testingLogger(replacement).build()), true, false);
+        admin.replaceComponent(ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder().testingLogger(replacement).build()), true, false);
 
         await().ignoreException(NoSuchElementException.class)
                 .untilAsserted(() -> assertThat(currentSession(connectorType, liveSession.getFixSessionId()).isLoggedIn()).isTrue());
@@ -444,15 +441,15 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
             throw new AssertionError(neverThrown);
         }
         when(logger.stop(any())).thenThrow(new IllegalStateException("cannot flush"));
-        return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build());
+        return ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder().testingLogger(logger).build());
     }
 
     private ComponentDefinition<?> workingLogger(ConnectorType connectorType) {
-        return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(getLogger(connectorType)).build());
+        return ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder().testingLogger(getLogger(connectorType)).build());
     }
 
     private static ComponentDefinition<?> brokenLogger(ConnectorType connectorType) {
-        return definition(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger(connectorType.name()) {
+        return ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder().testingLogger(new TestingLogger(connectorType.name()) {
             @Override
             public boolean isLoggingOutgoing() {
                 throw new IllegalStateException("no disk");
@@ -467,16 +464,10 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
         FixSessionImpl liveSession = getFixSessionImpl(ConnectorType.ACCEPTOR);
         assertThat(liveSession.hasPendingSettingsUpdate()).isFalse();
 
-        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), definition(TestingFixAlertsPublisherSettings.builder().build()));
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), ComponentDefinition.of(TestingFixAlertsPublisherSettings.builder().build()));
 
         assertThat(liveSession.hasPendingSettingsUpdate()).isTrue();
         assertThat(liveSession.isLoggedIn()).isTrue();
-    }
-
-    private static ComponentDefinition<?> definition(ComponentSettings<?> settings) {
-        ComponentDefinition<?> definition = mock(ComponentDefinition.class, CALLS_REAL_METHODS);
-        doReturn(settings).when(definition).getSettings();
-        return definition;
     }
 
     /**
@@ -492,12 +483,12 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
             this.admin = adminApi(connectorType);
             this.oldStopped = new AtomicBoolean();
             this.replacement = new TestingLogger("REPLACEMENT");
-            admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder()
+            admin.replaceComponent(ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder()
                     .testingLogger(getLogger(connectorType)).onStop(() -> oldStopped.set(true)).build()), false, false);
         }
 
         private void replace(boolean restartLiveSessions) {
-            admin.replaceComponent(definition(TestingFixMessagesLoggerSettings.builder().testingLogger(replacement).build()),
+            admin.replaceComponent(ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder().testingLogger(replacement).build()),
                     restartLiveSessions, false);
         }
     }

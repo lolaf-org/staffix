@@ -21,8 +21,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import lombok.RequiredArgsConstructor;
+import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.session.ConfigValueResolver;
 import org.lolaf.staffix.components.document.ComponentDocuments;
 
@@ -43,6 +45,7 @@ public final class EngineComponentDocuments {
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private static final ObjectMapper YAML = new YAMLMapper();
 
+    private final AdminApi adminApi;
     private final ComponentDocuments documents;
 
     /**
@@ -70,14 +73,17 @@ public final class EngineComponentDocuments {
     /**
      * Reads the document sent for a new component.
      *
-     * @param resolvers those of the store it is added to
-     * @throws HttpProblemException     400 when a placeholder resolves to nothing
+     * @param storeId the components store it is for, whose resolvers fill its placeholders
+     * @throws HttpProblemException     404 when the engine has no such store, 400 when a placeholder resolves to nothing
      * @throws IllegalArgumentException when the document is invalid, or holds a masked secret
      */
-    public ComponentDefinition<?> readNew(InputStream body, List<ConfigValueResolver> resolvers) throws IOException {
+    public ComponentDefinition<?> readNew(InputStream body, String storeId) throws IOException {
+        if (!adminApi.getComponentsStoresInstanceIds().contains(storeId)) {
+            throw new HttpProblemException(404, "No components store " + storeId);
+        }
         JsonNode sent = JSON.readTree(body);
         documents.requireNoMask(sent, REQUEST);
-        ComponentDocuments resolving = resolvingWith(resolvers);
+        ComponentDocuments resolving = resolvingWithThoseOf(storeId);
         return ComponentDefinition.of(resolved(() -> resolving.toSettings(sent, REQUEST)), YAML.writeValueAsString(sent),
                 ComponentDocuments.getPlaceholders(sent));
     }
@@ -86,16 +92,14 @@ public final class EngineComponentDocuments {
      * Reads the document sent to replace a component, whose secrets and placeholders are kept where a value is masked or
      * unchanged.
      *
-     * @param resolvers those of the store the component is in
      * @throws HttpProblemException     400 when a placeholder resolves to nothing, or the document is another component's
      * @throws IllegalArgumentException when the document is invalid, or holds a masked secret the component has not
      * @throws IllegalStateException    when a plain value replaces the placeholder of a secret
      */
-    public ComponentDefinition<?> readReplacement(InputStream body, ComponentDefinition<?> current, List<ConfigValueResolver> resolvers)
-            throws IOException {
+    public ComponentDefinition<?> readReplacement(InputStream body, StoredComponentDefinition<?> current) throws IOException {
         JsonNode stored = storedDocument(current);
         JsonNode sent = documents.restoreSecrets(JSON.readTree(body), stored, REQUEST);
-        ComponentDocuments resolving = resolvingWith(resolvers);
+        ComponentDocuments resolving = resolvingWithThoseOf(current.getComponentsStoreInstanceId());
         ComponentSettings<?> settings = resolved(() -> resolving.toSettings(sent, stored, current.getSettings(), REQUEST));
         requireSameComponent(settings, current.getSettings());
         JsonNode kept = resolving.keepPlaceholders(sent, settings, stored, current.getSettings(), current.getSettings().describe());
@@ -113,7 +117,8 @@ public final class EngineComponentDocuments {
         }
     }
 
-    private ComponentDocuments resolvingWith(List<ConfigValueResolver> resolvers) {
+    private ComponentDocuments resolvingWithThoseOf(String storeId) {
+        List<ConfigValueResolver> resolvers = adminApi.getComponentsStoreConfigValueResolvers(storeId);
         resolvers.forEach(ConfigValueResolver::refresh);
         return documents.withResolvers(resolvers);
     }

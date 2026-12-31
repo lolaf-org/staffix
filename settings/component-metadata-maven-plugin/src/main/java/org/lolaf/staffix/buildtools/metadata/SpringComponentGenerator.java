@@ -17,6 +17,8 @@ package org.lolaf.staffix.buildtools.metadata;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
+import org.lolaf.staffix.api.metadata.ConfiguresComponent;
+import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 import org.lolaf.staffix.buildtools.schema.ValueSchemas;
 
 import java.lang.annotation.Annotation;
@@ -24,7 +26,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Map;
-import org.lolaf.staffix.buildtools.schema.ConstraintKeywords;
 
 /**
  * How a component is configured in Spring Boot properties: the prefix, a JSON Schema of the properties as written
@@ -35,7 +36,6 @@ public class SpringComponentGenerator {
 
     public static final String CONFIGURATION_PROPERTIES =
             "org.springframework.boot.context.properties.ConfigurationProperties";
-    public static final String CONFIGURES_COMPONENT = "org.lolaf.staffix.api.metadata.ConfiguresComponent";
 
     private static final String INSTANCES = "instances";
 
@@ -46,7 +46,7 @@ public class SpringComponentGenerator {
      */
     public static Class<?> configuredComponent(Class<?> propertiesClass) {
         return ComponentScanner.annotation(propertiesClass, CONFIGURATION_PROPERTIES).isEmpty() ? null
-                : ComponentScanner.annotation(propertiesClass, CONFIGURES_COMPONENT)
+                : ComponentScanner.annotation(propertiesClass, ConfiguresComponent.class.getName())
                 .map(configures -> (Class<?>) ComponentScanner.value(configures, "value"))
                 .orElse(null);
     }

@@ -29,15 +29,13 @@ class TestSenderSettingsWithinADeadline {
     private static final Duration LONG = Duration.ofHours(1);
 
     @Test
-    void onlyTheTimeoutsLongerThanTheTimeLeftAreCut() {
+    void onlyARequestTimeoutLongerThanTheTimeLeftIsCut() {
         Deadline deadline = Deadline.of(Duration.ofSeconds(30));
 
-        HttpSenderSettings http = HttpSenderSettings.builder().connectTimeout(SHORT).requestTimeout(LONG).build().within(deadline);
-        GrpcSenderSettings grpc = GrpcSenderSettings.builder().connectTimeout(LONG).requestTimeout(SHORT).build().within(deadline);
+        HttpSenderSettings http = HttpSenderSettings.builder().requestTimeout(LONG).build().within(deadline);
+        GrpcSenderSettings grpc = GrpcSenderSettings.builder().requestTimeout(SHORT).build().within(deadline);
 
-        assertThat(http.getConnectTimeout()).isEqualTo(SHORT);
         assertThat(http.getRequestTimeout()).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(30));
-        assertThat(grpc.getConnectTimeout()).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(30));
         assertThat(grpc.getRequestTimeout()).isEqualTo(SHORT);
     }
 

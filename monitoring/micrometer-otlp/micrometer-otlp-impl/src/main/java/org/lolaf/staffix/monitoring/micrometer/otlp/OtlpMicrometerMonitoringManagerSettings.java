@@ -27,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
-import org.lolaf.staffix.api.metadata.Pattern;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
@@ -54,7 +54,7 @@ public class OtlpMicrometerMonitoringManagerSettings extends MicrometerMonitorin
     /**
      * The collector's OTLP/HTTP URL, {@code /v1/metrics} appended when missing; unused when {@link #otlpConfig} is set.
      */
-    @Pattern(regexp = "https?://[^\\s/]\\S*")
+    @HttpUrl
     private final @Nullable String otlpEndpointUrl;
 
     /**

@@ -127,15 +127,19 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.fixSessionRegistry = new FixSessionRegistryImpl();
         this.settingsChangesLock = new ReentrantLock();
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getComponentsStores(), "ComponentsStores");
-        ComponentsSettingsValidator.validate(fixEngineBuilder.getComponentsStores(), List.of(), objects);
+        List<ComponentDefinition<?>> definitionsOfStores = definitionsOf(fixEngineBuilder.getComponentsStores());
+        ComponentsSettingsValidator.validate(definitionsOfStores, objects);
         List<ComponentsStore> componentsStores = fixEngineBuilder.getComponentsStores().stream()
                 .map(settings -> settings.instance(objects)).collect(Collectors.toList());
         List<StoredComponent<?>> declared = componentsStores.stream()
                 .flatMap(store -> store.load().stream().map(definition -> new StoredComponent<>(definition, store.getInstanceId())))
                 .collect(Collectors.toList());
         requireChangeableKinds(declared);
-        ComponentsSettingsValidator.validate(componentsSettings(List.of()), declared, objects);
-        ComponentsSettingsValidator.requireNeededKinds(allSettings(declared));
+        List<ComponentDefinition<?>> definitions = definitionsOf(settingsFixedByTheBuilder());
+        definitions.addAll(declared);
+        ComponentsSettingsValidator.validate(definitions, objects);
+        definitions.addAll(definitionsOfStores);
+        ComponentsSettingsValidator.requireNeededKinds(definitions);
         requireUniqueComponents(declared);
         ensureUniqueInstanceIdsAreProvided(fixEngineBuilder.getFixApplicationFactories(), "FixApplicationFactories");
         this.fixApplicationFactories = fixEngineBuilder.getFixApplicationFactories().stream().map(settings -> settings.instance(objects)).collect(Collectors.toList());
@@ -165,10 +169,8 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         this.acceptors = new ConcurrentHashMap<>();
     }
 
-    private List<ComponentSettings<?>> allSettings(List<StoredComponent<?>> declared) {
-        List<ComponentSettings<?>> settings = new ArrayList<>(fixEngineBuilder.getComponentsStores());
-        settings.addAll(componentsSettings(declared.stream().map(StoredComponent::getSettings).collect(Collectors.toList())));
-        return settings;
+    private static List<ComponentDefinition<?>> definitionsOf(List<? extends ComponentSettings<?>> settings) {
+        return settings.stream().map(each -> ComponentDefinition.of(each)).collect(Collectors.toList());
     }
 
     private static void requireChangeableKinds(List<StoredComponent<?>> declared) {
@@ -762,13 +764,14 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
 
     @Override
     public List<ComponentSettings<?>> getComponentsSettings() {
-        return componentsSettings(getChangeableComponents().stream().map(StoredComponentDefinition::getSettings).collect(Collectors.toList()));
+        List<ComponentSettings<?>> settings = settingsFixedByTheBuilder();
+        getChangeableComponents().forEach(component -> settings.add(component.getSettings()));
+        return settings;
     }
 
-    private List<ComponentSettings<?>> componentsSettings(List<ComponentSettings<?>> changeableComponents) {
+    private List<ComponentSettings<?>> settingsFixedByTheBuilder() {
         List<ComponentSettings<?>> settings = new ArrayList<>(fixEngineBuilder.getFixApplicationFactories());
         settings.addAll(fixEngineBuilder.getFixSessionsSettingsStores());
-        settings.addAll(changeableComponents);
         if (fixEngineBuilder.getAdminApiExporter() != null) {
             settings.add(fixEngineBuilder.getAdminApiExporter());
         }

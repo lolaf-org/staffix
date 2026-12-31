@@ -20,27 +20,23 @@ import com.sun.net.httpserver.HttpExchange;
 import org.lolaf.staffix.admin.http.EngineComponentDocuments;
 import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.StoredComponentDefinition;
 
 import java.io.IOException;
 import java.util.List;
 
 public final class ReplacementTestRoute extends ComponentTestRoute {
 
-    private final AdminApi adminApi;
     private final ChangeableComponentLookup components;
     private final EngineComponentDocuments documents;
 
     public ReplacementTestRoute(AdminApi adminApi, ChangeableComponentLookup components, EngineComponentDocuments documents, ObjectMapper mapper) {
         super("v1/components/{kind}/{id}/test", adminApi, mapper);
-        this.adminApi = adminApi;
         this.components = components;
         this.documents = documents;
     }
 
     @Override
     ComponentDefinition<?> read(HttpExchange exchange, List<String> path) throws IOException {
-        StoredComponentDefinition<?> current = components.component(exchange, param(path, "kind"), param(path, "id"));
-        return ReplaceComponentRoute.readReplacement(exchange, current, adminApi, documents);
+        return documents.readReplacement(exchange.getRequestBody(), components.component(exchange, param(path, "kind"), param(path, "id")));
     }
 }

@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.metadata.MultipleOf;
 import org.lolaf.staffix.api.metadata.NotBlank;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
@@ -52,6 +53,7 @@ public class FileMessageStoreSettings implements FixMessagesStoreSettings {
      * The directory where the file messages store will be saved
      */
     @NotBlank
+    @WritableDirectory
     private String storageDirectoryPath;
     /**
      * Number of blocks for the store, when all the blocks have been used, the messages storage will roll to the beginning of

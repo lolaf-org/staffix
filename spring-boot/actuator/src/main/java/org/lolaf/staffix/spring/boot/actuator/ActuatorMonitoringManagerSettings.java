@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 
 /**
@@ -38,5 +39,6 @@ public class ActuatorMonitoringManagerSettings implements FixSessionsPluginSetti
     /**
      * Where the sessions' statistics are kept for the Actuator endpoint, health and info. Required.
      */
+    @NotNull
     private final ObjectRef<ActuatorSessionsRegistry> registry;
 }

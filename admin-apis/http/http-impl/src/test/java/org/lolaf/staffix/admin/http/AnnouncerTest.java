@@ -315,8 +315,8 @@ class AnnouncerTest {
 
         assertThat(SettingsChecker.violations(HttpAdminApiSettings.builder()
                 .announcement(announcement.url("console:8080").advertisedUrl("engine:8686").build()).build()))
-                .satisfiesExactly(url -> assertThat(url).startsWith("announcement.url must match "),
-                        advertisedUrl -> assertThat(advertisedUrl).startsWith("announcement.advertisedUrl must match "));
+                .satisfiesExactly(url -> assertThat(url).startsWith("announcement.url must be an http or https URL"),
+                        advertisedUrl -> assertThat(advertisedUrl).startsWith("announcement.advertisedUrl must be an http or https URL"));
         assertThat(SettingsChecker.violations(HttpAdminApiSettings.builder()
                 .announcement(announcement.url("http://console:8080").advertisedUrl("https://engine:8686").build()).build())).isEmpty();
     }

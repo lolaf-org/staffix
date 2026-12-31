@@ -35,14 +35,11 @@ import org.lolaf.staffix.api.pipeline.MessagesPipelines;
 import org.lolaf.staffix.api.pipeline.OutgoingMessagesPipeline;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings.HaSessionSettings.ReplicationMode;
-import org.lolaf.staffix.api.stores.DirectoryAccess;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.FixMessagesStoreSettings;
 import org.lolaf.staffix.pipeline.async.pretoucher.PretouchThread;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.Optional;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Supplier;
 
@@ -94,11 +91,6 @@ final class AsyncMessagesPipelines extends Startable.SimpleStartable<MessagesPip
     @Override
     public String getInstanceId() {
         return settings.getInstanceId();
-    }
-
-    @Override
-    public Optional<String> test(Deadline deadline) throws IOException {
-        return Optional.of(DirectoryAccess.test(settings.getQueue().getDirectory()));
     }
 
     @Override

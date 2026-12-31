@@ -121,7 +121,7 @@ class OtlpMicrometerMonitoringManagerTest {
         assertThat(SettingsChecker.violations(OtlpMicrometerMonitoringManagerSettings.builder().otlpConfig(ObjectRef.of("otlp", OtlpConfig.class)).build()))
                 .isEmpty();
         assertThat(SettingsChecker.violations(OtlpMicrometerMonitoringManagerSettings.builder().otlpEndpointUrl("collector:4318").build()))
-                .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+                .containsExactly("otlpEndpointUrl must be an http or https URL, got 'collector:4318'");
     }
 
     @Test

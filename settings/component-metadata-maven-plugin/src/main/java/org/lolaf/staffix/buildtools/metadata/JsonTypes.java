@@ -21,8 +21,10 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.experimental.UtilityClass;
-import org.lolaf.staffix.buildtools.schema.ValueSchemas;
+import org.lolaf.staffix.api.ObjectRef;
+import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.buildtools.schema.ValueSchemas.Syntax;
+import org.lolaf.staffix.buildtools.schema.ValueSchemas;
 
 import java.io.File;
 import java.lang.annotation.Annotation;
@@ -56,8 +58,6 @@ class JsonTypes {
 
     static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
-    private static final String OBJECT_REF = "org.lolaf.staffix.api.ObjectRef";
-    private static final String SECRET = "org.lolaf.staffix.api.metadata.Secret";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -109,7 +109,7 @@ class JsonTypes {
                                                   Function<Class<?>, ObjectNode> objects) {
         Class<?> raw = (Class<?>) type.getRawType();
         Type[] arguments = type.getActualTypeArguments();
-        if (raw.getName().equals(OBJECT_REF)) {
+        if (raw.getName().equals(ObjectRef.class.getName())) {
             return NODES.objectNode().put("type", "string").put("minLength", 1)
                     .put("x-staffix-ref", javaTypeName(arguments[0]));
         }
@@ -227,7 +227,7 @@ class JsonTypes {
      * A map's values are the secrets, not its keys, so they carry the keyword.
      */
     static void putWriteOnlyIfSecret(ObjectNode property, Field field) {
-        if (annotation(field.getAnnotations(), SECRET).isPresent()) {
+        if (annotation(field.getAnnotations(), Secret.class.getName()).isPresent()) {
             ObjectNode secret = property.get("additionalProperties") instanceof ObjectNode
                     ? (ObjectNode) property.get("additionalProperties") : property;
             secret.put("writeOnly", true);

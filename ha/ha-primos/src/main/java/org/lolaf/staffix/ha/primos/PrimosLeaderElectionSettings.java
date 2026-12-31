@@ -25,6 +25,7 @@ import org.lolaf.primos.PrimosNode;
 import org.lolaf.staffix.api.ha.LeaderElectionSettings;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
@@ -76,6 +77,7 @@ public class PrimosLeaderElectionSettings extends LeaderElectionSettings {
      * Where the node staffix runs keeps its term and vote. Required with {@link #getCluster() cluster}: a node that
      * forgets them across a restart can elect two leaders.
      */
+    @WritableDirectory
     private final @Nullable Path stateDirectory;
 
     /**

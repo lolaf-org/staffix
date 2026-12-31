@@ -25,6 +25,7 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.alerting.AbstractFixAlertsPublisherSettings;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.api.http.HttpSenderSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.NotEmpty;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
@@ -33,8 +34,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Where and how often the ongoing alerts are posted. Each alert is posted with an {@code endsAt} of four resend
@@ -50,6 +49,7 @@ public class AlertmanagerAlertsPublisherSettings extends AbstractFixAlertsPublis
      * highly available Alertmanager.
      */
     @NotEmpty
+    @HttpUrl
     @Singular
     private final List<URI> alertmanagerUrls;
     /**
@@ -75,16 +75,4 @@ public class AlertmanagerAlertsPublisherSettings extends AbstractFixAlertsPublis
      */
     @Builder.Default
     private final HttpSenderSettings httpSenderSettings = HttpSenderSettings.builder().build();
-
-    @Override
-    public List<String> validate() {
-        return IntStream.range(0, alertmanagerUrls.size())
-                .filter(index -> !isHttp(alertmanagerUrls.get(index)))
-                .mapToObj(index -> "alertmanagerUrls[" + index + "] must be an http or https URL")
-                .collect(Collectors.toList());
-    }
-
-    private static boolean isHttp(URI url) {
-        return ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme())) && url.getRawAuthority() != null;
-    }
 }

@@ -169,7 +169,7 @@ class OtlpMessagesLoggerGrpcTest {
     @Test
     void anEndpointThatIsNotAUrlIsRefused() {
         assertThat(SettingsChecker.violations(OtlpMessagesLoggerSettings.builder().otlpEndpointUrl("collector:4318").build()))
-                .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+                .containsExactly("otlpEndpointUrl must be an http or https URL, got 'collector:4318'");
     }
 
     @Test

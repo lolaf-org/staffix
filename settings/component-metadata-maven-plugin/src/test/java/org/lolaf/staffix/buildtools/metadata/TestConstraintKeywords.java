@@ -51,6 +51,7 @@ class TestConstraintKeywords {
             "unit        | {\"type\":\"string\",\"enum\":[\"MILLISECONDS\",\"SECONDS\"]}",
             "directory   | {\"type\":\"string\",\"minLength\":1,\"pattern\":\"\\\\S\"}",
             "tablePrefix | {\"type\":\"string\",\"pattern\":\"^(?:\\\\w*)$\"}",
+            "endpoint    | {\"type\":\"string\",\"pattern\":\"^https?://[^\\\\s/]\\\\S*$\"}",
             "unbounded   | {\"type\":\"integer\",\"default\":0}",
     })
     void writesTheConstraintsOfASetting(String setting, String expected) throws IOException {
@@ -65,6 +66,7 @@ class TestConstraintKeywords {
     @Test
     void writesTheConstraintsOfACollection() {
         assertThat(component.at("/properties/urls/minItems").asInt()).isEqualTo(1);
+        assertThat(component.at("/properties/urls/items/pattern").asText()).isEqualTo("^https?://[^\\s/]\\S*$");
         assertThat(component.at("/properties/peers/minProperties").asInt()).isEqualTo(1);
     }
 

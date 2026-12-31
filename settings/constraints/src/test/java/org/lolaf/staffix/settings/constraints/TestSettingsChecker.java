@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.Singular;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -27,6 +28,7 @@ import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.Component;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.MultipleOf;
@@ -39,7 +41,12 @@ import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +55,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 class TestSettingsChecker {
 
@@ -89,7 +97,7 @@ class TestSettingsChecker {
     }
 
     private static Bounded.BoundedBuilder bounded() {
-        return Bounded.builder().threads(1).queueSize(2).ratio(0.5).directory("data").url("http://localhost");
+        return Bounded.builder().threads(1).queueSize(2).ratio(0.5).directory("data").url(URI.create("http://localhost"));
     }
 
     private static Arguments refused(UnaryOperator<Bounded.BoundedBuilder> change, String violation) {
@@ -111,6 +119,10 @@ class TestSettingsChecker {
                 refused(b -> b.directory(" "), "directory must be set, got ' '"),
                 refused(b -> b.directory(null), "directory must be set"),
                 refused(b -> b.tablePrefix("a;b"), "tablePrefix must match \\w*, got 'a;b'"),
+                refused(b -> b.endpoint("localhost:4318"), "endpoint must be an http or https URL, got 'localhost:4318'"),
+                refused(b -> b.endpoint("http:/localhost"), "endpoint must be an http or https URL, got 'http:/localhost'"),
+                refused(b -> b.endpoint("http://["), "endpoint must be an http or https URL, got 'http://['"),
+                refused(b -> b.url(URI.create("ftp://localhost")), "urls[1] must be an http or https URL, got ftp://localhost"),
                 refused(Bounded.BoundedBuilder::clearUrls, "urls must hold at least one element, got []"));
     }
 
@@ -124,7 +136,42 @@ class TestSettingsChecker {
     void aValueOnItsBoundIsAccepted() {
         assertThat(SettingsChecker.violations(bounded().port(65535).delay(Duration.ZERO).tablePrefix("").build())).isEmpty();
         assertThat(SettingsChecker.violations(bounded().port(0).build())).isEmpty();
+        assertThat(SettingsChecker.violations(bounded().endpoint("https://collector_1:4318/otlp").build())).isEmpty();
         assertThat(SettingsChecker.violations(bounded().blockSize(64).unit(TimeUnit.MINUTES).build())).isEmpty();
+    }
+
+    @Test
+    void aDirectoryThatCanBeWrittenToOrCreatedIsAcceptedWithoutBeingCreated(@TempDir Path directory) {
+        assertThat(SettingsChecker.violations(bounded().directory(directory.toString()).build())).isEmpty();
+        assertThat(SettingsChecker.violations(bounded().directory(directory.resolve("fix/store").toString()).build())).isEmpty();
+
+        assertThat(directory).isEmptyDirectory();
+    }
+
+    @Test
+    void aFileIsRefusedAsADirectoryAndAsItsParent(@TempDir Path directory) throws IOException {
+        Path file = Files.createFile(directory.resolve("file"));
+
+        assertDirectoryRefused(file);
+        assertDirectoryRefused(file.resolve("store"));
+    }
+
+    @Test
+    void aReadOnlyDirectoryIsRefusedAsADirectoryAndAsItsParent(@TempDir Path directory) {
+        assertThat(directory.toFile().setWritable(false)).isTrue();
+        try {
+            assumeThat(Files.isWritable(directory)).as("root writes anywhere").isFalse();
+
+            assertDirectoryRefused(directory);
+            assertDirectoryRefused(directory.resolve("store"));
+        } finally {
+            assertThat(directory.toFile().setWritable(true)).isTrue();
+        }
+    }
+
+    private static void assertDirectoryRefused(Path directory) {
+        assertThat(SettingsChecker.violations(bounded().directory(directory.toString()).build()))
+                .containsExactly("directory must be a directory that can be written to or created, got '" + directory + "'");
     }
 
     @Test
@@ -186,10 +233,10 @@ class TestSettingsChecker {
         ObjectRef<String> ref = ObjectRef.of("text", String.class);
         NamingSettings settings = new NamingSettings(ref, new Part(ref), new OtherSettings(ref));
 
-        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).isEmpty();
-        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(NamingSettings.class), ""))))
+        assertThat(SettingsChecker.unusableObjects(settings, Map.of(), ObjectRegistry.of(Map.of("text", "")))).isEmpty();
+        assertThat(SettingsChecker.unusableObjects(settings, Map.of(), ObjectRegistry.ofRefs(Map.of(ref.forComponents(NamingSettings.class), ""))))
                 .as("a kind of component").isEmpty();
-        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherSettings.class), "",
+        assertThat(SettingsChecker.unusableObjects(settings, Map.of(), ObjectRegistry.ofRefs(Map.of(ref.forComponents(OtherSettings.class), "",
                 ObjectRef.of("usable", String.class), "", ObjectRef.of("number", Integer.class), 1)))).containsExactly(
                 "ref: 'text' is registered for OtherSettings, not for NamingSettings, which can name [usable]",
                 "part.ref: 'text' is registered for OtherSettings, not for NamingSettings, which can name [usable]");
@@ -199,7 +246,7 @@ class TestSettingsChecker {
     void anObjectThatIsMissingOrOfAnotherTypeIsNotUsable() {
         NamingSettings settings = new NamingSettings(ObjectRef.of("text", String.class), null, new OtherSettings(ObjectRef.of("number", String.class)));
 
-        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
+        assertThat(SettingsChecker.unusableObjects(settings, Map.of(), ObjectRegistry.of(Map.of("number", 1)))).containsExactly(
                 "ref: No object is registered as 'text', the String ones are []",
                 "delegate.ref: 'number' is a java.lang.Integer, not a java.lang.String");
     }
@@ -208,7 +255,7 @@ class TestSettingsChecker {
     void anObjectInAListIsNamedByItsIndex() {
         Bounded settings = bounded().ref(ObjectRef.of("text", String.class)).ref(ObjectRef.of("unknown", String.class)).build();
 
-        assertThat(SettingsChecker.unusableObjects(settings, ObjectRegistry.of(Map.of("text", "")))).containsExactly(
+        assertThat(SettingsChecker.unusableObjects(settings, Map.of(), ObjectRegistry.of(Map.of("text", "")))).containsExactly(
                 "refs[1]: No object is registered as 'unknown', the String ones are [text]");
     }
 
@@ -234,15 +281,19 @@ class TestSettingsChecker {
         @OneOf({"SECONDS", "MINUTES"})
         private final TimeUnit unit;
         @NotBlank
+        @WritableDirectory
         private final String directory;
+        @HttpUrl
+        private final String endpoint;
         @Pattern(regexp = "\\w*")
         private final String tablePrefix;
         @Secret
         @Pattern(regexp = "\\w+")
         private final String token;
         @NotEmpty
+        @HttpUrl
         @Singular
-        private final List<String> urls;
+        private final List<URI> urls;
         @Singular
         private final List<ObjectRef<String>> refs;
     }

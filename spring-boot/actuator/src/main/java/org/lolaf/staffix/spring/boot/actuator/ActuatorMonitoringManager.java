@@ -41,9 +41,6 @@ public class ActuatorMonitoringManager extends Startable.SimpleStartable<Actuato
     private final ActuatorSessionsRegistry registry;
 
     public ActuatorMonitoringManager(ActuatorMonitoringManagerSettings settings, ObjectRegistry objects) {
-        if (settings.getRegistry() == null) {
-            throw new IllegalArgumentException("ActuatorMonitoringManagerSettings.registry must not be null");
-        }
         this.settings = settings;
         this.registry = objects.get(settings.getRegistry());
     }

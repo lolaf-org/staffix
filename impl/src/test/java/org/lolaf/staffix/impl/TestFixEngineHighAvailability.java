@@ -344,6 +344,24 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
     }
 
     @Test
+    void aFollowerReloadsTheSessionsItCouldNotStart() {
+        ControllableSettingsStore store = new ControllableSettingsStore(ComponentSettings.DEFAULT_INSTANCE_ID);
+        FixSessionSettings settings = getAcceptorFixSessionSettings().build();
+        acceptorFixEngineBuilder = acceptorFixEngineBuilder.toBuilder()
+                .highAvailability(TestingHaSettings.builder().mock(ha).build())
+                .build();
+        withStandbyHighAvailability();
+        setupAcceptorSessionsSettingsStore(settings, new ControllableSettingsStore.Settings(store));
+        fixAcceptor.start();
+        FixSessionSettings withoutItsLogger = settings.toBuilder().fixSessionId(ADDED_SESSION).fixMessageLoggerInstanceId("missing").build();
+        store.setSource(settings, withoutItsLogger);
+
+        engine.reloadSessionSettings(store.getInstanceId());
+
+        assertThat(engine.getFixSessionsSettings()).containsExactlyInAnyOrder(settings, withoutItsLogger);
+    }
+
+    @Test
     void visitingTheSettingsMeetsThoseListed() {
         acceptorFixEngineBuilder = acceptorFixEngineBuilder.toBuilder()
                 .highAvailability(TestingHaSettings.builder().mock(ha).build())
@@ -503,7 +521,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         await().untilAsserted(() -> assertThat(admin.getActiveAlerts()).extracting(ScopedProbeState::getScope).contains(haScope));
         TestingFixAlertsPublisherSettings alerts = TestingFixAlertsPublisherSettings.builder().instanceId("alerts").build();
 
-        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), definition(alerts));
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), ComponentDefinition.of(alerts));
 
         await().untilAsserted(() -> assertThat(alerts.getEvents())
                 .filteredOn(event -> event.getProbeId().equals(ProbeId.of(haScope, "followers")))
@@ -694,12 +712,12 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         setupInitiatorSessionSettings(b -> b.fixMessageStoreInstanceId("replicated").highAvailability(replicated(ReplicationMode.ASYNC)).build());
         AdminApi admin = (AdminApi) initiatorFixEngine;
         FixSessionMessagesStore replica = engine.openStore(engine.getFixSessionsSettings().get(0)).start();
-        ComponentDefinition<?> elsewhere = definition(storeOn("elsewhere"));
+        ComponentDefinition<?> elsewhere = ComponentDefinition.of(storeOn("elsewhere"));
 
         assertThatThrownBy(() -> admin.replaceComponent(elsewhere, false, true)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("this node follows");
 
-        admin.replaceComponent(definition(storeOn("here")), false, false);
+        admin.replaceComponent(ComponentDefinition.of(storeOn("here")), false, false);
         replica.stop(Deadline.unlimited());
         admin.replaceComponent(elsewhere, false, true);
         assertThat(component(admin, "replicated").getSettings()).isSameAs(elsewhere.getSettings());
@@ -715,7 +733,7 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         AdminApi admin = (AdminApi) initiatorFixEngine;
         ComponentSettings<?> old = component(admin, "replicated").getSettings();
         List<FixSessionMessagesStore> replicas = new ArrayList<>();
-        ComponentDefinition<?> elsewhere = definition(storeOn("elsewhere").toBuilder().onStart(() -> {
+        ComponentDefinition<?> elsewhere = ComponentDefinition.of(storeOn("elsewhere").toBuilder().onStart(() -> {
             engine.deactivate();
             replicas.add(engine.openStore(engine.getFixSessionsSettings().get(0)).start());
         }).build());
@@ -745,23 +763,9 @@ class TestFixEngineHighAvailability extends AbstractFixTests {
         verify(ha, never()).onComponentAdded();
 
         admin.addComponent(admin.getComponentsStoresInstanceIds().get(0),
-                definition(TestingFixMessagesLoggerSettings.builder().instanceId("late").testingLogger(new TestingLogger("late")).build()));
+                ComponentDefinition.of(TestingFixMessagesLoggerSettings.builder().instanceId("late").testingLogger(new TestingLogger("late")).build()));
 
         verify(ha).onComponentAdded();
-    }
-
-    private static ComponentDefinition<?> definition(ComponentSettings<?> settings) {
-        return new ComponentDefinition() {
-            @Override
-            public ComponentSettings<?> getSettings() {
-                return settings;
-            }
-
-            @Override
-            public Optional<String> getDocument() {
-                return Optional.empty();
-            }
-        };
     }
 
     @Test

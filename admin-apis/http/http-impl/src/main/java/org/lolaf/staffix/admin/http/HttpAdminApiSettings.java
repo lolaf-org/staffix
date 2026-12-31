@@ -22,9 +22,9 @@ import lombok.experimental.SuperBuilder;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.NotBlank;
-import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.Secret;
@@ -89,7 +89,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
          * The console's base URL.
          */
         @NonNull
-        @Pattern(regexp = "https?://[^\\s/]\\S*")
+        @HttpUrl
         private final String url;
 
         /**
@@ -97,7 +97,7 @@ public class HttpAdminApiSettings extends AdminApiExporterSettings {
          * is wrong behind a proxy or a NAT.
          */
         @Nullable
-        @Pattern(regexp = "https?://[^\\s/]\\S*")
+        @HttpUrl
         private final String advertisedUrl;
 
         /**

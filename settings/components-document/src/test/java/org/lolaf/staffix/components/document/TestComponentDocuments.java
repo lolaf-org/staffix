@@ -368,12 +368,6 @@ class TestComponentDocuments {
     }
 
     @Test
-    void aComponentHasAKind() {
-        assertThat(MemoryMessageStoreSettings.builder().build().kind()).isEqualTo("messages-store");
-        assertThat(MicrometerMonitoringManagerSettings.builder().build().kind()).isEqualTo("session-plugin");
-    }
-
-    @Test
     void theSchemaRefusesWhatReadingDoes() {
         assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\nmaxEntries: 1"))).hasSize(1);
         assertThat(errors("MemoryMessageStoreSettings", true, document("type: MemoryMessageStoreSettings\nmaxEntriesInMemory: -1"))).isNotEmpty();

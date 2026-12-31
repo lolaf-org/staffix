@@ -90,7 +90,7 @@ public class AdminApiHandler implements HttpHandler {
         SessionsDocumentCache documents = new SessionsDocumentCache(adminApi, mapper);
         ComponentDocuments componentDocuments = new ComponentDocuments(List.of());
         ChangeableComponentLookup engineComponents = new ChangeableComponentLookup(adminApi);
-        EngineComponentDocuments engineComponentDocuments = new EngineComponentDocuments(componentDocuments);
+        EngineComponentDocuments engineComponentDocuments = new EngineComponentDocuments(adminApi, componentDocuments);
         return new Route[]{
                 new EngineInfoRoute(adminApi, json),
                 new SessionsRoute(documents),

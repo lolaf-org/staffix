@@ -20,6 +20,7 @@ import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.components.ComponentsStoreSettings;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.MultipleOf;
@@ -32,10 +33,15 @@ import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
 import org.lolaf.staffix.api.metadata.PowerOfTwo;
 import org.lolaf.staffix.api.metadata.Secret;
+import org.lolaf.staffix.api.metadata.WritableDirectory;
 import org.lolaf.staffix.api.session.ConfigValueResolverChain;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -78,19 +84,11 @@ public class SettingsChecker {
     /**
      * Checks the objects settings name, so that one a component cannot use is reported before anything is created.
      *
-     * @param settings an object with a builder, of a component or of a session
-     * @param objects  what the settings may name
+     * @param settings     an object with a builder, of a component or of a session
+     * @param placeholders as for {@link #violations(Object, Map)}
+     * @param objects      what the settings may name
      * @return the objects that are not registered, are of another type or are for other components, one message per setting
      * naming it by its path; empty when all can be used
-     */
-    public static List<String> unusableObjects(Object settings, ObjectRegistry objects) {
-        return unusableObjects(settings, Map.of(), objects);
-    }
-
-    /**
-     * As {@link #unusableObjects(Object, ObjectRegistry)}, for settings read from a document.
-     *
-     * @param placeholders as for {@link #violations(Object, Map)}
      */
     public static List<String> unusableObjects(Object settings, Map<String, String> placeholders, ObjectRegistry objects) {
         Map<String, String> expressions = byComparablePath(placeholders);
@@ -261,7 +259,27 @@ public class SettingsChecker {
         if (pattern != null && !value.toString().matches(pattern.regexp())) {
             return "match " + pattern.regexp();
         }
+        if (field.isAnnotationPresent(WritableDirectory.class) && !isWritableDirectory(new File(value.toString()).getAbsoluteFile())) {
+            return "be a directory that can be written to or created";
+        }
         return null;
+    }
+
+    private static boolean isWritableDirectory(File directory) {
+        File existing = directory;
+        while (existing != null && !existing.exists()) {
+            existing = existing.getParentFile();
+        }
+        return existing != null && existing.isDirectory() && Files.isWritable(existing.toPath()) && Files.isExecutable(existing.toPath());
+    }
+
+    private static boolean isHttpUrl(Object value) {
+        try {
+            URI url = new URI(value.toString());
+            return url.getRawAuthority() != null && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()));
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     private static boolean isEmpty(Object value) {
@@ -325,10 +343,20 @@ public class SettingsChecker {
         public void visit(Class<?> component, Field field, String name, Object value) {
             String broken = brokenConstraint(field, value);
             if (broken != null) {
-                String expression = expressions.get(comparable(name));
-                brokenConstraints.add(name + " must " + broken + (value == null || field.isAnnotationPresent(Secret.class) ? ""
-                        : ", got " + (expression == null ? describe(value) : resolvedFrom(expression) + ", not shown as it may be a secret")));
+                addBroken(field, name, value, broken);
+            } else if (field.isAnnotationPresent(HttpUrl.class)) {
+                elements(value, name).forEach((elementName, element) -> {
+                    if (element != null && !isHttpUrl(element)) {
+                        addBroken(field, elementName, element, "be an http or https URL");
+                    }
+                });
             }
+        }
+
+        private void addBroken(Field field, String name, Object value, String constraint) {
+            String expression = expressions.get(comparable(name));
+            brokenConstraints.add(name + " must " + constraint + (value == null || field.isAnnotationPresent(Secret.class) ? ""
+                    : ", got " + (expression == null ? describe(value) : resolvedFrom(expression) + ", not shown as it may be a secret")));
         }
 
         @Override

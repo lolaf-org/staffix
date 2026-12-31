@@ -75,7 +75,7 @@ class TestOtelTracingStart {
     @Test
     void anEndpointThatIsNotAUrlIsRefused() {
         assertThat(SettingsChecker.violations(OtelTracingSettings.builder().otlpEndpointUrl("collector:4318").build()))
-                .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+                .containsExactly("otlpEndpointUrl must be an http or https URL, got 'collector:4318'");
         assertThat(List.of("http://collector:4318", "https://collector:4318")).allSatisfy(url ->
                 assertThat(SettingsChecker.violations(OtelTracingSettings.builder().otlpEndpointUrl(url).build())).isEmpty());
     }

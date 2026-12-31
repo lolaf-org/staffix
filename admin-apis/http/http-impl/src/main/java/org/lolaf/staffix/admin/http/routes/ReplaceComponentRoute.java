@@ -45,15 +45,9 @@ public final class ReplaceComponentRoute extends BlockingRoute {
         boolean acceptMessagesLoss = queryParameter(exchange, "acceptMessagesLoss").isPresent()
                 && requiredBooleanQueryParameter(exchange, "acceptMessagesLoss");
         StoredComponentDefinition<?> current = components.component(exchange, param(path, "kind"), param(path, "id"));
-        ComponentDefinition<?> replacement = readReplacement(exchange, current, adminApi, documents);
+        ComponentDefinition<?> replacement = documents.readReplacement(exchange.getRequestBody(), current);
         log.info("Admin API: replace {}, restart={}, acceptMessagesLoss={}", current.getSettings().describe(), restart, acceptMessagesLoss);
         adminApi.replaceComponent(replacement, restart, acceptMessagesLoss);
         sendNoContent(exchange);
-    }
-
-    static ComponentDefinition<?> readReplacement(HttpExchange exchange, StoredComponentDefinition<?> current, AdminApi adminApi,
-                                                  EngineComponentDocuments documents) throws IOException {
-        return documents.readReplacement(exchange.getRequestBody(), current,
-                adminApi.getComponentsStoreConfigValueResolvers(current.getComponentsStoreInstanceId()));
     }
 }

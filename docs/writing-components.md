@@ -48,8 +48,9 @@ Settings hold only data: what comes from the application's code is named with an
 
 Declare what a setting accepts with the annotations of `org.lolaf.staffix.api.metadata`: `@Positive` and
 `@PositiveOrZero` (a number or a `Duration`), `@Min`, `@Max`, `@MultipleOf`, `@PowerOfTwo`, `@OneOf` (some constants of
-an enum), `@NotNull`, `@NotBlank`, `@NotEmpty` and `@Pattern`. Here `redisUrl` would be `@NotBlank`. Prefer them to code:
-[a form](#describing-it-for-tools) made for your settings knows them too, and refuses a value as it is typed.
+an enum), `@NotNull`, `@NotBlank`, `@NotEmpty`, `@Pattern`, `@HttpUrl` and `@WritableDirectory` (it exists or can be
+created). Here `redisUrl` would be `@NotBlank`. Prefer them to code: [a form](#describing-it-for-tools) made for your
+settings knows them too, all but `@WritableDirectory`, and refuses a value as it is typed.
 
 What they cannot say, such as a setting that needs another one, goes in `validate()`. If the settings also had a `username`
 and a `password`:

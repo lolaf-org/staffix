@@ -39,7 +39,6 @@ import org.lolaf.staffix.api.admin.AdminApi;
 import org.lolaf.staffix.api.alerting.ProbeScope;
 import org.lolaf.staffix.api.application.FixApplication;
 import org.lolaf.staffix.api.components.ComponentDefinition;
-import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.ha.HaAdmin;
 import org.lolaf.staffix.api.ha.HaSessionStatus;
 import org.lolaf.staffix.api.ha.HaStatus;
@@ -694,17 +693,7 @@ class TestSwitchover {
         AdminApi admin = (AdminApi) engine;
         TestingFixMessagesLoggerSettings logger = TestingFixMessagesLoggerSettings.builder().instanceId(instanceId)
                 .testingLogger(new TestingLogger(instanceId)).build();
-        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), new ComponentDefinition() {
-            @Override
-            public ComponentSettings<?> getSettings() {
-                return logger;
-            }
-
-            @Override
-            public Optional<String> getDocument() {
-                return Optional.empty();
-            }
-        });
+        admin.addComponent(admin.getComponentsStoresInstanceIds().get(0), ComponentDefinition.of(logger));
     }
 
     private FixSessionSettings addedAndReplicated() {

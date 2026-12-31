@@ -170,7 +170,7 @@ class TestPrimosLeaderElection {
         when(node.config()).thenReturn(cluster(2));
         when(node.roleAndTerm()).thenReturn(new RoleAndTerm(org.lolaf.primos.Role.LEADER, 3));
         when(node.leader()).thenReturn(Optional.of(Leader.self(2)));
-        LeaderElection election = new PrimosLeaderElection("primos", node, false, false, Duration.ZERO);
+        LeaderElection election = PrimosLeaderElectionSettings.builder().node(node).fencingMargin(Duration.ZERO).build().instance();
         ArgumentCaptor<PrimosListener> primos = ArgumentCaptor.forClass(PrimosListener.class);
         verify(node).addListener(primos.capture());
         List<String> changes = new ArrayList<>();
@@ -289,6 +289,8 @@ class TestPrimosLeaderElection {
     @Test
     void exactlyOneOfANodeOrAClusterIsTaken() {
         assertThat(SettingsChecker.violations(PrimosLeaderElectionSettings.builder().build()))
+                .containsExactly("node or cluster must be set, and only one of them");
+        assertThat(SettingsChecker.violations(owned(1).node(mock(PrimosNode.class)).build()))
                 .containsExactly("node or cluster must be set, and only one of them");
         assertThat(SettingsChecker.violations(owned(1).stateDirectory(null).bindAddress(null).build()))
                 .containsExactly("stateDirectory must be set with cluster, to remember the node's term and vote across restarts",

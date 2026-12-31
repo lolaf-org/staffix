@@ -51,13 +51,13 @@ class ComponentsSettingsValidator {
             AdminApiExporterSettings.class, HaSettings.class);
 
     /**
-     * @param componentsSettings those of all the engine's components
+     * @param definitions those of all the engine's components
      * @throws IllegalStateException if there is none of a kind the engine needs
      */
-    static void requireNeededKinds(Collection<? extends ComponentSettings<?>> componentsSettings) {
+    static void requireNeededKinds(Collection<? extends ComponentDefinition<?>> definitions) {
         KINDS.stream()
                 .filter(kind -> kind.getAnnotation(ComponentKind.class).cardinality() == ComponentKind.Cardinality.AT_LEAST_ONE)
-                .filter(kind -> componentsSettings.stream().noneMatch(kind::isInstance))
+                .filter(kind -> definitions.stream().map(ComponentDefinition::getSettings).noneMatch(kind::isInstance))
                 .findFirst()
                 .ifPresent(kind -> {
                     throw new IllegalStateException("Provide at least one " + kind.getSimpleName());
@@ -65,30 +65,23 @@ class ComponentsSettingsValidator {
     }
 
     /**
-     * @param componentsSettings those of the components set when the engine is built
-     * @param definitions        those of the components stores
      * @throws IllegalArgumentException naming every setting that is refused, not only the first
      */
-    static void validate(Collection<? extends ComponentSettings<?>> componentsSettings, Collection<? extends ComponentDefinition<?>> definitions,
-                         ObjectRegistry objects) {
-        requireNone(Stream.concat(
-                componentsSettings.stream().flatMap(settings -> refusals(settings, Map.of(), objects)),
-                definitions.stream().flatMap(definition -> refusals(definition.getSettings(), definition.getPlaceholders(), objects))));
+    static void validate(Collection<? extends ComponentDefinition<?>> definitions, ObjectRegistry objects) {
+        List<String> refused = definitions.stream().flatMap(definition -> refusals(definition, objects)).collect(Collectors.toList());
+        if (!refused.isEmpty()) {
+            throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", refused));
+        }
     }
 
-    private static Stream<String> refusals(ComponentSettings<?> settings, Map<String, String> placeholders, ObjectRegistry objects) {
+    private static Stream<String> refusals(ComponentDefinition<?> definition, ObjectRegistry objects) {
+        ComponentSettings<?> settings = definition.getSettings();
+        Map<String, String> placeholders = definition.getPlaceholders();
         return Stream.concat(namingComponent(settings, SettingsChecker.violations(settings, placeholders)),
                 namingComponent(settings, SettingsChecker.unusableObjects(settings, placeholders, objects)));
     }
 
     private static Stream<String> namingComponent(ComponentSettings<?> settings, List<String> reasons) {
         return reasons.stream().map(reason -> settings.getClass().getSimpleName() + " '" + settings.getInstanceId() + "': " + reason);
-    }
-
-    private static void requireNone(Stream<String> refusals) {
-        List<String> refused = refusals.collect(Collectors.toList());
-        if (!refused.isEmpty()) {
-            throw new IllegalArgumentException("Invalid component settings: " + String.join("; ", refused));
-        }
     }
 }

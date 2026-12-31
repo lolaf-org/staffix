@@ -26,17 +26,15 @@ import java.util.List;
 
 public final class NewComponentTestRoute extends ComponentTestRoute {
 
-    private final AdminApi adminApi;
     private final EngineComponentDocuments documents;
 
     public NewComponentTestRoute(AdminApi adminApi, EngineComponentDocuments documents, ObjectMapper mapper) {
         super("v1/components-stores/{storeId}/components/test", adminApi, mapper);
-        this.adminApi = adminApi;
         this.documents = documents;
     }
 
     @Override
     ComponentDefinition<?> read(HttpExchange exchange, List<String> path) throws IOException {
-        return AddComponentRoute.readNew(exchange, param(path, "storeId"), adminApi, documents);
+        return documents.readNew(exchange.getRequestBody(), param(path, "storeId"));
     }
 }

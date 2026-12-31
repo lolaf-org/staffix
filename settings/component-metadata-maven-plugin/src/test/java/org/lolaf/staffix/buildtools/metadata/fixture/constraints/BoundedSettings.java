@@ -18,6 +18,7 @@ package org.lolaf.staffix.buildtools.metadata.fixture.constraints;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.MultipleOf;
@@ -70,7 +71,11 @@ public class BoundedSettings {
     @Pattern(regexp = "\\w*")
     private final String tablePrefix;
 
+    @HttpUrl
+    private final String endpoint;
+
     @NotEmpty
+    @HttpUrl
     @Singular
     private final List<String> urls;
 

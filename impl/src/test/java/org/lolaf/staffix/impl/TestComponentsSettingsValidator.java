@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.FixEngineBuilder;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.Component;
+import org.lolaf.staffix.api.components.ComponentDefinition;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.PositiveOrZero;
@@ -48,7 +49,8 @@ class TestComponentsSettingsValidator {
     @Test
     void namesEveryInvalidSettingOfEveryComponent() {
         assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().threads(0).port(-1).build(), MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build()), List.of(), OBJECTS))
+                ComponentDefinition.of(valid().threads(0).port(-1).build()),
+                ComponentDefinition.of(MemoryMessageStoreSettings.builder().maxEntriesInMemory(-1).build())), OBJECTS))
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': threads must be positive, got 0; "
                         + "BoundedSettings 'bounded': port must not be negative, got -1; "
                         + "MemoryMessageStoreSettings 'default': maxEntriesInMemory must not be negative, got -1");
@@ -57,13 +59,13 @@ class TestComponentsSettingsValidator {
     @Test
     void acceptsRegisteredObjects() {
         assertThatCode(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().clock(ObjectRef.of("clock", Clock.class)).build()), List.of(), OBJECTS)).doesNotThrowAnyException();
+                ComponentDefinition.of(valid().clock(ObjectRef.of("clock", Clock.class)).build())), OBJECTS)).doesNotThrowAnyException();
     }
 
     @Test
     void namesTheComponentWhoseObjectIsMissing() {
         assertThatThrownBy(() -> ComponentsSettingsValidator.validate(List.of(
-                valid().clock(ObjectRef.of("unknown", Clock.class)).build()), List.of(), OBJECTS))
+                ComponentDefinition.of(valid().clock(ObjectRef.of("unknown", Clock.class)).build())), OBJECTS))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid component settings: BoundedSettings 'bounded': clock: No object is registered as 'unknown', the Clock ones are [clock]");
     }

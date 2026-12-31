@@ -24,10 +24,10 @@ import org.jspecify.annotations.Nullable;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentFactory;
+import org.lolaf.staffix.api.metadata.HttpUrl;
 import org.lolaf.staffix.api.metadata.Max;
 import org.lolaf.staffix.api.metadata.Min;
 import org.lolaf.staffix.api.metadata.NotBlank;
-import org.lolaf.staffix.api.metadata.Pattern;
 import org.lolaf.staffix.api.metadata.RequiresArtifact;
 import org.lolaf.staffix.api.metadata.Secret;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
@@ -54,7 +54,7 @@ public class OtelTracingSettings implements FixSessionsPluginSettings<OtelTracin
      * The collector's URL, reached as {@link #otlpEndpointType} says; {@code /v1/traces} is appended when missing.
      */
     @NotBlank
-    @Pattern(regexp = "https?://[^\\s/]\\S*")
+    @HttpUrl
     private final String otlpEndpointUrl;
 
     /**

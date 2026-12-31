@@ -54,13 +54,13 @@ public final class PrimosLeaderElection implements LeaderElection {
     private volatile long lastEventTerm;
     private volatile boolean started;
 
-    PrimosLeaderElection(String instanceId, PrimosNode node, boolean owned, boolean leadershipControl, Duration fencingMargin) {
-        this.instanceId = instanceId;
+    PrimosLeaderElection(PrimosLeaderElectionSettings settings, PrimosNode node) {
+        this.instanceId = settings.getInstanceId();
         this.node = node;
-        this.owned = owned;
-        this.leadershipControl = owned || leadershipControl;
+        this.owned = settings.getNode() == null;
+        this.leadershipControl = owned || settings.isLeadershipControl();
         Duration electionTimeoutMin = node.config().timings().electionTimeoutMin();
-        this.leaseNanos = electionTimeoutMin.minus(fencingMargin).toNanos();
+        this.leaseNanos = electionTimeoutMin.minus(settings.getFencingMargin()).toNanos();
         this.lastEventRole = org.lolaf.primos.Role.FOLLOWER;
         this.lastEventLeader = Optional.empty();
         node.addListener(new PrimosListener() {
@@ -266,11 +266,7 @@ public final class PrimosLeaderElection implements LeaderElection {
 
         @Override
         public LeaderElection newInstance(PrimosLeaderElectionSettings settings, ObjectRegistry objects) {
-            if (settings.getNode() != null) {
-                return new PrimosLeaderElection(settings.getInstanceId(), settings.getNode(), false,
-                        settings.isLeadershipControl(), settings.getFencingMargin());
-            }
-            return new PrimosLeaderElection(settings.getInstanceId(), ownedNode(settings), true, true, settings.getFencingMargin());
+            return new PrimosLeaderElection(settings, settings.getNode() != null ? settings.getNode() : ownedNode(settings));
         }
     }
 }

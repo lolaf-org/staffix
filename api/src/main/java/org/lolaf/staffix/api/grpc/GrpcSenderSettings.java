@@ -28,6 +28,8 @@ import javax.net.ssl.SSLContext;
 import java.net.Authenticator;
 import java.net.ProxySelector;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -118,15 +120,11 @@ public class GrpcSenderSettings {
      * Keeps a sender made to test a component from outlasting the test.
      *
      * @param deadline when the test ends
-     * @return these settings, with timeouts no longer than the time left
+     * @return these settings, with a request timeout, which covers the connection, no longer than the time left
      */
     public GrpcSenderSettings within(Deadline deadline) {
-        Duration remaining = deadline.getRemainingTime();
-        Duration longest = remaining.compareTo(SHORTEST_TIMEOUT) > 0 ? remaining : SHORTEST_TIMEOUT;
-        return toBuilder()
-                .connectTimeout(connectTimeout.compareTo(longest) > 0 ? longest : connectTimeout)
-                .requestTimeout(requestTimeout.compareTo(longest) > 0 ? longest : requestTimeout)
-                .build();
+        Duration longest = Collections.max(List.of(deadline.getRemainingTime(), SHORTEST_TIMEOUT));
+        return toBuilder().requestTimeout(Collections.min(List.of(requestTimeout, longest))).build();
     }
 
     /**
