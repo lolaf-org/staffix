@@ -54,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
@@ -381,20 +382,19 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
     }
 
     @Test
-    void anInitiatorStoppedByAReplacementIsReportedUntilItIsStartedAgain() {
+    void anInitiatorSessionThatFailedToStartOnAReplacementRunsOnTheNextOne() {
         logonClient();
         FixSessionId id = logoutThroughTheAdminApi(ConnectorType.INITIATOR).getFixSessionId();
         AdminApi admin = adminApi(ConnectorType.INITIATOR);
 
         assertThatThrownBy(() -> admin.replaceComponent(brokenLogger(ConnectorType.INITIATOR), false, false))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining(id.getQualifiedName());
-        assertThat(fixInitiator.isStarted()).isFalse();
-        assertThatThrownBy(() -> admin.replaceComponent(workingLogger(ConnectorType.INITIATOR), false, false))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining(id.getQualifiedName());
-
-        fixInitiator.start();
-        admin.replaceComponent(workingLogger(ConnectorType.INITIATOR), false, false);
         assertThat(fixInitiator.isStarted()).isTrue();
+        admin.replaceComponent(workingLogger(ConnectorType.INITIATOR), false, false);
+
+        assertThat(fixInitiator.getSession().getStatus()).as("the operator's logout is kept").isEqualTo(FixSessionStatus.LOGGED_OUT_BY_OPERATOR);
+        admin.logonSession(id);
+        await().untilAsserted(() -> assertThat(fixInitiator.getSession().isLoggedIn()).isTrue());
     }
 
     @ParameterizedTest
@@ -537,6 +537,43 @@ class TestFixSessionSettingsUpdates extends AbstractFixTests {
                 : fixAcceptor.getSessions().iterator().next();
         assertThat(running.hasPendingSettingsUpdate()).isFalse();
         await().untilAsserted(() -> assertThat(getLogger(connectorType).getEvents()).contains(rebuildEvent));
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void aLiveSessionThatCannotRestartOnNewSettingsRunsAgainOnItsOldOnes(ConnectorType connectorType) {
+        logonClient();
+        FixSessionSettings settings = getFixSessionImpl(connectorType).getFixSessionSettings();
+
+        assertAnUpdateTheApplicationRefusesIsTakenBack(connectorType, settings, true);
+
+        await().untilAsserted(() -> assertThat(currentSession(connectorType, settings.getFixSessionId()).isLoggedIn()).isTrue());
+    }
+
+    @ParameterizedTest
+    @MethodSource("initiatorOrAcceptorParams")
+    void aSessionLoggedOutByTheOperatorIsStillSoOnceItsOldSettingsAreBack(ConnectorType connectorType) {
+        logonClient();
+        FixSessionSettings settings = logoutThroughTheAdminApi(connectorType);
+
+        assertAnUpdateTheApplicationRefusesIsTakenBack(connectorType, settings, false);
+
+        assertThat(currentSession(connectorType, settings.getFixSessionId()).getStatus()).isEqualTo(FixSessionStatus.LOGGED_OUT_BY_OPERATOR);
+        adminApi(connectorType).logonSession(settings.getFixSessionId());
+        getFixSession(ConnectorType.INITIATOR).logon();
+        await().untilAsserted(() -> assertThat(currentSession(connectorType, settings.getFixSessionId()).isLoggedIn()).isTrue());
+    }
+
+    private void assertAnUpdateTheApplicationRefusesIsTakenBack(ConnectorType connectorType, FixSessionSettings settings, boolean restart) {
+        AdminApi admin = adminApi(connectorType);
+        FixSessionSettings refused = settings.toBuilder().sendingTimeAccuracy(TimeUnit.SECONDS).build();
+        doThrow(new IllegalStateException("application down")).when(connectorType.select(fixInitiatorApplication, fixAcceptorApplication))
+                .setup(argThat(refused::equals), any(), any());
+
+        assertThatThrownBy(() -> admin.updateFixSessionSettings(settings.getFixSessionId(), refused, restart)).hasMessage("application down");
+
+        assertThat(admin.getManagedFixSessionsSettings()).contains(settings).doesNotContain(refused);
+        assertThat(((FixSessionImpl) currentSession(connectorType, settings.getFixSessionId())).getFixSessionSettings()).isEqualTo(settings);
     }
 
     private FixSessionSettings logoutThroughTheAdminApi(ConnectorType connectorType) {

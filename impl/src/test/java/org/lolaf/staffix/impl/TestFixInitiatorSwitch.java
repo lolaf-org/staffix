@@ -339,19 +339,35 @@ class TestFixInitiatorSwitch extends AbstractFixTests {
     }
 
     @Test
-    void aSwitchWhoseSessionFailsToStartStopsTheInitiatorAndStartRetriesIt() {
+    void aSwitchWhoseSessionFailsToStartLeavesTheInitiatorStartedToSwitchBack() {
         FixSession main = logonMainTarget();
         doThrow(new IllegalStateException("backup application down")).when(fixInitiatorApplication)
                 .setup(argThat(settings -> settings.getFixSessionId().equals(BACKUP_INITIATOR)), any(), any());
 
         assertThatThrownBy(() -> fixInitiator.switchTo(BACKUP_INITIATOR)).hasMessage("backup application down");
 
-        assertStoppedWithoutThreads();
+        assertStartedWithoutSession();
         assertThat(main.isLoggedIn()).isFalse();
         assertThat(initiatorFixEngine.getFixSessionRegistry().find(BACKUP_INITIATOR)).isEmpty();
         verify(fixInitiatorApplication).onSessionPreDestroy(argThat(session -> session.getFixSessionId().equals(BACKUP_INITIATOR)));
 
+        fixInitiator.switchTo(main.getFixSessionId());
+
+        fixInitiator.getSession().logon();
+        await().untilAsserted(() -> assertThat(fixInitiator.getSession().isLoggedIn()).isTrue());
+        assertThat(fixInitiator.getSession().getFixSessionId()).isEqualTo(main.getFixSessionId());
+    }
+
+    @Test
+    void aRestartRetriesTheSessionAFailedSwitchPicked() {
+        logonMainTarget();
+        doThrow(new IllegalStateException("backup application down")).when(fixInitiatorApplication)
+                .setup(argThat(settings -> settings.getFixSessionId().equals(BACKUP_INITIATOR)), any(), any());
+        assertThatThrownBy(() -> fixInitiator.switchTo(BACKUP_INITIATOR)).hasMessage("backup application down");
         setupOrResetFixInitiatorApplication();
+
+        fixInitiator.stop();
+        assertStoppedWithoutThreads();
         fixInitiator.start();
 
         assertThat(fixInitiator.getSession().getFixSessionId()).isEqualTo(BACKUP_INITIATOR);
@@ -384,13 +400,19 @@ class TestFixInitiatorSwitch extends AbstractFixTests {
     }
 
     @Test
-    void aSwitchWhoseTargetCannotBeResolvedStopsTheInitiator() {
+    void aSwitchWhoseTargetCannotBeResolvedRunsOnceTheSettingsAreRepaired() {
         logonMainTarget();
+        FixSessionSettings working = mainSettings();
         initiatorStore().update(mainSettings().toBuilder().fixMessageStoreInstanceId("no-such-store").build());
 
         assertThatThrownBy(() -> fixInitiator.switchTo(BACKUP_INITIATOR)).hasMessageContaining("no-such-store");
+        assertStartedWithoutSession();
 
-        assertStoppedWithoutThreads();
+        initiatorStore().update(working);
+
+        assertThat(fixInitiator.getSession().getFixSessionId()).isEqualTo(BACKUP_INITIATOR);
+        fixInitiator.getSession().logon();
+        await().untilAsserted(() -> assertThat(fixInitiator.getSession().isConnected()).isTrue());
     }
 
     @Test
@@ -406,6 +428,12 @@ class TestFixInitiatorSwitch extends AbstractFixTests {
         trapCreatedFixSession(ConnectorType.INITIATOR);
         fixInitiatorSession.logon();
         await().untilAsserted(() -> assertThat(fixInitiatorSession.isConnected()).isTrue());
+    }
+
+    private void assertStartedWithoutSession() {
+        assertThat(fixInitiator.isStarted()).isTrue();
+        assertThat(fixInitiator.isConnected()).isFalse();
+        await().untilAsserted(() -> assertThat(initiatorIoThreads()).isEmpty());
     }
 
     private void assertStoppedWithoutThreads() {

@@ -246,6 +246,8 @@ public interface AdminApi extends InstanceIdSupplier {
      *                                  which a new id implies
      * @throws IllegalStateException    if the new group and name belong to another session, or a value a placeholder
      *                                  gives was changed
+     * @throws RuntimeException         if the session fails to start on the new settings now, whatever the failure: it runs
+     *                                  again on the old ones, which the store has back
      */
     void updateFixSessionSettings(FixSessionId fixSessionId, FixSessionSettings settings, boolean restartLiveSession);
 

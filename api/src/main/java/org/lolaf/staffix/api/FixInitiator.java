@@ -55,8 +55,8 @@ public interface FixInitiator extends Startable<FixInitiator> {
      * Makes the given session the active one. A logged on session is logged out first, waiting up to
      * {@link FixInitiatorBuilder#getShutdownMaxDelay()}, then the target's addresses are dialled. Each session keeps
      * its own sequence numbers. Switching to the active session does nothing; on a stopped initiator it only picks
-     * the session the next {@link #start()} runs. If the new session fails to start, the initiator is stopped and the
-     * failure rethrown, with that session still picked, so a {@link #start()} retries it.
+     * the session the next {@link #start()} runs. If the new session fails to start, the failure is rethrown and the
+     * initiator stays started without a session: switch to another target, or stop and start it to retry this one.
      *
      * @throws IllegalArgumentException if the session is not one of {@link #getFixSessionIds()}
      * @throws IllegalStateException    if the session's settings were removed from its store

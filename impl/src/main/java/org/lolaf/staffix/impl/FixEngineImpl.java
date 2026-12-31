@@ -615,15 +615,15 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
                     store.remove(current);
                     store.add(settings);
                 }
+                if (restartLiveSession) {
+                    restartOnPendingSettings(settings);
+                }
             } catch (RuntimeException | Error failure) {
                 takeBack(failure, () -> restore(store, current, settings));
                 throw failure;
             }
         } finally {
             settingsChangesLock.unlock();
-        }
-        if (restartLiveSession) {
-            restartOnPendingSettings(settings);
         }
     }
 

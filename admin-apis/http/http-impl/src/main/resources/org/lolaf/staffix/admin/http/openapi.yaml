@@ -891,8 +891,8 @@ paths:
       description: >
         A disconnected session is rebuilt on the new settings at once. A live one keeps running on its old settings
         until it next connects (a reconnection, its session time window reopening, an operator's logout and logon),
-        unless restart asks for it now. A masked application setting, or a placeholder sent back as it was, keeps the value
-        the session has. An acceptor
+        unless restart asks for it now. One that cannot start on them runs again on its old settings, which the store has
+        back. A masked application setting, or a placeholder sent back as it was, keeps the value the session has. An acceptor
         session's id (CompIDs, FIX version, name) may change, which replaces the session and so needs restart=true; an
         initiator's is set by its targets.
       operationId: updateSessionSettings

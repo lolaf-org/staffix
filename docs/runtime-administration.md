@@ -294,8 +294,9 @@ engine-level MBean. A switch:
 - keeps each session's own sequence numbers, so switching back resumes where the main target stopped;
 - on a stopped initiator, only picks the session the next `start()` runs. A restarted initiator starts on its main
   target;
-- if the new session fails to start, stops the initiator and rethrows the failure. That session stays picked, so
-  once the cause is fixed, `start()` retries it.
+- if the new session fails to start, rethrows the failure and leaves the initiator started without a session. It does not
+  connect again by itself: switch to another target, or once the cause is fixed, stop and start the initiator to retry
+  this one.
 
 The other admin operations address the session an initiator runs now. A change of the main target's settings applies
 to the session running now, whichever target it is, and while they are removed from their store no switch is
