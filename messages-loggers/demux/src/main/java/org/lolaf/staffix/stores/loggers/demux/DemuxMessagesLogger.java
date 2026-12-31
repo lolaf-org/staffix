@@ -29,9 +29,12 @@ import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.stores.loggers.core.AbstractLogger;
 import org.lolaf.staffix.stores.loggers.core.SessionLoggerWrapper;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -53,6 +56,26 @@ public class DemuxMessagesLogger extends Startable.SimpleStartable<FixMessagesLo
     @Override
     public String getInstanceId() {
         return settings.getInstanceId();
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws Exception {
+        List<String> working = new ArrayList<>();
+        List<String> failing = new ArrayList<>();
+        for (int i = 0; i < loggers.size(); i++) {
+            String name = "demuxedLoggers[" + i + "]: ";
+            try {
+                loggers.get(i).test(deadline).ifPresent(tried -> working.add(name + tried));
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                failing.add(name + e);
+            }
+        }
+        if (!failing.isEmpty()) {
+            throw new IOException(String.join("; ", failing));
+        }
+        return working.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", working));
     }
 
     @Override

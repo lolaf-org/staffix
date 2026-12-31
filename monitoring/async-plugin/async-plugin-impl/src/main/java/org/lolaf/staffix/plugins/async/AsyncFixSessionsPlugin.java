@@ -77,6 +77,11 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
     }
 
     @Override
+    public Optional<String> test(Deadline deadline) throws Exception {
+        return delegate.test(deadline);
+    }
+
+    @Override
     public <T> Optional<T> unwrap(Class<T> type) {
         return type.isInstance(this) ? Optional.of(type.cast(this)) : delegate.unwrap(type);
     }

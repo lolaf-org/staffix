@@ -22,11 +22,13 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.http.Header;
+import org.lolaf.staffix.api.http.HttpResponseException;
 import org.lolaf.staffix.api.http.HttpSender;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.monitoring.micrometer.MeterRegistryConsumer;
 import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,6 +41,7 @@ class OtlpMicrometerMonitoringManagerTest {
 
     private final List<String> senderCalls = new CopyOnWriteArrayList<>();
     private final AtomicReference<MeterRegistry> registry = new AtomicReference<>();
+    private volatile boolean refusing;
 
     @Test
     void closesTheRegistryItBuiltWithALastPushBeforeItsSenderCloses() {
@@ -83,8 +86,11 @@ class OtlpMicrometerMonitoringManagerTest {
     private OtlpMicrometerMonitoringManager newManager(MeterRegistryConsumer started, MeterRegistryConsumer stopping) {
         HttpSenderFactory senders = (senderSettings, objects) -> new HttpSender() {
             @Override
-            public int send(byte[] data, int offset, int length, Header[] extraHeaders) {
+            public int send(byte[] data, int offset, int length, Header[] extraHeaders) throws IOException {
                 senderCalls.add("send");
+                if (refusing) {
+                    throw new HttpResponseException(401, null, null);
+                }
                 return 200;
             }
 
@@ -109,5 +115,18 @@ class OtlpMicrometerMonitoringManagerTest {
                 .isEmpty();
         assertThat(SettingsChecker.violations(OtlpMicrometerMonitoringManagerSettings.builder().otlpEndpointUrl("collector:4318").build()))
                 .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+    }
+
+    @Test
+    void theTestSaysWhetherTheCollectorAcceptsMetricsAndClosesItsSender() throws IOException {
+        OtlpMicrometerMonitoringManager manager = newManager(MeterRegistryConsumer.NONE, MeterRegistryConsumer.NONE);
+
+        assertThat(manager.test(Deadline.unlimited())).contains("The collector accepts metrics");
+        assertThat(senderCalls).containsExactly("send", "close");
+
+        refusing = true;
+        assertThatThrownBy(() -> manager.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage("HTTP 401");
+        assertThat(senderCalls).containsExactly("send", "close", "send", "close");
+        assertThat(manager.isStarted()).isFalse();
     }
 }

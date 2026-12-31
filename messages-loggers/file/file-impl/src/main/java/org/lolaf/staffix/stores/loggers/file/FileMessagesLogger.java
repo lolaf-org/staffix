@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.msg.MessageType;
 import org.lolaf.staffix.api.msg.MessageTypeRegistry;
 import org.lolaf.staffix.api.serde.SerDe;
 import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.stores.DirectoryAccess;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.stores.loggers.core.AbstractLogger;
 import org.lolaf.staffix.stores.loggers.core.MessagesCoreBatchingLogger;
@@ -42,6 +43,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
@@ -83,6 +85,11 @@ public class FileMessagesLogger extends MessagesCoreBatchingLogger {
     public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
         return new LoggerImpl(settings, logFileNaming, lineFormat.newFormatter(fixEngineId, fixInstanceId, fixSessionId,
                 messageTypeRegistry, settings.getLogTimePrecision()), fixSessionId);
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        return Optional.of(DirectoryAccess.test(settings.getLogDirectory()));
     }
 
     static final class LoggerImpl extends AbstractLogger implements BatchingLogger {

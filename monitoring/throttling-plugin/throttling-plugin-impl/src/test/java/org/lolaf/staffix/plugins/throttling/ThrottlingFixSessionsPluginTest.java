@@ -32,6 +32,7 @@ import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -239,5 +241,20 @@ class ThrottlingFixSessionsPluginTest {
         public void onSessionDestroyed(String fixInstanceId, FixSessionId fixSessionId) {
             events.add("onSessionDestroyed");
         }
+    }
+
+    @Test
+    void theTestIsTheOneOfThePluginItWraps() throws Exception {
+        FixSessionsMonitoringManager monitoring = mock(FixSessionsMonitoringManager.class);
+        FixSessionsPluginSettings<?> delegateSettings = mock(FixSessionsPluginSettings.class);
+        when(delegateSettings.instance(any())).thenAnswer(invocation -> monitoring);
+        ThrottlingFixSessionsPlugin<?> wrapper = new ThrottlingFixSessionsPlugin<>(ThrottlingFixSessionsPluginSettings.builder()
+                .delegateSettings(delegateSettings).build(), ObjectRegistry.empty());
+        Deadline deadline = Deadline.unlimited();
+
+        when(monitoring.test(deadline)).thenReturn(Optional.of("reached")).thenThrow(new IOException("refused"));
+
+        assertThat(wrapper.test(deadline)).contains("reached");
+        assertThatThrownBy(() -> wrapper.test(deadline)).isInstanceOf(IOException.class).hasMessage("refused");
     }
 }

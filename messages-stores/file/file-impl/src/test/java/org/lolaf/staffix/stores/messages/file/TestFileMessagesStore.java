@@ -16,6 +16,8 @@
 package org.lolaf.staffix.stores.messages.file;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Probes;
@@ -33,6 +35,7 @@ import java.nio.ByteBuffer;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class TestFileMessagesStore extends AbstractMessagesStoreTest {
@@ -108,7 +111,9 @@ class TestFileMessagesStore extends AbstractMessagesStoreTest {
 
     @Override
     protected void tearDown() throws Exception {
-        deleteDir(storeFile);
+        if (storeFile.exists()) {
+            deleteDir(storeFile);
+        }
         super.tearDown();
     }
 
@@ -121,5 +126,17 @@ class TestFileMessagesStore extends AbstractMessagesStoreTest {
         if (!f.delete()) {
             throw new IOException("Failed to delete file: " + f);
         }
+    }
+
+    @Test
+    void theTestSaysWhetherItsDirectoryCanBeUsedWithoutCreatingIt(@TempDir File parent) throws IOException {
+        File missing = new File(parent, "store");
+        assertThat(storeIn(missing).test(Deadline.unlimited())).contains("The directory does not exist yet and can be created");
+        assertThat(missing).doesNotExist();
+
+        File file = new File(parent, "file");
+        assertThat(file.createNewFile()).isTrue();
+        FileMessagesStore wrong = storeIn(file);
+        assertThatThrownBy(() -> wrong.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage(file + " is not a directory");
     }
 }

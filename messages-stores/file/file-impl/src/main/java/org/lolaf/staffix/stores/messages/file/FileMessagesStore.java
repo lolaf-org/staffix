@@ -22,6 +22,7 @@ import org.lolaf.staffix.api.Startable;
 import org.lolaf.staffix.api.alerting.Probes;
 import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.session.FixSessionId;
+import org.lolaf.staffix.api.stores.DirectoryAccess;
 import org.lolaf.staffix.api.stores.DirectoryStorageIdentity;
 import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
@@ -29,6 +30,7 @@ import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import java.io.File;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -53,6 +55,11 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
     @Override
     public FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes) {
         return fileFixSessionStoreContext.computeIfAbsent(fixSessionId, sid -> new FileFixSessionMessagesStore(settings, messageFilter, fixSessionId, storageIdentity));
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        return Optional.of(DirectoryAccess.test(settings.getStorageDirectoryPath()));
     }
 
     @Override

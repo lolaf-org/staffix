@@ -20,6 +20,7 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.lolaf.ringos.Deadline;
@@ -49,6 +50,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.zip.GZIPInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -301,5 +303,21 @@ class TestFileMessagesLogger {
         logger.logEvent(logTime, "test event %s", "param1");
 
         assertThat(logFile).isFile().content().isEqualTo(expectedLogTime + " EVENT: test event\n" + expectedLogTime + " EVENT: test event param1\n");
+    }
+
+    @Test
+    void theTestSaysWhetherItsDirectoryCanBeUsedWithoutCreatingIt(@TempDir File parent) throws IOException {
+        File missing = new File(parent, "logs");
+        assertThat(loggerIn(missing).test(Deadline.unlimited())).contains("The directory does not exist yet and can be created");
+        assertThat(missing).doesNotExist();
+
+        File file = new File(parent, "file");
+        assertThat(file.createNewFile()).isTrue();
+        FileMessagesLogger wrong = loggerIn(file);
+        assertThatThrownBy(() -> wrong.test(Deadline.unlimited())).isInstanceOf(IOException.class).hasMessage(file + " is not a directory");
+    }
+
+    private static FileMessagesLogger loggerIn(File directory) {
+        return new FileMessagesLogger(FileMessagesLoggerSettings.builder().logDirectory(directory.getPath()).build(), ObjectRegistry.empty());
     }
 }

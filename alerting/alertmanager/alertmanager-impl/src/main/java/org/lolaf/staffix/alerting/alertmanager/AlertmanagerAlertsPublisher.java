@@ -25,9 +25,11 @@ import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
 import org.lolaf.staffix.http.jdk.JdkHttpSender;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -65,6 +67,15 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
     @Override
     public String getInstanceId() {
         return settings.getInstanceId();
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        try (AlertmanagerClient tested = new AlertmanagerClient(settings.getAlertmanagerUrls(), settings.getHttpSenderSettings().within(deadline),
+                httpSenderFactory, objects)) {
+            tested.requireAllAnswer();
+        }
+        return Optional.of("Every Alertmanager accepts alerts, none was sent");
     }
 
     @Override

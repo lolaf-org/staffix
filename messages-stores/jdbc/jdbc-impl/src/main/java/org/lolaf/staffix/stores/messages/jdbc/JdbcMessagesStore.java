@@ -25,7 +25,11 @@ import org.lolaf.staffix.api.stores.FixMessagesStore;
 import org.lolaf.staffix.api.stores.JdbcStorageIdentity;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -64,6 +68,18 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
     public FixSessionMessagesStore getStore(FixSessionId fixSessionId, Probes probes) {
         return sessionStores.computeIfAbsent(fixSessionId,
                 sid -> new JdbcFixSessionMessagesStore(settings, dataSource, messageFilter, fixSessionId, scheduledExecutorService, storageIdentity));
+    }
+
+    @Override
+    public Optional<String> test(Deadline deadline) throws SQLException {
+        String messages = JdbcFixSessionMessagesStore.tableName(settings);
+        String sessionStates = messages + "_session_state";
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.setQueryTimeout((int) Math.min(Integer.MAX_VALUE, Math.max(1L, deadline.getRemainingTime().toSeconds())));
+            statement.executeQuery("SELECT session_id, sequence_number, message_data FROM " + messages + " WHERE 1 = 0").close();
+            statement.executeQuery("SELECT session_id, incoming_seq_num, outgoing_seq_num FROM " + sessionStates + " WHERE 1 = 0").close();
+        }
+        return Optional.of("The database answers and has the tables " + messages + " and " + sessionStates);
     }
 
     /**

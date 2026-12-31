@@ -34,8 +34,10 @@ import org.lolaf.staffix.api.components.ComponentFactory;
 import org.lolaf.staffix.api.executor.IdleStrategyFactory;
 import org.lolaf.staffix.api.fields.CoreFields;
 import org.lolaf.staffix.api.grpc.GrpcSenderFactory;
+import org.lolaf.staffix.api.grpc.GrpcSenderSettings;
 import org.lolaf.staffix.api.http.FastByteArrayOutputStream;
 import org.lolaf.staffix.api.http.HttpSenderFactory;
+import org.lolaf.staffix.api.http.HttpSenderSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLogger;
 import org.lolaf.staffix.api.monitoring.FixMessageDirection;
 import org.lolaf.staffix.api.monitoring.FixMonitoringAttributes;
@@ -127,21 +129,31 @@ public class OtlpMessagesLogger extends MessagesCoreBatchingLogger {
     }
 
     @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        try (OtlpLogsTransport transport = newTransport(settings.getGrpcSenderSettings().within(deadline),
+                settings.getHttpSenderSettings().within(deadline))) {
+            transport.send(new byte[0], 0);
+        }
+        return Optional.of("The collector accepts logs");
+    }
+
+    @Override
     public BatchingLogger instanciateLogger(String fixEngineId, String fixInstanceId, FixSessionId fixSessionId, MessageTypeRegistry messageTypeRegistry) {
-        return new LoggerImpl(settings, fixSessionId, messageTypeRegistry, newTransport(), otlpEndpoint, () -> logsFlushingExecutorService,
+        return new LoggerImpl(settings, fixSessionId, messageTypeRegistry,
+                newTransport(settings.getGrpcSenderSettings(), settings.getHttpSenderSettings()), otlpEndpoint, () -> logsFlushingExecutorService,
                 batchedLogsFullIdleStrategy.newIdleStrategy(), fixEngineId, fixInstanceId);
     }
 
     /**
      * The endpoint, the method and the content type belong to the logger, not to whoever configured the sender.
      */
-    private OtlpLogsTransport newTransport() {
+    private OtlpLogsTransport newTransport(GrpcSenderSettings grpcSenderSettings, HttpSenderSettings httpSenderSettings) {
         return grpcSenderFactory.filter(factory -> settings.getTransport() == OtlpMessagesLoggerSettings.OtlpTransport.GRPC)
-                .<OtlpLogsTransport>map(factory -> new GrpcLogsTransport(factory.newSender(settings.getGrpcSenderSettings().toBuilder()
+                .<OtlpLogsTransport>map(factory -> new GrpcLogsTransport(factory.newSender(grpcSenderSettings.toBuilder()
                         .endpointUrl(otlpEndpoint)
                         .fullMethodName(LOGS_SERVICE_EXPORT_METHOD)
                         .build(), objects), otlpEndpoint, LOGS_SERVICE_EXPORT_METHOD))
-                .orElseGet(() -> new HttpLogsTransport(httpSenderFactory.newSender(settings.getHttpSenderSettings().toBuilder()
+                .orElseGet(() -> new HttpLogsTransport(httpSenderFactory.newSender(httpSenderSettings.toBuilder()
                         .endpointUrl(otlpEndpoint)
                         .contentType(PROTOBUF_CONTENT_TYPE)
                         .build(), objects), otlpEndpoint));

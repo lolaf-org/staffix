@@ -25,6 +25,7 @@ import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporterBuilder;
+import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.common.InternalTelemetryVersion;
 import io.opentelemetry.sdk.common.export.MemoryMode;
 import io.opentelemetry.sdk.common.export.RetryPolicy;
@@ -37,6 +38,7 @@ import io.opentelemetry.sdk.trace.export.SpanExporter;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
 import io.opentelemetry.semconv.NetworkAttributes;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.threading.NamedThreadFactory;
 import org.lolaf.staffix.api.ObjectRegistry;
@@ -58,14 +60,17 @@ import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.codec.serde.StringThreadLocalSerde;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -124,37 +129,63 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
         }
     }
 
-    private void openTracerProvider() {
-        String endpoint = otelTracingSettings.getOtlpEndpointUrl();
-        if (!endpoint.endsWith("/v1/traces")) {
-            endpoint += "/v1/traces";
+    @Override
+    public Optional<String> test(Deadline deadline) throws IOException {
+        ExecutorService executor = Executors.newSingleThreadExecutor(new NamedThreadFactory("otlp-spans-exporter-test"));
+        try (SpanExporter exporter = newSpanExporter(executor, null)) {
+            CompletableResultCode result = exporter.export(List.of()).join(deadline.getRemainingTime().toMillis(), TimeUnit.MILLISECONDS);
+            if (!result.isSuccess()) {
+                throw new IOException("The collector does not accept spans: " + failureOf(result), result.getFailureThrowable());
+            }
+        } finally {
+            executor.shutdownNow();
         }
+        return Optional.of("The collector accepts spans");
+    }
 
+    private static String failureOf(CompletableResultCode result) {
+        if (!result.isDone()) {
+            return "no answer in time";
+        }
+        Throwable failure = result.getFailureThrowable();
+        return failure == null || failure.getCause() == null ? "it refused them, its answer is in the log" : failure.getCause().toString();
+    }
+
+    private String endpoint() {
+        String endpoint = otelTracingSettings.getOtlpEndpointUrl();
+        return endpoint.endsWith("/v1/traces") ? endpoint : endpoint + "/v1/traces";
+    }
+
+    private SpanExporter newSpanExporter(ExecutorService executor, @Nullable RetryPolicy retryPolicy) {
         if (otelTracingSettings.getOtlpEndpointType().equals(OtelTracingSettings.OtlpEndpointType.GRPC)) {
             OtlpGrpcSpanExporterBuilder builder = OtlpGrpcSpanExporter.builder()
                     .setInternalTelemetryVersion(InternalTelemetryVersion.LATEST)
                     .setTimeout(Duration.ofSeconds(1))
-                    .setExecutorService(executorService)
+                    .setExecutorService(executor)
                     .setMemoryMode(MemoryMode.REUSABLE_DATA)
-                    .setRetryPolicy(RetryPolicy.builder().build())
-                    .setEndpoint(endpoint);
+                    .setRetryPolicy(retryPolicy)
+                    .setEndpoint(endpoint());
             otelTracingSettings.getHeaders().forEach(builder::addHeader);
             grpcSpanExporterCustomizer.customize(builder);
-            spanExporter = builder.build();
+            return builder.build();
         } else if (otelTracingSettings.getOtlpEndpointType().equals(OtelTracingSettings.OtlpEndpointType.HTTP)) {
             OtlpHttpSpanExporterBuilder builder = OtlpHttpSpanExporter.builder()
                     .setInternalTelemetryVersion(InternalTelemetryVersion.LATEST)
                     .setTimeout(Duration.ofSeconds(1))
-                    .setExecutorService(executorService)
+                    .setExecutorService(executor)
                     .setMemoryMode(MemoryMode.REUSABLE_DATA)
-                    .setRetryPolicy(RetryPolicy.builder().build())
-                    .setEndpoint(endpoint);
+                    .setRetryPolicy(retryPolicy)
+                    .setEndpoint(endpoint());
             otelTracingSettings.getHeaders().forEach(builder::addHeader);
             httpSpanExporterCustomizer.customize(builder);
-            spanExporter = builder.build();
+            return builder.build();
         } else {
             throw new IllegalStateException();
         }
+    }
+
+    private void openTracerProvider() {
+        spanExporter = newSpanExporter(executorService, RetryPolicy.builder().build());
 
         AttributesBuilder attributes = Attributes.builder();
         otelTracingSettings.getResourceAttributes().forEach(attributes::put);
@@ -173,7 +204,7 @@ public class OtelTracing extends Startable.SimpleStartable<OtelTracing> implemen
                 .addSpanProcessor(spanProcessor);
         tracerProviderCustomizer.customize(skdBuilder);
         sdkTracerProvider = skdBuilder.build();
-        log.info("OTLP tracer started with endpoint {}", endpoint);
+        log.info("OTLP tracer started with endpoint {}", endpoint());
     }
 
     Tracer newTracerInstance() {

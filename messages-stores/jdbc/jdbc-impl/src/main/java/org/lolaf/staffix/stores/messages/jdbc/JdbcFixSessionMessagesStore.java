@@ -97,7 +97,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         this.messageFilter = messageFilter;
         this.incomingSequenceNumber = new AtomicLong(1);
         this.outgoingSequenceNumber = new AtomicLong(1);
-        this.tableName = settings.getTablePrefix().isEmpty() ? "fix_messages" : settings.getTablePrefix() + "_fix_messages";
+        this.tableName = tableName(settings);
         this.updateSeqNumsSql = "UPDATE " + tableName + "_session_state SET incoming_seq_num = ?, outgoing_seq_num = ? WHERE session_id = ?";
         this.deleteAllMessagesSql = "DELETE FROM " + tableName + " WHERE session_id = ?";
         this.insertMessageSql = "INSERT INTO " + tableName +
@@ -118,6 +118,10 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
 
     private static String offsetOneRow(boolean isOracle) {
         return isOracle ? " OFFSET ? ROWS FETCH NEXT 1 ROWS ONLY" : " LIMIT 1 OFFSET ?";
+    }
+
+    static String tableName(JdbcMessageStoreSettings settings) {
+        return settings.getTablePrefix().isEmpty() ? "fix_messages" : settings.getTablePrefix() + "_fix_messages";
     }
 
     private static void clean(List<CachedInputStream> cachedInputStreams, int count) {

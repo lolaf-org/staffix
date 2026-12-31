@@ -51,6 +51,8 @@ import org.testcontainers.containers.wait.strategy.LogMessageWaitStrategy;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -62,6 +64,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -366,4 +369,28 @@ class TestFixTracer {
         assertThat(tracer2.isEnabled()).isTrue();
     }
 
+    @Test
+    void theTestSaysWhetherTheCollectorAcceptsSpans() throws IOException {
+        Deadline deadline = Deadline.of(Duration.ofSeconds(30));
+
+        assertThat(tracing.test(deadline)).contains("The collector accepts spans");
+        assertThatThrownBy(() -> tracingTo("http://localhost:" + unusedPort()).test(deadline))
+                .isInstanceOf(IOException.class).hasMessageContaining("ConnectException");
+        assertThatThrownBy(() -> tracingTo("http://" + otelCollector.getHost() + ":" + otelCollector.getMappedPort(4318) + "/wrong").test(deadline))
+                .isInstanceOf(IOException.class).hasMessage("The collector does not accept spans: it refused them, its answer is in the log");
+        assertThat(Thread.getAllStackTraces().keySet()).noneMatch(thread -> thread.isAlive() && thread.getName().startsWith("otlp-spans-exporter-test"));
+    }
+
+    private static OtelTracing tracingTo(String url) {
+        return new OtelTracing(OtelTracingSettings.builder()
+                .otlpEndpointType(OtelTracingSettings.OtlpEndpointType.HTTP)
+                .otlpEndpointUrl(url)
+                .build(), ObjectRegistry.empty());
+    }
+
+    private static int unusedPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
 }

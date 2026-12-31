@@ -19,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
 import org.jspecify.annotations.Nullable;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Secret;
@@ -47,6 +48,8 @@ import java.util.Map;
 @Getter
 @Builder(toBuilder = true)
 public class GrpcSenderSettings {
+
+    private static final Duration SHORTEST_TIMEOUT = Duration.ofMillis(1);
 
     /**
      * The server to call, as a URL: scheme, host and port. Any path on it is ignored - the path a gRPC
@@ -110,6 +113,21 @@ public class GrpcSenderSettings {
      * Credentials for the collector, if it requires them.
      */
     private final @Nullable ObjectRef<Authenticator> authenticator;
+
+    /**
+     * Keeps a sender made to test a component from outlasting the test.
+     *
+     * @param deadline when the test ends
+     * @return these settings, with timeouts no longer than the time left
+     */
+    public GrpcSenderSettings within(Deadline deadline) {
+        Duration remaining = deadline.getRemainingTime();
+        Duration longest = remaining.compareTo(SHORTEST_TIMEOUT) > 0 ? remaining : SHORTEST_TIMEOUT;
+        return toBuilder()
+                .connectTimeout(connectTimeout.compareTo(longest) > 0 ? longest : connectTimeout)
+                .requestTimeout(requestTimeout.compareTo(longest) > 0 ? longest : requestTimeout)
+                .build();
+    }
 
     /**
      * @return the method path with its leading slash, whether or not the caller supplied one

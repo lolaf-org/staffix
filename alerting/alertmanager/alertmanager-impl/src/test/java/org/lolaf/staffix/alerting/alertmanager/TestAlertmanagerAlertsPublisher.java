@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.lolaf.staffix.alerting.alertmanager.TestAlertmanagerAlerts.event;
 import static org.lolaf.staffix.api.alerting.AlertEvent.Type.CLEARED;
@@ -148,5 +149,29 @@ class TestAlertmanagerAlertsPublisher {
 
         await().atMost(Duration.ofSeconds(5)).until(() -> posts.size() > failedPosts);
         assertThat(posts.get(posts.size() - 1)).hasSize(1);
+    }
+
+    @Test
+    void theTestPostsNoAlertToEveryAlertmanager() throws IOException {
+        AlertmanagerAlertsPublisher tested = notStarted(alertmanagerUrl(), alertmanagerUrl());
+
+        assertThat(tested.test(Deadline.of(Duration.ofSeconds(30)))).contains("Every Alertmanager accepts alerts, none was sent");
+
+        assertThat(posts).hasSize(2).allSatisfy(post -> assertThat(post.isArray()).isTrue()).allSatisfy(post -> assertThat(post).isEmpty());
+    }
+
+    @Test
+    void theTestNamesEveryAlertmanagerThatFails() throws IOException {
+        AlertmanagerAlertsPublisher tested = notStarted(URI.create("http://localhost:" + TestPorts.findFree()), alertmanagerUrl(),
+                URI.create("http://localhost:" + alertmanager.getAddress().getPort() + "/wrong"));
+
+        assertThatThrownBy(() -> tested.test(Deadline.of(Duration.ofSeconds(30)))).isInstanceOf(IOException.class)
+                .hasMessageContainingAll("alertmanagerUrls[0]: ", "alertmanagerUrls[2]: ", "HTTP 404")
+                .hasMessageNotContaining("alertmanagerUrls[1]");
+    }
+
+    private static AlertmanagerAlertsPublisher notStarted(URI... urls) {
+        return new AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings.builder().alertmanagerUrls(List.of(urls)).build(),
+                ObjectRegistry.empty());
     }
 }

@@ -35,6 +35,7 @@ import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.loggers.otlp.OtlpMessagesLoggerSettings.OtlpTransport;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -169,5 +170,18 @@ class OtlpMessagesLoggerGrpcTest {
     void anEndpointThatIsNotAUrlIsRefused() {
         assertThat(SettingsChecker.violations(OtlpMessagesLoggerSettings.builder().otlpEndpointUrl("collector:4318").build()))
                 .singleElement().asString().startsWith("otlpEndpointUrl must match ");
+    }
+
+    @Test
+    void theTestSaysWhetherTheCollectorAcceptsLogs() throws IOException {
+        OtlpMessagesLogger tested = new OtlpMessagesLogger(grpcSettings().build(), ObjectRegistry.of(Map.of("okhttp", OKHTTP)));
+        Deadline deadline = Deadline.of(Duration.ofSeconds(30));
+
+        assertThat(tested.test(deadline)).contains("The collector accepts logs");
+        byte[] framed = Objects.requireNonNull(server.lastReceived().getBody()).toByteArray();
+        assertThat(GrpcFraming.messageLength(framed, 0)).as("no log is sent").isZero();
+
+        server.respondWith(org.lolaf.staffix.api.grpc.GrpcStatus.UNAUTHENTICATED, "who are you");
+        assertThatThrownBy(() -> tested.test(deadline)).isInstanceOf(IOException.class).hasMessageContaining("who are you");
     }
 }

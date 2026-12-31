@@ -37,12 +37,14 @@ import org.lolaf.staffix.api.time.UTCTime;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.stores.loggers.core.PasswordObfuscator;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -392,5 +394,29 @@ class TestDemuxMessagesLogger {
         demux.getLogger("engine", "fixInstanceId", fixSessionId, messageTypeRegistry, probes);
 
         verify(outer).getLogger("engine", "fixInstanceId", fixSessionId, messageTypeRegistry, probes);
+    }
+
+    @Test
+    void theTestCoversEveryLoggerItWrapsAndNamesTheOnesThatFail() throws Exception {
+        Deadline deadline = Deadline.unlimited();
+        FixMessagesLogger nothingToTest = mock(FixMessagesLogger.class);
+        FixMessagesLogger working = mock(FixMessagesLogger.class);
+        when(working.test(deadline)).thenReturn(Optional.of("reached"));
+        FixMessagesLogger failing = mock(FixMessagesLogger.class);
+        when(failing.test(deadline)).thenThrow(new IOException("refused"));
+
+        assertThat(demuxOf(nothingToTest).test(deadline)).isEmpty();
+        assertThat(demuxOf(nothingToTest, working).test(deadline)).contains("demuxedLoggers[1]: reached");
+        DemuxMessagesLogger withFailures = demuxOf(failing, working, failing);
+        assertThatThrownBy(() -> withFailures.test(deadline)).isInstanceOf(IOException.class)
+                .hasMessage("demuxedLoggers[0]: java.io.IOException: refused; demuxedLoggers[2]: java.io.IOException: refused");
+    }
+
+    private static DemuxMessagesLogger demuxOf(FixMessagesLogger... wrapped) {
+        DemuxMessagesLoggerSettings.DemuxMessagesLoggerSettingsBuilder<?, ?> settings = DemuxMessagesLoggerSettings.builder();
+        for (FixMessagesLogger logger : wrapped) {
+            settings.demuxedLogger(settingsOf(logger));
+        }
+        return new DemuxMessagesLogger(settings.build(), ObjectRegistry.empty());
     }
 }
