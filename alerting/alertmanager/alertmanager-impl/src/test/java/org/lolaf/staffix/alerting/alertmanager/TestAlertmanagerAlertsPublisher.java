@@ -25,6 +25,7 @@ import org.lolaf.ringos.Deadline;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.alerting.Alert;
 import org.lolaf.staffix.api.alerting.AlertLabel;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.tests.TestPorts;
 
 import java.io.IOException;
@@ -82,6 +83,12 @@ class TestAlertmanagerAlertsPublisher {
             publisher.stop(Deadline.unlimited());
         }
         alertmanager.stop(0);
+    }
+
+    @Test
+    void refusesNoUrlAndAResendIntervalThatIsNotPositive() {
+        assertThat(SettingsChecker.violations(AlertmanagerAlertsPublisherSettings.builder().resendInterval(Duration.ZERO).build()))
+                .containsExactlyInAnyOrder("alertmanagerUrls must hold at least one element, got []", "resendInterval must be positive, got PT0S");
     }
 
     @Test

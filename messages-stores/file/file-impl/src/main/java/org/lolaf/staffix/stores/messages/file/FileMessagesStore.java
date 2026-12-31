@@ -57,9 +57,6 @@ public class FileMessagesStore extends Startable.SimpleStartable<FixMessagesStor
 
     @Override
     protected void startMe() throws StartStopException {
-        if (settings.getStorageDirectoryPath() == null) {
-            throw new IllegalArgumentException("Missing StorageDirectoryPath setting");
-        }
         File directory = new File(settings.getStorageDirectoryPath());
         if (directory.exists() && !directory.isDirectory()) {
             throw new IllegalArgumentException(directory.getPath() + " is not a directory");

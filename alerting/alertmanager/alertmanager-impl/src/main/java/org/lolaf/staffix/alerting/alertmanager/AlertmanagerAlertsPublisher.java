@@ -55,12 +55,6 @@ public class AlertmanagerAlertsPublisher extends Startable.SimpleStartable<FixAl
     }
 
     AlertmanagerAlertsPublisher(AlertmanagerAlertsPublisherSettings settings, ObjectRegistry objects, Clock clock) {
-        if (settings.getAlertmanagerUrls().isEmpty()) {
-            throw new IllegalArgumentException("Alertmanager alerts publisher " + settings.getInstanceId() + " has no Alertmanager URL");
-        }
-        if (settings.getResendInterval().isNegative() || settings.getResendInterval().isZero()) {
-            throw new IllegalArgumentException("Alertmanager alerts publisher " + settings.getInstanceId() + " resend interval must be positive");
-        }
         this.settings = settings;
         this.objects = objects;
         this.httpSenderFactory = objects.getOptional(settings.getHttpSenderFactory()).orElse(JdkHttpSender::new);

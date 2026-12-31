@@ -24,6 +24,7 @@ import org.lolaf.ringos.threading.FastThreadLocalThread;
 import org.lolaf.staffix.api.ObjectRef;
 import org.lolaf.staffix.api.components.ComponentSettings;
 import org.lolaf.staffix.api.metadata.JvmFlagSet;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.RequiresJvmFlags;
 import org.lolaf.staffix.api.pipeline.MessagesPipelineSettings;
@@ -53,6 +54,7 @@ public class AsyncMessagesPipelineSettings implements MessagesPipelineSettings {
     /**
      * Each session's queue. Its directory is required, and must not be shared with another pipeline or engine.
      */
+    @NotNull
     private AsyncQueueSettings queue;
     /**
      * How the queues are read for the stores.

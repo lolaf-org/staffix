@@ -60,9 +60,6 @@ public final class AsyncFixSessionsPlugin<C extends PluginContext>
 
     @SuppressWarnings("unchecked")
     public AsyncFixSessionsPlugin(AsyncFixSessionsPluginSettings settings, ObjectRegistry objects) {
-        if (settings.getDelegateSettings() == null) {
-            throw new IllegalArgumentException("AsyncFixSessionsPluginSettings.delegateSettings must not be null");
-        }
         this.settings = settings;
         this.consumerIdleStrategies = objects.getOptional(settings.getConsumerIdleStrategy()).orElse(TimerSlackAwareBackoffIdleStrategy::new);
         this.producerIdleStrategies = objects.getOptional(settings.getProducerIdleStrategy()).orElse(TimerSlackAwareBackoffIdleStrategy::new);

@@ -111,9 +111,6 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
 
         // Pruning configuration
         this.maxMessagesPerSession = settings.getMaxMessagesPerSession();
-        if (settings.getFindFetchSize() <= 0) {
-            throw new IllegalArgumentException("findFetchSize must be positive, was " + settings.getFindFetchSize());
-        }
         this.findFetchSize = settings.getFindFetchSize();
         this.pruningCheckInterval = settings.getPruningCheckInterval();
         this.scheduledExecutorService = scheduledExecutorService;

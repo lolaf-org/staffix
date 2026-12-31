@@ -350,6 +350,11 @@ class TestFileFixSessionMessagesStore extends AbstractAllocationFreeFixSessionMe
     }
 
     @Test
+    void aStoreWithoutADirectoryIsRefused() {
+        assertThat(SettingsChecker.violations(FileMessageStoreSettings.builder().build())).containsExactly("storageDirectoryPath must be set");
+    }
+
+    @Test
     void aBlockSizeNotAMultipleOf8IsRefused() {
         FileMessageStoreSettings settings = FileMessageStoreSettings.builder()
                 .storageDirectoryPath(storeFile.getPath())

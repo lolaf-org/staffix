@@ -30,7 +30,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 /**
@@ -39,8 +38,6 @@ import javax.sql.DataSource;
  */
 @Slf4j
 public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStore> implements FixMessagesStore {
-
-    private static final Pattern TABLE_PREFIX = Pattern.compile("\\w*");
 
     private final JdbcMessageStoreSettings settings;
     private final DataSource dataSource;
@@ -52,14 +49,9 @@ public class JdbcMessagesStore extends Startable.SimpleStartable<FixMessagesStor
 
     /**
      * @param objects gives the data source, and the filter and the executor when the settings name one
-     * @throws IllegalArgumentException if the table prefix is not made of letters, digits and underscores only, or if a
-     *                                  named object is not registered
+     * @throws IllegalArgumentException if a named object is not registered
      */
     public JdbcMessagesStore(JdbcMessageStoreSettings settings, ObjectRegistry objects) {
-        if (!TABLE_PREFIX.matcher(settings.getTablePrefix()).matches()) {
-            throw new IllegalArgumentException("The table prefix is written into the SQL statements as it is, so it may only "
-                    + "hold letters, digits and underscores: '" + settings.getTablePrefix() + "'");
-        }
         this.settings = settings;
         this.dataSource = objects.get(settings.getDataSource());
         this.messageFilter = objects.getOptional(settings.getMessageFilter()).orElse(StoredMessageFilter.NONE);

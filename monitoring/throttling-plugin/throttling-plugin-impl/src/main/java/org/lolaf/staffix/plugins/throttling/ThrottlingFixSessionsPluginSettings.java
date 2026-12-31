@@ -20,6 +20,7 @@ import lombok.Getter;
 import org.jspecify.annotations.NullMarked;
 import org.lolaf.staffix.api.ObjectRegistry;
 import org.lolaf.staffix.api.components.ComponentFactory;
+import org.lolaf.staffix.api.metadata.NotNull;
 import org.lolaf.staffix.api.metadata.Positive;
 import org.lolaf.staffix.api.metadata.Wrapped;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
@@ -69,6 +70,7 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
     /**
      * Settings of the plugin being wrapped. Required.
      */
+    @NotNull
     @Wrapped
     private final FixSessionsPluginSettings<?> delegateSettings;
 
@@ -91,6 +93,7 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
      * The rolling time window over which {@link #maxReceivedMessages} and {@link #maxSentMessages} are
      * counted. Defaults to one second.
      */
+    @NotNull
     @Positive
     @Builder.Default
     private final Duration window = Duration.ofSeconds(1);
@@ -108,10 +111,11 @@ public class ThrottlingFixSessionsPluginSettings implements FixSessionsPluginSet
     /**
      * The wrapper is transparent to session configuration and always reports the wrapped plugin's
      * instance id, so a session that referenced the delegate keeps matching through the wrapper.
+     * Without a wrapped plugin, which is refused, it is the default one, to name these settings in the refusal.
      */
     @Override
     public String getInstanceId() {
-        return delegateSettings.getInstanceId();
+        return delegateSettings == null ? DEFAULT_INSTANCE_ID : delegateSettings.getInstanceId();
     }
 
     public static class ThrottlingFixSessionsPluginFactoryImpl

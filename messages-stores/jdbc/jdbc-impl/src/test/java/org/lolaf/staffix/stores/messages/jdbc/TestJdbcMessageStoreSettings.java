@@ -24,6 +24,7 @@ import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.stores.FixMessagesStore.FixSessionMessagesStore;
 import org.lolaf.staffix.api.stores.StoredMessageFilter;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.util.Map;
 import javax.sql.DataSource;
@@ -62,6 +63,12 @@ class TestJdbcMessageStoreSettings {
 
         assertThatThrownBy(() -> settings.instance(OBJECTS)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("No object is registered as 'trades', the DataSource ones are [orders]");
+    }
+
+    @Test
+    void aFetchSizeThatIsNotPositiveIsRefused() {
+        assertThat(SettingsChecker.violations(JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).findFetchSize(0).build()))
+                .containsExactly("findFetchSize must be positive, got 0");
     }
 
     @Test

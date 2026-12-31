@@ -33,6 +33,7 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.session.plugins.PluginContext;
 import org.lolaf.staffix.api.version.FixRegularVersion;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 
 import java.time.Duration;
 import java.util.Collection;
@@ -44,7 +45,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
@@ -104,7 +104,8 @@ class AsyncFixSessionsPluginTest {
     void refusesSettingsWithoutAPluginToWrap() {
         AsyncFixSessionsPluginSettings noDelegate = AsyncFixSessionsPluginSettings.builder().build();
 
-        assertThatThrownBy(() -> new AsyncFixSessionsPlugin<>(noDelegate, ObjectRegistry.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(SettingsChecker.violations(noDelegate)).containsExactly("delegateSettings must be set");
+        assertThat(noDelegate.getInstanceId()).as("names the settings refused").isEqualTo("default");
     }
 
     @Test

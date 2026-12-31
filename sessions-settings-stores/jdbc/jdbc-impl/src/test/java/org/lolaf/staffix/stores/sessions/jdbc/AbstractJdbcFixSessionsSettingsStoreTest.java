@@ -26,6 +26,7 @@ import org.lolaf.staffix.api.session.FixSession;
 import org.lolaf.staffix.api.session.FixSessionId;
 import org.lolaf.staffix.api.session.FixSessionSettings;
 import org.lolaf.staffix.api.session.FixSessionsSettingsStore;
+import org.lolaf.staffix.settings.constraints.SettingsChecker;
 import org.lolaf.staffix.stores.sessions.testkit.AbstractPersistentSettingsStorePlaceholdersTest;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 
@@ -437,12 +438,12 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
 
     @Test
     void tablePrefixThatIsNotAnIdentifierIsRefused() {
-        assertThatThrownBy(() -> new JdbcFixSessionsSettingsStore.JdbcStoreFactoryImpl()
-                .newInstance(JdbcSessionsSettingsStoreSettings.builder()
-                        .dataSource(DATA_SOURCE)
-                        .tablePrefix("x; drop table y")
-                        .build(), ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), dataSource))))
-                .isInstanceOf(IllegalArgumentException.class);
+        JdbcSessionsSettingsStoreSettings settings = JdbcSessionsSettingsStoreSettings.builder()
+                .dataSource(DATA_SOURCE)
+                .tablePrefix("x; drop table y")
+                .build();
+
+        assertThat(SettingsChecker.violations(settings)).singleElement().asString().startsWith("tablePrefix must match ");
     }
 
     private void insertRow(String qualifiedName, String settings) throws SQLException {
