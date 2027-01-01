@@ -244,6 +244,9 @@ could mean.
 
 ### Fixed
 
+- **The JDBC message store and the JDBC session settings store keep what they save on a data source with auto-commit off.** Sent
+  messages and sequence numbers could be lost at the next start of the engine, as were the sessions added, updated or
+  removed while it ran, without any error. Old messages were not pruned either.
 - **A session that could not be added or changed at runtime no longer blocks its name or disappears.** When a session failed to
   start on the settings given through the admin API, such as without a setting its application declares, the store kept them:
   adding it again was refused as already there, and a changed session was gone. A missing application setting is now refused

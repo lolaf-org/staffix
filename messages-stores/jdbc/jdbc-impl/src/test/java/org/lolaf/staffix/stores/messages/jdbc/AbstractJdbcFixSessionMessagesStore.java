@@ -15,6 +15,7 @@
  */
 package org.lolaf.staffix.stores.messages.jdbc;
 
+import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
@@ -403,7 +404,60 @@ abstract class AbstractJdbcFixSessionMessagesStore extends AbstractFixSessionMes
         assertThat(storedSequenceNumbers()).containsExactly(1L, 1L);
     }
 
-    private FailingDataSource startStoreOn(FailingDataSource database) {
+    @Test
+    void sequenceNumbersAreCommittedOnADataSourceThatDoesNotItself() throws Exception {
+        try (HikariDataSource withoutAutoCommit = withoutAutoCommit()) {
+            messageStore.stop(Deadline.unlimited());
+            deleteSessionStates();
+            startStoreOn(withoutAutoCommit);
+            assertThat(storedSequenceNumbers()).containsExactly(1L, 1L);
+
+            messageStore.storeNextIncomingSeqNum(5L);
+            assertThat(storedSequenceNumbers()).containsExactly(5L, 1L);
+            messageStore.storeNextOutgoingSeqNum(6L);
+            assertThat(storedSequenceNumbers()).containsExactly(5L, 6L);
+            messageStore.storeSentFixMessagesAndSeqNums(new FixMessagesStore.BatchingFixSessionMessagesStore.SentFixMessage[0], 0, 7L, 8L);
+            assertThat(storedSequenceNumbers()).containsExactly(7L, 8L);
+        }
+    }
+
+    @Test
+    void sentMessagesAreCommittedOnADataSourceThatDoesNotItself() throws Exception {
+        try (HikariDataSource withoutAutoCommit = withoutAutoCommit()) {
+            startStoreOn(withoutAutoCommit);
+
+            messageStore.storeMessageSent(1L, ByteBuffer.wrap("message1".getBytes(StandardCharsets.UTF_8)));
+            assertThat(countMessagesInDatabase(sessionId.getQualifiedName())).isEqualTo(1);
+            assertThat(storedSequenceNumbers()).containsExactly(1L, 2L);
+            messageStore.storeSentFixMessages(new FixMessagesStore.BatchingFixSessionMessagesStore.SentFixMessage[]{
+                    new TestingSentFixMessage(2L, ByteBuffer.wrap("message2".getBytes(StandardCharsets.UTF_8)))}, 1);
+            assertThat(countMessagesInDatabase(sessionId.getQualifiedName())).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void pruningIsCommittedOnADataSourceThatDoesNotItself() throws Exception {
+        try (HikariDataSource withoutAutoCommit = withoutAutoCommit()) {
+            prunePrunedSessionThrough(new JdbcMessagesStore(pruningSettings().build(),
+                    ObjectRegistry.of(Map.of(DATA_SOURCE.getName(), withoutAutoCommit))));
+        }
+    }
+
+    private HikariDataSource withoutAutoCommit() {
+        HikariConfig config = new HikariConfig();
+        dataSource.copyStateTo(config);
+        config.setPoolName("without-auto-commit");
+        config.setAutoCommit(false);
+        return new HikariDataSource(config);
+    }
+
+    private void deleteSessionStates() throws SQLException {
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("DELETE FROM fix_messages_session_state");
+        }
+    }
+
+    private <D extends DataSource> D startStoreOn(D database) {
         messageStore.stop(Deadline.unlimited());
         messageStore = new JdbcFixSessionMessagesStore(JdbcMessageStoreSettings.builder().dataSource(DATA_SOURCE).build(),
                 database, messagesFilter, sessionId, scheduledExecutorService);

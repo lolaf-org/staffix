@@ -233,7 +233,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
             insert.setString(4, settings.getFixSessionType().name());
             insert.setString(5, json(settings, tree));
             insert.setTimestamp(6, Timestamp.from(Instant.now()));
-            insert.executeUpdate();
+            executeAndCommit(connection, insert);
         } catch (SQLException e) {
             throw failed("insert FIX session " + settings.getFixSessionId() + " into", e);
         }
@@ -253,7 +253,7 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
             update.setString(6, instanceId);
             update.setString(7, settings.getFixSessionId().getQualifiedName());
             update.setLong(8, version);
-            if (update.executeUpdate() == 0) {
+            if (executeAndCommit(connection, update) == 0) {
                 throw new IllegalStateException("FIX session " + settings.getFixSessionId() + " changed in " + tableName
                         + " since it was read at version " + version + "; reload the store and apply the change again");
             }
@@ -270,10 +270,18 @@ public class JdbcFixSessionsSettingsStore extends FixSessionsSettingsStore.Abstr
             delete.setString(1, getEngineId());
             delete.setString(2, instanceId);
             delete.setString(3, fixSessionId.getQualifiedName());
-            delete.executeUpdate();
+            executeAndCommit(connection, delete);
         } catch (SQLException e) {
             throw failed("delete FIX session " + fixSessionId + " from", e);
         }
+    }
+
+    private static int executeAndCommit(Connection connection, PreparedStatement statement) throws SQLException {
+        int rows = statement.executeUpdate();
+        if (!connection.getAutoCommit()) {
+            connection.commit();
+        }
+        return rows;
     }
 
     private IllegalStateException failed(String what, SQLException e) {

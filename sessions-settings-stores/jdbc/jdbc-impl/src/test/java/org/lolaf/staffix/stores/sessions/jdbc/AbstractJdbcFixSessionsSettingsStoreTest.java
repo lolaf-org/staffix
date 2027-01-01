@@ -16,6 +16,7 @@
 package org.lolaf.staffix.stores.sessions.jdbc;
 
 import org.assertj.core.util.Throwables;
+import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -434,6 +435,25 @@ abstract class AbstractJdbcFixSessionsSettingsStoreTest extends AbstractPersiste
         assertThatThrownBy(this::startedStore)
                 .hasMessageContaining("row engine-a/test/desk.beta is keyed desk.beta INITIATOR")
                 .hasMessageContaining("holds the settings of desk.alpha");
+    }
+
+    @Test
+    void changesAreCommittedOnADataSourceThatDoesNotItself() {
+        HikariConfig config = new HikariConfig();
+        dataSource.copyStateTo(config);
+        config.setAutoCommit(false);
+        dataSource.close();
+        dataSource = new HikariDataSource(config);
+        JdbcFixSessionsSettingsStore store = startedStore();
+
+        store.add(session("alpha"));
+        store.add(session("beta"));
+        assertThat(startedStore().getSettings()).hasSize(2);
+
+        FixSessionSettings changed = session("alpha", Duration.ofSeconds(45));
+        store.update(changed);
+        store.remove(session("beta"));
+        assertThat(startedStore().getSettings()).containsExactly(changed);
     }
 
     @Test

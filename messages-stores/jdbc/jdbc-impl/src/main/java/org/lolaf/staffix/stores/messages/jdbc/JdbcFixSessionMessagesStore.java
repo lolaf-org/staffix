@@ -213,6 +213,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
                         try (PreparedStatement insertStmt = conn.prepareStatement(insertSql)) {
                             insertStmt.setString(1, fixSessionId.getQualifiedName());
                             insertStmt.executeUpdate();
+                            commitUnlessAutomatic(conn);
                         }
                     }
                 }
@@ -293,6 +294,12 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         }
     }
 
+    private static void commitUnlessAutomatic(Connection conn) throws SQLException {
+        if (!conn.getAutoCommit()) {
+            conn.commit();
+        }
+    }
+
     private void rollbackQuietly(Connection conn) {
         try {
             conn.rollback();
@@ -323,6 +330,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
              PreparedStatement stmt = conn.prepareStatement(updateIncomingSeqNumSql)) {
             completePendingResetIfNeeded(conn);
             updateSequenceNumber(nextIncomingSeqNum, stmt);
+            commitUnlessAutomatic(conn);
         } catch (SQLException e) {
             throw failed("Failed to store incoming sequence number", e);
         }
@@ -335,6 +343,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
              PreparedStatement stmt = conn.prepareStatement(updateOutgoingSeqNumSql)) {
             completePendingResetIfNeeded(conn);
             updateSequenceNumber(nextOutgoingSeqNum, stmt);
+            commitUnlessAutomatic(conn);
         } catch (SQLException e) {
             throw failed("Failed to store outgoing sequence number", e);
         }
@@ -361,6 +370,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
             insert.executeUpdate();
             long nextOutgoingSeqNum = outgoingSeqNum + 1;
             updateSequenceNumber(nextOutgoingSeqNum, updateSequenceStmt);
+            commitUnlessAutomatic(conn);
             outgoingSequenceNumber.set(nextOutgoingSeqNum);
         } catch (SQLException e) {
             throw failed("Failed to store message", e);
@@ -375,6 +385,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         try (Connection conn = dataSource.getConnection()) {
             completePendingResetIfNeeded(conn);
             insertMessages(conn, sentFixMessages, sentFixMessageCount, cachedInputStreams);
+            commitUnlessAutomatic(conn);
         } catch (SQLException e) {
             throw failed("Failed to store batched messages", e);
         } finally {
@@ -428,6 +439,7 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
         try (Connection conn = dataSource.getConnection()) {
             completePendingResetIfNeeded(conn);
             updateSequenceNumbers(conn, nextIncomingSeqNum, nextOutgoingSeqNum);
+            commitUnlessAutomatic(conn);
         } catch (SQLException e) {
             throw failed("Failed to store sequence numbers", e);
         }
@@ -555,7 +567,9 @@ class JdbcFixSessionMessagesStore extends Startable.SimpleStartable<FixMessagesS
                      "DELETE FROM " + tableName + " WHERE session_id = ? AND sequence_number <= ?")) {
             stmt.setString(1, fixSessionId.getQualifiedName());
             stmt.setLong(2, cutoffSeqNum);
-            return stmt.executeUpdate();
+            int deleted = stmt.executeUpdate();
+            commitUnlessAutomatic(conn);
+            return deleted;
         }
     }
 
