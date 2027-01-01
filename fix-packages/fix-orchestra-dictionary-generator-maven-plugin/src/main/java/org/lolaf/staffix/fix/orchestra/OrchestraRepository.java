@@ -161,8 +161,10 @@ public final class OrchestraRepository {
      */
     public List<Element> elementsByTagName(String tagName) {
         NodeList nodes = document.getElementsByTagName(tagName);
-        List<Element> elements = new ArrayList<>(nodes.getLength());
-        for (int i = 0; i < nodes.getLength(); i++) {
+        // getLength() walks the document on every call
+        int count = nodes.getLength();
+        List<Element> elements = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
             Node node = nodes.item(i);
             if (node instanceof Element) {
                 elements.add((Element) node);

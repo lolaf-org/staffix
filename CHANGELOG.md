@@ -424,6 +424,8 @@ could mean.
 - **The HTTP admin API masks application settings whose name contains `apiKey` or `authorization`.** They were shown in
   clear, to the read-only token too, unless the application had declared them secret.
 - **The HTTP admin API no longer keeps the FIX dictionaries it serves in memory**, several hundred kilobytes for a full one.
+- **Generating a dictionary from FIX Orchestra is many times faster.** `staffix-fix-orchestra-dictionary-generator-maven-plugin`
+  could take more than a minute of each build; the dictionaries it writes are the same.
 
 ## [0.9.2] - 2026-12-01
 

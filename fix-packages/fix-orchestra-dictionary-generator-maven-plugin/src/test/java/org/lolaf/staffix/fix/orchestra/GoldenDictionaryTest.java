@@ -42,9 +42,6 @@ public class GoldenDictionaryTest {
     private static final File ORCHESTRATION =
             new File("../fix-orchestra/src/main/resources/fix-orchestra-latest.zip");
 
-    /**
-     * Loading the orchestration costs about 10s, so each dictionary is cut once per class and shared by the tests.
-     */
     @ClassRule
     public static final TemporaryFolder dictionaries = new TemporaryFolder();
 
