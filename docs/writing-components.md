@@ -213,8 +213,8 @@ engine starts and stops yours as at any other time, which asks two things of it:
   last session using it. Do not hold alone what the other needs, such as a port, a file lock or an MBean name.
 - **`stop` releases everything**, threads and connections included: the application goes on without it.
 
-To be described by a [file](components-stores.md#the-file-store), its settings class needs a public static `builder()`
-with a method per field, named as the field, which Lombok's `@Builder` gives. Annotate secrets with `@Secret`.
+To be described by a [file](components-stores.md#the-file-store) or a [table row](components-stores.md#the-jdbc-store), its
+settings class needs a public static `builder()` with a method per field, named as the field, which Lombok's `@Builder` gives. Annotate secrets with `@Secret`.
 
 ### Trying it before it is used
 

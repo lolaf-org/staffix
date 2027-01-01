@@ -32,6 +32,11 @@ could mean.
   for what depends on the environment; what is changed while the engine runs is saved to the files. In Spring Boot, add
   `staffix-components-store-file-spring-boot` and set `staffix.components-store-file.directory`. See [Components
   stores](docs/components-stores.md).
+- **Components in a database, `staffix-components-store-jdbc-impl`.** One row per component, for engines whose components
+  are managed from a database or whose changes must outlive the host's disk. Several engines can share the table, which
+  `staffix-jdbc-ddl-generator-maven-plugin` creates with `<schema>COMPONENTS</schema>`. In Spring Boot, add
+  `staffix-components-store-jdbc-spring-boot` and set `staffix.components-store-jdbc.data-source-bean`. See [The JDBC
+  store](docs/components-stores.md#the-jdbc-store).
 - **The HTTP admin API reads and changes components**, under `v1/components` and `v1/components-stores`, and gives the
   JSON Schema of each type under `v1/schemas/components`, for a tool to build a form from. See [Runtime
   administration](docs/runtime-administration.md#http-for-the-staffix-admin-console).

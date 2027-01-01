@@ -196,7 +196,9 @@ session differs still replicates it: the leader's mode decides how a send waits.
 
 Components (message stores, loggers, pipelines, alerts publishers, plugins) are set on each node and are not replicated
 nor compared, as they may rightly differ: each node has its own directories and databases. What must match is the
-**instance ids** the session settings name.
+**instance ids** the session settings name. Nodes may share the table of a
+[JDBC components store](components-stores.md#the-jdbc-store): each has its own rows there, provided their engines
+have different instance ids.
 
 - **Add a component on every node before a session names it.** A follower without it refuses the session's settings, logs
   an error naming the component and reports the session in `sessionSettingsDifferences`. It applies them once the

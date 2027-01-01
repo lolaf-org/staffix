@@ -32,7 +32,8 @@ behaviour:
   - >-
     Rows are read once, when the engine is built. An edited row is read at the next start.
   - >-
-    Engines sharing the table each have their own components, also the two nodes of a high availability pair.
+    Engines sharing the table each have their own components if their instance ids differ: give the two nodes of a high
+    availability pair different ones.
   - >-
     The store never closes the DataSource it is given: in plain Java, close the pool after the engine stops; with
     Spring Boot, the context closes the bean.

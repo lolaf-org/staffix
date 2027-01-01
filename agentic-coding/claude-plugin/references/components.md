@@ -74,9 +74,9 @@ gives the primos settings.
 
 - **Where a component is declared in plain Java**: the kinds `messages-store`, `messages-logger`, `messages-pipeline`,
   `alerts-publisher` and `session-plugin` in a components store, given to
-  `FixEngineBuilder.componentsStore`: `MemoryComponentsStoreSettings`, or `FileComponentsStoreSettings` for YAML files.
-  The others are declared on `FixEngineBuilder` itself. Spring Boot's starter has a components store of its own, filled
-  from the properties.
+  `FixEngineBuilder.componentsStore`: `MemoryComponentsStoreSettings`, `FileComponentsStoreSettings` for YAML files,
+  or `JdbcComponentsStoreSettings` for a database table. The others are declared on `FixEngineBuilder` itself. Spring
+  Boot's starter has a components store of its own, filled from the properties.
 - **Replacing a messages store loses its sequence numbers and messages**: the new store starts empty, so the sessions
   start again at 1 unless the counterparty resets too. Switch at a sequence reset agreed with the counterparty.
 - **An environment that drops a component the sessions name** keeps one under that id, or the sessions it shares with
