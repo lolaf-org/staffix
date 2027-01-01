@@ -14,423 +14,237 @@ between releases. A section is written when the version it belongs to is being c
 carries the right number and date the first time and the workflow's check has exactly one heading it
 could mean.
 
-## [0.9.3] - 2026-12-27
+## [0.9.3] - 2027-01-01
+
+**In short:** message stores, loggers and plugins can be added, replaced and removed while the engine runs, and kept in
+YAML files or a database. One async messages pipeline replaces the async store and the async logger. Settings are
+checked before the engine starts, and many fixes make logons, sequence resets and settings reloads more reliable.
+
+**Before upgrading from 0.9.2**, read the entries marked **Breaking**, empty the queues of the async store and logger,
+and plan to update all the nodes of a high availability cluster together.
 
 ### Added
 
-- **Components change while the engine runs.** Message stores, message loggers, messages pipelines, alerts publishers
-  and session plugins can be added, replaced and removed without a restart, from your code with `AdminApi`, through the
-  HTTP admin API, or from the staffix admin console. A connected session moves to a replaced component when it next
-  connects, or at once if you ask for its restart. What a session still uses cannot be removed, and a message store that
-  would lose its sessions' messages is only replaced if you accept the loss. See [Changing components while the engine
+- **Components change while the engine runs**, without a restart, through `AdminApi`, the HTTP admin API or the staffix
+  admin console: message stores, message loggers, messages pipelines, alerts publishers and session plugins. They can be
+  tried first. See [Changing components while the engine
   runs](docs/components-stores.md#changing-components-while-the-engine-runs).
-- **A component can be tried before it is added or replaced**, with `AdminApi.testComponent` or the HTTP admin API's `test`
-  requests, which change nothing. The engine connects to the database and reads the store's tables, sends an empty export to
-  the OTLP collector or an empty list of alerts to the Alertmanager, and tells what does not work. Your own components can do the same by overriding `Component.test`. See [Trying it before it is
-  used](docs/writing-components.md#trying-it-before-it-is-used).
-- **Components in YAML files, `staffix-components-store-file-impl`.** One file per component, with `${...}` placeholders
-  for what depends on the environment; what is changed while the engine runs is saved to the files. In Spring Boot, add
-  `staffix-components-store-file-spring-boot` and set `staffix.components-store-file.directory`. See [Components
-  stores](docs/components-stores.md).
-- **Components in a database, `staffix-components-store-jdbc-impl`.** One row per component, for engines whose components
-  are managed from a database or whose changes must outlive the host's disk. Several engines can share the table, which
-  `staffix-jdbc-ddl-generator-maven-plugin` creates with `<schema>COMPONENTS</schema>`. In Spring Boot, add
-  `staffix-components-store-jdbc-spring-boot` and set `staffix.components-store-jdbc.data-source-bean`. See [The JDBC
-  store](docs/components-stores.md#the-jdbc-store).
-- **The HTTP admin API reads and changes components**, under `v1/components` and `v1/components-stores`, and gives the
-  JSON Schema of each type under `v1/schemas/components`, for a tool to build a form from. See [Runtime
-  administration](docs/runtime-administration.md#http-for-the-staffix-admin-console).
-- **An object given to the engine can say what it is and which components it is for**, with `ObjectRef.describedAs` and
-  `forComponents`, or `@Description` and `@ForComponents` on a Spring bean. The engine refuses it to any other component, so
-  the database of one store is not given to another by mistake. See [Objects of your
-  application](docs/getting-started.md#objects-of-your-application).
-- **Your own components can describe their settings.** `staffix-component-metadata-maven-plugin` is now published: it puts
-  the type, limits, default and javadoc of each setting in your jar, and the staffix admin console makes a form of it. See
-  [Describing it for tools](docs/writing-components.md#describing-it-for-tools).
-- **Annotations for the settings of your own components**, in `org.lolaf.staffix.api.metadata`. `@Positive`, `@NotBlank`,
-  `@Pattern` and others declare what a setting accepts, for the engine to check; `@Secret` marks a password or a token, for
-  the admin API to mask. What an annotation cannot say, such as a setting that needs another one, goes in
-  `ComponentSettings.validate()`. See [The settings](docs/writing-components.md#the-settings).
-- **Tests for a store of your own that saves settings**, checking that it keeps `${...}` placeholders:
-  `AbstractPersistentSettingsStorePlaceholdersTest` in `staffix-sessions-settings-store-test-kit`, and
-  `AbstractPersistentComponentsStorePlaceholdersTest` in `staffix-components-store-test-kit`, in their `tests` jars.
-- **A BOM, `staffix-bom`.** Import it in `<dependencyManagement>` and declare staffix modules without a version, so
-  they all stay on one release. See [Getting started](docs/getting-started.md#add-staffix-to-a-project).
-- **Formats in the settings schemas.** Times of day, such as a session's start, end and sequence reset times, carry
-  `"format": "local-time"` and time zones `"format": "time-zone"`, so an editor can offer a picker; what they accept is
-  unchanged. Addresses, such as a session's allowed addresses, must now be a host name or an IPv4 or IPv6 address for
-  an editor that checks formats.
-- **`FixSessionPlugin.isUsing`, for a session plugin whose settings turn some of its work off.** It tells which
-  callbacks the plugin uses, by default those its class overrides. The session does not read the clock for a callback
-  no plugin uses, and the async wrapper does not queue it. See
-  [Not making the session pay](docs/session-plugins.md#not-making-the-session-pay).
-- **A warning when a leader stops with no follower to take over.** An engine stopping as leader while no sync follower
-  is in sync left the choice of the next leader to the election without a word; it now logs it.
-- **The async messages pipeline, `staffix-messages-pipeline-async-impl`, stores and logs off the session's thread.** The
-  session writes each message once to a Chronicle Queue on local disk and goes on; threads of their own hand it to the
-  session's store and logger, whatever they are, each at its own pace, so a slow or failing one holds back neither the
-  session nor the other. Declare it in a components store: under `default` it takes every session
-  that names none, under another instance id the sessions naming it in their new setting
-  `fixMessagesPipelineInstanceId`; without one, sessions store and log on their own thread as before. In Spring Boot,
-  `staffix-messages-pipeline-async-spring-boot` declares it under `staffix.messages-pipelines-async.instances.<id>`. It
-  raises the `async-store-queue`, `async-logger-queue`, `async-store-resource` and `async-logger-resource` alerts, and
-  `async-queue` for a message it could not queue, and counts `async.queue.pretouch.missed.pages`. See [Taking I/O off
-  the session thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread) and [Tuning the async
-  queue](docs/async-queue-tuning.md).
-- **The async pipeline under high availability.** With `SYNC_RECEIVED` or `SYNC_APPLIED`, a message is logged before it
-  goes out, so its log time is earlier than its departure by the wait for the follower. A follower writes its copy of
-  a session through the session's queue on its node, so a `SYNC_APPLIED` send waits for the follower to have queued the
-  message, not stored it. The messages that node had left to log when it last led the session are then dropped, with a
-  warning.
-- **High availability: two settings to spend less CPU on replicating `ASYNC` sessions.** `asyncBatchDelay` lets the
-  leader hold their writes for that long, to send more of them at once; none are held by default, since a failover may
-  lose up to the delay more of them. `asyncAckInterval`, 1 ms by default, is how often a follower acknowledges them. See
-  [High availability settings](docs/high-availability-settings.md).
-- **Busy polling of the network card**, for the lowest latency between two hosts: `BusyPollSelectStrategy`, or in Spring Boot
-  `BUSY_POLL` as the `select-strategy` of an I/O thread group and `busy-poll` as that of the high availability replication. It
-  needs Linux 6.9 and a JVM flag. See [Tuning for latency](docs/tuning-for-latency.md#2-choose-where-the-cpu-goes).
-- **Spring Boot: the round trip time and clock offset metrics have properties**, `rtt-latency-enabled`, `rtt-timer` and
-  `clock-offset-enabled`, on an instance of `staffix.monitoring` or `staffix.monitoring.otlp`. They were only available in
-  Java. See [The line's meters](docs/monitoring.md#the-lines-meters).
-- **The admin API lists the messages pipelines a session can name**, as `messagesPipelines` in `v1/session-components`.
-- **An engine too old for its staffix admin console stops announcing itself.** It logs once which version the console
-  needs, where it would retry for ever. `POST v1/announce` on the HTTP admin API, with the API's token, makes it announce
-  itself again without a restart, for instance once the console is back to an earlier version.
-- **A store or logger has a short name, `getShortName`**, such as `JDBC` or `OTLP`. The logs of a failed call use it,
-  where they gave every logger the same class name whatever its type, and so does the description of the
-  `messages-store` and `messages-logger` alerts, such as `JDBC messages store`. Your own store or logger is named after
-  its class unless it overrides the method.
+- **Components kept in YAML files or in a database**, with `staffix-components-store-file-impl` and
+  `staffix-components-store-jdbc-impl`, each with its Spring Boot module. Changes made while the engine runs are saved
+  there. See [Components stores](docs/components-stores.md).
+- **The async messages pipeline, `staffix-messages-pipeline-async-impl`**, takes storing and logging off the session's
+  thread: the session writes each message once to a queue on local disk, and a slow or failing store or logger holds
+  back neither the session nor the other. See [Taking I/O off the session
+  thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
+- **A BOM, `staffix-bom`**, to declare staffix modules without a version. See [Getting
+  started](docs/getting-started.md#add-staffix-to-a-project).
+- **Your own components can describe and check their settings**, with the annotations of
+  `org.lolaf.staffix.api.metadata`, such as `@Positive` and `@Secret`, and `ComponentSettings.validate()`.
+  `staffix-component-metadata-maven-plugin`, now published, lets the admin console make a form of them. See [The
+  settings](docs/writing-components.md#the-settings).
+- **An object given to the engine can say which components it is for**, with `ObjectRef.forComponents` or
+  `@ForComponents` on a Spring bean, so the database of one store is not given to another by mistake. See [Objects of
+  your application](docs/getting-started.md#objects-of-your-application).
+- **Busy polling of the network card**, for the lowest latency between two hosts, on Linux 6.9 or later. See [Tuning for
+  latency](docs/tuning-for-latency.md#2-choose-where-the-cpu-goes).
+- **High availability: `asyncBatchDelay` and `asyncAckInterval`** trade replication delay for less CPU on `ASYNC`
+  sessions. See [High availability settings](docs/high-availability-settings.md).
+- **High availability: a warning when a leader stops with no follower in sync** to take over.
+- **Spring Boot properties for the round trip time and clock offset metrics**, which were only available in Java. See
+  [The line's meters](docs/monitoring.md#the-lines-meters).
+- **`FixSessionPlugin.isUsing`** lets a plugin tell which callbacks it needs, so the session does no work for the
+  others. See [Not making the session pay](docs/session-plugins.md#not-making-the-session-pay).
+- **`getShortName` on a store or logger**, such as `JDBC`, names it in the logs and alerts.
+- **Test kits for stores of your own that save settings**, checking that they keep `${...}` placeholders, in the `tests`
+  jars of `staffix-sessions-settings-store-test-kit` and `staffix-components-store-test-kit`.
+- **The settings schemas give the format of times, time zones and addresses**, so an editor can check them or offer a
+  picker, and the default of `fixTSession`.
+- **An engine too old for its admin console stops announcing itself** and logs the version the console needs. `POST
+  v1/announce` makes it try again.
 
 ### Changed
 
-- **Components are declared in a components store, no longer on `FixEngineBuilder`.** `fixMessagesStore`,
-  `fixMessagesLogger`, `fixAlertsPublisher` and `fixSessionsPlugin` move from the engine's builder to that of
-  `MemoryComponentsStoreSettings`, passed to `FixEngineBuilder.componentsStore`; an engine without a components store does not
-  start. **Breaking**: add the dependency `staffix-components-store-memory-impl` and move these calls. Nothing to change in
-  Spring Boot, whose properties stay where they were. See [The engine](docs/getting-started.md#the-engine).
-- **Settings name the objects of your application instead of holding them.** A `DataSource`, an `SSLContext`, an executor, a
-  filter or any other code is registered with `FixEngineBuilder.registerObject` under a name, and the setting takes that
-  name, an `ObjectRef`. A name nothing is registered under is refused when the engine is built. **Breaking** for components
-  and session settings stores configured in Java; those of application factories, high availability and the admin API still
-  take the objects themselves. See [Objects of your application](docs/getting-started.md#objects-of-your-application). What
-  else changes with it:
-  - a function is of an interface of its own, such as `StoredMessageFilter`, `LoggedMessageFilter`, `HttpSenderFactory` or
-    `IdleStrategyFactory`, where it was a `BiPredicate`, a `Function` or a `Supplier`;
-  - `meterRegistrySupplier` is `meterRegistry`, `otleSamplerSupplier` is `sampler`, and `consumerIdleStrategySupplier` and
-    `producerIdleStrategySupplier` are `consumerIdleStrategy` and `producerIdleStrategy`;
-  - the file logger's `lineFormat` is `PLAIN` or `LOGFMT`, set up by `plain` and `logfmt`; a format of your own is named by
-    `customLineFormat`;
-  - the demux logger takes the settings of the loggers it wraps, not the loggers;
-  - a class named by the system properties `org.lolaf.staffix.otlp.httpSenderFactory` and
-    `org.lolaf.staffix.otlp.grpcSenderFactory`, which choose the client that exports the traces, must implement
-    `HttpSenderFactory` or `GrpcSenderFactory`, where it was a `Function`.
-- **Spring Boot: three properties are renamed**, and a bean named by a property must be of the new interface where it was a
-  `java.util.function` one. `otle-sampler-supplier-bean` is `sampler-bean`, `consumer-idle-strategy-supplier-bean` is
-  `consumer-idle-strategy-bean` and `producer-idle-strategy-supplier-bean` is `producer-idle-strategy-bean`. **Breaking**:
-  Spring Boot ignores the old names without an error.
-- **Components of your own are all registered the same way.** Whatever its kind, a component's factory now implements
-  `ComponentFactory` and is named in one file, `META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`, where
-  each kind had its own factory interface and file. **Breaking** for your own stores, loggers, plugins, alerts publishers,
-  application factories and other components:
-  - implement `ComponentFactory` in place of `FixMessagesStoreFactory`, `FixSessionsPluginFactory` and the like, and rename
-    the services file;
-  - `newInstance` takes an `ObjectRegistry` as a last argument, which gives the objects the settings name, and the message
-    filter of a store or logger is an `ObjectRef`;
-  - `InstanceProvider` is replaced by `ComponentSettings`, and `InstanceProvider.emptyConsumer` is gone;
-  - an `AdminApiExporter`, a `FixEngineHa` and a `LeaderElection` must implement `getInstanceId`, with the id of their
-    settings.
-
-  See [Writing your own components](docs/writing-components.md).
-- **The factory nested in each component of staffix is now named `Factory`**, as in `HttpAdminApi.Factory`, where it was
-  `HttpAdminApiFactoryImpl`. **Breaking** only for code creating one itself.
-- **An application packaged as a single jar must merge its `META-INF/services` files**, now that all components are named
-  in the same one. Without it the engine does not start. **Breaking** if your build does not do it yet; nothing to change
-  for a Spring Boot executable jar. See [Packaging as a single
+- **Breaking: components are declared in a components store, no longer on `FixEngineBuilder`.** Add
+  `staffix-components-store-memory-impl` and move `fixMessagesStore`, `fixMessagesLogger`, `fixAlertsPublisher` and
+  `fixSessionsPlugin` to `MemoryComponentsStoreSettings`, passed to `componentsStore`. Nothing to change in Spring Boot.
+  See [The engine](docs/getting-started.md#the-engine).
+- **Breaking: in Java, the settings of components and session settings stores name your objects instead of holding
+  them.** Register a `DataSource`, an `SSLContext`, an executor or a filter with `FixEngineBuilder.registerObject`, and
+  give the setting its `ObjectRef`. See [Objects of your
+  application](docs/getting-started.md#objects-of-your-application). With it:
+    - functions have interfaces of their own, such as `StoredMessageFilter`, `LoggedMessageFilter` or
+      `HttpSenderFactory`, also for the classes named by the system properties
+      `org.lolaf.staffix.otlp.httpSenderFactory` and `grpcSenderFactory`;
+    - `meterRegistrySupplier` is now `meterRegistry`, `otleSamplerSupplier` is `sampler`, and
+      `consumerIdleStrategySupplier` and `producerIdleStrategySupplier` lose their `Supplier`;
+    - the file logger's `lineFormat` is `PLAIN` or `LOGFMT`, or your own with `customLineFormat`; the demux logger takes
+      the settings of the loggers it wraps.
+- **Breaking: three Spring Boot properties are renamed**, and the old names are ignored without an error:
+  `otle-sampler-supplier-bean` is now `sampler-bean`, `consumer-idle-strategy-supplier-bean` is
+  `consumer-idle-strategy-bean` and `producer-idle-strategy-supplier-bean` is `producer-idle-strategy-bean`. The beans
+  named by properties must be of the new interfaces.
+- **Breaking: wrong settings stop the engine from starting**, with one error naming them all, where they failed later or
+  were accepted: values out of their limits, an OTLP or Alertmanager URL that is not `http` or `https`, a directory that
+  cannot be written to, metrics without a `meterRegistry`, a malformed admin console URL or `jmxDomain`.
+- **Breaking: a list in a session file replaces the one of `default.yaml`**, where the two were joined; the same goes
+  for the `defaults` of the Spring Boot memory store. **Check the files that hold `allowedAddresses: []`**, which
+  staffix writes when it saves a session without any: the session now accepts connections from anywhere, even when
+  `default.yaml` lists addresses. Remove the line to take these. See [Sharing settings with
+  `default.yaml`](docs/session-settings-stores.md#sharing-settings-with-defaultyaml).
+- **Breaking: an application packaged as a single jar must merge its `META-INF/services` files**, or the engine does not
+  start. Nothing to change for a Spring Boot executable jar. See [Packaging as a single
   jar](docs/getting-started.md#packaging-as-a-single-jar).
-- **Wrong settings are refused when the engine is built**, with one error naming all of them. They used to fail when a session
-  started or logged, or were accepted. **Breaking** if yours has any, as the engine then no longer starts. Among them:
-  - a value out of its limits, such as a negative delay or a queue size that is not a power of two; in session settings, a
-    negative `maxOutOfSequenceMessagesQueued`, `maxOutgoingMessagesHeldDuringRecovery` or `maxMessagesResentPerRequest`;
-  - an OTLP or Alertmanager URL that is not an `http` or `https` one, such as `collector:4318`;
-  - a directory that cannot be created or written to;
-  - a file message store's `blockSize` that is not a multiple of 8;
-  - a file logger's time unit it cannot use: `compressFileTimeUnit` goes from `MILLISECONDS` to `DAYS`, and `logTimePrecision`
-    from `NANOSECONDS` to `SECONDS`;
-  - Micrometer metrics without a `meterRegistry`, or with wrong timer settings: a `minExpectedValue` above `maxExpectedValue`, a
-    percentile outside 0 to 1, such as 95 for 0.95, a service level objective that is not positive, or a
-    `distributionStatisticExpiry` too short for its `distributionStatisticBufferLength`;
-  - a `w3cTraceFieldCode` outside 5000 to 39999.
-- **An engine with a malformed admin console URL or JMX domain no longer starts.** It logged an error and ran without
-  announcing itself, or without its MBeans. The console's URL and the advertised one must start with `http://` or `https://`, and
-  `jmxDomain` cannot contain `:`, `*` or `?`. **Breaking** if one of yours is malformed: correct it before upgrading.
-- **The admin API lists the settings of every component.** `AdminApi.getComponentsSettings` replaces
-  `getFixMessagesLoggersSettings` and `getFixSessionsPluginsSettings`, and `GET components` gives all kinds, with the sessions
-  using each. **Breaking** for code calling the two methods.
-- **The HTTP admin API shows a `${...}` placeholder rather than the value it resolves to**, in a session's settings and in the
-  components. A secret's is only shown when it cannot tell the secret.
-- **A session settings store of your own is no longer asked to save what a reload has just read.** `onAdd` and `onUpdate` are
-  not called for it any more; override `onAdopt` if your store has something to do then. Nor is it asked to delete a session a
-  reload no longer finds: `onForget` is called in place of `onRemove`. **Breaking** only for a store that does not extend
-  `AbstractFixSessionSettingsStore`, which must implement `forget`.
-- **A list in a session file replaces the one of `default.yaml`**, where the two were joined, and so do the lists of a session in
-  the Spring Boot memory store over those of its `defaults`. **Breaking**: repeat in the session the entries it shares with the
-  defaults. **Check the files that hold `allowedAddresses: []`**, which staffix writes when it saves a session without any: an
-  empty list now means that the session accepts connections from anywhere, even when `default.yaml` lists addresses. Remove the
-  line to take these. See [Sharing settings with `default.yaml`](docs/session-settings-stores.md#sharing-settings-with-defaultyaml).
-- **`FixSessionSettingsProps`, of the Spring Boot memory store, has `getX()` in place of `isX()`** for the three
-  `advertise...OnLogon` options and for cancel on disconnect's `enabled`. **Breaking** only for code calling them.
-- **`sendingTimeToWireDelay` is replaced by `clockOffsetCorrection`.** The old setting was applied in the wrong
-  direction, and only to some samples. The new one is added to every clock offset sample, can be negative, and
-  defaults to zero: set it to minus the offset measured against a peer whose clock is known to agree with yours.
-  **Breaking**: a settings file that carries the old key no longer loads, and the Spring property is now
-  `clock-offset-correction`. A value set under the old name does not carry over; measure it again. See
-  [Calibrating `clockOffsetCorrection`](docs/network-monitoring.md#calibrating-clockoffsetcorrection).
-
-- **Session plugins are given the end of what they measure.** `onMessageDecodingFinished`, `onMessageReceived`,
-  `onMessageEncodingFinished` and `onMessageSent` take one more argument, `endTimeInNanos`: the time the session
-  called back, right even when the async wrapper replays the callback later. **Breaking**: add it to your plugins that
-  override these callbacks. A method without `@Override` still compiles with the old arguments, but is never called
-  again. See [The callbacks](docs/session-plugins.md#the-callbacks).
-- **Close your `MeterRegistry` yourself, once the engine has stopped.** Do not pass `MeterRegistry::close` as
-  `stoppingMeterRegistryConsumer` any more: a metrics component can now be replaced while the engine runs, and the new one
-  publishes to the same registry. See [Monitoring](docs/monitoring.md).
-- **Session metrics cost less on the session's thread.** The clock is no longer read for a latency timer that is off,
-  as the decoding and encoding ones are by default, and the async wrapper no longer queues anything for it.
-- **A received message that completes a resend or is rejected is logged before what it triggers.** It was logged after
-  the messages and events it led to, such as the reject; an admin message was already logged first.
-- **High availability: update all the nodes of a cluster together.** While its `ASYNC` sessions send without a pause, a
-  leader still on 0.9.2 takes a follower on 0.9.3 for a hung one, and drops it.
-- **High availability: replicating `ASYNC` sessions uses less CPU**, about 19 % less in our benchmark, leader and follower
-  together. The follower no longer acknowledges every write of theirs, but when the leader asks, once per
-  `asyncAckInterval`. The follower lag and acknowledgement latency metrics have fewer samples.
-- **High availability: a message a `SYNC` session sends while it has no connection no longer waits for the follower.**
-  A leader failing before the follower received it loses it, though the counterparty never had it, and the next Logon
-  waits for everything sent before it. See [Replication modes](docs/high-availability.md#replication-modes).
-- **A message that fails to be sent is logged as an event even when outgoing messages are not logged.** The event then
-  leaves the message's content out. Nothing was logged before in that case.
-- **A custom high availability implementation replicates through `FixEngineHa.SessionReplication`.**
-  `FixEngineHa.newReplication` returns one, where `replicatingStore` returned a `ReplicatingStore`. What the engine writes
-  through its `getStore()` is replicated by that store; what it stores itself, it then passes to `messageStored`,
-  `nextIncomingSeqNumStored` or `nextOutgoingSeqNumStored`. It must also implement `requireSettingsStoreWritable`, and
-  `onComponentAdded`, called when a component is added while the engine runs. **Breaking** for an implementation of
-  `FixEngineHa` other than staffix's own.
-- **`FixMessageParser` takes a `FixMessageParserEventsListener` in place of a messages logger.** The listener gets each
-  received message in `onMessageReceived`, and each field that failed to process in `onFieldProcessingFailed`, to log
-  them or not. `onMessageDecoded` and `onMessageDecodingFailed` are also given the message, as a last argument, and
-  `onMessageRejects` is no longer given the decoder. **Breaking** for code building a parser itself: a listener's method
-  without `@Override` still compiles with the old arguments, but is never called again.
-- **An initiator stays started when its session fails to start after a switch or a change of its settings.** It was stopped,
-  so only your application could bring it back, with `start()`. It now runs again once you switch to another target or save
-  settings that work, from the admin console too. **Breaking** if your code calls `start()` to retry after a failed `switchTo`:
-  call `stop()` first, as `start()` does nothing on a started initiator.
+- **Breaking: `clockOffsetCorrection` replaces `sendingTimeToWireDelay`**, which was applied in the wrong direction. A
+  settings file with the old name no longer loads, the Spring Boot property is now `clock-offset-correction`, and the
+  old value does not carry over: measure it again. See [Calibrating
+  `clockOffsetCorrection`](docs/network-monitoring.md#calibrating-clockoffsetcorrection).
+- **Breaking: an initiator stays started when its session fails to start** after a `switchTo` or a change of settings,
+  and runs again once one works. Code calling `start()` to retry must call `stop()` first.
+- **Breaking for your own components: every factory implements `ComponentFactory`** and is named in
+  `META-INF/services/org.lolaf.staffix.api.components.ComponentFactory`. Its `newInstance` also takes an
+  `ObjectRegistry`, `ComponentSettings` replaces `InstanceProvider`, and an `AdminApiExporter`, a `FixEngineHa` or a
+  `LeaderElection` must implement `getInstanceId`. The factories of staffix's own components are all named `Factory`.
+  See [Writing your own components](docs/writing-components.md).
+- **Breaking for your own session plugins: four callbacks take one more argument, `endTimeInNanos`**:
+  `onMessageDecodingFinished`, `onMessageReceived`, `onMessageEncodingFinished` and `onMessageSent`. Without
+  `@Override`, a method with the old arguments still compiles but is never called. See [The
+  callbacks](docs/session-plugins.md#the-callbacks).
+- **Breaking for your own session settings store, if it does not extend `AbstractFixSessionSettingsStore`:** implement
+  `forget`. For one that does, a reload now calls `onAdopt` and `onForget` instead of `onAdd`, `onUpdate` and
+  `onRemove`.
+- **Breaking for your own high availability implementation:** `FixEngineHa.newReplication`, which returns a
+  `SessionReplication`, replaces `replicatingStore`, and `requireSettingsStoreWritable` and `onComponentAdded` must be
+  implemented.
+- **Breaking for code calling these methods:** `AdminApi.getComponentsSettings` replaces `getFixMessagesLoggersSettings`
+  and `getFixSessionsPluginsSettings`; `FixMessageParser` takes a `FixMessageParserEventsListener` in place of a logger,
+  whose `onMessageDecoded`, `onMessageDecodingFailed` and `onMessageRejects` have other arguments;
+  `builtInTimerSettings` is keyed by the MsgType(35), such as `"D"`; `FixSessionSettingsProps` has `getX()` in place of
+  `isX()` for the `advertise...OnLogon` options and for cancel on disconnect's `enabled`.
+- **Close your `MeterRegistry` yourself, once the engine has stopped**, rather than with
+  `stoppingMeterRegistryConsumer`: a metrics component replaced while the engine runs publishes to the same registry.
+  See [Monitoring](docs/monitoring.md).
+- **High availability: update all the nodes of a cluster together.** A leader on 0.9.2 can take a follower on 0.9.3 for
+  a hung one, and drop it.
+- **High availability: replicating `ASYNC` sessions uses less CPU**, and a message a `SYNC` session sends while it has
+  no connection no longer waits for the follower. See [Replication modes](docs/high-availability.md#replication-modes).
+- **Session metrics cost less on the session's thread.**
+- **The HTTP admin API shows a `${...}` placeholder rather than its value**, in the settings of sessions and components.
+- **A received message that completes a resend or is rejected is logged before what it triggers**, and a message that
+  fails to be sent is logged as an event even when outgoing messages are not logged.
 
 ### Removed
 
-- **The async store and the async logger, replaced by the async messages pipeline.**
-  `staffix-messages-store-async-impl`, `staffix-messages-logger-async-impl`, their Spring Boot modules with the
-  `staffix.messages-stores-async` and `staffix.messages-loggers-async` properties, and `staffix-messages-core-async` are
-  gone. A session that named an async store or logger now names the store or logger it wrapped, and an async messages
-  pipeline registered under `default` takes both off the session's thread; the queue size thresholds are set on its
-  readers, with `QueueSizeThresholdsSettings`. If only your logger was async, your store now goes through the queue too.
-  Seven settings are renamed: `rollCycleProvider` is `queue.rollCycle`, one for all sessions, `builderConfigurer` is
-  `queue.queueCustomizer`, which can still set one per session, `asyncQueueDirectory` is `queue.directory`, `queueSizeThresholdsSettings` is
-  `queueSizeThresholds`, `findWaitForEmptyQueueTimeout` is `findWaitTimeout` (`null`, which answered a resend without the
-  messages still queued, is refused), `readerThreadMaxEventsProcessingPerStore` is `readerThreadMaxEventsPerSession` and the logger's `logByteBufferSize` is `messageByteBufferSize`. The delay between two
-  checks of a store or logger that is down is now its own `resourceCheckInterval`, 5 seconds by default, in place of
-  `underlyingStoreResourceWatchTaskCheckDelay` and `underlyingLoggerResourceWatchTaskCheckDelay`. The counter
-  `async.queue.pretouch.missed.pages` replaces `async.store.pretouch.missed.pages` and
-  `async.logger.pretouch.missed.pages`: update the dashboards using them. **Breaking**: the pipeline does not read the old
-  queues, so what is left in them is never stored or logged. Before upgrading, stop the engine with a deadline long
-  enough to empty them, and check that each queue's stop log line reports no unprocessed elements. See
-  [Taking I/O off the session thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
-- **`FixMessagesLogger.LogEventType` no longer has codes**, `getCode` and `from`, which nothing uses any more.
-- **The Jakarta Validation and Hibernate Validator dependencies** of the session settings documents, which the file and JDBC
-  session settings stores brought into your application.
+- **Breaking: the async store and the async logger**, with their Spring Boot modules and `staffix-messages-core-async`.
+  Name the store or logger they wrapped, and declare an async messages pipeline under `default`, which takes both off
+  the session's thread. See [Taking I/O off the session
+  thread](docs/stores-and-loggers.md#taking-io-off-the-session-thread).
+    - **The pipeline does not read the old queues**: what is left in them is never stored or logged. Before upgrading,
+      stop the engine with a deadline long enough to empty them, and check that each queue's stop log line reports no
+      unprocessed elements.
+    - Settings renamed: `asyncQueueDirectory` is `queue.directory`, `rollCycleProvider` is `queue.rollCycle`,
+      `builderConfigurer` is `queue.queueCustomizer`, `queueSizeThresholdsSettings` is `queueSizeThresholds`,
+      `findWaitForEmptyQueueTimeout` is `findWaitTimeout`, `readerThreadMaxEventsProcessingPerStore` is
+      `readerThreadMaxEventsPerSession`, `logByteBufferSize` is `messageByteBufferSize`, and
+      `underlyingStoreResourceWatchTaskCheckDelay` and its logger equivalent are `resourceCheckInterval`.
+    - In your dashboards, `async.queue.pretouch.missed.pages` replaces the `async.store` and `async.logger` counters.
+- **`FixMessagesLogger.LogEventType.getCode` and `from`.**
+- **The Jakarta Validation and Hibernate Validator dependencies** of the file and JDBC session settings stores.
 
 ### Fixed
 
-- **The JDBC message store and the JDBC session settings store keep what they save on a data source with auto-commit off.** Sent
-  messages and sequence numbers could be lost at the next start of the engine, as were the sessions added, updated or
-  removed while it ran, without any error. Old messages were not pruned either.
-- **A session that could not be added or changed at runtime no longer blocks its name or disappears.** When a session failed to
-  start on the settings given through the admin API, such as without a setting its application declares, the store kept them:
-  adding it again was refused as already there, and a changed session was gone. A missing application setting is now refused
-  before anything changes, and any other failure to start puts back what was there. This includes a connected session
-  restarted on settings it cannot start on: it was left down, and now runs again on its old settings.
-- **A reload of a session settings store is refused before it changes anything when a session could not start.** One naming a
-  store or logger the engine does not have, or lacking a setting its application declares, was only refused once other
-  sessions had already been changed or removed.
-- **A session that fails to start during a reload no longer holds back the others.** The reload stopped there, leaving the sessions
-  that came after it on their old settings. It now applies every change, then names the sessions that did not start.
-- **Resetting the sequence numbers of a session that is logged out.** `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing then, without an
-  error, so an initiator whose peer answers "MsgSeqNum too low" could not be reset this way; its next Logon now carries
-  the reset. `RESET_SEQUENCE_IN_SESSION` on a session that is not logged in, and `LOGOUT_LOGON_RESET_NUM_FLAG` on an
-  acceptor's, are now refused with the reason, a 409 over HTTP.
-- **Restarting the sequence numbers of a connected session no longer loses messages.** This is the reset of a session's schedule and
-  of `RESET_SEQUENCE_IN_SESSION`. A message the peer had sent just before it learned of the reset was taken for a gap: it could
-  later replace a new message, which your application then never got, and the session logged out with "MsgSeqNum too low". Such
-  messages are now processed as usual.
-- **A resend from a full in-memory message store no longer fails now and then.** When the session overwrote the oldest message just
-  as it was read for the resend, the read could fail, and the session logged out with "Unable to fetch FIX messages to
-  resend, try again later".
-- **A refused logon no longer changes the sequence numbers.** A session refusing a Logon with ResetSeqNumFlag(141)=Y, because it does
-  not accept resets or because your application refused the logon, still went on as if its numbers had been reset, and could
-  then accept a peer whose numbers did not match.
-- **Messages no longer wait after a refused logon.** When the peer refused a logon while its messages were ahead of what the
-  session expected, the application's messages could be held back after the next successful logon, until the resend
-  timeout (30 seconds by default).
-- **Messages received while a logon is being checked are no longer lost.** When `validateLogon` answered later, or refused the
-  logon, the messages the peer had already sent were rejected with "Only admin messages are allowed at this session current
-  state" and never sent again, and the session could hang or log out soon after. They now reach your application after
-  `onLogon`, or are sent again after the next logon if this one is refused. This mostly concerned initiators, whose peer may
-  send as soon as it has answered the Logon. See [Checking a logon](docs/fix-application.md#checking-a-logon).
-- **A peer that logs out while its logon is being checked is no longer logged on** when the check then accepts it.
-- **Spring Boot: a session's own settings win over the `defaults` of its memory store.** The defaults replaced what the session
-  set, and declaring any turned off its `advertise-...-on-logon` options. Groups such as `validation` are now merged property
-  by property, and `defaults.fix-session-id.group` is no longer ignored. See [The memory
-  store](docs/session-settings-stores.md#the-memory-store).
-- **A session file can set a time zone when `default.yaml` does too.** The session settings store failed to load.
-- **Changing a session's id through the HTTP admin API no longer writes its secrets in clear.** The session was saved with the
-  values its `${...}` placeholders resolved to, passwords included.
-- **A `${...}` placeholder sent through the HTTP admin API is resolved.** It was taken as the value itself. The session now runs
-  on what it resolves to, and the store saves the placeholder.
-- **A plain value, or the default, can replace a `${...}` placeholder** when a session's settings are changed, which was refused.
-  The setting then no longer follows the environment variable or property. A secret's placeholder is still only replaced by
-  another, so that no secret is saved in clear. See [Values from system properties and environment
-  variables](docs/session-settings-stores.md#values-from-system-properties-and-environment-variables).
-- **Changing a session's id in its file or table row, then reloading, no longer deletes the file or row.** The session ran on its
-  new id until the engine restarted, then was gone. The old session is now also stopped before the new one starts. See
-  [Reloading settings](docs/runtime-administration.md#reloading-settings).
-- **Spring Boot: a session removed at runtime no longer comes back at the next start, with Actuator or a
-  `FixSessionSettingsPostProcessor` bean.** Its file or table row was kept. A reload also rewrote the files of the sessions edited or
-  added, and failed on a table row that was edited; it now leaves both as they are. A session added at runtime is saved without what
-  the post processors add to it.
-- **An address removed from a session through the admin API is no longer allowed again at the next start** when `default.yaml` has it
-  too. Each save of a session also repeated the lists of `default.yaml` in its file, and could write one of their `${...}`
-  placeholders over another entry, and its value in clear.
-- **A session file may set only some of `cancelOnDisconnectSettings`.** Unless it said `enabled: true`, cancel on disconnect was off
-  even when `default.yaml` turned it on, and the tags it left out were 0 rather than those of `default.yaml` or 35002 and 35003.
-  `fixTSession` is now also taken from `default.yaml`.
-- **A reload takes a placeholder's new value.** The file session settings store refused the reload once the environment variable
-  or property behind a placeholder had changed.
-- **An error in a session settings document no longer quotes it.** The error of a file or database row that could not be read
-  could show a password; it now only says where the problem is.
-- **An interval under a millisecond is taken as one millisecond** by the OTLP logger's `logsFlushDelay` and the JDBC message
-  store's `pruningCheckInterval`. Sessions failed to start with one.
-- **A crash while a session file is saved no longer leaves half of it**, and a new file is only readable by its owner.
-- **A blank allowed address is refused.** It was read as the loopback address, in session files as in Spring Boot properties.
-- **Every logger behind the demux logger gets the whole message.** Only the first one could, and the demux logger's own filter,
-  obfuscators, `logIncoming` and `logOutgoing` had no effect.
-- **The OTLP messages logger logs again after a stop and a start**, which stopped its publishing thread for good.
-- **The Jetty gRPC sender uses its `authenticator`**, which it ignored.
-- **The file message store's `blocksCount` and `blockSize` can change on a store that has messages.** With fewer blocks a session
-  could fail to start, and with another block size a resend skipped stored messages. The session's file is now rewritten, keeping
-  its sequence numbers and the most recent messages that fit. A file written by 0.9.2 does not say which blocks it uses: start
-  it once on 0.9.3 before changing them. See [On file](docs/stores-and-loggers.md#on-file).
-- **A session whose store or logger fails to close is not lost.** After a change to its settings, the session was gone until the
-  engine restarted. The failure is now logged and the session runs on its new settings.
-- **An acceptor that fails to start leaves nothing behind.** When its port was taken, for instance, its sessions stayed open, and
-  starting it again failed until the engine restarted. It now releases them and can start again.
-- **Session settings refused by the HTTP admin API no longer show what a `${...}` placeholder resolves to**, when it names a
-  component the engine does not have or a certificate that cannot be read. The error names the placeholder or the setting.
-- **The HTTP admin API gives an added session a valid `Location` whatever the engine's instance id**, such as one with a space
-  or a `/`.
-- **The HTTP admin API answers 500 when the engine fails on a missing class or another Java error**, where it closed the
-  connection without an answer.
-- **`session.logon.status` is right after a metrics plugin is stopped and started on the same registry.** It stayed at logged out by
-  operator for each session, logged on or not.
-- **A session behind the async wrapper keeps its metrics when it is rebuilt**, after a change to its settings for instance. When
-  the wrapper was late, the rebuilt session could run without any.
-- **A tracing or metrics plugin that fails to start leaves nothing running.** Its exporter or registry stayed open, and the
-  tracing one could then say it was started.
-- **A session naming a plugin that is missing is told so.** The error was "Duplicate key" when two plugins of the engine had the
-  same id, as plugins of different types may.
-- **An initiator starts on its session's current settings.** Settings changed after the initiator was created but before
-  its start, or while it was stopped, were ignored, and it connected on the old ones. A session removed meanwhile still
-  connected; the initiator now starts without it, logs a warning, and connects once the session is added back.
-- **High availability: a follower catching up no longer misses a message sent meanwhile.** A follower connecting or
-  reconnecting while a session was sending could be reported in sync without one of the messages sent, in any
-  replication mode, most likely in the `SYNC` ones. After a failover that message was gap filled instead of sent again.
-  A `SYNC` session now writes a message to its own store before sending it, as it replicates it, where it did after: a
-  store forcing its writes to disk, used without the async messages pipeline, adds that write to each send. See
-  [Replication modes](docs/high-availability.md#replication-modes).
-- **A store's `messageFilter` reading the message sees it again.** It was given the message already read to its end,
-  so a filter looking at its content saw nothing, except in the `SYNC` replication modes.
-- **A component's stop no longer runs while its start is still running.** `Startable.SimpleStartable` ran `stopMe`
-  alongside a `startMe` still running, so the stop could fail, as with a `NullPointerException` from a store's
-  resource check, and leave a thread running. A stop during a start now waits for it to end, past its deadline if need
-  be.
-- **A component whose start failed on an `Error`, such as a missing class, can be started again.** It was left as starting
-  for good.
-- **Storing and logging asynchronously no longer keeps processors busy when there is nothing to write.** Each thread of the
-  async store and the async logger used a whole core unless it wrote in batches. Those of the async messages pipeline
-  sleep once their queues are empty, for up to 5 ms, so the first message after a quiet spell is stored and logged that
-  much later. See [Tuning the async queue](docs/async-queue-tuning.md).
-- **A stopped store or logger no longer checks its resource once more.** A store or logger stopped just as it found its
-  resource down could still check it once after the stop, as a database query on a stopped JDBC store.
-- **An alert is no longer reported again after it was cleared.** An alert raised by the application or the engine just as
-  its probe was evaluated could be reported once more after its clear, delaying the end of the alert by one evaluation.
-- **The alert of a store that is down stays `MAJOR` until it is back, and ends then.** The `messages-store` alert fell
-  back to `WARNING` at the next sequence number update that failed, though the store was still down. It and the
-  `messages-logger` alert also ended only at the session's next successful call, so stayed raised on a session that had
-  nothing more to store or log.
-- **Latency timers behind the async wrapper no longer count its queue.** `messages.read.latency`,
-  `messages.write.latency`, `messages.decoding.latency` and `messages.encoding.latency` ended when the wrapper's
-  consumer thread replayed the callback, so they included the time it waited in the queue, and rose with the
-  consumer's load as if the engine had slowed down. They now end when the session made the callback, wrapped or not,
-  and through the throttling wrapper too: expect lower values on dashboards after upgrading.
-- **Tracing starts when a customizer turns the export retries off.** `setRetryPolicy(null)` on the exporter's builder, which
-  OpenTelemetry documents for this, stopped the tracing plugin from starting with a `NullPointerException`.
-- **A received trace context can no longer break the decoding of a message.** With W3C trace propagation on, a
-  message whose span was not started, because the throttling wrapper held it back, threw while its trace field was
-  decoded, or linked the previous message's span instead; a value that is not a valid `traceparent` threw as well.
-  The field of a message without a span is now ignored, and a malformed one adds no link and logs a warning. See
-  [Tracing](docs/tracing.md#across-organisations-w3c-trace-context).
-- **Per message type timer settings work under Spring Boot.** Any `built-in-timer-settings` property, under
-  `staffix.monitoring` or `staffix.monitoring.otlp`, stopped the application at startup with a binding error. Write
-  the MsgType(35) in brackets, as in `built-in-timer-settings.[D].max-expected-value=1ms`: without them Spring Boot
-  lower-cases it, and `d` is another message type. In Java, `builtInTimerSettings` is now keyed by the MsgType(35) itself,
-  such as `"D"`: a setting keyed by the `MessageType` of another FIX version, or by one made with `MessageType.of`, was silently
-  ignored. **Breaking** for code setting it. See [Shaping the timers](docs/monitoring.md#shaping-the-timers).
+Logons and sequence numbers:
 
-- **Round trip time and clock offset on a session whose store or logger writes synchronously.** A probe's send time
-  was taken after the probe had been stored and logged. A session on the JDBC store therefore reported a round trip
-  of a few microseconds, and a clock offset wrong by the length of the store write: about a millisecond behind with
-  a local database. A TestRequest, probe or not, is now stored and logged before it is written, and its send time
-  taken right before the write, so neither number contains those writes. Two things follow: its SendingTime(52) is
-  older than its departure by the length of those writes, and one whose write fails is in the message log, followed
-  by the event that reports the failure. See
-  [What the numbers are and are not](docs/network-monitoring.md#what-the-numbers-are-and-are-not).
-- **A delayed answer no longer moves the clock offset.** The offset now comes from the least delayed of the recent
-  probes, so one whose answer waited, behind a busy session thread or a pause, is left out. The round trip time
-  still counts every probe.
-- **A misspelled time zone is refused.** A session's `timeZone` the JVM does not know, such as `Europe/Pariss`, was
-  read as GMT without a warning, so the session's schedule ran in GMT. The settings now fail to load, naming the value.
-  Valid zone ids are read as before.
-- **The session settings schema gives `fixSessionId.fixTSession` its default, `false`.** It had none, like the
-  settings whose unset value means something of its own (`resetSeqNumOnLogon`, a non-stop day's `initiatesReset`), so
-  an editor could not tell it from them.
-- **A switchover no longer picks a follower in maintenance.** With several followers and none named, a switchover
-  could pick a sync follower in maintenance: the leader logged its sessions out, the election refused, and the
-  sessions came back on the same leader after a short outage. It now goes to another sync follower in sync, and a
-  clean stop hands leadership over the same way. When the election would refuse every candidate, or the follower
-  named, the switchover answers the new outcome `ELECTION_REFUSES_SUCCESSOR` and logs no session out. Needs primos
-  0.9.1.
-- **The admin console shows an engine with initiators after it stopped leading.** With high availability, `GET status` on
-  the HTTP admin API answered 409 from then until the engine led again. An engine that does not lead now answers with no
-  session, as `AdminApi.getManagedFixSessions()` does.
-- **A client that never finishes its request no longer blocks the HTTP admin API until it disconnects.** Any connection
-  could, even without a token. A request now has 30 seconds to arrive, a limit that applies to every JDK HTTP server of
-  the JVM. See [Runtime administration](docs/runtime-administration.md#http-for-the-staffix-admin-console).
-- **The HTTP admin API answers during a switchover or a change to a session.** It answered nothing else until the switchover
-  ended, up to its timeout, so the admin console showed the leader as not answering. The same went for taking a leader out
-  of elections, which switches over first, and for changing, adding, removing or activating a session, which can wait for a
-  logout.
-- **The HTTP admin API masks application settings whose name contains `apiKey` or `authorization`.** They were shown in
-  clear, to the read-only token too, unless the application had declared them secret.
-- **The HTTP admin API no longer keeps the FIX dictionaries it serves in memory**, several hundred kilobytes for a full one.
-- **Generating a dictionary from FIX Orchestra is many times faster.** `staffix-fix-orchestra-dictionary-generator-maven-plugin`
-  could take more than a minute of each build; the dictionaries it writes are the same.
+- Messages received while `validateLogon` was still checking a logon were lost. They now reach your application after
+  `onLogon`. See [Checking a logon](docs/fix-application.md#checking-a-logon).
+- A peer that logged out while its logon was being checked could still be logged on.
+- A refused logon could reset the sequence numbers, or hold back the messages of the next logon for up to the resend
+  timeout.
+- Resetting the sequence numbers of a connected session could lose messages and log the session out.
+- `LOGOUT_LOGON_RESET_NUM_FLAG` did nothing on a session that was logged out. A reset that cannot be done is now refused
+  with the reason.
+- An initiator could start on old settings, when they had changed while it was stopped.
+- An acceptor that failed to start, as on a port in use, could not be started again.
+- A misspelled `timeZone` was read as GMT; it is now refused.
+
+Stores and loggers:
+
+- The JDBC message store and the JDBC session settings store lost what they saved on a data source with auto-commit off.
+- A resend from a full in-memory message store could fail and log the session out.
+- Changing `blocksCount` or `blockSize` of a file message store that has messages could stop a session from starting, or
+  skip messages in a resend. Start a file written by 0.9.2 once on 0.9.3 before changing them. See [On
+  file](docs/stores-and-loggers.md#on-file).
+- A store's `messageFilter` could not read the content of the message.
+- Only the first logger behind the demux logger got the whole message, and the demux logger's own filter and obfuscators
+  had no effect.
+- The OTLP messages logger stopped logging for good after a stop and a start.
+- An OTLP `logsFlushDelay` or a JDBC `pruningCheckInterval` under a millisecond stopped sessions from starting.
+- The Jetty gRPC sender ignored its `authenticator`.
+
+Session settings:
+
+- A session that failed to start on settings given through the admin API disappeared, or could not be added again. What
+  was there is now put back.
+- A reload could stop halfway on a session that could not start, or refuse the new value of a placeholder.
+- Changing a session's id in its file or table row, then reloading, deleted the file or row.
+- Changing a session's id through the HTTP admin API saved its secrets in clear, and errors could show secrets or the
+  values of placeholders.
+- A `${...}` placeholder sent through the HTTP admin API was taken as the value itself, and one could not be replaced by
+  a plain value. See [Values from system properties and environment
+  variables](docs/session-settings-stores.md#values-from-system-properties-and-environment-variables).
+- An address removed from a session through the admin API was allowed again at the next start when `default.yaml` had
+  it, and a blank allowed address was read as the loopback one.
+- A session file could not set a time zone when `default.yaml` did, nor only some of `cancelOnDisconnectSettings`.
+- A crash while a session file was saved could leave half of it. A new file is now only readable by its owner.
+- Spring Boot: the `defaults` of the memory store replaced what a session set. See [The memory
+  store](docs/session-settings-stores.md#the-memory-store).
+- Spring Boot: a session removed at runtime came back at the next start, with Actuator or a
+  `FixSessionSettingsPostProcessor` bean.
+
+High availability:
+
+- A follower catching up could miss a message sent meanwhile, and be reported in sync without it. A `SYNC` session now
+  stores a message before sending it: a store forcing its writes to disk adds that time to each send, unless it is
+  behind the async messages pipeline. See [Replication modes](docs/high-availability.md#replication-modes).
+- A switchover could pick a follower in maintenance and interrupt the sessions for nothing. When no follower can take
+  over, it now answers `ELECTION_REFUSES_SUCCESSOR` and logs no session out.
+
+Monitoring, tracing and alerting:
+
+- The round trip time and clock offset were wrong on a session whose store or logger writes synchronously, and a delayed
+  answer moved the clock offset. See [What the numbers are and are
+  not](docs/network-monitoring.md#what-the-numbers-are-and-are-not).
+- Latency timers behind the async wrapper included the time spent in its queue: expect lower values on your dashboards.
+- Spring Boot: any `built-in-timer-settings` property stopped the application from starting. Write the message type in
+  brackets, as in `built-in-timer-settings.[D].max-expected-value`. See [Shaping the
+  timers](docs/monitoring.md#shaping-the-timers).
+- With W3C trace propagation on, a malformed trace context, or a message without a span, could break the decoding of the
+  message. See [Tracing](docs/tracing.md#across-organisations-w3c-trace-context).
+- Tracing did not start with its export retries turned off.
+- `session.logon.status` was wrong after a metrics plugin was stopped and started, and a session behind the async
+  wrapper could lose its metrics when its settings changed.
+- The alert of a store that is down went back to `WARNING` too early and could outlast the outage, and a cleared alert
+  could be reported once more.
+
+HTTP admin API:
+
+- It did not answer during a switchover or a change to a session, or while a client left its request unfinished. A
+  request now has 30 seconds to arrive, a limit that applies to every JDK HTTP server of the JVM.
+- `GET status` answered 409 on an engine with initiators that had stopped leading.
+- Application settings whose name contains `apiKey` or `authorization` were shown in clear.
+- It closed the connection without an answer when the engine failed on a Java error, such as a missing class; it now
+  answers 500.
+
+Starting and stopping components:
+
+- A stop during a start could fail and leave a thread running; it now waits for the start to end.
+- A component whose start failed on a missing class could not be started again, and a metrics or tracing plugin that
+  failed to start left its exporter or registry open.
+- A session was gone until the engine restarted when its store or logger failed to close after a change to its settings.
+- A session naming a missing plugin could fail with "Duplicate key" rather than an error saying so.
+
+Dictionaries:
+
+- Generating a dictionary from FIX Orchestra could take more than a minute of each build; it now takes seconds.
 
 ## [0.9.2] - 2026-12-01
 
