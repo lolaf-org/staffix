@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
         <groupId>org.lolaf</groupId>
         <artifactId>lolaf-parent</artifactId>
         <version>1.0.0</version>
-        <relativePath />
+        <relativePath/>
     </parent>
 
     <groupId>org.lolaf.staffix</groupId>
@@ -23,7 +25,8 @@
     <url>https://github.com/lolaf-org/staffix</url>
     <inceptionYear>2024</inceptionYear>
 
-    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false"
+         child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/lolaf-org/staffix.git</connection>
         <!-- HTTPS rather than the conventional ssh: the credential that pushes a release is a token,
              and a token is an HTTPS credential. -->
@@ -74,8 +77,10 @@
             --add-opens java.base/java.nio.channels.spi=ALL-UNNAMED
         </surefire.argLine.project>
         <staffix.tests.log.messages>false</staffix.tests.log.messages>
+        <!-- the first pattern is surefire's own default, which setting this replaces -->
+        <surefire.excludes>**/*$*,**/TestOracle*</surefire.excludes>
 
-        <release.projectArguments>-T1C -P-reference-projects</release.projectArguments>
+        <release.projectArguments>-T1C -P-reference-projects,oracle-tests</release.projectArguments>
 
         <sonar.projectKey>lolaf-org_staffix</sonar.projectKey>
         <sonar.coverage.jacoco.xmlReportPaths>
@@ -216,4 +221,14 @@
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <!-- slow to start oracle container, so only the release runs them -->
+        <profile>
+            <id>oracle-tests</id>
+            <properties>
+                <surefire.excludes>**/*$*</surefire.excludes>
+            </properties>
+        </profile>
+    </profiles>
 </project>

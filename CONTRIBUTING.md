@@ -33,6 +33,8 @@ Several things fail the build that are easy to trip over and easy to fix:
 
 - **Do not give a module its own `<argLine>`.** It replaces the shared surefire arguments wholesale, and what falls
   out is silent. Add arguments with `surefire.argLine.extra` instead.
+- **The Oracle tests only run in a release**, as Oracle is slow to start. Run them with `-Poracle-tests` when you change
+  a JDBC store or its tables. They need Docker, as the PostgreSQL ones do.
 
 ## Pull requests
 
