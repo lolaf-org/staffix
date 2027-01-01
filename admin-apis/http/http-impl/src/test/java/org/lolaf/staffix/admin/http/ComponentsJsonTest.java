@@ -32,6 +32,8 @@ import org.lolaf.staffix.api.session.plugins.FixSessionsPlugin;
 import org.lolaf.staffix.api.session.plugins.FixSessionsPluginSettings;
 import org.lolaf.staffix.api.version.FixRegularVersion;
 import org.lolaf.staffix.components.document.ComponentDocuments;
+import org.lolaf.staffix.stores.components.file.FileComponentsStoreSettings;
+import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 
 import java.io.File;
 import java.net.InetSocketAddress;
@@ -96,21 +98,24 @@ class ComponentsJsonTest {
     }
 
     @Test
-    void tellsWhichStoreHoldsAComponentAndWhetherItKeepsChanges() {
+    void tellsWhichStoreHoldsAComponentAndHowThatStoreIsSetUp() {
         FixMessagesLoggerSettings held = new AlphaOtlpLoggerSettings("held", "http://collector:4318");
         StoredComponentDefinition<?> component = mock(StoredComponentDefinition.class);
         doReturn(held).when(component).getSettings();
         when(component.getComponentsStoreInstanceId()).thenReturn("files");
         when(adminApi.getChangeableComponents()).thenReturn(List.of(component));
-        when(adminApi.getComponentsStoresInstanceIds()).thenReturn(List.of("memory", "files"));
         when(adminApi.isComponentsStorePersistent("files")).thenReturn(true);
 
-        JsonNode json = componentsJson(List.of(held, HttpAdminApiSettings.builder().build()));
+        JsonNode json = componentsJson(List.of(held, HttpAdminApiSettings.builder().build(),
+                MemoryComponentsStoreSettings.builder().instanceId("memory").fixMessagesLogger(held).build(),
+                FileComponentsStoreSettings.builder().instanceId("files").directory(new File("components")).build()));
 
         assertThat(json.get("messagesLoggers").get(0).get("componentsStore").asText()).isEqualTo("files");
         assertThat(json.get("adminApiExporters").get(0).has("componentsStore")).isFalse();
         assertThat(json.get("componentsStores").toString())
-                .isEqualTo("[{\"instanceId\":\"memory\",\"persistent\":false},{\"instanceId\":\"files\",\"persistent\":true}]");
+                .isEqualTo("[{\"type\":\"MemoryComponentsStoreSettings\",\"instanceId\":\"memory\",\"configValueResolvers\":[],\"persistent\":false},"
+                        + "{\"type\":\"FileComponentsStoreSettings\",\"instanceId\":\"files\",\"directory\":\"components\","
+                        + "\"configValueResolvers\":[],\"persistent\":true}]");
     }
 
     @Test

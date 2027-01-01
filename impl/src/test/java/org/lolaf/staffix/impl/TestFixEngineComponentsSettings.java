@@ -76,13 +76,13 @@ class TestFixEngineComponentsSettings {
                 .highAvailability(TestingHaSettings.builder().build())
                 .build());
 
-        assertThat(TestComponentKindCounts.kinds()).filteredOn(kind -> kind != ComponentsStoreSettings.class)
-                .allSatisfy(kind -> assertThat(settings).filteredOn(kind::isInstance).hasSize(1));
+        assertThat(TestComponentKindCounts.kinds())
+                .allSatisfy(kind -> assertThat(settings).filteredOn(kind::isInstance).hasSize(kind == ComponentsStoreSettings.class ? 2 : 1));
     }
 
     @Test
     void leavesOutWhatTheEngineWasBuiltWithout() {
-        assertThat(componentsSettings(smallestEngine().build())).hasSize(3);
+        assertThat(componentsSettings(smallestEngine().build())).hasSize(4);
     }
 
     private static final class PipelineSettings implements MessagesPipelineSettings {

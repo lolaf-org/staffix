@@ -41,6 +41,7 @@ import org.lolaf.staffix.api.admin.AdminApiExporterSettings;
 import org.lolaf.staffix.api.alerting.FixAlertsPublisherSettings;
 import org.lolaf.staffix.api.application.FixApplicationFactorySettings;
 import org.lolaf.staffix.api.components.ComponentSettings;
+import org.lolaf.staffix.api.components.ComponentsStoreSettings;
 import org.lolaf.staffix.api.components.StoredComponentDefinition;
 import org.lolaf.staffix.api.ha.HaSettings;
 import org.lolaf.staffix.api.logging.FixMessagesLoggerSettings;
@@ -80,7 +81,8 @@ import java.util.stream.Stream;
  * <p>A component that can change while the engine runs names the {@code componentsStore} holding it and the sessions using
  * it ({@code usedBy}), and shows its {@code ${...}} placeholders rather than what they resolve to, except for its instance id,
  * which the other requests name it by. Those saying where and how telemetry is sent are also given resolved, as
- * {@code resolvedTelemetry}, for a tool to find that telemetry.
+ * {@code resolvedTelemetry}, for a tool to find that telemetry. A components store shows without the components it was
+ * built with, which are listed by kind as they are now.
  */
 public final class ComponentsJson {
 
@@ -97,6 +99,7 @@ public final class ComponentsJson {
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 
     private static final Set<String> TELEMETRY_SETTINGS = Set.of("otlpEndpointUrl", "baseTimeUnit", "step");
+    private static final String COMPONENTS_STORES = "componentsStores";
     private static final Map<String, Class<?>> KINDS = kinds();
 
     private ComponentsJson() {
@@ -116,10 +119,8 @@ public final class ComponentsJson {
                 components.stream().filter(kind::isInstance).forEach(settings -> ofKind.add(settings(settings, null, adminApi)));
             }
         });
-        ArrayNode stores = json.putArray("componentsStores");
-        adminApi.getComponentsStoresInstanceIds().forEach(id -> stores.addObject()
-                .put("instanceId", id)
-                .put("persistent", adminApi.isComponentsStorePersistent(id)));
+        json.get(COMPONENTS_STORES).forEach(store -> ((ObjectNode) store)
+                .put("persistent", adminApi.isComponentsStorePersistent(store.get("instanceId").asText())));
         return json;
     }
 
@@ -134,6 +135,7 @@ public final class ComponentsJson {
         kinds.put("sessionsPlugins", FixSessionsPluginSettings.class);
         kinds.put("adminApiExporters", AdminApiExporterSettings.class);
         kinds.put("highAvailability", HaSettings.class);
+        kinds.put(COMPONENTS_STORES, ComponentsStoreSettings.class);
         return kinds;
     }
 
@@ -260,6 +262,9 @@ public final class ComponentsJson {
         public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription description,
                                                          List<BeanPropertyWriter> properties) {
             properties.removeIf(property -> !isPlain(property.getType()) && !isField(property.getName(), description.getBeanClass()));
+            if (ComponentsStoreSettings.class.isAssignableFrom(description.getBeanClass())) {
+                properties.removeIf(property -> holdsComponents(property.getType()));
+            }
             for (BeanPropertyWriter property : properties) {
                 if (property.getAnnotation(Secret.class) != null) {
                     property.assignSerializer(new SecretSerializer());
@@ -281,6 +286,11 @@ public final class ComponentsJson {
                 }
             }
             return false;
+        }
+
+        private static boolean holdsComponents(JavaType type) {
+            return ComponentSettings.class.isAssignableFrom(type.getRawClass())
+                    || type.isContainerType() && holdsComponents(type.getContentType());
         }
 
         private static boolean isPlain(JavaType type) {

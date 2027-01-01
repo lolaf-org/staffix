@@ -766,6 +766,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
     @Override
     public List<ComponentSettings<?>> getComponentsSettings() {
         List<ComponentSettings<?>> settings = settingsFixedByTheBuilder();
+        settings.addAll(fixEngineBuilder.getComponentsStores());
         getChangeableComponents().forEach(component -> settings.add(component.getSettings()));
         return settings;
     }
