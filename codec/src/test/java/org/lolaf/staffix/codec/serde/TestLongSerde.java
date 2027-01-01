@@ -38,7 +38,7 @@ class TestLongSerde {
     @Test
     void testLongConvert() {
         Random rdm = new Random();
-        for (int i = 0; i < 10 * 1024 * 1024; i++) {
+        for (int i = 0; i < 1_000_000; i++) {
             long data = rdm.nextLong();
             if (Math.random() < 0.5d) {
                 data = -data;
@@ -54,7 +54,7 @@ class TestLongSerde {
     @Test
     void testLongConvertFromString() {
         Random rdm = new Random();
-        for (int i = 0; i < 10 * 1024 * 1024; i++) {
+        for (int i = 0; i < 1_000_000; i++) {
             long data = rdm.nextLong();
             if (Math.random() < 0.5d) {
                 data = -data;

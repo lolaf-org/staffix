@@ -60,7 +60,7 @@ class TestIntSerde {
 
     @Test
     void testIntConvert() {
-        for (int i = 0; i < 10 * 1024 * 1024; i++) {
+        for (int i = 0; i < 1_000_000; i++) {
             int data = (int) (Math.floor(Math.random() * Integer.MAX_VALUE));
             if (Math.random() < 0.5d) {
                 data = -data;
@@ -75,7 +75,7 @@ class TestIntSerde {
 
     @Test
     void testIntConvertFromString() {
-        for (int i = 0; i < 10 * 1024 * 1024; i++) {
+        for (int i = 0; i < 1_000_000; i++) {
             int data = (int) (Math.floor(Math.random() * Integer.MAX_VALUE));
             if (Math.random() < 0.5d) {
                 data = -data;

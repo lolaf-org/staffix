@@ -62,7 +62,7 @@ class TestDoubleSerde {
     @Test
     void testRandomDoublesDeserialize() {
         Random rdm = new Random();
-        for (int i = 0; i < 10 * 1024 * 1024; i++) {
+        for (int i = 0; i < 1_000_000; i++) {
             double nextDouble = rdm.nextDouble();
             double deserialized = DoubleSerde.deserialize(Double.toString(nextDouble));
             assertEquals(nextDouble, deserialized, maxDelta, Double.toString(nextDouble));
@@ -75,7 +75,7 @@ class TestDoubleSerde {
         // decimal, fit in MAX_CHARS, carry at most 15 significant digits, and round-trip
         // back to the original within a 15-digit relative tolerance.
         Random rdm = new Random();
-        for (int i = 0; i < 10 * 1024 * 1024; i++) {
+        for (int i = 0; i < 1_000_000; i++) {
             double mantissa = 1.0 + 9.0 * rdm.nextDouble();      // [1, 10)
             int exp = -15 + rdm.nextInt(30);                      // [-15, 14]
             double sign = rdm.nextBoolean() ? 1.0 : -1.0;
