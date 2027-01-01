@@ -1,0 +1,15 @@
+summary: >-
+  Declares the JDBC components store in Spring Boot properties, on a DataSource bean of the application. Its components join
+  those of the other properties.
+production:
+  - >-
+    Declare the DataSource as a bean and name it with data-source-bean. Unset, the engine has no JDBC components store.
+  - >-
+    Set staffix.engine.instance-id and keep it: the rows are keyed by it. Their store_instance_id is jdbc.
+  - >-
+    A name in a component's row, such as the dataSource of a JDBC message store, is the name of a Spring bean.
+failures:
+  - symptom: >-
+      The start fails: Two components are <kind> '<id>', held by the components stores [...].
+    fix: >-
+      A row and a property declare a component of the same kind under the same instance id. Keep one of them.

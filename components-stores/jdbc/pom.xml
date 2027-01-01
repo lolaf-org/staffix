@@ -17,6 +17,7 @@
 
     <modules>
         <module>jdbc-impl</module>
+        <module>jdbc-spring-boot</module>
     </modules>
 
 </project>
