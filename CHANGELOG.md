@@ -207,6 +207,9 @@ High availability:
   behind the async messages pipeline. See [Replication modes](docs/high-availability.md#replication-modes).
 - A switchover could pick a follower in maintenance and interrupt the sessions for nothing. When no follower can take
   over, it now answers `ELECTION_REFUSES_SUCCESSOR` and logs no session out.
+- A leader stopping while its follower was still catching up could wait for the whole `handOverTimeout`, 5 seconds by
+  default.
+- Stopping a node could leave its replication connection open, and log "CRITICAL: uncaught exception in IO Thread".
 
 Monitoring, tracing and alerting:
 
