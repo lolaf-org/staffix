@@ -1,0 +1,38 @@
+summary: >-
+  Keeps message stores, message loggers, messages pipelines, alerts publishers and session plugins as JSON documents in a
+  database table, one row per component. Pick it when components are managed from a database, or when a change made while
+  the engine runs must outlive the host's disk.
+production:
+  - >-
+    Give the engine and the store fixed instance ids: rows are keyed by both.
+  - >-
+    Generate the table with staffix-jdbc-ddl-generator-maven-plugin, schema COMPONENTS; its tablePrefix must match the
+    store's. Its parameters: mvn help:describe
+    -Dplugin=org.lolaf.staffix:staffix-jdbc-ddl-generator-maven-plugin -Ddetail.
+  - >-
+    Write secrets and the values that differ per environment as ${env:NAME} placeholders, valid in fields of any type.
+    They stay in the row.
+failures:
+  - symptom: >-
+      The engine starts without its components, or is not built for want of a message store.
+    fix: >-
+      The engine or the store runs under another instance id than the one the rows were written with.
+  - symptom: >-
+      The engine is not built, and the error names a row.
+    fix: >-
+      Reading is strict: invalid JSON, an unknown type or setting, a missing schemaVersion, a placeholder nothing resolves
+      or a key that is not that of the component in the row stops the start. Add the module of an unknown type to the
+      application.
+  - symptom: >-
+      A change fails, saying the component was changed or removed in the table.
+    fix: >-
+      Another engine or a person changed the row since this engine started. Restart the engine to read it, or remove the
+      component and add it again.
+behaviour:
+  - >-
+    Rows are read once, when the engine is built. An edited row is read at the next start.
+  - >-
+    Engines sharing the table each have their own components, also the two nodes of a high availability pair.
+  - >-
+    The store never closes the DataSource it is given: in plain Java, close the pool after the engine stops; with
+    Spring Boot, the context closes the bean.

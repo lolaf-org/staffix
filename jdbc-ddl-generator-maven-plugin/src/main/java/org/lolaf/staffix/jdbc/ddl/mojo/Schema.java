@@ -16,6 +16,7 @@
 package org.lolaf.staffix.jdbc.ddl.mojo;
 
 import lombok.Getter;
+import org.lolaf.staffix.jdbc.ddl.entity.components.FixComponentRow;
 import org.lolaf.staffix.jdbc.ddl.entity.messages.FixMessage;
 import org.lolaf.staffix.jdbc.ddl.entity.messages.FixMessageSessionState;
 import org.lolaf.staffix.jdbc.ddl.entity.sessions.FixSessionSettingsRow;
@@ -34,7 +35,11 @@ public enum Schema {
     /**
      * The sessions settings store: {@code fix_sessions_settings}.
      */
-    SESSIONS_SETTINGS(FixSessionSettingsRow.class);
+    SESSIONS_SETTINGS(FixSessionSettingsRow.class),
+    /**
+     * The components store: {@code fix_components}.
+     */
+    COMPONENTS(FixComponentRow.class);
 
     private final List<Class<?>> entities;
 

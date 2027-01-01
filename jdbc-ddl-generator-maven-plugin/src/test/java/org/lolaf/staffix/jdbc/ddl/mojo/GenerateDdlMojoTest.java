@@ -279,14 +279,17 @@ class GenerateDdlMojoTest {
      */
     @ParameterizedTest
     @CsvSource({
-            "org.hibernate.dialect.PostgreSQLDialect,settings text",
-            "org.hibernate.dialect.OracleDialect,settings clob"
+            "SESSIONS_SETTINGS,fix_sessions_settings,qualified_name,org.hibernate.dialect.PostgreSQLDialect,settings text",
+            "SESSIONS_SETTINGS,fix_sessions_settings,qualified_name,org.hibernate.dialect.OracleDialect,settings clob",
+            "COMPONENTS,fix_components,component,org.hibernate.dialect.PostgreSQLDialect,settings text",
+            "COMPONENTS,fix_components,component,org.hibernate.dialect.OracleDialect,settings clob"
     })
-    void testGenerateSessionsSettingsDdl(String dialect, String settingsColumn) throws Exception {
-        File outputDir = tempDir.resolve("sessions").toFile();
+    void testGenerateSettingsDocumentsDdl(Schema schema, String table, String lastKeyColumn, String dialect, String settingsColumn)
+            throws Exception {
+        File outputDir = tempDir.resolve("settings").toFile();
 
         GenerateDdlMojo mojo = new GenerateDdlMojo();
-        setField(mojo, "schema", Schema.SESSIONS_SETTINGS);
+        setField(mojo, "schema", schema);
         setField(mojo, "dialect", dialect);
         setField(mojo, "outputDirectory", outputDir);
         setField(mojo, "outputFileName", "schema.sql");
@@ -299,10 +302,10 @@ class GenerateDdlMojoTest {
 
         String content = Files.readString(new File(outputDir, "schema.sql").toPath());
         assertThat(content)
-                .contains("create table tenant_fix_sessions_settings")
+                .containsOnlyOnce("create table")
+                .contains("create table tenant_" + table)
                 .contains(settingsColumn)
-                .contains("primary key (engine_id, store_instance_id, qualified_name)")
-                .doesNotContain("fix_messages");
+                .contains("primary key (engine_id, store_instance_id, " + lastKeyColumn + ")");
     }
 
     private void setField(Object target, String fieldName, Object value) throws Exception {

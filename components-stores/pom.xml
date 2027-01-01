@@ -17,8 +17,8 @@
 
     <modules>
         <module>test-kit</module>
-        <module>file-impl</module>
-        <module>file-spring-boot</module>
+        <module>file</module>
+        <module>jdbc</module>
         <module>memory-impl</module>
     </modules>
 

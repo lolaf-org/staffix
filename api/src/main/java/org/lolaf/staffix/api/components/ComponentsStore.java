@@ -29,6 +29,15 @@ import java.util.List;
 public interface ComponentsStore extends Component {
 
     /**
+     * Called by the engine once, before {@link #load()}: a store several engines share, such as a database, keeps each
+     * engine's components apart by it. Does nothing by default, for a store that is one engine's own.
+     *
+     * @param engineId the engine's {@link org.lolaf.staffix.api.FixEngineBuilder#getInstanceId() instance id}
+     */
+    default void bind(String engineId) {
+    }
+
+    /**
      * Reads the components, once, when the engine is built.
      *
      * @return the components, in the order the engine creates those of one kind

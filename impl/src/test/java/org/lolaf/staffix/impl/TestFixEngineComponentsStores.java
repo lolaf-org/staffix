@@ -29,11 +29,13 @@ import org.lolaf.staffix.stores.components.memory.MemoryComponentsStoreSettings;
 import org.lolaf.staffix.stores.messages.memory.MemoryMessageStoreSettings;
 import org.lolaf.staffix.stores.sessions.memory.MemorySessionsSettingsStoreSettings;
 import org.lolaf.staffix.tests.TestingFixMessagesLoggerSettings;
+import org.mockito.InOrder;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +45,7 @@ class TestFixEngineComponentsStores {
 
     private static FixEngineBuilder engine(ComponentsStoreSettings... componentsStores) {
         return FixEngineBuilder.builder()
+                .instanceId("engine-1")
                 .componentsStores(List.of(componentsStores))
                 .fixApplicationFactory(SimpleApplicationFactorySettings.builder().build())
                 .fixSessionsSettingsStore(MemorySessionsSettingsStoreSettings.builder().build())
@@ -88,10 +91,27 @@ class TestFixEngineComponentsStores {
                 .hasMessage("A components store cannot hold " + SimpleApplicationFactorySettings.class.getName());
     }
 
+    @Test
+    void aStoreKnowsItsEngineBeforeItLoads() {
+        StoreOf settings = new StoreOf(STORE);
+
+        engine(settings).instance();
+
+        InOrder calls = inOrder(settings.getStore());
+        calls.verify(settings.getStore()).bind("engine-1");
+        calls.verify(settings.getStore()).load();
+    }
+
     @Value
     private static class StoreOf implements ComponentsStoreSettings {
 
         ComponentSettings<?> component;
+        ComponentsStore store;
+
+        StoreOf(ComponentSettings<?> component) {
+            this.component = component;
+            this.store = mock(ComponentsStore.class);
+        }
 
         @Override
         public String getInstanceId() {
@@ -100,7 +120,6 @@ class TestFixEngineComponentsStores {
 
         @Override
         public ComponentsStore instance(ObjectRegistry objects) {
-            ComponentsStore store = mock(ComponentsStore.class);
             when(store.load()).thenReturn(List.of(ComponentDefinition.of(component)));
             return store;
         }

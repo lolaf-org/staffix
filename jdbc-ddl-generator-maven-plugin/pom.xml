@@ -11,7 +11,7 @@
 
     <name>Staffix JDBC DDL Generator Maven Plugin</name>
     <description>
-        Generates the schema of the JDBC messages store and of the JDBC sessions settings store for each supported
+        Generates the schema of the JDBC messages, sessions settings and components stores for each supported
         database dialect from the JPA entity model, through Hibernate's schema export.
     </description>
 

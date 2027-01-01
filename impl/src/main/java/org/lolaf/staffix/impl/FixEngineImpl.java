@@ -131,6 +131,7 @@ public class FixEngineImpl extends Startable.SimpleStartable<FixEngine> implemen
         ComponentSettingsValidator.requireValid(definitionsOfStores, objects);
         List<ComponentsStore> componentsStores = fixEngineBuilder.getComponentsStores().stream()
                 .map(settings -> settings.instance(objects)).collect(Collectors.toList());
+        componentsStores.forEach(store -> store.bind(fixEngineBuilder.getInstanceId()));
         List<StoredComponentDefinitionImpl<?>> declared = componentsStores.stream()
                 .flatMap(store -> store.load().stream().map(definition -> new StoredComponentDefinitionImpl<>(definition, store.getInstanceId())))
                 .collect(Collectors.toList());

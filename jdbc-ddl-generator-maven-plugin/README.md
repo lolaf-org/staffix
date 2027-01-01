@@ -1,12 +1,13 @@
 # Staffix JDBC DDL generator Maven plugin
 
-Writes the SQL that creates the tables of the JDBC message store or the JDBC session settings store, for the database
-you name, from the stores' JPA entities through Hibernate's schema export.
+Writes the SQL that creates the tables of the JDBC message store, the JDBC session settings store or the JDBC components
+store, for the database you name, from the stores' JPA entities through Hibernate's schema export.
 
 | `schema`            | tables                                                                    | used by                                                                                       |
 |---------------------|---------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
 | `MESSAGES`          | `fix_messages`, `fix_messages_session_state`                              | [the JDBC message store](https://staffix.lolaf.org/stores-and-loggers/#over-jdbc)                                 |
 | `SESSIONS_SETTINGS` | `fix_sessions_settings`, one row per session and engine, its settings as JSON | [the JDBC session settings store](https://staffix.lolaf.org/session-settings-stores/)                          |
+| `COMPONENTS`        | `fix_components`, one row per component and engine, its settings as JSON  | [the JDBC components store](https://staffix.lolaf.org/components-stores/)                     |
 
 ```xml
 <plugin>
@@ -28,7 +29,7 @@ each with its own `outputFileName`.
 
 | parameter              | default                                    | what it is for                                                                  |
 |------------------------|--------------------------------------------|---------------------------------------------------------------------------------|
-| `schema`               | required                                   | `MESSAGES` or `SESSIONS_SETTINGS`                                               |
+| `schema`               | required                                   | `MESSAGES`, `SESSIONS_SETTINGS` or `COMPONENTS`                                 |
 | `dialect`              | none                                       | the Hibernate dialect of your database, see below                               |
 | `outputDirectory`      | `${project.build.directory}/generated-ddl` | where the script is written                                                    |
 | `outputFileName`       | `schema.sql`                               | the script's name                                                               |
