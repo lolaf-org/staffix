@@ -94,7 +94,7 @@ class TestEncryptedReplication extends HaPairFixture {
      * Once the follower holds every session, so the write is streamed to it: a snapshot carries no message.
      */
     private static void replicates(Node leader, Node follower, long seq) {
-        await().until(() -> follower.ha.getReplicaSessions().isInSync());
+        await().until(() -> follower.ha.getNode().leader().isInSync());
         await().until(() -> leader.ha.getStatus().getFollowerConnections().stream()
                 .anyMatch(connection -> connection.isConnected() && connection.isInSync()));
         storeOrder(leader, seq);
