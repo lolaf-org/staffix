@@ -48,7 +48,8 @@ public class AsyncQueueSettings {
     @Builder.Default
     private RollCycles rollCycle = RollCycles.FAST_HOURLY;
     /**
-     * Tunes each session's Chronicle queue further, as its queue starts. Null, the default, changes nothing.
+     * Your {@link QueueCustomizer}, for the Chronicle queue settings not offered here, such as the block size. It is called
+     * for each session before its queue opens, and can also override the settings above. None by default.
      */
     private @Nullable ObjectRef<QueueCustomizer> queueCustomizer;
     /**
